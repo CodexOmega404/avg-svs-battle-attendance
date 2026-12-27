@@ -443,9 +443,10 @@
   /* ---- Rows copied from the state sheet, for players who have not registered ----
      A line with only an alliance starts that alliance. What can't be read stays empty and is counted, never guessed. */
   const words = t => String(t || '').replace(/\s+/g, ' ').trim();
-  function troopFrom(text) {
-    const m = words(text).match(/^(?:FC\s*(\d{1,2}))?[\s,.-]*T\s*(\d{1,2})$/i);
-    return m && +(m[1] || 0) <= 10 && +m[2] >= 1 && +m[2] <= 12 ? { fc: +(m[1] || 0), t: +m[2] } : null;
+  const NAMED = { helios: 11, exalted: 12 };
+  function troopFrom(text) { // "FC9 T11", also with its name as the page shows it: "FC9 T11 (Helios)"
+    const m = words(text).match(/^(?:FC\s*(\d{1,2}))?[\s,.-]*T\s*(\d{1,2})(?:\s*\(?(Helios|Exalted)\)?)?$/i);
+    return m && (!m[3] || NAMED[m[3].toLowerCase()] === +m[2]) && +(m[1] || 0) <= 10 && +m[2] >= 1 && +m[2] <= 12 ? { fc: +(m[1] || 0), t: +m[2] } : null;
   }
   const TIMES = { 'full battle': ['yes', '1111111111'], 'full time': ['yes', '1111111111'], full: ['yes', '1111111111'], 'first half': ['yes', HALVES.first], 'second half': ['yes', HALVES.second], 'last half': ['yes', HALVES.second], unsure: ['unsure', '0000000000'], "can't fight": ['no', '0000000000'], 'not available': ['no', '0000000000'] };
   function timesFrom(text) { const t = TIMES[words(text).toLowerCase()]; return t ? { answer: t[0], slots: t[1], word: '' } : { answer: '', slots: '0000000000', word: words(text).slice(0, 40) }; }

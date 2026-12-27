@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SHOTS = process.argv[2];
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.wasm': 'application/wasm' };
 const SIZES = { phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, small: { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, computer: { viewport: { width: 1280, height: 900 } } };
-const VIEWS = { time: 'Battle Time', chief: 'Chief Profile', troops: 'Troops', rally: 'Rally', account: 'Account', roster: 'Roster', insights: 'Insights', history: 'History', sheet: 'State Sheet', plan: 'Rally Plan', settings: 'Settings' };
+const VIEWS = { time: 'Battle Time', chief: 'Chief Profile', troops: 'Troops', account: 'Account', roster: 'Roster', insights: 'Insights', history: 'History', sheet: 'State Sheet', plan: 'Rally Plan', settings: 'Settings' };
 const problems = [];
 let checks = 0;
 const expect = (ok, what) => { checks += 1; if (!ok) problems.push(what); };
@@ -94,7 +94,7 @@ async function demo(browser, size) {
   await picture(page, f, `${size}-register`);
   await f.click('[data-act="demo"][data-v="900000004"]');
   await f.waitForSelector('.slot');
-  expect(await f.locator('#nav button').count() === 5, `${size}: a member sees more than the five member pages`);
+  expect(await f.locator('#nav button').count() === 4, `${size}: a member sees other pages than the four member pages`);
   await f.click('#nav [data-v="account"]');
   await f.locator('[data-act="leave"]').first().click();
   await f.click('[data-act="demo"][data-v="900000001"]');
@@ -108,13 +108,7 @@ async function demo(browser, size) {
   await f.click('[data-act="mode"][data-v="manual"]');
   await sound(f, `${size}, Chief Profile by hand`);
   await picture(page, f, `${size}-chief-manual`);
-  await go(f, 'rally');
-  await f.click('[data-act="wants"][data-v="lead"]');
-  await f.click('[data-act="leadHero"][data-v="edith"]');
-  await sound(f, `${size}, rally lead form`);
-  await picture(page, f, `${size}-rally-lead`);
-  await f.click('[data-act="mode"][data-v="manual"]');
-  await sound(f, `${size}, rally lead form by hand`);
+  expect(await f.locator('[data-v="rally"]').count() === 0, `${size}: the Rally page is back`);
   await go(f, 'plan');
   await f.locator('[data-put="lead"]').first().selectOption('0');
   await f.locator('[data-put="lead"]').nth(1).selectOption('2');
@@ -153,11 +147,10 @@ async function language(browser, size, lang) {
   await looks('register');
   await f.click('[data-act="demo"][data-v="900000004"]');
   await f.waitForSelector('.slot');
-  for (const v of ['time', 'chief', 'troops', 'rally', 'account']) {
+  for (const v of ['time', 'chief', 'troops', 'account']) {
     await go(f, v);
     await looks(v);
-    if (v !== 'chief' && v !== 'rally') continue;
-    if (v === 'rally') { await f.click('[data-act="wants"][data-v="lead"]'); await f.click('[data-act="leadHero"][data-v="edith"]'); }
+    if (v !== 'chief') continue;
     await f.click('[data-act="mode"][data-v="manual"]');
     await looks(`${v}-manual`);
   }
@@ -270,7 +263,7 @@ async function guests(browser) {
     const o = await open(browser, size);
     let seen = 0;
     await o.f.click('[data-act="demo"][data-v="900000001"]');
-    for (const v of ['time', 'chief', 'rally', 'account', 'roster']) {
+    for (const v of ['time', 'chief', 'account', 'roster']) {
       await go(o.f, v);
       for (let i = 0; i < 12; i += 1) {
         await o.page.waitForTimeout(250);
@@ -380,6 +373,32 @@ async function live(browser, backend) {
   only(await value('furnace'), 'fc8', 'sample profile, Furnace');
   for (const [p, g] of Object.entries({ helm: 'mythic-2-2', watch: 'mythic-2-3', coat: 'mythic-2-1', pants: 'mythic-2-2', ring: 'mythic-1-3', cane: 'mythic-2-3' })) only(await value(`gear.${p}`), g, `sample profile, ${p}`);
   for (const i of [0, 1, 2]) only(await value(`charms.helm.${i}`), '5', 'sample gear, charm');
+  /* Watch, Pants and Cane open their window at the right. The sample's window, moved there, has to give the same. */
+  expect(await value('charms.helm.0') === '5', 'the sample gear window gave no charms');
+  await f.locator('[data-all-charms]').selectOption('0');
+  await f.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    /* As on a whole screen, where the window is 668 of 920 wide */
+    const c = document.createElement('canvas');
+    c.width = 920;
+    c.height = 1636;
+    c.getContext('2d').drawImage(img, 221, 370, 668, 668 * img.naturalHeight / img.naturalWidth);
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise(done => c.toBlob(done))], 'right.png', { type: 'image/png' }));
+    const input = document.querySelector('[data-files="chief"]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, 'images/sample-gear.webp');
+  await done('Screenshots read: 1');
+  for (const i of [0, 1, 2]) expect(await value(`charms.helm.${i}`) === '5', `a window at the right gave charm ${i + 1} as ${await value(`charms.helm.${i}`)}`);
+  /* Gaps are marked and counted, but don't stop saving */
+  await box('charms.cane.2').selectOption('');
+  await box('gear.ring').selectOption('');
+  expect((await f.locator('#gaps').innerText()).startsWith('Still empty: Gear levels: 1 of 6, Charms: 1 of 18.'), `the gaps read ${await f.locator('#gaps').innerText()}`);
+  expect(await box('gear.ring').evaluate(el => getComputedStyle(el).borderTopStyle) === 'dashed' && await box('gear.coat').evaluate(el => getComputedStyle(el).borderTopStyle) === 'solid', 'the empty boxes are not marked');
+  await picture(page, f, 'live-gaps');
   await box('power').fill('lots');
   await press('Save my Chief Profile');
   await done('The city power is not clear');
@@ -400,21 +419,6 @@ async function live(browser, backend) {
   await box('troops.lan.t').selectOption('10');
   await press('Save my troops');
   await done('Saved. Thank you!');
-  await go(f, 'rally');
-  await f.click('[data-act="joiner"][data-v="norah"]');
-  await f.click('[data-act="wants"][data-v="lead"]');
-  await f.click('[data-act="mode"][data-v="manual"]');
-  await box('rally.report.infAtk').fill('2449,5%');
-  await box('rally.report.infDef').fill('many');
-  await press('Save');
-  await done('This value is not clear: Infantry, Defense.');
-  await box('rally.report.infDef').fill('1,900.5');
-  await f.click('[data-act="leadHero"][data-v="edith"]');
-  await box('rally.heroes.edith.stars').selectOption('5');
-  await press('Save');
-  await done('Saved. Thank you!');
-  const kept = backend.box.all_()[0].m.rally;
-  expect(kept.report.infAtk === 2449.5 && kept.report.infDef === 1900.5 && kept.heroes.edith.stars === 5 && kept.joiners[0] === 'norah', `the rally details were saved as ${JSON.stringify(kept)}`);
   /* Coming back on the same phone keeps the player signed in, with everything there */
   await page.reload();
   const g = page.frames()[1];

@@ -246,7 +246,7 @@
  "Choose another screenshot": "Escolher outro print",
  "Paste": "Colar",
  "Or drag it here, or press Ctrl+V.": "Ou arraste para cá, ou pressione Ctrl+V.",
- "Read on your device, never sent.": "Lido no seu aparelho, nunca enviado.",
+ "Your screenshot stays on your device. We only save the details you confirm.": "Sua captura fica no seu aparelho. Só salvamos os dados que você confirma.",
  "Filled in: {0}.": "Preenchido: {0}.",
  "Not found, please type: {0}.": "Não encontrado, digite: {0}.",
  "Or type it in yourself": "Ou digite você mesmo",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "Seu horário: {0}",
  "Castle battle: {0}": "Batalha do castelo: {0}",
- "Tap every half hour you can be online.": "Toque em cada meia hora em que você pode estar online."
+ "Tap every half hour you can be online.": "Toque em cada meia hora em que você pode estar online.",
+ "Gear levels: {0} of 6": "Níveis do equipamento: {0} de 6",
+ "Charms: {0} of 18": "Amuletos: {0} de 18",
+ "Still empty: {0}. You can save now and add the rest later.": "Ainda vazio: {0}. Você pode salvar agora e adicionar o resto depois.",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>Não é necessário.</b> Use as telas mostradas acima.",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Os níveis dos amuletos não aparecem nesta tela. No jogo, toque em cada uma das 6 peças e adicione uma captura de cada.",
+ "Please choose the missing ones.": "Escolha os que faltam.",
+ "Gear windows done: {0} of 6": "Janelas de equipamento prontas: {0} de 6"
 }

@@ -246,7 +246,7 @@
  "Choose another screenshot": "Başka ekran görüntüsü seç",
  "Paste": "Yapıştır",
  "Or drag it here, or press Ctrl+V.": "Ya da buraya sürükle veya Ctrl+V’ye bas.",
- "Read on your device, never sent.": "Cihazında okunur, asla gönderilmez.",
+ "Your screenshot stays on your device. We only save the details you confirm.": "Ekran görüntün cihazında kalır. Yalnızca onayladığın bilgileri kaydederiz.",
  "Filled in: {0}.": "Dolduruldu: {0}.",
  "Not found, please type: {0}.": "Bulunamadı, lütfen yaz: {0}.",
  "Or type it in yourself": "Ya da kendin yaz",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "Senin saatin: {0}",
  "Castle battle: {0}": "Kale savaşı: {0}",
- "Tap every half hour you can be online.": "Çevrimiçi olabileceğin her yarım saate dokun."
+ "Tap every half hour you can be online.": "Çevrimiçi olabileceğin her yarım saate dokun.",
+ "Gear levels: {0} of 6": "Ekipman seviyeleri: {0}/6",
+ "Charms: {0} of 18": "Tılsımlar: {0}/18",
+ "Still empty: {0}. You can save now and add the rest later.": "Hâlâ boş: {0}. Şimdi kaydedip kalanını sonra ekleyebilirsin.",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>Gerekli değil.</b> Lütfen yukarıda gösterilen ekranları kullan.",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Tılsım seviyeleri bu ekranda yok. Oyunda 6 parçanın her birine dokun ve her biri için bir ekran görüntüsü ekle.",
+ "Please choose the missing ones.": "Lütfen eksik olanları seç.",
+ "Gear windows done: {0} of 6": "Tamamlanan ekipman pencereleri: {0}/6"
 }

@@ -39,19 +39,8 @@
       });
       return m;
     });
-    /* Bonuses and heroes for some, more for those who offer to lead */
-    members.forEach((m, i) => {
-      if (!m.chief || i % 3 === 1) { m.rally = null; return; }
-      const lead = m.chief.fc === 10 && i % 2 === 0;
-      const some = (list, p) => list.filter(() => rnd() < p);
-      const stats = (types, low, wide, d) => Object.fromEntries(types.flatMap(t => root.Core.STATS.map(s => [t + s, Math.round((low + rnd() * wide) * 10 ** d) / 10 ** d])));
-      m.rally = { wants: lead ? 'lead' : '', joiners: some(root.Core.JOINER_HEROES.slice(0, 8), 0.4), heroes: {}, stats: {}, report: {}, powers: {}, other: '', from: 'auto', at: now };
-      if (!lead) return;
-      if (rnd() < 0.8) some(root.Core.LEAD_HEROES.slice(0, 7), 0.6).forEach(h => { m.rally.heroes[h] = { stars: pick([4, 5, 5]), widget: pick([3, 5, 8, 10]) }; });
-      if (rnd() < 0.5) m.rally.report = stats(['inf', 'lan', 'mrk'], 1700, 1200, 1);
-      if (rnd() < 0.85) { m.rally.stats = stats(['all', 'inf', 'lan', 'mrk'], 250, 200, 2); m.rally.powers = { hero: 50 + Math.round(rnd() * 300) / 10, gear: 20 + Math.round(rnd() * 150) / 10, pet: 18 + Math.round(rnd() * 120) / 10, tech: 35 + Math.round(rnd() * 100) / 10 }; }
-      m.troops = { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 11 }, mrk: { fc: 10, t: rnd() < 0.8 ? 11 : 10 }, from: 'auto', at: now };
-    });
+    /* A few with the highest troops */
+    members.forEach((m, i) => { if (m.chief && m.chief.fc === 10 && i % 2 === 0) m.troops = { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 11 }, mrk: { fc: 10, t: rnd() < 0.8 ? 11 : 10 }, from: 'auto', at: now }; });
     let plan = { date: battle, rev: 0, groups: null, by: '', at: '' };
     Object.assign(members[0], { role: 'admin' });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA' });

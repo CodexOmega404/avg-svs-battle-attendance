@@ -62,11 +62,11 @@
   const upper = t => t[0].toUpperCase() + t.slice(1);
   const GEAR = LADDER.flatMap(([q, t, ...list]) => list.map((pct, star) => ({ id: `${q}-${t}-${star}`, q, t, star, pct, label: `${upper(q)}${t ? ` T${t}` : ''}, ${star} ${star === 1 ? 'star' : 'stars'}` })));
   const gearOf = id => GEAR.find(g => g.id === id) || null;
-  /* The level behind a percentage. Steps between two stars count as the star already reached. */
+  /* The level behind a percentage, which has to fit the quality's name when that is known. Steps between two stars count as the star already reached. */
   function gearByPercent(pct, quality) {
     let hit = null;
     GEAR.forEach(g => { if (g.pct <= pct + 0.004) hit = g; });
-    return hit && hit.q === quality && pct <= 255.004 ? hit.id : null;
+    return hit && (!quality || hit.q === quality) && pct <= 255.004 ? hit.id : null;
   }
   /* Lethality and Health of a charm at each whole level, from wiki.wosforge.org */
   const CHARM = [0, 9, 12, 16, 19, 25, 30, 35, 40, 45, 50, 55, 64, 73, 82, 91, 100, 109, 118];
@@ -214,6 +214,24 @@
     const order = ['report', 'overview', 'none'];
     return list.map(lead).sort((a, b) => (sort === 'garrison' ? 0 : order.indexOf(a.source) - order.indexOf(b.source)) || (b[sort] || 0) - (a[sort] || 0) || byPower(a.m, b.m));
   }
+  /* What Chief Gear (Attack and Defense) and charms (Lethality and Health) give, as an average of the three troop types */
+  function kit(m) {
+    const { gear = {}, charms = {} } = m.chief || {};
+    const have = PIECES.map(p => gearOf(gear[p])).filter(Boolean);
+    const levels = PIECES.flatMap(p => charms[p] || []).filter(n => n !== null && n !== undefined);
+    return { pieces: have.length, levels: levels.length, gear: sum(have.map(g => g.pct)) / 3, charms: sum(levels.map(n => CHARM[n])) / 3 };
+  }
+  const troopsKnown = m => TYPES.every(k => m.troops && m.troops[k]);
+  /* Everybody, with a rank only where all that the order needs is known. The others follow, by city power. */
+  function candidates(list, by) {
+    const all = list.map(m => {
+      const k = kit(m);
+      const known = { kit: k.pieces === 6 && k.levels === 18, troops: troopsKnown(m), power: !!(m.chief && m.chief.power) }[by];
+      return { m, kit: k, known, best: TYPES.every(t => m.troops && m.troops[t] && m.troops[t].fc === 10 && m.troops[t].t >= 11), score: { kit: k.gear + k.charms, troops: troopScore(m), power: (m.chief && m.chief.power) || 0 }[by] };
+    }).sort((a, b) => b.known - a.known || (a.known ? b.score - a.score : 0) || byPower(a.m, b.m));
+    return all.map((x, i) => ({ ...x, rank: x.known ? all.findIndex(o => o.score === x.score) + 1 : 0 }));
+  }
+  const finds = (m, text) => { const word = text.trim().toLowerCase(); return !word || m.name.toLowerCase().includes(word) || (plain(word) && plain(m.name).includes(plain(word))) || m.id.includes(word) || m.tag.toLowerCase() === word; };
   /* Joiners fight at their own troop tier and Fire Crystal level. The tier counts first. */
   function troopScore(m) { const t = m.troops || {}; return sum(TYPES.map(k => (t[k] ? t[k].t * 11 + t[k].fc : 0))); }
   const comes = (m, i) => !!(m && m.a && m.a.answer === 'yes' && m.a.slots[i] === '1');
@@ -234,7 +252,6 @@
       if (over.includes('1')) warn.push(`More than ${MAX_JOINERS} joiners at ${spans(over, say)}. A rally holds 15 chiefs at most.`);
       const heroes = g.joiners.filter(j => j.hero);
       if (heroes.length < 4) warn.push(`${heroes.length} of 4 priority joiners have a hero.`);
-      heroes.filter(j => has(j.id) && !((has(j.id).rally || {}).joiners || []).includes(j.hero)).forEach(j => warn.push(`${name(j.id)} has not said they have ${HEROES[j.hero] || j.hero} with the first skill at level 5.`));
       g.joiners.filter(j => has(j.id) && !SLOTS.some(i => comes(has(j.id), i))).forEach(j => warn.push(`${name(j.id)} has no battle time.`));
     }
     [...new Set([...g.leads, ...g.joiners].map(x => x.id))].forEach(id => {
@@ -255,7 +272,7 @@
     const taken = new Set(groups.flatMap(o => [...o.leads, ...o.joiners].map(x => x.id)));
     const count = checkGroup(g, groups, new Map(list.map(m => [m.id, m]))).slots.map(s => s.joiners);
     const out = [];
-    list.filter(m => !taken.has(m.id) && troopScore(m) && !(m.rally && m.rally.wants === 'lead')).sort((a, b) => troopScore(b) - troopScore(a) || byPower(a, b)).forEach(m => {
+    list.filter(m => !taken.has(m.id) && troopScore(m)).sort((a, b) => troopScore(b) - troopScore(a) || byPower(a, b)).forEach(m => {
       const mine = SLOTS.filter(i => comes(m, i));
       if (!mine.length || mine.some(i => count[i] >= MAX_JOINERS)) return;
       mine.forEach(i => { count[i] += 1; });
@@ -310,7 +327,7 @@
     }).join('\t')).join('\n');
   }
 
-  const api = { SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, flexWord, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, flexWord, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

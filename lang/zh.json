@@ -246,7 +246,7 @@
  "Choose another screenshot": "选择另一张截图",
  "Paste": "粘贴",
  "Or drag it here, or press Ctrl+V.": "或拖到这里，或按 Ctrl+V。",
- "Read on your device, never sent.": "仅在你的设备上读取，绝不发送。",
+ "Your screenshot stays on your device. We only save the details you confirm.": "截图只留在你的设备上。我们只保存你确认过的信息。",
  "Filled in: {0}.": "已填写：{0}。",
  "Not found, please type: {0}.": "未找到，请手动输入：{0}。",
  "Or type it in yourself": "或自己输入",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "你的当地时间：{0}",
  "Castle battle: {0}": "城堡战：{0}",
- "Tap every half hour you can be online.": "点击你能在线的每个半小时。"
+ "Tap every half hour you can be online.": "点击你能在线的每个半小时。",
+ "Gear levels: {0} of 6": "装备等级：{0}/6",
+ "Charms: {0} of 18": "宝石：{0}/18",
+ "Still empty: {0}. You can save now and add the rest later.": "仍为空：{0}。你可以先保存，以后再补充。",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>不需要。</b>请使用上方所示的界面。",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "此界面不显示宝石等级。请在游戏中逐一点开 6 件装备，并为每件添加截图。",
+ "Please choose the missing ones.": "请自行选择缺少的部分。",
+ "Gear windows done: {0} of 6": "已完成的装备窗口：{0}/6"
 }

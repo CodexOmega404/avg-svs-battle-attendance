@@ -246,7 +246,7 @@
  "Choose another screenshot": "Choisir une autre capture",
  "Paste": "Coller",
  "Or drag it here, or press Ctrl+V.": "Ou glisse-la ici, ou appuie sur Ctrl+V.",
- "Read on your device, never sent.": "Lu sur ton appareil, jamais envoyé.",
+ "Your screenshot stays on your device. We only save the details you confirm.": "Ta capture reste sur ton appareil. Nous n’enregistrons que les informations que tu confirmes.",
  "Filled in: {0}.": "Rempli : {0}.",
  "Not found, please type: {0}.": "Introuvable, à saisir : {0}.",
  "Or type it in yourself": "Ou saisis-le toi-même",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "Ton heure : {0}",
  "Castle battle: {0}": "Bataille du château : {0}",
- "Tap every half hour you can be online.": "Touche chaque demi-heure où tu peux être en ligne."
+ "Tap every half hour you can be online.": "Touche chaque demi-heure où tu peux être en ligne.",
+ "Gear levels: {0} of 6": "Niveaux d’équipement : {0} sur 6",
+ "Charms: {0} of 18": "Talismans : {0} sur 18",
+ "Still empty: {0}. You can save now and add the rest later.": "Encore vide : {0}. Tu peux enregistrer maintenant et ajouter le reste plus tard.",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>Pas nécessaire.</b> Utilise les écrans montrés ci-dessus.",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Les niveaux des talismans ne sont pas sur cet écran. Dans le jeu, touche chacune des 6 pièces et ajoute une capture de chacune.",
+ "Please choose the missing ones.": "Choisis ceux qui manquent.",
+ "Gear windows done: {0} of 6": "Fenêtres d’équipement terminées : {0} sur 6"
 }

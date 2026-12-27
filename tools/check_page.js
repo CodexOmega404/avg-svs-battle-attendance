@@ -79,7 +79,7 @@ async function sound(f, where) {
     const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
     const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []);
     if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
-    if (/undefined|NaN|\[object|null/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null).{0,30}/)[0]}`);
+    if (/undefined|NaN|\[object|null|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null|=>).{0,30}/)[0]}`);
     return out;
   });
   checks += 1;
@@ -194,6 +194,7 @@ async function popup(page, f, size) {
   await again.locator('.look').click();
   const n = await f.locator('#popup .detail > .diff tbody tr').count();
   expect(n > 0 && n < 5 && (await f.locator('#popup .detail').innerText()).includes(`Check again: ${n} change`), `${size}: a second check shows ${n} rows`);
+  expect(/Battle time:\s+(Game Time: UTC\s\d\d:\d\d - \d\d:\d\d|Unsure|Can't fight|no answer yet)/.test(await f.locator('#popup .detail').innerText()), `${size}: a second check does not show the battle time: ${(await f.locator('#popup .detail').innerText()).slice(-300)}`);
   await f.click('#popup .kept summary');
   expect(await f.locator('#popup .kept tr').count() > 12 && await f.evaluate(() => { const b = document.querySelector('#popup .modal-body-scroll'); return b.scrollWidth <= b.clientWidth; }), `${size}: what is verified already does not open or does not fit`);
   await sound(f, `${size}, a second check`);

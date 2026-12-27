@@ -17,6 +17,7 @@
     /* Marks on their way to the Sheet: "date|id" -> { date, id, was: what the Sheet had, to: what it should have } */
     const wait = new Map();
     const past = [];
+    const news = new Map(); // players another admin has just marked, and when that came up here
     let sending = false;
     let timer = 0;
     let bell = 0;
@@ -156,6 +157,7 @@
         const out = await x.ask('mark', { date, marks: batch.map(b => ({ id: b.id, was: b.was, to: b.to })) });
         tries = 0;
         batch.forEach(b => { const w = wait.get(`${b.date}|${b.id}`); if (!w) return; if (out.missed.includes(b.id) || w.to === b.to) drop(b); else w.was = b.to; });
+        if (S.staff && able()) out.seen.forEach(s => { if (!batch.some(b => b.id === s.id) && now(date, s.id) !== s.seen) news.set(s.id, Date.now()); });
         if (S.staff && able()) S.staff.seen = S.staff.seen.filter(s => s.date !== date).concat(out.seen);
         const lost = S.staff ? out.missed.map(id => { const m = S.staff.members.find(y => y.id === id); const s = out.seen.find(y => y.id === id); return `${m ? m.name : id} is ${s ? `${MARK[s.seen].toLowerCase()}, says ${s.by}` : 'not marked, or was removed'}`; }) : [];
         G.bad = !!lost.length;
@@ -210,7 +212,8 @@
         <div class="card"><h3>Said they'd come, per half hour</h3><p class="muted">Only what players chose, battle by battle.</p><div class="scroll pinned"><table><thead><tr><th>Battle</th><th class="n">Said yes</th>${C.SLOTS.map(x.hourHead).join('')}</tr></thead><tbody>${down.map(b => `<tr><td>${esc(x.shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" ${shade(v / max)}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>` : '<div class="card"><p>No battle times yet.</p></div>'}`;
     }
 
-    const flip = (id, to) => { const d = day(); change(d, [[id, now(d, id) === to ? '' : to]]); };
+    /* A tap meant for an empty row must not take back what another admin marked in that same moment */
+    const flip = (id, to) => { const d = day(); if (Date.now() - (news.get(id) || 0) < 1200) return; change(d, [[id, now(d, id) === to ? '' : to]]); };
     const acts = {
       cTab: v => { G.tab = v; G.find = ''; G.show = 'all'; G.list = null; S.msg = null; x.draw(); },
       cGo: v => { G.date = v; acts.cTab('mark'); window.scrollTo(0, 0); },
@@ -227,7 +230,7 @@
     };
     document.addEventListener('input', e => { if (e.target.dataset && 'cfind' in e.target.dataset) { G.find = e.target.value; paint(true); } });
     document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.cset === 'date') { G.date = e.target.value; S.msg = null; x.draw(); } });
-    return { page: () => (admin() && G.tab === 'mark' ? marking() : overview()), acts, idle, busy: () => wait.size > 0 || sending, forget: () => { wait.clear(); past.length = 0; clearTimeout(timer); clearTimeout(bell); Object.assign(G, { tab: 'past', date: '', find: '', show: 'all', list: null, say: '', bad: false, open: '', more: false }); } };
+    return { page: () => (admin() && G.tab === 'mark' ? marking() : overview()), acts, idle, busy: () => wait.size > 0 || sending, forget: () => { wait.clear(); news.clear(); past.length = 0; clearTimeout(timer); clearTimeout(bell); Object.assign(G, { tab: 'past', date: '', find: '', show: 'all', list: null, say: '', bad: false, open: '', more: false }); } };
   }
   root.Came = { create };
 }(self));

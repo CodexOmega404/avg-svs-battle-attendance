@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live | demo | guests | languages]   (without a part: all of them; needs Playwright)
+   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages]   (without a part: all of them; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
 const fs = require('fs');
@@ -36,13 +36,14 @@ const server = http.createServer((req, res) => {
 });
 
 const CALENDAR = 'https://codexomega404.github.io/2931-wos-event-resource-guide/data/calendar.json'; // the turtle's dates
-async function open(browser, size, live, lang = 'en', first = false) {
+async function open(browser, size, live, lang = 'en', first = false, at = 0) {
   const context = await browser.newContext({ ...SIZES[size], timezoneId: 'Asia/Manila', locale: first ? lang : 'en-US' });
   await context.route(url => !['localhost', '127.0.0.1'].includes(url.hostname) && !/^fonts\./.test(url.hostname), route => { problems.push(`${size}: the page asked for ${route.request().url()}`); return route.abort(); });
   await context.route(url => url.href.startsWith(CALENDAR), route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { runs: [{ id: 'svsprep', start: '2026-12-28', end: '2027-01-01' }, { id: 'svsbattle', start: '2027-01-02', end: '2027-01-02' }] } }));
   if (!first) await context.addInitScript(code => { try { if (window.top !== window && !localStorage.getItem('wos_resource_event_stacker_lang_v1')) localStorage.setItem('wos_resource_event_stacker_lang_v1', code); } catch (e) { /* the outer page */ } }, lang);
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
+  if (at) await page.clock.install({ time: at });
   page.on('pageerror', e => problems.push(`${size}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.|ERR_|Estimating resolution|Detected \d+ diacritics|Clipboard API has been blocked/.test(m.text() + m.location().url)) problems.push(`${size}: ${m.text()}`); });
   page.on('response', r => { if (r.status() >= 400) problems.push(`${size}: ${r.status()} for ${r.url()}`); });
@@ -157,6 +158,28 @@ async function table(page, f, size) {
   await f.click('.rhead [data-act="savePlan"]');
   await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
   await sound(f, `${size}, roster`);
+  /* On a phone, Chief Gear is wider than what shows beside the names: while 100 pixels of it show, its heading and its filter do too */
+  if (size !== 'computer') {
+    const hidden = await f.evaluate(() => {
+      const grid = document.querySelector('#grid');
+      const names = grid.querySelector('thead .nm').getBoundingClientRect().right;
+      const cells = [...grid.querySelectorAll('thead tr')].map(tr => tr.children[[...grid.querySelector('thead tr').children].findIndex(th => /Chief Gear/.test(th.innerText))]);
+      const was = grid.scrollLeft;
+      const bad = [];
+      for (let left = 0; left <= grid.scrollWidth - grid.clientWidth; left += 10) {
+        grid.scrollLeft = left;
+        for (const c of cells) {
+          const words = document.createRange();
+          words.selectNodeContents(c.firstElementChild);
+          const from = (c.querySelector('select') || words).getBoundingClientRect().left;
+          if (c.getBoundingClientRect().right - names >= 100 && from < names - 1) bad.push(`${c.tagName} at ${left}`);
+        }
+      }
+      grid.scrollLeft = was;
+      return bad;
+    });
+    expect(!hidden.length, `${size}, roster: the names cover the heading or the filter of Chief Gear: ${hidden.slice(0, 3).join(', ')}`);
+  }
   /* Tier and stars are on every gear picture, whole and apart from each other */
   const levels = await f.evaluate(() => [...document.querySelectorAll('#grid .gears .gi')].map(g => {
     const box = g.getBoundingClientRect();
@@ -636,7 +659,7 @@ async function live(browser, backend) {
   /* The picture follows the level */
   const icon = async () => f.locator('[data-icon="coat"]').evaluate(el => `${getComputedStyle(el).getPropertyValue('--r')}|${el.textContent}`);
   const kept = await value('gear.coat');
-  for (const [id, want] of [['', '5|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-6-3', '4|T6★★★']]) {
+  for (const [id, want] of [['', '7|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-0-0', '4|'], ['legendary-3-3', '4|T3★★★'], ['legendary-4-0', '5|T4'], ['legendary-5-1', '6|T5★'], ['legendary-6-3', '6|T6★★★']]) {
     await box('gear.coat').selectOption(id);
     expect(await icon() === want, `the picture for ${id || 'no level'} is ${await icon()}`);
   }
@@ -782,7 +805,7 @@ async function live(browser, backend) {
   expect(await h.locator('.person').count() === 2, 'the admin does not see both players');
   await h.locator('.person', { hasText: 'Snow' }).click();
   expect((await h.locator('.detail').innerText()).includes('Legendary T6, ★★★'), 'the gear is missing in the details');
-  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 576; }), 'the gear pictures are missing in the roster');
+  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear-looks.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 768; }), 'the gear pictures are missing in the roster');
   const row = who => h.locator('#grid tr[data-id]', { hasText: who });
   const line = await row('Snow').innerText();
   expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);
@@ -962,6 +985,156 @@ async function reloads(o) {
   expect(await f.evaluate(() => !localStorage.getItem('svs-tracker-session') && !localStorage.getItem('svs-tracker-seen')), 'an ended sign-in leaves something behind');
 }
 
+/* Who came: the battle starts, two admins mark, the connection fails, the Sheet's script is an old one, and who may see it */
+async function came(browser) {
+  const DAY = '2027-01-02';
+  const T = t => Date.parse(`${DAY}T${t}Z`);
+  const backend = fake.create();
+  const service = await fake.serve(backend, 0);
+  const before = backendUrl;
+  backendUrl = `http://localhost:${service.address().port}/`;
+  backend.clock.now = T('11:50:00');
+  const PIN = '481516';
+  const token = {};
+  const add = (id, name, tag, slots, answer = 'yes') => {
+    token[name] = backend.call({ action: 'register', id, name, tag, rank: 'R3', pin: PIN }).token;
+    if (slots !== undefined) backend.call({ action: 'saveBattle', token: token[name], date: DAY, answer, slots });
+  };
+  add('100001', 'Boss', 'AAA', '1111111111'); add('100002', 'Second', 'AAA'); add('100003', 'Rep', 'BBB', '1111100000'); add('100004', 'Planner', 'BBB', '0000000000', 'no');
+  ['Ember', 'Rook', 'Wren'].forEach((n, i) => add(`10001${i}`, n, 'AAA', '1111111111')); add('100020', '<i>Lark</i>', 'BBB', '0000011111'); add('100021', 'Flint', 'BBB', '0000000000', 'unsure'); add('100022', 'Onyx', 'BBB');
+  backend.admin('100001');
+  [['100002', 'admin'], ['100003', 'rep'], ['100004', 'planner']].forEach(([id, role]) => backend.call({ action: 'setRole', token: token.Boss, id, role, roleTag: 'BBB' }));
+  const sheet = () => Object.fromEntries(backend.call({ action: 'list', token: token.Boss }).seen.map(s => [backend.box.find_(s.id).m.name, s.seen]));
+  const second = (id, was, to) => backend.call({ action: 'mark', token: token.Second, date: DAY, marks: [{ id, was, to }] });
+  const enter = async (size, id) => {
+    const o = await open(browser, size, true, 'en', false, T('11:59:50'));
+    await o.f.locator('[data-bind="id"]').fill(id);
+    await o.f.locator('[data-bind="pin"]').fill(PIN);
+    await o.f.locator('main .btn.main').click();
+    await o.f.waitForSelector('.slot');
+    await go(o.f, 'history');
+    return o;
+  };
+  const flat = v => JSON.stringify(Array.isArray(v) || typeof v !== 'object' ? v : Object.entries(v).sort());
+  const same = (got, want, what) => expect(flat(got) === flat(want), `came: ${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`);
+  const o = await enter('phone', '100001');
+  const { f, page, context } = o;
+  const box = name => f.locator('.cm', { hasText: name });
+  const text = sel => f.locator(sel).innerText().then(t => t.replace(/\s+/g, ' ').trim());
+  const says = (sel, t) => f.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some(e => e.innerText.replace(/\s+/g, ' ').includes(w)), [sel, t]);
+  const saved = async () => { await f.waitForFunction(() => !window.Tracker.unsaved()); await says('#csay', 'Saved ✓'); };
+  /* Before the battle */
+  await says('.bt', 'The battle has not started.');
+  expect(!await f.locator('.bts, [data-act="cGo"]').count(), 'came: numbers or marking before the battle');
+  await f.click('[data-act="cTab"][data-v="mark"]');
+  await says('.note', 'Marking opens when the battle starts: 2 Jan 2027, UTC 12:00 · Your time: Sat 8:00 PM');
+  expect(await f.locator('.cm button:not([disabled])').count() === 0, 'came: a player can be marked before the battle');
+  await sound(f, 'came, before the battle'); await clocks(f, 'came, before the battle');
+  await picture(page, f, 'came-before');
+  /* It opens by itself */
+  backend.clock.now = T('12:00:10');
+  await page.clock.fastForward(20000);
+  await f.waitForSelector('.cm-yes:not([disabled])');
+  same(await f.locator('.cm b').allInnerTexts(), ['Boss', 'Ember', 'Rook', 'Wren', 'Second', '<i>Lark</i>', 'Rep', 'Flint', 'Onyx', 'Planner'], 'the order');
+  await box('Ember').locator('.cm-yes').click();
+  await saved();
+  same(sheet(), { Ember: 'yes' }, 'one mark');
+  /* The second admin's marks come with the next save, and theirs count when they were faster */
+  second('100011', '', 'no'); second('100012', '', 'yes');
+  await box('Lark').locator('.cm-yes').click();
+  await saved();
+  await says('.cm.no', 'not seen, says Second');
+  await box('Wren').locator('.cm-yes').click(); // meant to mark, in the moment Second's mark came up: does nothing
+  expect(await box('Wren').evaluate(e => e.classList.contains('yes')), 'came: a tap took back what another admin had just marked');
+  await page.clock.runFor(1500);
+  await box('Wren').locator('.cm-yes').click(); // now on purpose
+  await saved();
+  same(sheet(), { Ember: 'yes', Rook: 'no', '<i>Lark</i>': 'yes' }, 'marks of two admins');
+  second('100021', '', 'no');
+  await box('Flint').locator('.cm-yes').click();
+  await says('#csay', 'Another admin was faster, so yours was not saved: Flint is not seen, says Second.');
+  expect(await box('Flint').evaluate(e => e.classList.contains('no')) && sheet().Flint === 'no', 'came: the faster admin lost their mark');
+  await sound(f, 'came, a clash');
+  /* No connection */
+  let down = true;
+  let old = false;
+  const where = url => url.href.startsWith(backendUrl);
+  await context.route(where, async r => {
+    if (down && /"mark"/.test(r.request().postData() || '')) return r.abort();
+    if (!old) return r.continue();
+    const res = await r.fetch();
+    return r.fulfill({ response: res, body: (await res.text()).replace(/"seen":\[[^\]]*\],/, '') });
+  });
+  await box('Onyx').locator('.cm-yes').click();
+  await page.clock.runFor(30000);
+  await says('#csay', 'Not saved yet');
+  expect(await box('Onyx').evaluate(e => e.classList.contains('late')) && await f.evaluate(() => window.Tracker.unsaved()), 'came: a mark that is not saved got lost');
+  await sound(f, 'came, no connection');
+  await picture(page, f, 'came-offline');
+  down = false;
+  await f.click('[data-act="cAgain"]');
+  await saved();
+  expect(sheet().Onyx === 'yes', 'came: trying again did not save');
+  /* All that are left, and back. Rows stay where they are while somebody marks. */
+  await f.click('[data-act="cShow"][data-v="todo"]');
+  same(await f.locator('.cm b').allInnerTexts(), ['Boss', 'Wren', 'Second', 'Rep', 'Planner'], 'not marked');
+  await box('Boss').locator('.cm-yes').click();
+  await saved();
+  expect(await f.locator('.cm').count() === 5, 'came: a marked row jumped away');
+  await f.click('[data-act="cMany"][data-v="no"]');
+  await saved();
+  same(sheet(), { Ember: 'yes', Rook: 'no', '<i>Lark</i>': 'yes', Flint: 'no', Onyx: 'yes', Boss: 'yes', Wren: 'no', Second: 'no', Rep: 'no', Planner: 'no' }, 'all that were left');
+  second('100012', 'no', 'yes');
+  await box('Rep').locator('.cm-yes').click(); // brings Second's change along
+  await saved();
+  await f.click('[data-act="cUndo"]'); await saved();
+  await f.click('[data-act="cUndo"]');
+  await f.waitForFunction(() => !window.Tracker.unsaved());
+  same(sheet(), { Ember: 'yes', Rook: 'no', '<i>Lark</i>': 'yes', Flint: 'no', Onyx: 'yes', Boss: 'yes', Wren: 'yes' }, 'undone, but not what another admin chose since');
+  await f.fill('[data-cfind]', 'rook');
+  expect(await f.locator('.cm').count() === 0, 'came: search and filter do not work together');
+  await f.click('[data-act="cAll"]');
+  await f.fill('[data-cfind]', 'rook');
+  same(await f.locator('.cm b').allInnerTexts(), ['Rook'], 'search');
+  expect(await f.evaluate(() => document.activeElement.matches('[data-cfind]')), 'came: the search box loses the keyboard');
+  await f.fill('[data-cfind]', '');
+  await picture(page, f, 'came-marking');
+  /* History keeps what players said and what admins saw apart */
+  await f.click('[data-act="cTab"][data-v="past"]');
+  same(await f.locator('.btn-n').allInnerTexts().then(l => l.map(t => +t.match(/\d+/)[0])), [4, 1, 1, 1], 'the four numbers');
+  await f.click('.btn-n.gone');
+  same(await text('.who'), 'AAA Rook', 'said yes, not seen');
+  await f.click('.btn-n.extra');
+  same(await text('.who'), 'BBB Onyx', 'came without saying so');
+  await says('.card', 'This needs at least two battles with marks. So far there is one.');
+  await sound(f, 'came, history'); await clocks(f, 'came, history');
+  await picture(page, f, 'came-history');
+  /* A removed player */
+  backend.call({ action: 'remove', token: token.Second, id: '100011' });
+  await f.click('[data-act="reload"]');
+  await f.waitForFunction(() => document.querySelector('.btn-n.gone b').textContent === '0');
+  /* The script from before the marks: said plainly, and only what players said is shown */
+  old = true;
+  await f.click('[data-act="reload"]');
+  await says('.note', 'still runs an older version');
+  await says('.bt', 'Nobody has marked who came, so this is only what players said.');
+  await f.click('[data-act="cTab"][data-v="mark"]');
+  expect(await f.locator('.cm').count() > 0 && await f.locator('.cm button:not([disabled])').count() === 0, 'came: an older script is offered marks it cannot save');
+  await sound(f, 'came, an older script');
+  await context.close();
+  /* Representatives and planners see the numbers, nobody else marks, and members have no History at all */
+  for (const [id, want] of [['100003', [1, 0, 1, 1]], ['100004', [4, 0, 1, 1]]]) {
+    const p = await enter('small', id);
+    await p.f.waitForSelector('.btn-n');
+    same(await p.f.locator('.btn-n').allInnerTexts().then(l => l.map(t => +t.match(/\d+/)[0])), want, `the numbers of ${id}`);
+    expect(!await p.f.locator('[data-act="cTab"], [data-act="cGo"], .cm').count(), `came: ${id} can mark`);
+    await sound(p.f, `came, ${id}`);
+    await p.context.close();
+  }
+  backendUrl = before;
+  service.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   await new Promise(done => server.listen(0, done));
@@ -971,6 +1144,7 @@ async function reloads(o) {
   const browser = await chromium.launch();
   const part = name => !process.argv[3] || process.argv[3] === name;
   await Promise.all([...(part('demo') ? Object.keys(SIZES) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
+  if (part('came')) await came(browser).catch(e => problems.push(`came: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
   if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
   if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
   await browser.close();

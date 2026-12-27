@@ -85,8 +85,8 @@
         ['power', 'Power', ''], ['fc', 'Furnace', pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', 'Other']]), 'All')],
         ['gear', 'Chief Gear', pick('gear', [['all', 'Gear and charms complete'], ['part', 'Something missing']], 'All')], ['check', 'Check', pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, v[0]]), 'All')]];
       const arrow = k => (G.sort === k ? (G.down ? ' ▲' : ' ▼') : '');
-      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${t}${arrow(k)}</button></th>`).join('')}</tr>
-        <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : ''}">${f}</td>`).join('')}</tr></thead>`;
+      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : k === 'gear' ? 'wide' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${t}${arrow(k)}</button></th>`).join('')}</tr>
+        <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : k === 'gear' ? 'wide' : ''}">${f}</td>`).join('')}</tr></thead>`;
     }
     function body(list) {
       if (!list.length) return `<tbody><tr><td colspan="10"><p class="stay" style="padding:18px">Nobody matches the filters. ${btn('rAll', 'Show everyone', '', 'link')}</p></td></tr></tbody>`;

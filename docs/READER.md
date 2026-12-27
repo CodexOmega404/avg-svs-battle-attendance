@@ -54,6 +54,8 @@ Gear percentages come from outof.games, charm percentages from wiki.wosforge.org
 
 ## Pictures of gear and Fire Crystal levels
 
-`images/gear.webp` has six columns (Helm, Watch, Coat, Pants, Ring, Cane) and six rows: Uncommon, Rare, Epic, Mythic, a plain shape for Legendary, and the empty shape. They come from the game's Gear Guide. The page draws the T and the stars itself. In the Gear Guide of a chief who doesn't own them, a padlock covers every Legendary piece, so clean pictures are still needed: one set for Legendary to T3, one for T4, one for T5 and T6.
+`images/gear-looks.webp` has six columns (Helm, Watch, Coat, Pants, Ring, Cane) and eight rows: Uncommon, Rare, Epic, Mythic, Legendary to T3, Legendary T4, Legendary T5 and T6, and the empty shape. The page draws the T and the stars itself. The reader doesn't use these pictures.
+
+The pictures come from the game's Gear Guide. There, a padlock covers the middle of every piece that the chief doesn't own. For Legendary to T3 and for the T5 and T6 Helm, Watch, Pants and Cane, the middle comes from the Chief Profile. For all six T4 pieces and the T5 and T6 Coat and Ring it is **redrawn by hand**, until a Chief Profile with those pieces is at hand. A new sheet needs a new file name, because the style sheet and the picture are cached apart.
 
 `images/fire-crystal.webp` has FC1 to FC10 in a row.

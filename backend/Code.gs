@@ -10,7 +10,7 @@
  *   Rally Plan   who leads and joins which group, for reading
  *   Log          who verified, sent back, reset or removed what
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
- * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows.
+ * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
  */
 var DAY = 86400000;
 var BATTLE_DAY = Date.UTC(2027, 0, 2); // one SvS battle day; the next ones follow every 28 days

@@ -183,7 +183,8 @@
   /* An open pop-up covers the page, so what there is to say stands in the pop-up then */
   const message = inside => (S.msg && !!S.open === !!inside ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
   const strip = slots => `<span class="strip" role="img" aria-label="${esc((slots.includes('1') ? times(slots) : '') || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
-  const checkPill = m => (m.manual ? '<span class="pill">Added by hand</span>' : m.check ? (m.check.result === 'ok' ? '<span class="pill ok">✓ Verified</span>' : '<span class="pill fix">To fix</span>') : '<span class="pill">Not checked</span>');
+  const CHECKS = { none: ['', 'Not checked'], again: ['again', 'Changed, check again'], fix: ['fix', 'To fix'], ok: ['ok', '✓ Verified'] };
+  const checkPill = m => { const [cls, text] = m.manual ? ['', 'Added by hand'] : CHECKS[C.checkOf(m)]; return `<span class="pill ${cls}">${text}</span>`; };
   const answerFor = date => S.data.battles.find(b => b.date === date);
 
   const planner = () => !!S.data && ['admin', 'planner'].includes(S.data.me.role);
@@ -527,7 +528,7 @@
       <label class="f" style="max-width:260px">${T`Set all 18 charms at once`}<select data-all-charms>${options(charm, '', T`Choose a level`)}</select></label>
       ${message()}<p id="gaps" class="note" role="status"${chiefGaps() ? '' : ' hidden'}>${esc(chiefGaps())}</p><div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div></div>`;
   }
-  const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? T`Verified by your representative.` : T`Your representative asked for a fix.`) : T`Not checked by your representative yet.`; };
+  const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? T`Verified by your representative.` : T`Your representative asked for a fix.`) : S.data.me.verified ? T`You changed something after it was verified. Your representative only has to check what is new.` : T`Not checked by your representative yet.`; };
   const typeName = k => TROOPS.find(([t]) => t === k)[1];
   /* Puts everything the Troops Preview screenshots showed into the form: the highest troop of each type, the others below it.
      Two screenshots of one long list overlap, so a troop seen twice counts once, with the newer number. */
@@ -828,7 +829,7 @@
   async function getStaff() {
     await came.idle();
     const out = await ask('list', {});
-    S.staff = { members: out.members, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, words: out.words || {}, seen: out.seen || null };
+    S.staff = { members: out.members, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, words: out.words || {}, seen: out.seen || null };
     if (out.plan && !(S.plan && S.plan.dirty)) S.plan = { ...out.plan, groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), dirty: false };
     if (S.plan) { S.plan.texts = S.plan.texts || {}; table.again(); }
     S.data.battle = out.battle;
@@ -855,6 +856,31 @@
     return (c ? [!c.power && 'City power', !c.fc && !c.level && 'Furnace level', many(C.PIECES.filter(p => !c.gear[p]).length, 'gear level'), many(18 - known, 'charm')] : ['Chief Profile']).concat(!m.troops && 'Troops').filter(Boolean).join(', ');
   }
   const SOURCE = { auto: 'read from screenshots', mixed: 'partly read from screenshots, partly by hand', manual: 'typed by hand' };
+  /* One detail of a player, as in C.sinceVerified. `other` is the value beside it: what differs in the charms stands out. */
+  function factHtml(f, v, other) {
+    if (v === null || v === undefined || v === '') return '–';
+    const troop = ([fc, t, n]) => `${troopTag({ fc, t })}${n === null ? '' : ` · ${C.countText(n)}`}`;
+    if (f.k === 'power') return C.power(v);
+    if (f.k === 'furnace') return v[0] ? fcIcon(v[0]) : `Level ${v[1]}`;
+    if (f.k === 'troop') return troop(v);
+    if (f.k === 'more') return v.map(x => { const [k, fc, t, n] = x.split(' '); return `${typeName(k)} ${troop([+fc, +t, +n])}`; }).join('<br>');
+    if (f.k === 'gear') return `<span class="glv">${gearIcon(f.of, v)}<span>${esc(C.gearOf(v).label)}</span></span>`;
+    if (f.k === 'charms') return v.map((n, i) => { const t = n === null ? '–' : n; return other && other[i] !== n ? `<b>${t}</b>` : t; }).join(' / ');
+    if (f.k === 'rally') return 'Changed';
+    return esc(v);
+  }
+  const by = c => `${esc(c.by)}, ${esc(shortDate(c.at.slice(0, 10)))}`;
+  const askedNote = m => (m.asked && !m.check ? `<div class="note bad"><b>${esc(m.asked.by)} had asked them to fix:</b> ${esc(m.asked.note)}<br>They saved again since. Look at this too.</div>` : '');
+  /* Verified once, and something is new since: the new beside the old, and the rest folded away */
+  function changes(m) {
+    const { fresh, rest } = C.sinceVerified(m);
+    const n = fresh.length;
+    return {
+      top: `<div class="note"><b>${m.check ? 'New since the last check' : 'Check again'}${n ? `: ${n} ${n === 1 ? 'change' : 'changes'}` : ''}.</b> ${n ? 'Everything else is already verified' : 'Nothing here differs from what was verified'} (${by(m.verified)}).</div>
+        ${n ? `<table class="diff"><thead><tr><th>What</th><th>Verified</th><th>New</th></tr></thead><tbody>${fresh.map(f => `<tr><th scope="row">${esc(f.label)}</th><td>${factHtml(f, f.k === 'rally' ? null : f.was)}</td><td class="new">${factHtml(f, f.v, f.was)}</td></tr>`).join('')}</tbody></table>` : ''}`,
+      rest: rest.length ? `<details class="kept"><summary>Already verified: ${rest.length} ${rest.length === 1 ? 'detail' : 'details'}</summary><table class="diff"><tbody>${rest.map(f => `<tr><th scope="row">${esc(f.label)}</th><td>${factHtml(f, f.v)}</td></tr>`).join('')}</tbody></table></details>` : ''
+    };
+  }
   function detail(m) {
     if (m.manual) return table.card(m);
     const c = m.chief;
@@ -864,14 +890,19 @@
     const self = m.id === S.data.me.id;
     const f = S.act && S.act.id === m.id ? S.act : {};
     const gears = c ? `<div class="scroll"><table><thead><tr><th>Gear</th><th>Level</th><th>Charms</th></tr></thead><tbody>${C.PIECES.map(p => `<tr><td>${C.PIECE[p].name}</td><td><span class="glv">${gearIcon(p, c.gear[p])}${c.gear[p] ? esc(C.gearOf(c.gear[p]).label) : '–'}</span></td><td>${(c.charms[p] || []).map(n => (n === null ? '–' : n)).join(' / ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
-    return `<div class="detail"><div class="muted">Account ID ${esc(m.id)} · registered ${esc(shortDate(m.at.slice(0, 10)))}</div>
-      <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? esc(times(m.a.slots)) : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
-      ${m.shift === 'no' ? '' : `<div class="wordrow"><b>Availability in the sheet:</b> <span>${wordBox(m) || '–'}</span></div>`}
-      <div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${troopTag(t[k])}${t[k] && t[k].n !== undefined ? ` · ${C.countText(t[k].n)}` : ''}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
+    const state = C.checkOf(m);
+    const again = m.verified && state !== 'ok' ? changes(m) : null;
+    const when = `<div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? esc(times(m.a.slots)) : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
+      ${m.shift === 'no' ? '' : `<div class="wordrow"><b>Availability in the sheet:</b> <span>${wordBox(m) || '–'}</span></div>`}`;
+    const what = `<div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${troopTag(t[k])}${t[k] && t[k].n !== undefined ? ` · ${C.countText(t[k].n)}` : ''}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
       ${t && t.more ? `<div><b>Other troops:</b> ${t.more.map(v => `${typeName(v.k)} ${troopTag(v)} · ${C.countText(v.n)}`).join(', ')}</div>` : ''}
       <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? fcIcon(c.fc) : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${gears}
-      ${RALLY_PAGE && m.rally ? `<div><b>Rally:</b> ${m.rally.wants === 'lead' ? 'offers to lead' : m.rally.wants === 'join' ? 'prefers to join' : 'no preference'}${m.rally.joiners.length ? ` · joiner heroes: ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}${heroText(m.rally) ? ` · lead heroes: ${esc(heroText(m.rally))}` : ''} <span class="muted">(${SOURCE[m.rally.from]})</span></div>${rallyNumbers(m.rally)}` : ''}
-      ${m.check ? `<div class="note ${m.check.result === 'ok' ? 'good' : 'bad'}">${m.check.result === 'ok' ? 'Verified' : `To fix: ${esc(m.check.note)}`} · ${esc(m.check.by)}, ${esc(shortDate(m.check.at.slice(0, 10)))}</div>` : ''}
+      ${RALLY_PAGE && m.rally ? `<div><b>Rally:</b> ${m.rally.wants === 'lead' ? 'offers to lead' : m.rally.wants === 'join' ? 'prefers to join' : 'no preference'}${m.rally.joiners.length ? ` · joiner heroes: ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}${heroText(m.rally) ? ` · lead heroes: ${esc(heroText(m.rally))}` : ''} <span class="muted">(${SOURCE[m.rally.from]})</span></div>${rallyNumbers(m.rally)}` : ''}`;
+    const verdict = m.check ? `<div class="note ${m.check.result === 'ok' ? 'good' : 'bad'}">${m.check.result === 'ok' ? 'Verified' : `To fix: ${esc(m.check.note)}`} · ${by(m.check)}</div>` : askedNote(m);
+    const id = `<div class="muted">Account ID ${esc(m.id)} · registered ${esc(shortDate(m.at.slice(0, 10)))}</div>`;
+    /* A script from before this can't tell a first check from a later one, so then nothing is said */
+    const first = state === 'none' && S.staff.rechecks ? `<div class="note"><b>First check.</b> ${c || t ? 'The tracker has no earlier check of this player, so please look at everything.' : 'There is nothing to verify yet: no Chief Profile and no troops.'}</div>` : '';
+    return `<div class="detail">${again ? `${id}${again.top}${verdict}` : `${id}${first}${when}${what}${verdict}`}
       ${message(true)}${!mine ? '<p class="muted">You can look at other alliances, but only their own representative can verify them.</p>' : `
       ${f.kind === 'fix' ? `<label class="f">What should they fix?<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', 'Send', `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
         : f.kind === 'pin' ? (f.pin ? `<div class="note good">New PIN for ${esc(m.name)}: <div class="pin">${esc(f.pin)}</div>Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.</div>` : `<div class="note"><b>Check first that you are talking to the real player.</b> Ask them in the game, not outside it. Their old PIN stops working.</div><div class="row">${btn('resetPin', 'Reset the PIN', `data-id="${m.id}"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`)
@@ -879,7 +910,7 @@
         : f.kind === 'role' ? `<div class="note"><b>Ask ${esc(m.name)} in the game first whether they registered here themselves.</b> The tracker cannot prove who registered an Account ID.</div>
           <div class="fields"><label class="f">Role<select data-role>${options([['', 'Member'], ['rep', 'Alliance representative'], ['planner', 'State planner: sees all, plans rallies'], ['admin', 'Admin, can do everything']], m.role)}</select></label><label class="f">Represents<input data-roletag maxlength="3" value="${esc(m.roleTag || m.tag)}"></label></div>
           <label class="check"><input type="checkbox" data-sure> I confirmed it with them in the game</label><div class="row">${btn('setRole', 'Save the role', `data-id="${m.id}"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
-        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', 'Take back', `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', '✓ Verify', `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', 'Ask to fix', `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', 'Reset PIN', `data-id="${m.id}" data-v="pin"`) + btn('staffAct', 'Remove', `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', 'Change role', `data-id="${m.id}" data-v="role"`) : ''}</div>`}`}</div>`;
+        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', 'Take back', `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', state === 'again' ? '✓ Verify the changes' : '✓ Verify', `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', 'Ask to fix', `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', 'Reset PIN', `data-id="${m.id}" data-v="pin"`) + btn('staffAct', 'Remove', `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', 'Change role', `data-id="${m.id}" data-v="role"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${when}` : ''}</div>`;
   }
 
   /* The Roster itself is in roster.js */
@@ -1072,7 +1103,7 @@
           <div class="row nums"><span>Chief Gear <b>${kit.pieces === 6 ? pct(kit.gear) : '–'}</b></span><span>Charms <b>${kit.levels === 18 ? pct(kit.charms) : '–'}</b></span><span>City power <b>${C.power(m.chief && m.chief.power)}</b></span>${m.chief && m.chief.fc ? `<span>Furnace ${fcIcon(m.chief.fc)}</span>` : ''}</div>
           <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(times(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
           <div><b>Troops:</b> ${m.troops ? TROOPS.map(([k, n]) => `${n} ${troopTag(m.troops[k])}`).join(', ') : '–'}</div>
-          ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : '<div class="muted">Not verified by a representative yet.</div>'}
+          ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : `<div class="muted">${C.checkOf(m) === 'again' ? 'Changed since a representative verified them.' : 'Not verified by a representative yet.'}</div>`}
           <div class="fields"><label class="f">${now ? esc(now) : 'Not in the plan'}${toGroup('lead', m)}</label></div></div>`;
       }).join('') || '<div class="card"><p>Nobody matches this.</p></div>'}
       ${all.length > few.length ? `<div class="row">${btn('setup', `Show all ${all.length}`, 'data-v="all"')}</div>` : ''}

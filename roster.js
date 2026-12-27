@@ -105,7 +105,7 @@
           tagNow = t;
           const mine = list.filter(y => y.tag.toUpperCase() === t);
           const powers = mine.map(y => y.chief && y.chief.power).filter(Boolean);
-          head = `<tr class="band"><td colspan="10"><span class="stay"><b>${esc(t)}</b> · ${players(mine.length)}${powers.length ? ` · ${T`average power ${C.power(powers.reduce((a, b) => a + b, 0) / powers.length)}`}` : ''}${plans() ? ` · ${T`${mine.filter(y => !C.isEmpty(cell(y.id))).length} assigned`}` : ''}</span></td></tr>`;
+          head = `<tr class="band"><td colspan="10"><span class="stay"><b><bdi>${esc(t)}</bdi></b> · <bdi>${players(mine.length)}</bdi>${powers.length ? ` · <bdi>${T`average power ${C.power(powers.reduce((a, b) => a + b, 0) / powers.length)}`}</bdi>` : ''}${plans() ? ` · <bdi>${T`${mine.filter(y => !C.isEmpty(cell(y.id))).length} assigned`}</bdi>` : ''}</span></td></tr>`;
         }
         return head + row(m);
       }).join('')}</tbody>`;

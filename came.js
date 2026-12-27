@@ -62,7 +62,7 @@
       const words = T(said(m) === 'yes' ? C.word(m.a) : (SAID.find(y => y[0] === said(m)) || SAID[2])[1]);
       const note = !s ? '' : s.wait ? (G.bad ? T`not saved yet` : T`saving…`) : esc(marked(s));
       return `<div class="cm ${seen}${s && s.wait && G.bad ? ' late' : ''}" data-cm="${m.id}" data-k="${esc(state(d, s))}">
-        <button type="button" class="cm-yes" data-act="cYes" data-id="${m.id}" aria-pressed="${seen === 'yes'}" ${off}><i class="tick" aria-hidden="true"></i><span><b dir="auto">${esc(m.name)}</b><small>${esc(words)}${m.manual ? ` · ${T`not registered`}` : ''}${note ? ` · <em>${note}</em>` : ''}</small></span></button>
+        <button type="button" class="cm-yes" data-act="cYes" data-id="${m.id}" aria-pressed="${seen === 'yes'}" ${off}><i class="tick" aria-hidden="true"></i><span><b><bdi>${esc(m.name)}</bdi></b><small>${esc(words)}${m.manual ? ` · ${T`not registered`}` : ''}${note ? ` · <em>${note}</em>` : ''}</small></span></button>
         <button type="button" class="cm-no" data-act="cNo" data-id="${m.id}" aria-pressed="${seen === 'no'}" aria-label="${T`Not seen`}: ${esc(m.name)}" ${off}>${T`Not seen`}</button></div>`;
     }
     const heads = (list, have) => { const yes = list.filter(m => said(m) === 'yes'); return T`Seen: ${yes.filter(m => (have.get(m.id) || {}).seen === 'yes').length} of ${yes.length} who said yes`; };

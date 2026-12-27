@@ -372,4 +372,124 @@ test('rally details are checked, and the plan stays with the planners', b => {
   b.call({ ...q, groups: [], token: boss.token, rev: 2 });
   assert.strictEqual(b.sheets['Rally Plan'].rows.length, 1);
 });
+/* ---------- What is new since a check ---------- */
+const Core = require('../core.js');
+const record = (b, id) => { const row = b.sheets._data.rows.find(r => String(r[0]) === id); return { row, get: () => JSON.parse(row[1]), set: m => { row[1] = JSON.stringify(m); } }; };
+const word = (b, id) => b.sheets.Members.rows.find(r => String(r[0]) === id)[21];
+const CHIEF = { power: 512.5, fc: 9, gear: { coat: 'mythic-1-2', ring: 'legendary-1-3' }, charms: { coat: [16, 16, 15] }, from: 'auto' };
+const TROOP = { inf: { fc: 9, t: 11, n: 500000 }, lan: { fc: 8, t: 10 }, mrk: null, more: [{ k: 'inf', fc: 9, t: 10, n: 40000 }], from: 'auto' };
+function pair(b) {
+  const boss = join(b, '100000001');
+  const m = join(b, '100000002');
+  b.admin('100000001');
+  const call = (action, more) => { const r = b.call({ action, token: m.token, ...more }); assert(r.ok, JSON.stringify(r)); return r.me; };
+  const list = () => b.call({ action: 'list', token: boss.token }).members.find(x => x.id === '100000002');
+  let tick = Date.UTC(2026, 11, 27);
+  b.clock.now = tick;
+  const later = () => { tick += 60000; b.clock.now = tick; };
+  return {
+    boss, m, list, later,
+    chief: more => { later(); return call('saveChief', { chief: { ...CHIEF, ...more } }); },
+    troops: more => { later(); return call('saveTroops', { troops: { ...TROOP, ...more } }); },
+    account: more => { later(); return call('saveAccount', { tag: 'AVG', rank: 'R3', name: 'Player 100000002', ...more }); },
+    judge: (result, note) => { later(); const r = b.call({ action: 'verify', token: boss.token, id: '100000002', result, note, stamp: stamp(list()) }); assert(r.ok, JSON.stringify(r)); return r.member; }
+  };
+}
+const fresh = m => Core.sinceVerified(m).fresh.map(f => `${f.label}: ${JSON.stringify(f.was)} > ${JSON.stringify(f.v)}`);
+test('a second check needs only what is new, and the same details again need none', b => {
+  const t = pair(b);
+  t.chief(); t.troops();
+  assert.strictEqual(Core.checkOf(t.list()), 'none');
+  assert.strictEqual(word(b, '100000002'), 'Waiting');
+  assert.strictEqual(b.call({ action: 'list', token: t.boss.token }).rechecks, true);
+  t.judge('ok');
+  const { at } = t.list().check;
+  assert.strictEqual(t.list().verified, undefined); // sent only while something is new
+  /* Saved again without a change, or read from a screenshot instead of typed: nothing to check */
+  t.chief({ from: 'manual' }); t.troops(); t.account();
+  assert.deepStrictEqual([Core.checkOf(t.list()), t.list().check.at], ['ok', at]);
+  t.chief({ power: 530, gear: { ...CHIEF.gear, coat: 'mythic-2-0' }, charms: { coat: [16, 16, 16] } });
+  const me = t.troops({ lan: { fc: 8, t: 11 } });
+  assert.strictEqual(Core.checkOf(me), 'again');
+  assert.deepStrictEqual(fresh(t.list()), ['City power: 512.5 > 530', 'Lancer: [8,10,null] > [8,11,null]', 'Coat: "mythic-1-2" > "mythic-2-0"', 'Coat charms: [16,16,15] > [16,16,16]']);
+  assert.strictEqual(word(b, '100000002'), 'Changed, check again');
+  /* A name, an alliance or a rank counts too */
+  t.account({ rank: 'R4' });
+  assert(fresh(t.list()).includes('Rank: "R3" > "R4"'));
+  /* All back to what was verified: verified again, by the same person and with the same date, and the Log says so */
+  t.account(); t.chief(); t.troops();
+  assert.deepStrictEqual([Core.checkOf(t.list()), t.list().check.at, t.list().check.by], ['ok', at, 'Player 100000001']);
+  assert(b.sheets.Log.rows.some(r => /^verified again, the details are back/.test(r[2])));
+  assert.strictEqual(word(b, '100000002'), 'Verified');
+});
+test('after a request to fix something a person has to look, and the request stays until then', b => {
+  const t = pair(b);
+  t.chief(); t.troops(); t.judge('ok');
+  t.judge('fix', 'Your lancers are T11');
+  assert.strictEqual(Core.checkOf(t.list()), 'fix');
+  t.troops(); // the same as before
+  assert.deepStrictEqual([Core.checkOf(t.list()), fresh(t.list()).length, t.list().asked.note], ['again', 0, 'Your lancers are T11']);
+  t.troops({ lan: { fc: 8, t: 11 } });
+  assert.deepStrictEqual([Core.checkOf(t.list()), fresh(t.list()).length], ['again', 1]);
+  t.judge('ok');
+  assert.deepStrictEqual([Core.checkOf(t.list()), t.list().asked], ['ok', undefined]);
+  /* Never verified: a request, an update, and still a first check */
+  const u = pair(require('./fake_backend.js').create());
+  u.chief(); u.judge('fix', 'x'); u.chief({ power: 1 });
+  assert.deepStrictEqual([Core.checkOf(u.list()), u.list().asked.note], ['none', 'x']);
+});
+test('taking a check back brings back the state before it', b => {
+  const t = pair(b);
+  t.chief(); t.judge('ok'); t.judge('clear');
+  assert.deepStrictEqual([Core.checkOf(t.list()), record(b, '100000002').get().verified], ['none', undefined]);
+  t.judge('ok'); t.chief({ power: 600 }); t.judge('ok'); t.judge('clear');
+  assert.deepStrictEqual([Core.checkOf(t.list()), fresh(t.list())], ['again', ['City power: 512.5 > 600']]);
+  assert(!JSON.stringify(b.call({ action: 'list', token: t.boss.token })).includes('verifiedBefore'));
+});
+test('records from the script before: a current check is remembered at the next change, a cleared one is not', b => {
+  const t = pair(b);
+  const r = record(b, '100000002');
+  const strip = () => { const m = r.get(); ['verified', 'verifiedBefore', 'asked'].forEach(k => delete m[k]); r.set(m); };
+  t.chief(); t.judge('ok'); strip();
+  assert.strictEqual(Core.checkOf(t.list()), 'ok');
+  t.chief({ power: 600 });
+  assert.deepStrictEqual([Core.checkOf(t.list()), fresh(t.list()), t.list().verified.by], ['again', ['City power: 512.5 > 600'], 'Player 100000001']);
+  strip(); // as the old script left it
+  assert.strictEqual(Core.checkOf(t.list()), 'none');
+  t.chief({ power: 700 });
+  assert.strictEqual(Core.checkOf(t.list()), 'none');
+  /* The old script ran again for a while and somebody verified with it: that check counts, not the one remembered before */
+  t.judge('ok'); t.chief({ power: 800 });
+  const m = r.get();
+  m.check = { result: 'ok', note: '', by: 'Someone', at: '2026-12-28T00:00:00.000Z' };
+  r.set(m);
+  t.chief({ power: 900 });
+  assert.deepStrictEqual(fresh(t.list()), ['City power: 800 > 900']);
+});
+test('a representative of another alliance does not see numbers of troops in what was verified', b => {
+  const t = pair(b);
+  const rep = join(b, '100000003', 'XYZ');
+  b.call({ action: 'setRole', token: t.boss.token, id: '100000003', role: 'rep', roleTag: 'XYZ' });
+  b.call({ action: 'setSettings', token: t.boss.token, seeAll: true });
+  t.troops(); t.judge('ok'); t.troops({ inf: { fc: 9, t: 11, n: 600000 } });
+  const text = JSON.stringify(b.call({ action: 'list', token: rep.token }).members.find(m => m.id === '100000002'));
+  assert(text.includes('"verified"') && !/500000|600000|40000/.test(text), text);
+});
+test('the page and the Sheet always agree on what a check means', b => {
+  const t = pair(b);
+  let seed = 11;
+  const pick = l => { seed = (seed * 16807) % 2147483647; return l[seed % l.length]; };
+  const model = t.list();
+  for (let i = 0; i < 400; i += 1) {
+    const what = pick(['chief', 'chief', 'troops', 'account', 'ok', 'ok', 'fix', 'clear']);
+    if (['ok', 'fix', 'clear'].includes(what)) { t.judge(what, 'n'); const r = record(b, '100000002').get(); Core.judge(model, what, 'n', 'Player 100000001', r.check ? r.check.at : 'x'); } else {
+      const to = what === 'account' ? { rank: pick(['R3', 'R4']) } : what === 'chief' ? { power: pick([1, 2]), gear: { coat: pick(['mythic-1-2', 'mythic-2-0']) } } : { lan: pick([null, { fc: 8, t: 10 }]) };
+      t[what](to);
+      const now = record(b, '100000002').get();
+      if (what !== 'account' || model.rank !== to.rank) { Core.remember(model); Object.assign(model, what === 'account' ? to : { [what]: now[what] }); Core.recheck(model); }
+    }
+    const real = record(b, '100000002').get();
+    ['check', 'verified', 'verifiedBefore', 'asked'].forEach(k => assert.deepStrictEqual(model[k], real[k], `step ${i}, ${what}, ${k}`));
+  }
+});
 console.log(`${n} checks passed`);

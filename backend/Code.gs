@@ -209,21 +209,65 @@ function mine_(rec) {
   me.long = !!rec.s.key;
   return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_() };
 }
-/* What may leave the server: never the PIN's hash */
+/* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
 function open_(rec) {
   var m = JSON.parse(JSON.stringify(rec.m));
+  delete m.verifiedBefore;
+  if (m.check && m.check.result === 'ok') delete m.verified;
   m.mustChange = !!rec.s.temp;
   return m;
 }
 function saveAccount_(q) {
   var rec = session_(q);
   var who = account_(q);
-  if (who.tag !== rec.m.tag || who.rank !== rec.m.rank || who.name !== rec.m.name) rec.m.check = null;
-  rec.m.tag = who.tag;
-  rec.m.rank = who.rank;
-  rec.m.name = who.name;
-  store_(rec);
+  update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
   return mine_(rec);
+}
+
+/* ---------- What was verified, and what is new since ----------
+   A check used to be forgotten with every change, so everything had to be looked at again. Now a record also keeps:
+     verified        what the last person who verified it saw, with their name and the time
+     verifiedBefore  the one before that, for "Take back"
+     asked           the last request to fix something, until somebody verifies
+   A record without them counts as before. snapshot_, facts_, remember_ and recheck_ are the same as in core.js. */
+function snapshot_(m, check) {
+  var c = m.chief;
+  var t = m.troops;
+  return JSON.parse(JSON.stringify({
+    by: check.by, at: check.at, tag: m.tag, rank: m.rank, name: m.name, rally: m.rally ? { at: m.rally.at } : null,
+    chief: c ? { power: c.power, fc: c.fc, level: c.level, gear: c.gear, charms: c.charms } : null,
+    troops: t ? { inf: t.inf, lan: t.lan, mrk: t.mrk, more: t.more } : null
+  }));
+}
+/* Everything a check is about, as one text to compare. Not the battle time, and not how the values were entered. */
+function facts_(m) {
+  var c = m.chief || {};
+  var t = m.troops || {};
+  var or = function (v) { return v === undefined || v === '' ? null : v; };
+  var troop = function (v) { return v ? [v.fc, v.t, or(v.n)] : null; };
+  return JSON.stringify([m.tag, m.rank, m.name, or(c.power), or(c.fc), or(c.level),
+    PIECES.map(function (p) { return or((c.gear || {})[p]); }), PIECES.map(function (p) { return [0, 1, 2].map(function (i) { return or(((c.charms || {})[p] || [])[i]); }); }),
+    TROOPS.map(function (k) { return troop(t[k]); }), (t.more || []).map(function (v) { return [v.k].concat(troop(v)).join(' '); }).sort(), m.rally ? m.rally.at : null]);
+}
+/* Before a record changes: what somebody verified or asked for with the script before this one is remembered too */
+function remember_(m) {
+  var c = m.check;
+  if (c && c.result === 'ok' && (!m.verified || m.verified.at !== c.at)) { m.verified = snapshot_(m, c); delete m.asked; }
+  if (c && c.result === 'fix' && (!m.asked || m.asked.at !== c.at)) m.asked = { note: c.note, by: c.by, at: c.at };
+}
+/* After it changed: a new check is due, except when all is as it was verified. When somebody asked for a fix since, a person has to look. */
+function recheck_(m) {
+  var v = m.verified;
+  m.check = v && !m.asked && facts_(v) === facts_(m) ? { result: 'ok', note: '', by: v.by, at: v.at } : null;
+}
+function update_(rec, change, same) {
+  var m = rec.m;
+  var was = m.check && m.check.result;
+  if (!same) remember_(m);
+  change(m);
+  if (!same) recheck_(m);
+  store_(rec);
+  if (was !== 'ok' && !same && m.check) log_('The tracker', 'verified again, the details are back to what ' + m.verified.by + ' verified', m);
 }
 function saveChief_(q) {
   var rec = session_(q);
@@ -238,9 +282,7 @@ function saveChief_(q) {
     var list = (c.charms && c.charms[p]) || [];
     out.charms[p] = [0, 1, 2].map(function (i) { return filled_(list[i]) ? whole_(list[i], 0, 18, 'Charm level') : null; });
   });
-  rec.m.chief = out;
-  rec.m.check = null;
-  store_(rec);
+  update_(rec, function (m) { m.chief = out; });
   return mine_(rec);
 }
 function saveTroops_(q) {
@@ -260,9 +302,7 @@ function saveTroops_(q) {
       return { k: v.k, fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier'), n: whole_(v.n, 0, 99999999, 'A number of troops') };
     });
   }
-  rec.m.troops = out;
-  rec.m.check = null;
-  store_(rec);
+  update_(rec, function (m) { m.troops = out; });
   return mine_(rec);
 }
 /* What helps to choose rally leads and joiners. Everything is optional. */
@@ -284,9 +324,7 @@ function saveRally_(q) {
   });
   ['hero', 'gear', 'pet', 'tech'].forEach(function (k) { if (r.powers && filled_(r.powers[k])) out.powers[k] = number_(r.powers[k], 0, 20000, 'A power'); });
   if (r.stats && filled_(r.stats.deploy)) out.stats.deploy = whole_(r.stats.deploy, 1, 5000000, 'Deployment Capacity');
-  rec.m.rally = out;
-  rec.m.check = null;
-  store_(rec);
+  update_(rec, function (m) { m.rally = out; });
   return mine_(rec);
 }
 function hero_(v) {
@@ -364,6 +402,7 @@ function list_(q) {
     var m = open_(r);
     m.mine = !!reaches_(staff, r.m);
     if (!plans && !m.mine && m.troops) m.troops = uncounted_(m.troops);
+    if (!plans && !m.mine && m.verified && m.verified.troops) m.verified.troops = uncounted_(m.verified.troops);
     return m;
   });
   var ids = {};
@@ -371,6 +410,7 @@ function list_(q) {
   var rows = attendance_().filter(function (a) { return ids[a.id]; });
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
   out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
+  out.rechecks = true; // and that it remembers what was verified
   var plan = plan_(out.battle);
   out.words = {};
   Object.keys(plan.words).forEach(function (id) { if (plans || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
@@ -613,10 +653,23 @@ function verify_(q) {
   var note = String(q.note || '').trim().slice(0, 200);
   if (q.result !== 'ok' && q.result !== 'fix' && q.result !== 'clear') throw problem_('bad', 'Unknown result.');
   if (q.result === 'fix' && !note) throw problem_('bad', 'Write what the member should fix.');
-  rec.m.check = q.result === 'clear' ? null : { result: q.result, note: q.result === 'fix' ? note : '', by: staff.m.name, at: new Date().toISOString() };
+  judge_(rec.m, q.result, note, staff.m.name, new Date().toISOString());
   store_(rec);
   log_(staff.m.name, { ok: 'verified', fix: 'asked to fix: ' + note, clear: 'took back the check of' }[q.result], rec.m);
   return { member: open_(rec) };
+}
+function judge_(m, result, note, by, at) {
+  remember_(m);
+  var was = m.check && m.check.result;
+  m.check = result === 'clear' ? null : { result: result, note: result === 'fix' ? note : '', by: by, at: at };
+  if (result === 'ok') {
+    if (m.verified && facts_(m.verified) !== facts_(m)) m.verifiedBefore = m.verified;
+    m.verified = snapshot_(m, m.check);
+  } else if (result === 'clear' && was === 'ok') {
+    if (m.verifiedBefore) m.verified = m.verifiedBefore; else delete m.verified;
+    delete m.verifiedBefore;
+  }
+  if (result === 'fix') m.asked = { note: note, by: by, at: at }; else delete m.asked;
 }
 function stamp_(m) {
   return [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
@@ -876,7 +929,7 @@ function store_(rec) {
   TROOPS.forEach(function (k) { row.push(t[k] ? (t[k].fc ? 'FC' + t[k].fc + ' ' : '') + 'T' + t[k].t : ''); });
   PIECES.forEach(function (p) { row.push(gearText_(c.gear[p])); });
   PIECES.forEach(function (p) { row.push((c.charms[p] || []).map(function (n) { return n === null ? '?' : n; }).join(' / ')); });
-  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : '', m.at);
+  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : m.verified ? 'Changed, check again' : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : '', m.at);
   put_(sheet_('Members'), row);
 }
 function gearText_(g) {

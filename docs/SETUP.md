@@ -58,6 +58,7 @@ A **state planner** sees every alliance and the Rally Plan, but can't verify, re
 ## Later
 
 - **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address. The page works with an older script meanwhile, and says in the Roster when it needs the new one.
+- **Back to the version before:** **Deploy > Manage deployments > Edit (pencil) > Version**, choose the earlier number, then **Deploy**. The address stays the same, and so does everything in the Sheet.
 - **Someone lost their PIN:** Roster, open the player, **Reset PIN**. This works for a lost long code too. If you lost your own, another admin can do it, or you: in the Sheet, **SvS Tracker > 3. Reset a sign-in**.
 - **Registration code:** Settings, **Turn it on**. The tracker makes the code. Share it in the alliance chats only, and make a new one if it gets out. It is only asked when someone registers, never to sign in.
 - **The battle moves:** Settings, **Next battle**.

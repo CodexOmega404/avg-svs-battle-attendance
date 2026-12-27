@@ -5,7 +5,8 @@
   'use strict';
   const C = root.Core;
   const TROOPS = [['inf', 'Infantry'], ['lan', 'Lancer'], ['mrk', 'Marks']];
-  const SHOW = { all: ['Everyone', () => true], todo: ['Not checked', m => !m.check && (m.chief || m.troops)], ok: ['Verified', m => m.check && m.check.result === 'ok'], fix: ['To fix', m => m.check && m.check.result === 'fix'] };
+  const CHECKED = ['again', 'none', 'fix', 'ok']; // in the order in which they need somebody
+  const SHOW = { all: ['Everyone', () => true], todo: ['Not checked', m => C.checkOf(m) === 'none' && (m.chief || m.troops)], again: ['Changed, check again', m => C.checkOf(m) === 'again'], ok: ['Verified', m => C.checkOf(m) === 'ok'], fix: ['To fix', m => C.checkOf(m) === 'fix'] };
   const level = v => (v ? v.t * 11 + v.fc : -1);
 
   function create(x) {
@@ -59,7 +60,7 @@
       ...Object.fromEntries(TROOPS.map(([k]) => [k, (a, b) => level(b.troops && b.troops[k]) - level(a.troops && a.troops[k])])),
       asg: (a, b) => (C.isEmpty(cell(a.id)) - C.isEmpty(cell(b.id))) || named(cell(a.id)).replace(/^Lead: (.*)/, '$1 ').localeCompare(named(cell(b.id)).replace(/^Lead: (.*)/, '$1 ')),
       power: () => 0, fc: (a, b) => ((b.chief && b.chief.fc) || 0) - ((a.chief && a.chief.fc) || 0),
-      gear: (a, b) => C.kit(b).gear + C.kit(b).charms - C.kit(a).gear - C.kit(a).charms, check: (a, b) => !!(a.check) - !!(b.check)
+      gear: (a, b) => C.kit(b).gear + C.kit(b).charms - C.kit(a).gear - C.kit(a).charms, check: (a, b) => CHECKED.indexOf(C.checkOf(a)) - CHECKED.indexOf(C.checkOf(b))
     };
     function shown() {
       const f = G.f;

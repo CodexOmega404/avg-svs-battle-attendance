@@ -165,7 +165,7 @@ async function popup(page, f, size) {
     body.scrollTop = 0;
     return ok;
   });
-  const checks = { 'Not checked': '.look .pill:not(.ok):not(.fix)', Verified: '.look .pill.ok' };
+  const checks = { 'Not checked': '.look .pill:not(.ok):not(.fix):not(.again)', Verified: '.look .pill.ok' };
   for (const [what, q] of Object.entries(checks)) {
     const b = f.locator(`#grid tr[data-id] ${q}`).first();
     const id = await b.evaluate(e => e.closest('tr').dataset.id);
@@ -177,6 +177,24 @@ async function popup(page, f, size) {
     await gone('Escape');
     expect(await focus() === `look ${id}`, `${size}: after Escape the keyboard is at "${await focus()}"`);
   }
+  /* Changed after a check: only what is new, the button right below it, the rest folded away, and all of it verified again with one tap */
+  const again = f.locator('#grid tr[data-id]:has(.pill.again)').first();
+  const chief = await again.getAttribute('data-id');
+  await again.locator('.look').click();
+  const n = await f.locator('#popup .detail > .diff tbody tr').count();
+  expect(n > 0 && n < 5 && (await f.locator('#popup .detail').innerText()).includes(`Check again: ${n} change`), `${size}: a second check shows ${n} rows`);
+  await f.click('#popup .kept summary');
+  expect(await f.locator('#popup .kept tr').count() > 12 && await f.evaluate(() => { const b = document.querySelector('#popup .modal-body-scroll'); return b.scrollWidth <= b.clientWidth; }), `${size}: what is verified already does not open or does not fit`);
+  await sound(f, `${size}, a second check`);
+  await picture(page, f, `${size}-recheck`);
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup [data-act="check"][data-v="clear"]');
+  await f.waitForSelector('#popup .pill.again');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  expect(/Verified/.test(await f.locator(`#grid tr[data-id="${chief}"] .look`).innerText()), `${size}: the row does not become verified`);
   /* Nothing behind it can be reached or scrolled */
   await f.locator('.person').nth(4).click();
   const y = await f.evaluate(() => window.scrollY);
@@ -423,6 +441,64 @@ async function table(page, f, size) {
   await f.click('[data-act="rJoin"]');
   await f.waitForSelector('#rsay:text("Joined.")');
   expect(!await f.locator('.person', { hasText: 'Pebble' }).count(), `${size}: the joined row is still there`);
+}
+
+/* A player changes details after a check: the admin sees only what is new. Then the same with a backend that doesn't remember checks. */
+async function rechecks(o, backend) {
+  const { page, context, f } = o;
+  const id = '987654321';
+  const me = () => backend.box.token_(backend.box.find_(id));
+  const temp = on => { const rec = backend.box.find_(id); rec.s.temp = on; backend.box.storeData_(rec); }; // their PIN was reset before and is changed only later
+  temp(false);
+  const save = (action, more) => { const r = backend.call({ action, token: me(), ...more }); expect(r.ok, `${action}: ${r.error}`); return r; };
+  const coat = (gear, power) => ({ chief: { power, fc: 9, gear: { coat: gear }, charms: { coat: [16, 16, 15] } } });
+  const look = f.locator('#grid tr[data-id]', { hasText: 'Ember' }).locator('.look');
+  const refresh = async word => { await f.click('.rhead [data-act="reload"]'); await f.waitForFunction(([w, n]) => { const r = [...document.querySelectorAll('#grid tr[data-id]')].find(x => x.dataset.id === n); return r && r.querySelector('.pill').textContent === w && !document.querySelector('.rhead [data-act="reload"][disabled]'); }, [word, id]).catch(() => problems.push(`live: the check does not become "${word}"`)); };
+  const text = () => f.locator('#popup .detail').innerText();
+  save('saveChief', coat('mythic-1-2', 512.5));
+  await refresh('Not checked');
+  await look.click();
+  expect(/First check/.test(await text()), 'live: the pop-up does not say that this is the first check');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  save('saveChief', coat('mythic-2-0', 512.5));
+  await refresh('Changed, check again');
+  await look.click();
+  const rows = await f.locator('#popup .detail > .diff tbody tr').allInnerTexts();
+  expect(rows.length === 1 && /Coat\s+T1[\s\S]*Mythic T1, ★★\s+T2\s+Mythic T2$/.test(rows[0]) && /1 change\./.test(await text()), `live: the second check shows ${JSON.stringify(rows)}`);
+  expect(!await f.locator('#popup .kept[open]').count() && /Already verified: 6 details/.test(await text()), `live: what is verified already is not folded away: ${await text()}`);
+  /* The player saves once more while the admin looks: not verified, and the newest is there with the reason */
+  save('saveChief', coat('mythic-2-0', 600));
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .note.bad');
+  expect(/has just changed/.test(await text()) && await f.locator('#popup .detail > .diff tbody tr').count() === 2, `live: a change meanwhile is not shown: ${await text()}`);
+  await sound(f, 'live, a second check');
+  await picture(page, f, 'live-recheck');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  await f.selectOption('[data-rf="check"]', 'again');
+  expect(!await f.locator('#grid tr[data-id]').count(), 'live: the filter for changed players shows others');
+  await f.click('[data-act="rAll"]');
+  /* An older backend: the words of before, and nothing about first or second checks */
+  save('saveChief', coat('mythic-2-1', 600));
+  const where = url => url.href.startsWith(backendUrl);
+  const route = async r => {
+    const res = await r.fetch();
+    const out = JSON.parse(await res.text());
+    delete out.rechecks;
+    (out.members || []).forEach(m => { delete m.verified; delete m.asked; });
+    return r.fulfill({ response: res, body: JSON.stringify(out) });
+  };
+  await context.route(where, route);
+  await refresh('Not checked');
+  await look.click();
+  expect(!/First check|Check again|Already verified/.test(await text()) && await f.locator('#popup [data-act="check"][data-v="ok"]').innerText() === '✓ Verify', `live: with an older backend the pop-up says ${await text()}`);
+  await f.click('#popup .modal-close');
+  await context.unroute(where, route);
+  await refresh('Changed, check again');
+  temp(true);
 }
 
 /* Another admin is faster, the connection fails for a moment, and a backend from before the Roster table */
@@ -1044,6 +1120,7 @@ async function live(browser, backend) {
   await go(h, 'account');
   expect(!await h.locator('input[type="password"]').count(), 'a PIN box is on the Account page before anybody asked for it');
   await go(h, 'roster');
+  await rechecks(b, backend);
   await twoAdmins(b, backend);
   await reloads(b);
   await b.context.close();

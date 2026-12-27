@@ -119,6 +119,7 @@
  "Verified by your representative.": "대표가 확인했습니다.",
  "Your representative asked for a fix.": "대표가 수정을 요청했습니다.",
  "Not checked by your representative yet.": "아직 대표가 확인하지 않았습니다.",
+ "You changed something after it was verified. Your representative only has to check what is new.": "확인된 뒤에 내용을 변경했습니다. 대표는 새로 바뀐 부분만 확인하면 됩니다.",
  "No FC": "FC 없음",
  "Enter your troops": "병력 입력",
  "FC level": "FC 레벨",

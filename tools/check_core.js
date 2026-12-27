@@ -154,4 +154,48 @@ assert.strictEqual(C.paste([['=Ember', 700, '007', 'a\tb']]), "'=Ember\t700\t'00
 const roster = C.rosterRows(x.list);
 assert(roster.every(r => r.length === 18));
 assert.strictEqual(roster[1].filter(c => c === 'TRUE').length, 10);
+
+/* ---- All troops, and the tier that counts ---- */
+const army = (troops, id = '1') => ({ ...person(id, `P${id}`, 'AAA', 600, 10), troops, a: yes('1111111111'), shift: 'full' });
+const inf = (first, ...more) => army({ inf: first, lan: { fc: 10, t: 10 }, mrk: { fc: 10, t: 10 }, ...(more.length ? { more: more.map(v => ({ k: 'inf', ...v })) } : {}) });
+const main = m => C.troopText(C.mainTroop(m, 'inf'));
+const T11 = { fc: 10, t: 11 };
+const T10 = { fc: 10, t: 10 };
+/* JP's example: 5,000 Helios beside a million T10 make a T10 player, whichever of them stands in front */
+const promoting = inf({ ...T11, n: 5000 }, { ...T10, n: 1000000 });
+assert.deepStrictEqual([main(promoting), main(inf({ ...T10, n: 1000000 }, { ...T11, n: 5000 }))], ['FC10 T10', 'FC10 T10']);
+assert.deepStrictEqual(C.higherTroops(promoting, 'inf'), [{ fc: 10, t: 11, n: 5000 }]);
+/* Equal numbers: the higher tier. More of the higher one: that one, with nothing above it */
+assert.deepStrictEqual([main(inf({ ...T10, n: 700 }, { ...T11, n: 700 })), main(inf({ ...T11, n: 701 }, { ...T10, n: 700 }))], ['FC10 T11', 'FC10 T11']);
+assert.deepStrictEqual(C.higherTroops(inf({ ...T11, n: 701 }, { ...T10, n: 700 }), 'inf'), []);
+/* Many tiers, in any order, are listed from the highest down */
+const tall = inf({ fc: 9, t: 8, n: 10 }, { ...T11, n: 20 }, { fc: 7, t: 3, n: 900 }, { ...T10, n: 899 }, { fc: 7, t: 12, n: 1 });
+assert.deepStrictEqual([C.troopsOf(tall, 'inf').map(v => v.t), main(tall), C.higherTroops(tall, 'inf').map(v => v.t)], [[12, 11, 10, 8, 3], 'FC7 T3', [12, 11, 10, 8]]);
+/* One tier, or no numbers: what was entered, as before. A tier without its number can't be compared either */
+assert.deepStrictEqual([main(inf(T11)), main(inf({ ...T11, n: 0 })), main(inf(T11, { ...T10, n: 1000000 })), main(inf(null)), main(army(null))], ['FC10 T11', 'FC10 T11', 'FC10 T11', '', '']);
+assert.strictEqual(main(inf(null, { ...T10, n: 5 })), 'FC10 T10');
+/* Every page goes by the same tier */
+const seenBy = C.insights([promoting], [], '2027-01-02');
+assert.deepStrictEqual([seenBy.troops[0].t11, seenBy.troops[0].fc10, seenBy.t11], [0, 1, 0]);
+assert.strictEqual(C.stateRows([promoting], () => 'x').AAA[0].cells[2], 'FC10 T10');
+assert.strictEqual(C.rosterRows([promoting])[1][5], 'FC10 T10');
+assert.strictEqual(C.troopScore(promoting), 3 * 120);
+const allTop = n => army({ inf: { ...T11, n }, lan: T11, mrk: T11, more: [{ k: 'inf', ...T10, n: 1000 }] });
+assert.deepStrictEqual([999, 1000].map(n => [C.lead(allTop(n)).best, C.candidates([allTop(n)], 'troops')[0].best]), [[false, false], [true, true]]);
+const [few, lots] = [army({ inf: { ...T11, n: 5 }, lan: T11, mrk: T11, more: [{ k: 'inf', ...T10, n: 9 }] }, '1'), army({ inf: { ...T11, n: 9 }, lan: T11, mrk: T11, more: [{ k: 'inf', ...T10, n: 5 }] }, '2')];
+assert.deepStrictEqual(C.suggestJoiners(empty, [empty], [few, lots]), ['2', '1']);
+/* Saved: every tier, the one that counts in front. The same troops as before keep their places, so that no check is lost */
+const packed = C.packTroops({ inf: [{ ...T11, n: 5000 }, { fc: 9, t: 9, n: 7 }, { ...T10, n: 1000000 }], lan: [T10], mrk: [] }, []);
+assert.deepStrictEqual(packed, { inf: { ...T10, n: 1000000 }, lan: T10, mrk: null, more: [{ k: 'inf', ...T11, n: 5000 }, { k: 'inf', fc: 9, t: 9, n: 7 }] });
+const before = { inf: { ...T11, n: 5000 }, lan: null, mrk: null, more: [{ k: 'inf', ...T10, n: 1000000 }] };
+assert.deepStrictEqual(C.packTroops({ inf: [{ ...T10, n: 1000000 }, { ...T11, n: 5000 }] }, [null, before]), before);
+assert.deepStrictEqual(C.packTroops({ inf: [{ ...T10, n: 1000001 }, { ...T11, n: 5000 }] }, [null, before]).inf, { ...T10, n: 1000001 });
+/* Two overlapping screenshots of one list: a troop in both counts once, with the newer number, and what one of them didn't show is filled in */
+const see = (k, t, fc, n) => ({ k, t, fc, n });
+const page1 = [see('inf', 11, 10, 5000), see('inf', 10, 10, 900), see('lan', null, 9, 77), see('mrk', 9, 9, null)];
+const page2 = [see('inf', 10, null, 950), see('lan', 8, 9, 77), see('mrk', 9, 9, 33), see('mrk', 8, 9, 12), see('mrk', 7, 9, null)];
+assert.deepStrictEqual(C.addSeen(C.addSeen([], page1), page2), [see('inf', 11, 10, 5000), see('inf', 10, 10, 950), see('lan', 8, 9, 77), see('mrk', 9, 9, 33), see('mrk', 8, 9, 12), see('mrk', 7, 9, null)]);
+assert.strictEqual(C.addSeen(C.addSeen([], page1), page1).length, 4);
+/* Two rows of one screenshot are two troops, even when neither tier was read */
+assert.strictEqual(C.addSeen([], [see('inf', null, 9, 5), see('inf', null, 9, 5)]).length, 2);
 console.log('Passed.');

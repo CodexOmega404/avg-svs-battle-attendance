@@ -342,9 +342,24 @@ details[open] summary::before { content: '–'; }
 @media (prefers-reduced-motion: no-preference) { .waking i { animation: waking 1.4s ease-in-out infinite alternate; } }
 @keyframes waking { to { opacity: .25; } }
 @media (prefers-reduced-motion: no-preference) { .btn, .slot, .seg button { transition: background .12s, border-color .12s; } }
-.tn { display: flex; gap: 8px; align-items: center; min-height: 32px; }
-.tn .fc { width: 30px; height: 32px; display: block; }
-@media (max-width: 560px) { .trow { grid-template-columns: 1fr 1fr; } .trow input, .tn { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .trow { grid-template-columns: 1fr 1fr; } }
+/* Troops: one row for each tier */
+.army h4 { margin: 0; font-size: 1rem; text-transform: uppercase; }
+section.army { padding-top: 12px; border-top: 1px solid var(--border); }
+.army [data-army] { display: grid; gap: 8px; margin-top: 8px; }
+.army .trow { grid-template-columns: 32px 1fr 1.25fr 1.25fr 44px; }
+.army .trow .btn { padding: 0; width: 44px; min-height: 44px; }
+.army .sign { min-height: 32px; }
+.army .sign .fc { width: 30px; height: 32px; display: block; }
+.army .trow.open { padding: 8px; margin: 0 -8px; border-radius: 10px; background: var(--gold-soft); }
+.army .counts { color: var(--teal); font-weight: 700; font-size: .88rem; }
+.army .counts:empty { display: none; }
+@media (max-width: 560px) { .army .trow { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.5fr) 44px; } .army .trow input { grid-column: 2 / -2; grid-row: 2; } }
+table.army { width: 100%; }
+table.army tbody { border-top: 2px solid var(--border-strong); }
+table.army tbody th { vertical-align: top; }
+table.army .on td { background: var(--teal-soft); font-weight: 700; }
+.tier { display: block; }
 .leads { white-space: nowrap; }
 .found { margin: 0; padding-inline-start: 18px; font-size: .88rem; display: grid; gap: 3px; }
 [data-radd="text"] { font: 500 .8rem/1.45 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; text-transform: none; }
@@ -354,9 +369,7 @@ select[data-word].hand { border-color: var(--gold); background: var(--gold-soft)
 td select[data-word] { min-height: 34px; font-size: .86rem; padding-block: 3px; }
 .wordrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 @media (pointer: coarse) { td select[data-word] { min-height: 40px; font-size: 16px; } }
-.others { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 10px; }
-.others .pill { display: inline-flex; gap: 6px; align-items: center; }
-.others .plain { min-width: 28px; min-height: 28px; cursor: pointer; }
+.tr .up { margin-top: 2px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } /* troops above the tier that counts */
 .tr .num { display: block; padding-inline-start: 29px; color: var(--muted); font-variant-numeric: tabular-nums; }
 select[data-word] { margin-inline-end: 6px; }
 /* History and who came: came.js */

@@ -29,7 +29,7 @@
     const tag = (name, lead, times) => `<span class="tag ${side(name)}${lead ? ' lead' : ''}">${lead ? '<b>⚑ LEAD</b> ' : ''}${esc(name)}${times ? ` <small>${times}</small>` : ''}</span>`;
     const tags = c => c.leads.map(l => tag(l.g, true, x.period(l.from, l.to))).concat(c.joins.map(j => tag(j.g)), c.text ? [`<span class="tag own">${esc(c.text)}</span>`] : []).join(' ');
     const named = c => c.leads.map(l => `Lead: ${l.g}`).concat(c.joins.map(j => j.g), c.text || []).join(', ') || 'empty';
-    const troop = (m, k) => { const v = m.troops && m.troops[k]; return `<td class="tr ${k}${v && v.t >= 11 ? ` f${v.fc >= 10 ? 10 : v.fc}` : ''}" data-c="${k}">${v ? `<span class="troop">${x.fcIcon(v.fc)} <span>T${v.t}${x.TIER[v.t] ? `<small>${x.TIER[v.t]}</small>` : ''}</span></span>` : '<span class="none">–</span>'}</td>`; };
+    const troop = (m, k) => { const v = m.troops && m.troops[k]; return `<td class="tr ${k}${v && v.t >= 11 ? ` f${v.fc >= 10 ? 10 : v.fc}` : ''}" data-c="${k}">${v ? `<span class="troop">${x.fcIcon(v.fc)} <span>T${v.t}${x.TIER[v.t] ? `<small>${x.TIER[v.t]}</small>` : ''}</span></span>${G.counts && v.n !== undefined ? `<small class="num">${C.countShort(v.n)}</small>` : ''}` : '<span class="none">–</span>'}</td>`; };
     function hintText(m, h) {
       if (h.lead) return `Gear and charms ${x.pct(h.score)}, #${h.rank} of those free, and there from UTC ${C.clock(h.at[0])} to ${C.clock(h.at[1])}`;
       return `#${h.rank} by troops of those free, and ${h.cell.joins[0].g} has room at all their times`;
@@ -139,6 +139,7 @@
         ${plans() ? btn('rSuggest', 'Suggest a roster', '', 'x') + btn('rUndo', 'Undo', past.length ? '' : 'disabled', 'x') + btn('rAdd', 'Add players', `aria-expanded="${!!G.add}"`, 'x') : ''}
         ${btn('rCopy', S.copied === 'roster' ? 'Copied ✓' : n ? `Copy ${n} ${n === 1 ? 'row' : 'rows'}` : 'Copy for Google Sheets', '', 'x')}
         <label class="check"><input type="checkbox" data-rby ${G.by ? 'checked' : ''}> By alliance</label>
+        ${all.some(m => m.troops && TROOPS.some(([k]) => m.troops[k] && m.troops[k].n !== undefined)) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> Troop numbers</label>` : ''}
         <span class="muted">${list.length === all.length ? `${all.length} players` : `${list.length} of ${all.length} players`}</span>${filtered ? btn('rAll', 'Clear the filters', '', 'link') : ''}${status()}</div>
         ${n ? `<div class="rbar"><b>${n} selected</b>${plans() ? btn('rMany', 'Assign…', '', 'x main') + btn('rClear', 'Empty their Assignment', '', 'x') : ''}${btn('rNone', 'Unselect', '', 'link')}</div>` : ''}
         ${hints.length || G.left ? `<div class="rbar soft"><span><b>${hints.length} suggestions.</b> Nothing is saved until you accept.${G.left ? ` ${G.left}` : ''}</span>${hints.length ? btn('rYesAll', `Accept all ${hints.length}`, '', 'x main') : ''}${btn('rNoAll', hints.length ? 'Discard them' : 'Close', '', 'link')}</div>` : ''}`;
@@ -533,7 +534,7 @@
     });
     document.addEventListener('change', e => {
       const d = e.target.dataset || {};
-      if (d.rf && d.rf !== 'name') { G.f[d.rf] = e.target.value; draw(); } else if ('rby' in d) { G.by = e.target.checked; draw(); }
+      if (d.rf && d.rf !== 'name') { G.f[d.rf] = e.target.value; draw(); } else if ('rcount' in d) { G.counts = e.target.checked; draw(); } else if ('rby' in d) { G.by = e.target.checked; draw(); }
     });
     document.addEventListener('toggle', e => { if (e.target.dataset && 'sums' in e.target.dataset) G.sums = e.target.open; }, true);
     return { page, acts, aim, card, busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))), again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)), forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; S.open = ''; close(); } };

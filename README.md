@@ -29,6 +29,7 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 - **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
 - **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.
 - Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). What is copied stays "FC9 T11", as in the state's sheet.
+- Players can add how many troops they have. The numbers are optional and seen only by the player, their representative, state planners and admins. In the Roster, "Troop numbers" shows them under each troop, and a player's details list the troops of other tiers too.
 - Representatives see only their own alliance, and no Assignments.
 
 ### Availability

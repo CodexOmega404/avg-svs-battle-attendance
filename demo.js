@@ -28,6 +28,8 @@
         chief: full ? { power: Math.round((420 + rnd() * 480) * 10) / 10, fc, level: null, gear: {}, charms: {}, from: pick(['auto', 'mixed', 'manual']), at: now } : null,
         troops: full ? { inf: troop(), lan: troop(), mrk: troop(), from: 'auto', at: now } : null
       };
+      if (full && i % 3) ['inf', 'lan', 'mrk'].forEach((k, j) => { m.troops[k].n = 200000 + ((i * 7919 + j * 104729) % 90) * 10000; });
+      if (full && i % 3 === 1 && m.troops.inf.t === 11) m.troops.more = [{ k: 'inf', fc: m.troops.inf.fc, t: 10, n: 40000 + i * 1000 }];
       if (full) root.Core.PIECES.forEach(p => { m.chief.gear[p] = pick(GEAR); m.chief.charms[p] = [pick([4, 5, 6, 7]), pick([4, 5, 6]), pick([4, 5])]; });
       if (full && rnd() < 0.5) m.check = { result: 'ok', note: '', by: 'Frostbite', at: now };
       const habit = pick(PATTERNS);

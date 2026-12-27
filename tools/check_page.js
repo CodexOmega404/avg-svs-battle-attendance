@@ -597,6 +597,21 @@ async function live(browser, backend) {
   await done('Screenshots read: 1');
   only(await value('troops.inf.fc'), '8', 'sample camp, FC');
   only(await value('troops.inf.t'), '11', 'sample camp, tier');
+  /* One screenshot of Troops Preview gives all three types, with their numbers */
+  await f.setInputFiles('[data-files="troops"]', sample('troops'));
+  await f.waitForFunction(() => document.querySelectorAll('.shot').length === 2 && !document.querySelector('.shots').textContent.includes('…'));
+  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  const troop = async k => [await value(`troops.${k}.fc`), await value(`troops.${k}.t`), await value(`troops.${k}.n`)].join(' ');
+  only(await troop('inf'), '8 11 1,264,853', 'sample list, Infantry');
+  only(await troop('lan'), '9 10 431,275', 'sample list, Lancer');
+  only(await troop('mrk'), '8 11 1,153,682', 'sample list, Marksman');
+  await picture(page, f, 'live-troops');
+  await box('troops.mrk.n').fill('many');
+  await press('Save my troops');
+  await done('Please write the number like 1,200,000 or 1.2M: Marksman.');
+  await box('troops.mrk.n').fill('1.4m');
+  await box('troops.lan.fc').selectOption('');
+  await box('troops.lan.t').selectOption('');
   await box('troops.inf.fc').selectOption('10');
   await box('troops.inf.t').selectOption('11');
   await box('troops.lan.fc').selectOption('9');
@@ -605,6 +620,7 @@ async function live(browser, backend) {
   await box('troops.lan.t').selectOption('10');
   await press('Save my troops');
   await done('Saved. Thank you!');
+  only(await troop('mrk'), '8 11 1,400,000', 'the number after saving');
   /* Coming back on the same phone keeps the player signed in, with everything there */
   await page.reload();
   const g = page.frames()[1];
@@ -620,7 +636,7 @@ async function live(browser, backend) {
   await g.waitForFunction(() => /Screenshots read: 1/.test(document.body.innerText));
   expect(await g.locator('[data-bind="gear.ring"] option').allInnerTexts().then(l => l.some(t => /^mythic t2$/i.test(t)) && l.some(t => /^mythic t2, ★★★$/i.test(t)) && !l.some(t => /\d ★|, $/.test(t))), 'the stars are not shown as in the game');
   await go(g, 'troops');
-  for (const [k, v] of [['inf.fc', '9'], ['inf.t', '10'], ['lan.fc', '8'], ['lan.t', '9']]) await g.locator(`[data-bind="troops.${k}"]`).selectOption(v);
+  for (const [k, v] of [['inf.fc', '9'], ['inf.t', '10'], ['lan.fc', '8'], ['lan.t', '9'], ['mrk.fc', ''], ['mrk.t', '']]) await g.locator(`[data-bind="troops.${k}"]`).selectOption(v);
   await g.locator('[data-act="saveTroops"]').click();
   await g.waitForFunction(() => /Saved\. Thank you/.test(document.body.innerText));
   expect(from('troops') === 'manual', `troops typed by hand are saved as ${from('troops')}`);

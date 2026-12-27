@@ -139,7 +139,23 @@ test('chief and troop details are checked and kept', b => {
   code(b.call({ action: 'saveTroops', token, troops: { inf: { fc: 9, t: 13 } } }), 'bad');
   const row = b.sheets.Members.rows[1];
   assert.deepStrictEqual(row.slice(4, 9), [512.5, 'FC9', 'FC9 T11', 'FC8 T10', '']);
-  assert(row.includes('Mythic T1, 1 star') && row.includes('4 / 4 / 4'));
+  assert(row.includes('Mythic T1, ★') && row.includes('4 / 4 / 4'));
+});
+test('numbers of troops: optional, checked, and not for other alliances', b => {
+  const boss = join(b, '100000001');
+  const rep = join(b, '100000002', 'BLS');
+  const { token } = join(b, '100000003');
+  b.admin('100000001');
+  b.call({ action: 'setRole', token: boss.token, id: '100000002', role: 'rep', roleTag: 'BLS' });
+  b.call({ action: 'setSettings', token: boss.token, seeAll: true });
+  const save = troops => b.call({ action: 'saveTroops', token, troops });
+  const more = [{ k: 'inf', fc: 9, t: 10, n: 1200 }];
+  const r = save({ inf: { fc: 9, t: 11, n: 345678 }, lan: { fc: 8, t: 10, n: '' }, more });
+  assert.deepStrictEqual([r.me.troops.inf, r.me.troops.lan, r.me.troops.more], [{ fc: 9, t: 11, n: 345678 }, { fc: 8, t: 10 }, more]);
+  code(save({ inf: { fc: 9, t: 11, n: -1 } }), 'bad');
+  code(save({ more: [{ k: 'cav', fc: 9, t: 10, n: 1 }] }), 'bad');
+  const seen = who => JSON.stringify(b.call({ action: 'list', token: who.token }).members.find(m => m.id === '100000003').troops);
+  assert(seen(boss).includes('345678') && !/345678|more|"n"/.test(seen(rep)) && seen(rep).includes('"t":11'));
 });
 test('members see no staff pages; a representative sees one alliance only', b => {
   const chief = join(b, '100000001');
@@ -197,6 +213,109 @@ test('removing a member removes their times too', b => {
   assert.strictEqual(b.call({ action: 'me', token: other.token }).battles[0].slots, '1000000001');
   assert(join(b, '100000001').ok);
 });
+const EMPTY = { leads: [], joins: [], text: '' };
+const joins = (g, hero = '') => ({ leads: [], joins: [{ g, hero }], text: '' });
+const team = b => {
+  const boss = join(b, '100000001');
+  ['100000002', '100000003'].forEach(id => join(b, id));
+  b.admin('100000001');
+  return { boss, assign: (changes, token = boss.token) => b.call({ action: 'assign', token, date: boss.battle, changes }) };
+};
+test('assignments are saved player by player, and a faster admin wins', b => {
+  const { boss, assign } = team(b);
+  let r = assign([{ id: '100000002', was: EMPTY, to: joins('DAZ primary') }, { id: '100000003', was: EMPTY, to: { ...EMPTY, text: '=garrison' } }]);
+  assert.deepStrictEqual([r.ok, r.missed, r.plan.groups.length, r.plan.groups[0].joiners, r.plan.texts], [true, [], 6, [{ id: '100000002', hero: '' }], { 100000003: '=garrison' }]);
+  /* The second admin still sees the old state: only that player is refused */
+  r = assign([{ id: '100000002', was: EMPTY, to: joins('ASH GROUP 1') }, { id: '100000001', was: EMPTY, to: { leads: [{ g: 'ASH GROUP 1', from: 2, to: 6 }], joins: [], text: '' } }]);
+  assert.deepStrictEqual([r.missed, r.plan.groups[0].joiners.length, r.plan.groups[2].leads], [['100000002'], 1, [{ id: '100000001', from: 2, to: 6 }]]);
+  r = assign([{ id: '100000002', was: joins('DAZ primary'), to: joins('No such group') }, { id: '999999999', was: EMPTY, to: joins('DAZ primary') }]);
+  assert.deepStrictEqual(r.missed, ['100000002', '999999999']);
+  assert(b.sheets['Rally Plan'].rows.some(x => String(x[1]).includes('garrison')));
+  /* Saving the whole plan keeps the words, and an older plan without them still opens */
+  const plan = b.call({ action: 'list', token: boss.token }).plan;
+  r = b.call({ action: 'savePlan', token: boss.token, date: boss.battle, rev: plan.rev, groups: plan.groups });
+  assert.deepStrictEqual(r.plan.texts, { 100000003: '=garrison' });
+  b.sheets._plan.rows.find(x => x[0] === boss.battle)[2] = JSON.stringify(plan.groups);
+  r = b.call({ action: 'list', token: boss.token });
+  assert.deepStrictEqual([r.assigns, r.plan.groups[0].joiners.length, r.plan.texts], [true, 1, {}]);
+  code(assign([{ id: '100000002', was: joins('DAZ primary'), to: { leads: [{ g: 'DAZ primary', from: 0, to: 99 }] } }]), 'bad');
+  code(assign([]), 'bad');
+  code(b.call({ action: 'assign', token: boss.token, date: '2020-01-01', changes: [{ id: '100000002' }] }), 'date');
+});
+test('a word for Availability chosen by hand: saved for everyone, seen by the own representative only', b => {
+  const { boss, assign } = team(b);
+  const word = (id, w, slots, token = boss.token) => b.call({ action: 'setWord', token, date: boss.battle, id, word: w, slots });
+  assert.deepStrictEqual(word('100000002', 'On and off', '1111111100').words, { 100000002: { w: 'On and off', s: '1111111100' } });
+  let l = b.call({ action: 'list', token: boss.token });
+  assert.deepStrictEqual([l.words, l.plan.groups, l.plan.rev], [{ 100000002: { w: 'On and off', s: '1111111100' } }, null, 0]);
+  word('full', 'Full time');
+  /* Assignments and the plan keep the words, and a word doesn't disturb who is changing the plan */
+  assert.strictEqual(assign([{ id: '100000002', was: EMPTY, to: joins('DAZ primary') }]).missed.length, 0);
+  word('100000003', 'Last Half', '0000001111');
+  l = b.call({ action: 'list', token: boss.token });
+  assert.strictEqual(l.plan.rev, 1);
+  assert(b.call({ action: 'savePlan', token: boss.token, date: boss.battle, rev: 1, groups: l.plan.groups }).ok);
+  assert.deepStrictEqual(Object.keys(b.call({ action: 'list', token: boss.token }).words).sort(), ['100000002', '100000003', 'full']);
+  join(b, '100000004', 'BLS');
+  b.call({ action: 'setRole', token: boss.token, id: '100000004', role: 'rep', roleTag: 'BLS' });
+  const rep = b.call({ action: 'login', id: '100000004', pin: PIN });
+  assert.deepStrictEqual(Object.keys(b.call({ action: 'list', token: rep.token }).words), ['full']);
+  code(word('100000002', 'Unsure', '', rep.token), 'denied');
+  assert.deepStrictEqual(Object.keys(word('100000002', '').words).sort(), ['100000003', 'full']);
+  b.call({ action: 'remove', token: boss.token, id: '100000003' });
+  assert.deepStrictEqual(Object.keys(b.call({ action: 'list', token: boss.token }).words), ['full']);
+});
+test('only planners and admins assign or add players', b => {
+  const { boss, assign } = team(b);
+  const rep = b.call({ action: 'login', id: '100000002', pin: PIN });
+  const save = (token, players) => b.call({ action: 'saveGuests', token, date: boss.battle, players });
+  const p = { name: 'Pebble', tag: 'BLS', answer: 'yes', slots: '1111110000', troops: { inf: { fc: 9, t: 11 } } };
+  const all = () => { code(assign([{ id: '100000003', was: EMPTY, to: joins('DAZ primary') }], rep.token), 'denied'); code(save(rep.token, [p]), 'denied'); code(b.call({ action: 'joinGuest', token: rep.token, id: 'g1', to: '100000003' }), 'denied'); };
+  all();
+  b.call({ action: 'setRole', token: boss.token, id: '100000002', role: 'rep', roleTag: 'BLS' });
+  all();
+  assert(save(boss.token, [p]).ok);
+  code(b.call({ action: 'remove', token: rep.token, id: 'g1' }), 'denied');
+  const seen = b.call({ action: 'list', token: rep.token });
+  assert(!JSON.stringify(seen).includes('Pebble') && !seen.plan);
+});
+test('players added by hand: assigned, changed, joined with their registration, removed', b => {
+  const { boss, assign } = team(b);
+  const save = players => b.call({ action: 'saveGuests', token: boss.token, date: boss.battle, players });
+  const list = () => b.call({ action: 'list', token: boss.token });
+  const p = (name, more) => ({ name, tag: 'BLS', answer: 'yes', slots: '1111110000', troops: { inf: { fc: 9, t: 11 }, lan: null, mrk: null }, ...more });
+  let r = save([p('=Pebble'), p('Thistle', { answer: '', slots: '', word: 'First Half/Middle' }), p('Acorn')]);
+  assert.deepStrictEqual(r.members.map(m => [m.id, m.name, m.manual, m.word]), [['g1', '=Pebble', true, ''], ['g2', 'Thistle', true, 'First Half/Middle'], ['g3', 'Acorn', true, '']]);
+  assert.deepStrictEqual([r.attendance.length, list().members.length, list().attendance.length], [2, 6, 2]);
+  assert.deepStrictEqual(assign(['g1', 'g2', 'g3'].map(id => ({ id, was: EMPTY, to: joins('DAZ primary', 'norah') }))).missed, []);
+  assert.strictEqual(save([p('Acorn', { id: 'g3', troops: {} })]).members[0].troops, null);
+  /* The same alliance and name registers: the row goes, the Assignment stays, and their own answer counts */
+  const own = join(b, '200000001', 'bls', { name: '=pebble ' });
+  assert.strictEqual(own.battles.length, 0);
+  r = list();
+  assert(!r.members.some(m => m.id === 'g1') && !r.attendance.some(a => a.id === 'g1'));
+  assert(r.plan.groups[0].joiners.some(j => j.id === '200000001' && j.hero === 'norah') && !r.plan.groups[0].joiners.some(j => j.id === 'g1'));
+  /* Under another name an admin says who it is. An Assignment they have already is kept. */
+  join(b, '200000002', 'BLS', { name: 'Thistle II' });
+  assert(b.call({ action: 'joinGuest', token: boss.token, id: 'g2', to: '200000002' }).plan.groups[0].joiners.some(j => j.id === '200000002'));
+  assign([{ id: '100000002', was: EMPTY, to: joins('ASH GROUP 1') }]);
+  r = b.call({ action: 'joinGuest', token: boss.token, id: 'g3', to: '100000002' });
+  assert(!r.plan.groups[0].joiners.some(j => ['g3', '100000002'].includes(j.id)) && r.plan.groups[2].joiners.length === 1);
+  code(b.call({ action: 'joinGuest', token: boss.token, id: 'g3', to: '100000002' }), 'gone');
+  /* A number is never used again */
+  assert.strictEqual(save([p('Fern')]).members[0].id, 'g4');
+  assert(b.call({ action: 'remove', token: boss.token, id: '200000001' }).ok);
+  assert(!JSON.stringify(list().plan).includes('200000001'));
+  assign([{ id: 'g4', was: EMPTY, to: { ...EMPTY, text: 'garrison' } }]);
+  assert(b.call({ action: 'remove', token: boss.token, id: 'g4' }).ok);
+  assert(!JSON.stringify(list()).includes('g4') && !JSON.stringify(list().plan.texts).includes('garrison'));
+  [[p('')], [p('A', { tag: 'TOOLONG' })], [p('A', { slots: '0000000000' })], [p('A', { troops: { inf: { fc: 11, t: 11 } } })], []].forEach(x => code(save(x), 'bad'));
+  code(save([p('A', { id: 'g99' })]), 'gone');
+  /* Two rows with one name: nobody is guessed */
+  save([p('Twin'), p('Twin')]);
+  join(b, '200000003', 'BLS', { name: 'Twin' });
+  assert.strictEqual(list().members.filter(m => m.manual).length, 2);
+});
 test('names that look like formulas, dates or scripts stay text', b => {
   ['=1+1', '+Rose', '-x-', '@home', "'quoted", '1-2', '<b>x</b>', '雪Snowfox雪', '╰ᎾᏁ╮'].forEach((name, i) => {
     const r = join(b, String(200000001 + i), 'AVG', { name });
@@ -218,7 +337,7 @@ test('closed registration, a moved battle, and broken requests', b => {
   assert.strictEqual(JSON.parse(b.box.doPost({}).text).ok, false);
   assert.strictEqual(JSON.parse(b.box.doPost({ postData: { contents: '{' } }).text).code, 'error');
 });
-test('rally details are checked, and the plan and the private notes stay with the planners', b => {
+test('rally details are checked, and the plan stays with the planners', b => {
   const boss = join(b, '100000001');
   const m = join(b, '100000002');
   const rep = join(b, '100000003');
@@ -231,13 +350,10 @@ test('rally details are checked, and the plan and the private notes stay with th
   assert.deepStrictEqual([r.stats, r.report, r.powers, r.heroes.edith.stars], [{ allAtk: 411.52, deploy: 138600 }, { infAtk: 2449.5 }, { hero: 60.9 }, 5]);
   code(b.call({ action: 'saveRally', token: m.token, rally: { joiners: ['<b>'] } }), 'bad');
   code(b.call({ action: 'saveRally', token: m.token, rally: { stats: { allAtk: 'x' } } }), 'bad');
-  /* Private notes */
-  code(b.call({ action: 'setTrust', token: rep.token, id: '100000002', level: 'no', note: 'n' }), 'denied');
-  assert(b.call({ action: 'setTrust', token: planner.token, id: '100000002', level: 'no', note: 'private words' }).ok);
-  assert(!JSON.stringify(b.call({ action: 'me', token: m.token })).includes('private words'));
-  assert(!JSON.stringify(b.call({ action: 'list', token: rep.token })).includes('private words'));
-  assert(JSON.stringify(b.call({ action: 'list', token: planner.token })).includes('private words'));
-  assert(!JSON.stringify(b.sheets.Members.rows).includes('private words'));
+  /* Trust and private notes are gone since version 9. What an older version kept is never sent. */
+  code(b.call({ action: 'setTrust', token: planner.token, id: '100000002', level: 'no', note: 'n' }), 'bad');
+  b.sheets._data.rows.find(x => String(x[0]) === '100000002')[2] = JSON.stringify({ ...JSON.parse(b.sheets._data.rows.find(x => String(x[0]) === '100000002')[2]), trust: { level: 'no', note: 'private words' } });
+  assert(!JSON.stringify(b.call({ action: 'list', token: planner.token })).includes('private words'));
   /* A planner sees everyone and changes nobody */
   assert.strictEqual(b.call({ action: 'list', token: planner.token }).members.length, 4);
   for (const q of [{ action: 'resetPin' }, { action: 'remove' }, { action: 'verify', result: 'clear', stamp: '' }]) code(b.call({ ...q, token: planner.token, id: '100000002' }), 'denied');

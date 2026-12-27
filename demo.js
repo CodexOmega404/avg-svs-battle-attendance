@@ -41,7 +41,9 @@
     });
     /* A few with the highest troops */
     members.forEach((m, i) => { if (m.chief && m.chief.fc === 10 && i % 2 === 0) m.troops = { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 11 }, mrk: { fc: 10, t: rnd() < 0.8 ? 11 : 10 }, from: 'auto', at: now }; });
-    let plan = { date: battle, rev: 0, groups: null, by: '', at: '' };
+    const guests = [];
+    let last = 0;
+    let plan = { date: battle, rev: 0, groups: null, texts: {}, words: {}, by: '', at: '' };
     Object.assign(members[0], { role: 'admin' });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA' });
     attendance = attendance.filter(a => !(a.date === battle && a.id === '900000004'));
@@ -59,15 +61,46 @@
       saveChief(q) { const m = who(q); m.chief = { ...q.chief, at: new Date().toISOString() }; m.check = null; return mine(m); },
       saveTroops(q) { const m = who(q); m.troops = { ...q.troops, at: new Date().toISOString() }; m.check = null; return mine(m); },
       saveRally(q) { const m = who(q); m.rally = { ...q.rally, at: new Date().toISOString() }; m.check = null; return mine(m); },
-      setTrust(q) { const m = members.find(x => x.id === q.id); m.trust = { level: q.level, note: q.note }; return { trust: m.trust }; },
-      savePlan(q) { plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, by: who(q).name, at: new Date().toISOString() }; return { plan }; },
+      savePlan(q) { plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, texts: plan.texts || {}, words: plan.words, by: who(q).name, at: new Date().toISOString() }; return { plan }; },
+      assign(q) {
+        const s = who(q);
+        if (!['admin', 'planner'].includes(s.role)) fail('denied', 'Only admins and state planners can do this.');
+        const next = JSON.parse(JSON.stringify({ groups: plan.groups || root.Core.GROUPS, texts: plan.texts || {} }));
+        const missed = [];
+        q.changes.forEach(c => { if (root.Core.cellKey(root.Core.cellOf(next, c.id)) !== root.Core.cellKey(c.was)) missed.push(c.id); else root.Core.setCell(next, c.id, c.to); });
+        plan = { date: q.date, rev: plan.rev + 1, ...next, words: plan.words, by: s.name, at: new Date().toISOString() };
+        return { plan, missed };
+      },
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code } : {}) }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code } : {}) }; },
       verify(q) { const [m, s] = other(q); m.check = q.result === 'clear' ? null : { result: q.result, note: q.note || '', by: s.name, at: now }; return { member: m }; },
       resetPin(q) { other(q); return { pin: '402817' }; },
-      remove(q) { const [m] = other(q); members.splice(members.indexOf(m), 1); return {}; },
+      setWord(q) { who(q); if (q.word) plan.words[q.id] = { w: q.word, s: q.slots || '' }; else delete plan.words[q.id]; return { words: plan.words }; },
+      saveGuests(q) {
+        const s = who(q);
+        const out = q.players.map(p => {
+          const m = { id: p.id || `g${last += 1}`, tag: p.tag, name: p.name, rank: '', role: '', roleTag: '', at: new Date().toISOString(), by: s.name, word: p.word, chief: null, troops: Object.values(p.troops).some(Boolean) ? { ...p.troops, from: 'manual' } : null, check: null, manual: true, mine: false };
+          const i = guests.findIndex(g => g.id === m.id);
+          if (i < 0) guests.push(m); else guests[i] = m;
+          attendance = attendance.filter(a => a.id !== m.id);
+          if (p.answer) attendance.push({ id: m.id, date: battle, answer: p.answer, slots: p.slots, at: m.at });
+          return m;
+        });
+        return { members: out, attendance: attendance.filter(a => out.some(m => m.id === a.id)) };
+      },
+      joinGuest(q) {
+        who(q);
+        const cell = root.Core.cellOf(plan, q.id);
+        if (plan.groups && root.Core.isEmpty(root.Core.cellOf(plan, q.to))) root.Core.setCell(plan, q.to, cell);
+        act.remove(q);
+        return { plan };
+      },
+      remove(q) {
+        const i = guests.findIndex(g => g.id === q.id);
+        if (i >= 0) { guests.splice(i, 1); attendance = attendance.filter(a => a.id !== q.id); if (plan.groups) root.Core.setCell(plan, q.id, root.Core.EMPTY); return {}; }
+        const [m] = other(q); members.splice(members.indexOf(m), 1); return {}; },
       setRole(q) { const [m] = other(q); m.role = q.role; m.roleTag = q.role === 'rep' ? q.roleTag : ''; return { member: m }; },
       setCode(q) { code = q.on ? 'DEMO-2345' : ''; return { code }; },
       setSettings(q) { ['closed', 'seeAll', 'date'].forEach(k => { if (q[k] !== undefined) settings[k] = q[k]; }); return { battle, settings }; }

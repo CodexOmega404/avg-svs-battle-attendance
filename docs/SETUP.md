@@ -53,11 +53,11 @@ They register first. Then open them in the **Roster**, tap **Change role**, and 
 
 A representative sees and verifies only the alliance you give them. In **Settings** you can let all representatives look at every alliance.
 
-A **state planner** sees every alliance and the Rally Plan, but can't verify, remove or reset anyone. Private notes about trust are visible only to planners and admins.
+A **state planner** sees every alliance and the Rally Plan, but can't verify, remove or reset anyone.
 
 ## Later
 
-- **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address.
+- **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address. The page works with an older script meanwhile, and says in the Roster when it needs the new one.
 - **Someone lost their PIN:** Roster, open the player, **Reset PIN**. This works for a lost long code too. If you lost your own, another admin can do it, or you: in the Sheet, **SvS Tracker > 3. Reset a sign-in**.
 - **Registration code:** Settings, **Turn it on**. The tracker makes the code. Share it in the alliance chats only, and make a new one if it gets out. It is only asked when someone registers, never to sign in.
 - **The battle moves:** Settings, **Next battle**.

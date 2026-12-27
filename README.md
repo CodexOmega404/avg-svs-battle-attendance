@@ -14,10 +14,37 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `i18n.js`, `lang/` | 12 languages for the member pages. The key of each text is its English text. No native speaker has checked them |
 | `shared.js`, `shared.css`, `guests.js` | Header, language window, turtle and mascots, copied from the Event Guide by `tools/sync_from_guide.js`. Edit only `guests.js` |
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
+| `roster.js` | The Roster table |
 | `demo.js` | Made-up players for the demo |
 | `config.js` | Address of the backend |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
+
+## Roster
+
+One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear and the check.
+
+- **Assignment** changes in its cell and saves by itself. Choices are the groups of the Rally Plan, as joiner or as lead, or any own words. It is the same data as the Rally Plan, so both always agree. Own words are kept beside it (`texts`).
+- **Two admins at once:** every change says what the cell held before. If the Sheet holds something else by then, that one change is refused and the page says what is there now.
+- **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
+- **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.
+- Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). What is copied stays "FC9 T11", as in the state's sheet.
+- Representatives see only their own alliance, and no Assignments.
+
+### Availability
+
+The word comes from the half hours a player saved, in the words of the state sheet's own list. The state has not confirmed what its words mean, so the rule is ours (`word` in `core.js`):
+
+| Half hours | Word |
+|---|---|
+| All ten | Full Battle, or Full time (chosen on the State Sheet page) |
+| Only before 15:00 UTC | First Half |
+| Only from 15:00 UTC | Second Half |
+| Both halves, with a gap | On and off |
+| Both, no gap, more missing at the start than at the end | Middle/Second Half |
+| Both, no gap, otherwise | First Half/Middle |
+
+An admin can choose another word. It is saved for everyone, marked with ✎, and ends when the player changes their times.
 
 ## Rally Plan
 
@@ -25,7 +52,7 @@ The State Admins decide who leads and who joins, and tell the players. The track
 
 - The game takes the attacker's bonuses from the chief who calls the rally. Of those, players give their Chief Gear and charms here, so that is the first order: Attack and Defense of the gear plus Lethality and Health of the charms, as an average of the three troop types. Heroes, research and pets are missing in it.
 - Players with something missing are listed after the ranked ones, with what is missing.
-- 14 joiners per rally and "four joiner skills count" come from player guides (wosunraveled.com, wosformations.com).
+- 14 joiners per rally comes from a player guide whose author looked it up in the game (wosunraveled.com). It needs all Rally Expansion research. "Four joiner skills count" comes from player guides too (wosunraveled.com, wosformations.com).
 - Members had a Rally page until 27 December 2026. Its code is still there, switched off (`RALLY_PAGE` in `app.js`).
 
 ## Before publishing a change
@@ -46,7 +73,7 @@ node tools/check_core.js
 node tools/check_backend.js
 node tools/check_languages.js
 node tools/check_embed.js
-node tools/check_page.js [folder for screenshots]
+node tools/check_page.js [folder for screenshots] [live | demo | guests | languages]
 ```
 
 The last two need Playwright. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.

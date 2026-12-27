@@ -236,8 +236,10 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .gears .gi b { top: 2px; }
 .gears .gi i { bottom: 1px; left: 2px; flex-direction: row; }
 .grid .miss { display: block; max-width: 210px; white-space: normal; color: var(--gold); font-size: .72rem; line-height: 1.3; }
-.grid .more > td { padding: 0; background: #fff; }
-.grid .more .detail { position: sticky; left: 0; width: 100cqw; white-space: normal; }
+.look { position: relative; display: block; width: 100%; min-height: 40px; padding: 4px 0; border: 0; background: none; text-align: start; }
+.look .pill::after { content: ' ›'; font-weight: 800; }
+.look:hover .pill { border-color: var(--ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sums { gap: 8px; }
 .sums .cover td { height: 34px; padding: 3px 8px; }
 .plain { padding: 0; border: 0; background: none; }
@@ -253,7 +255,32 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
   .grid .nm { width: 138px; min-width: 138px; max-width: 138px; }
   .grid th, .grid td { padding: 3px 6px; }
 }
-.detail { padding: 14px; background: #fff; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+/* One player's details in a pop-up: popup.js */
+html.popup-open { overflow: hidden !important; overscroll-behavior: contain; }
+html.popup-open .scroll-viewport { padding-right: var(--bar, 0px); }
+#popup { align-items: flex-start; padding: calc(var(--above, var(--site-top, 0px)) + 8px) 8px calc(var(--below, 0px) + 8px); touch-action: pinch-zoom; }
+#popup .modal-card { max-width: 660px; max-height: min(860px, 100%); background: #fff; border-radius: 14px; touch-action: auto; }
+#popup .modal-card:focus { outline: none; }
+#popup .modal-head { align-items: center; touch-action: pinch-zoom; }
+#popup .modal-close { min-width: 44px; min-height: 44px; }
+.popup-head { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.popup-head h2 { overflow-wrap: anywhere; }
+.popup-head .row { gap: 4px 10px; }
+#popup .modal-body-scroll { font-size: .9rem; }
+#popup select { text-transform: uppercase; }
+@media (max-width: 420px) { #popup th, #popup td { padding: 6px 4px; } #popup .glv { gap: 6px; } #popup .glv .gi { width: 40px; height: 40px; } #popup .glv, #popup td { white-space: normal; } #popup td:last-child { white-space: nowrap; } }
+@media (min-width: 640px) and (pointer: fine) { #popup { align-items: center; padding-left: 16px; padding-right: 16px; } }
+/* Assignment on touch screens */
+.picks { display: flex; flex-direction: column; gap: 10px; }
+.picks h3 { font-size: .95rem; margin-top: 4px; }
+.picks > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.picks > div button { min-height: 50px; padding: 6px 4px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--card); }
+.picks > div button[aria-pressed=true] { border: 2px solid var(--teal); background: var(--teal-soft); }
+.picks > div button[aria-pressed=true]::after { content: ' ✓'; font-weight: 800; color: #115E56; }
+.picks .tag { white-space: normal; }
+.picks form { display: flex; gap: 8px; align-items: flex-end; }
+.picks form .f { flex: 1; }
+.detail { display: flex; flex-direction: column; gap: 12px; }
 .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--border-strong); background: #fff; font-size: .74rem; font-weight: 700; white-space: nowrap; }
 .pill.ok { background: var(--teal-soft); border-color: var(--teal-border); color: #115E56; }
 .pill.fix { background: var(--red-soft); border-color: var(--red-border); color: var(--red); }

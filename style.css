@@ -18,10 +18,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (min-width: 1000px) { .container { padding-left: 16px; padding-right: 16px; } }
-.brand { min-width: 0; }
+.brand { flex: 1 1 240px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.brand > * { min-width: 0; }
 .lang-btn, .guests-menu button { min-height: 40px; }
 .modal-close { min-width: 40px; min-height: 40px; }
-#who { flex: 1 1 auto; min-width: 0; font-size: .86rem; font-weight: 700; overflow-wrap: anywhere; }
+/* The signed-in player: beside the title where there is room, otherwise below it */
+#who:empty { display: none; }
+.me { display: flex; align-items: center; gap: 7px; max-width: 100%; min-height: 40px; padding: 4px 12px 4px 5px; border: 1px solid var(--border-strong); border-radius: 20px; background: #fff; text-align: start; }
+[dir="rtl"] .me { padding: 4px 5px 4px 12px; }
+button.me:hover { border-color: var(--ink); background: var(--bg); }
+.me b { min-width: 0; font-size: .92rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.me-tag { flex: none; padding: 2px 6px; border-radius: 6px; background: var(--ink); color: var(--card); font-size: .7rem; font-weight: 800; letter-spacing: .04em; line-height: 1.4; }
+.me-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--gold-soft); color: var(--gold); font-style: normal; }
+.me-icon > svg { width: 18px; height: 18px; }
+.me-icon .fc { width: 26px; height: 27.7px; }
+.me-go { flex: none; width: 7px; height: 7px; margin-inline: 1px 2px; border: solid var(--muted); border-width: 2px 2px 0 0; rotate: 45deg; }
+[dir="rtl"] .me-go { rotate: -135deg; }
 #nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 #nav:empty { display: none; }
 #nav button { flex: 1 1 auto; min-height: 44px; padding: 6px 10px; border: 1px solid transparent; border-radius: 9px; background: none; font-size: .82rem; font-weight: 700; color: var(--muted); }

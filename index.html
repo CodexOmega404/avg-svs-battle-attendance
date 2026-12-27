@@ -20,8 +20,12 @@
     <header class="masthead">
       <div class="masthead-top">
         <div class="brand">
-          <div class="eyebrow">State 2931</div>
-          <h1 class="title" id="title">SvS Battle Attendance</h1>
+          <div>
+            <div class="eyebrow">State 2931</div>
+            <h1 class="title" id="title">SvS Battle Attendance</h1>
+          </div>
+          <!-- The player who is signed in (app.js, meChip) -->
+          <div id="who"></div>
         </div>
         <div class="masthead-right">
           <button type="button" class="lang-btn" id="btn-lang-picker" aria-label="Select Language">
@@ -45,7 +49,6 @@
           <button type="button" class="chip-btn" data-time-mode="utc">UTC (Game Time)</button>
           <button type="button" class="chip-btn" data-time-mode="local">My Time</button>
         </div>
-        <p id="who" dir="auto"></p>
         <!-- Save-for-SvS turtle (filled by renderTurtle in shared.js) -->
         <div class="turtle hidden" id="turtle">
           <div class="turtle-walker" id="turtle-walker">

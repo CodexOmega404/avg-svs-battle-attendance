@@ -63,7 +63,6 @@
  "I can't join": "参加できません",
  "I'm not sure yet": "まだわかりません",
  "When can you fight?": "いつ戦えますか？",
- "Tap every half hour you can be online. Your own time is below each one.": "オンラインになれる30分枠をすべてタップしてください。各枠の下に現地時間があります。",
  "{0} asks you to fix something:": "{0}さんから修正のお願い：",
  "Full battle": "全時間",
  "First half": "前半",
@@ -236,8 +235,6 @@
  "Change how I sign in": "サインイン方法を変更",
  "Current long code": "現在のロングコード",
  "Your browser did not allow copying. Please write it down.": "ブラウザがコピーを許可しませんでした。書き留めてください。",
- "Castle battle: {0} ({1}).": "城の戦い：{0}（{1}）。",
- "Tap every half hour you can be online. UTC, the game's time, is below each one.": "オンラインになれる30分枠をすべてタップしてください。下にUTC（ゲーム時間）があります。",
  "The alliance tag has 3 letters or numbers, such as ABC.": "同盟タグはABCのような3文字の英数字です。",
  "The 3 letters before your name, such as ABC.": "名前の前の3文字です。例：ABC",
  "Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.": "Whiteout SurvivalのState 2931のために作りました。時刻はUTC（ゲーム時間）で保存されます。",
@@ -258,5 +255,10 @@
  "1. In the game, tap your avatar at the top left.": "1. ゲームで左上のアバターをタップします。",
  "2. Your Account ID is the number after \"ID:\". The icon beside it copies it.": "2. 「ID:」の後の数字がアカウントIDです。横のアイコンでコピーできます。",
  "Choose one or several. Then check the values below and save.": "1枚または複数枚を選んでください。その後、下の値を確認して保存してください。",
- "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "新規の方には登録コードが必要です。同盟チャットで確認するか、同盟の代表に聞いてください。"
+ "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "新規の方には登録コードが必要です。同盟チャットで確認するか、同盟の代表に聞いてください。",
+ "{0} to {1}": "{0}～{1}",
+ "UTC {0}": "UTC {0}",
+ "Your time: {0}": "あなたの現地時間：{0}",
+ "Castle battle: {0}": "城の戦い：{0}",
+ "Tap every half hour you can be online.": "オンラインになれる30分枠をすべてタップしてください。"
 }

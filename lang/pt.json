@@ -63,7 +63,6 @@
  "I can't join": "Não posso participar",
  "I'm not sure yet": "Ainda não sei",
  "When can you fight?": "Quando você pode lutar?",
- "Tap every half hour you can be online. Your own time is below each one.": "Toque em cada meia hora em que você pode estar online. Seu horário local aparece abaixo.",
  "{0} asks you to fix something:": "{0} pede que você corrija algo:",
  "Full battle": "Batalha inteira",
  "First half": "Primeira metade",
@@ -236,8 +235,6 @@
  "Change how I sign in": "Mudar como eu entro",
  "Current long code": "Código longo atual",
  "Your browser did not allow copying. Please write it down.": "Seu navegador não permitiu copiar. Anote, por favor.",
- "Castle battle: {0} ({1}).": "Batalha do castelo: {0} ({1}).",
- "Tap every half hour you can be online. UTC, the game's time, is below each one.": "Toque em cada meia hora em que você pode estar online. Abaixo de cada uma está o horário UTC, o do jogo.",
  "The alliance tag has 3 letters or numbers, such as ABC.": "A tag da aliança tem 3 letras ou números, como ABC.",
  "The 3 letters before your name, such as ABC.": "As 3 letras antes do seu nome, como ABC.",
  "Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.": "Feito para o Estado 2931 de Whiteout Survival. Os horários são salvos em UTC, a hora do jogo.",
@@ -258,5 +255,10 @@
  "1. In the game, tap your avatar at the top left.": "1. No jogo, toque no seu avatar no canto superior esquerdo.",
  "2. Your Account ID is the number after \"ID:\". The icon beside it copies it.": "2. Seu ID da conta é o número depois de \"ID:\". O ícone ao lado copia.",
  "Choose one or several. Then check the values below and save.": "Escolha um ou vários. Depois confira os valores abaixo e salve.",
- "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "Novos jogadores precisam de um código de cadastro. Ele está no chat da sua aliança, ou pergunte ao seu representante."
+ "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "Novos jogadores precisam de um código de cadastro. Ele está no chat da sua aliança, ou pergunte ao seu representante.",
+ "{0} to {1}": "{0} às {1}",
+ "UTC {0}": "UTC {0}",
+ "Your time: {0}": "Seu horário: {0}",
+ "Castle battle: {0}": "Batalha do castelo: {0}",
+ "Tap every half hour you can be online.": "Toque em cada meia hora em que você pode estar online."
 }

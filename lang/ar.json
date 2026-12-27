@@ -63,7 +63,6 @@
  "I can't join": "لا أستطيع المشاركة",
  "I'm not sure yet": "لست متأكدًا بعد",
  "When can you fight?": "متى يمكنك القتال؟",
- "Tap every half hour you can be online. Your own time is below each one.": "اضغط على كل نصف ساعة يمكنك أن تكون متصلًا فيها. توقيتك المحلي تحت كل منها.",
  "{0} asks you to fix something:": "يطلب منك {0} تصحيح شيء:",
  "Full battle": "المعركة كاملة",
  "First half": "النصف الأول",
@@ -236,8 +235,6 @@
  "Change how I sign in": "تغيير طريقة تسجيل الدخول",
  "Current long code": "الرمز الطويل الحالي",
  "Your browser did not allow copying. Please write it down.": "لم يسمح متصفحك بالنسخ. يُرجى تدوينه.",
- "Castle battle: {0} ({1}).": "معركة القلعة: {0} ({1}).",
- "Tap every half hour you can be online. UTC, the game's time, is below each one.": "اضغط على كل نصف ساعة يمكنك التواجد فيها. توقيت UTC، وهو توقيت اللعبة، أسفل كل منها.",
  "The alliance tag has 3 letters or numbers, such as ABC.": "رمز التحالف من 3 أحرف أو أرقام، مثل ABC.",
  "The 3 letters before your name, such as ABC.": "الأحرف الثلاثة قبل اسمك، مثل ABC.",
  "Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.": "صُنع للولاية 2931 في Whiteout Survival. تُحفظ الأوقات بتوقيت UTC، توقيت اللعبة.",
@@ -258,5 +255,10 @@
  "1. In the game, tap your avatar at the top left.": "1. في اللعبة، اضغط صورتك الرمزية أعلى اليسار.",
  "2. Your Account ID is the number after \"ID:\". The icon beside it copies it.": "2. معرّف حسابك هو الرقم بعد \"ID:\". الأيقونة بجانبه تنسخه.",
  "Choose one or several. Then check the values below and save.": "اختر واحدة أو أكثر. ثم راجع القيم أدناه واحفظ.",
- "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "يحتاج اللاعبون الجدد إلى رمز تسجيل. تجده في دردشة تحالفك، أو اسأل ممثل تحالفك."
+ "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "يحتاج اللاعبون الجدد إلى رمز تسجيل. تجده في دردشة تحالفك، أو اسأل ممثل تحالفك.",
+ "{0} to {1}": "{0} إلى {1}",
+ "UTC {0}": "توقيت UTC: {0}",
+ "Your time: {0}": "توقيتك المحلي: {0}",
+ "Castle battle: {0}": "معركة القلعة: {0}",
+ "Tap every half hour you can be online.": "اضغط على كل نصف ساعة يمكنك أن تكون متصلًا فيها."
 }

@@ -63,7 +63,6 @@
  "I can't join": "Katılamam",
  "I'm not sure yet": "Henüz emin değilim",
  "When can you fight?": "Ne zaman savaşabilirsin?",
- "Tap every half hour you can be online. Your own time is below each one.": "Çevrimiçi olabileceğin her yarım saate dokun. Kendi saatin altında yazar.",
  "{0} asks you to fix something:": "{0} bir şeyi düzeltmeni istiyor:",
  "Full battle": "Tüm savaş",
  "First half": "İlk yarı",
@@ -236,8 +235,6 @@
  "Change how I sign in": "Giriş yöntemimi değiştir",
  "Current long code": "Mevcut uzun kod",
  "Your browser did not allow copying. Please write it down.": "Tarayıcın kopyalamaya izin vermedi. Lütfen not al.",
- "Castle battle: {0} ({1}).": "Kale savaşı: {0} ({1}).",
- "Tap every half hour you can be online. UTC, the game's time, is below each one.": "Çevrimiçi olabileceğin her yarım saate dokun. Her birinin altında UTC, yani oyun saati var.",
  "The alliance tag has 3 letters or numbers, such as ABC.": "İttifak etiketi ABC gibi 3 harf veya rakamdan oluşur.",
  "The 3 letters before your name, such as ABC.": "Adının önündeki 3 harf, örneğin ABC.",
  "Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.": "Whiteout Survival’daki 2931. Eyalet için yapıldı. Saatler UTC, yani oyun saati olarak kaydedilir.",
@@ -258,5 +255,10 @@
  "1. In the game, tap your avatar at the top left.": "1. Oyunda sol üstteki avatarına dokun.",
  "2. Your Account ID is the number after \"ID:\". The icon beside it copies it.": "2. Hesap ID’n, \"ID:\" yazısından sonraki sayıdır. Yanındaki simge onu kopyalar.",
  "Choose one or several. Then check the values below and save.": "Bir veya birkaç tane seç. Sonra aşağıdaki değerleri kontrol edip kaydet.",
- "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "Yeni oyuncuların kayıt koduna ihtiyacı var. İttifak sohbetinde bulabilir ya da ittifak temsilcine sorabilirsin."
+ "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "Yeni oyuncuların kayıt koduna ihtiyacı var. İttifak sohbetinde bulabilir ya da ittifak temsilcine sorabilirsin.",
+ "{0} to {1}": "{0} - {1}",
+ "UTC {0}": "UTC {0}",
+ "Your time: {0}": "Senin saatin: {0}",
+ "Castle battle: {0}": "Kale savaşı: {0}",
+ "Tap every half hour you can be online.": "Çevrimiçi olabileceğin her yarım saate dokun."
 }

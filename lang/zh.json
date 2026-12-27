@@ -63,7 +63,6 @@
  "I can't join": "我无法参加",
  "I'm not sure yet": "还不确定",
  "When can you fight?": "你什么时候能参战？",
- "Tap every half hour you can be online. Your own time is below each one.": "点击你能在线的每个半小时。下方显示你的当地时间。",
  "{0} asks you to fix something:": "{0} 请你修改：",
  "Full battle": "全程",
  "First half": "上半场",
@@ -236,8 +235,6 @@
  "Change how I sign in": "更改登录方式",
  "Current long code": "当前长代码",
  "Your browser did not allow copying. Please write it down.": "浏览器不允许复制。请手动记下来。",
- "Castle battle: {0} ({1}).": "城堡战：{0}（{1}）。",
- "Tap every half hour you can be online. UTC, the game's time, is below each one.": "点选你能在线的每个半小时。下方是 UTC（游戏时间）。",
  "The alliance tag has 3 letters or numbers, such as ABC.": "联盟简称为 3 个字母或数字，例如 ABC。",
  "The 3 letters before your name, such as ABC.": "名字前面的 3 个字母，例如 ABC。",
  "Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.": "为《Whiteout Survival》2931 区制作。时间以 UTC（游戏时间）保存。",
@@ -258,5 +255,10 @@
  "1. In the game, tap your avatar at the top left.": "1. 在游戏中点击左上角的头像。",
  "2. Your Account ID is the number after \"ID:\". The icon beside it copies it.": "2. “ID:”后面的数字就是你的账号 ID。旁边的图标可以复制。",
  "Choose one or several. Then check the values below and save.": "选择一张或多张。然后检查下方数值并保存。",
- "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "新玩家需要注册码。请在联盟聊天中查找，或询问你的联盟代表。"
+ "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "新玩家需要注册码。请在联盟聊天中查找，或询问你的联盟代表。",
+ "{0} to {1}": "{0} 至 {1}",
+ "UTC {0}": "UTC {0}",
+ "Your time: {0}": "你的当地时间：{0}",
+ "Castle battle: {0}": "城堡战：{0}",
+ "Tap every half hour you can be online.": "点击你能在线的每个半小时。"
 }

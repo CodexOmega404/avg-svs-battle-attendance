@@ -55,8 +55,8 @@
   /* For the moment after a reload, before the Sheet has answered: whose tabs to show, and the page this browser tab was on. Signs nobody in. */
   function remember() {
     if (!LIVE || !S.token) return;
-    const { tag, name, role, mustChange } = S.data.me;
-    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, mustChange })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
+    const { tag, name, role, mustChange, chief } = S.data.me;
+    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, mustChange, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
   }
   function leave() {
     keep('');
@@ -190,15 +190,23 @@
     return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ['account', T`Account`]],
       staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet'], ...(['admin', 'planner'].includes(me.role) ? [['plan', 'Rally Plan']] : []), ...(me.role === 'admin' ? [['settings', 'Settings']] : [])] : []];
   }
+  /* The signed-in player in the header: Furnace sign (or a figure), alliance and name. It opens My Account, but not while a new PIN has to be
+     chosen or saved first. Its own act, "me", keeps the keyboard's place apart from the Account tab's. */
+  const FIGURE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4.4"/><path d="M3.6 20.6c.5-4.6 4-7 8.4-7s7.9 2.4 8.4 7z"/></svg>';
+  function meChip(me) {
+    const inside = `<i class="me-icon" aria-hidden="true">${fcIcon(me.chief ? me.chief.fc : me.fc) || FIGURE}</i><span class="me-tag">${esc(me.tag)}</span><b dir="auto">${esc(me.name)}</b>`;
+    const says = `${T`My Account`}: [${me.tag}] ${me.name}`;
+    return me.mustChange || S.made ? `<div class="me">${inside}</div>` : `<button type="button" class="me" data-act="me" aria-label="${esc(says)}" title="${esc(says)}">${inside}<i class="me-go" aria-hidden="true"></i></button>`;
+  }
   function draw() {
     const d = S.data;
     const me = d ? d.me : S.wake && S.wake.me;
-    $('who').textContent = me ? `[${me.tag}] ${me.name}` : '';
+    const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
+    $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
     const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
     if (d) remember();
-    const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     /* Only the member pages are translated so far */
     const own = !d || S.made || d.me.mustChange || ['time', 'chief', 'troops', 'rally', 'account'].includes(S.view);
     const rtl = document.documentElement.dir === 'rtl';
@@ -1116,6 +1124,7 @@
     leave: () => { leave(); S.msg = null; draw(); },
     wake: () => { wake(); },
     paste: v => pasteFrom(v),
+    me: () => acts.view('account'),
     view: v => {
       const leaving = S.view;
       S.pasting = false;

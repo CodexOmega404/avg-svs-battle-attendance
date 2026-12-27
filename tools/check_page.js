@@ -353,6 +353,9 @@ async function table(page, f, size) {
   }));
   expect(levels.some(l => /T\d★★★/.test(l.shown)) && levels.some(l => !l.shown), `${size}: the roster shows no gear levels`);
   levels.filter(l => l.shown !== l.said || !l.fits).slice(0, 3).forEach(l => problems.push(`${size}, roster: a gear picture shows "${l.shown}" for "${l.said}"${l.fits ? '' : ', and it does not fit'}`));
+  /* The three charm levels beside each piece are the ones that are said with it */
+  const charms = await f.evaluate(() => [...document.querySelectorAll('#grid .kit')].map(k => [[...k.querySelectorAll('.charms > *')].map(el => el.textContent).join(', ').replace(/–/g, 'empty'), (k.querySelector('.gi').getAttribute('aria-label').match(/Charms (.*)$/) || ['', ''])[1]]));
+  expect(charms.some(c => /^\d+, \d+, \d+$/.test(c[0])) && charms.every(([seen, said]) => seen === said || (said === 'empty' && seen === 'empty, empty, empty')), `${size}: the roster shows other charm levels than it says`);
   await f.evaluate(() => document.querySelectorAll('[data-pick]').forEach((b, i, all) => { if (!i || i === all.length - 1) document.querySelector(`[data-pick="${b.dataset.pick}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: i > 0 })); }));
   await f.click('[data-act="rClear"]');
   await saved();

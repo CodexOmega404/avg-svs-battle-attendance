@@ -16,6 +16,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
 | `came.js` | History, and the list where State Admins mark who came |
+| `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
 | `demo.js` | Made-up players for the demo |
 | `config.js` | Address of the backend |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
@@ -26,6 +27,8 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear and the check.
 
 - **Assignment** changes in its cell and saves by itself. Choices are the groups of the Rally Plan, as joiner or as lead, or any own words. It is the same data as the Rally Plan, so both always agree. Own words are kept beside it (`texts`).
+- **A player's details** open in a pop-up, from the name or from the check. A note that was begun under "Ask to fix" stays until it is sent or cancelled. In the Google Site a pop-up goes by our frame and not by the screen, and a phone's keyboard covers its lower half without telling us, so what is typed in moves to the top of the pop-up (`popup.js`).
+- **On a touch screen** an Assignment opens as a pop-up too, with a button for each choice. The keyboard comes only for own words. With a mouse or a keyboard it stays the list in the cell.
 - **Two admins at once:** every change says what the cell held before. If the Sheet holds something else by then, that one change is refused and the page says what is there now.
 - **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
 - **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.

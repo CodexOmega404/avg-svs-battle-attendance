@@ -191,7 +191,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .rbar > span { flex: 1 1 300px; }
 #rsay { font-size: .84rem; font-weight: 700; color: #115E56; }
 #rsay.bad { color: var(--red); }
-.grid { scroll-padding: 78px 0 0 192px; overflow: auto; max-height: max(420px, 82vh); border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; container-type: inline-size; overscroll-behavior: contain; --nm: 190px; }
+.grid { scroll-padding: 78px 0 0 192px; overflow: auto; max-height: max(420px, 82vh); border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; container-type: inline-size; overscroll-behavior-x: contain; --nm: 190px; } /* sideways only: up and down goes on to the page when the table's end is reached */
 .grid table { border-collapse: separate; border-spacing: 0; font-size: .82rem; }
 .grid th, .grid td { padding: 3px 8px; height: 40px; border-bottom: 1px solid var(--border); border-inline-end: 1px solid #EEE7DA; vertical-align: middle; }
 .grid thead th, .grid thead td { position: sticky; z-index: 2; background: #F1EADC; }

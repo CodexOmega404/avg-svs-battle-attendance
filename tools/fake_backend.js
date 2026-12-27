@@ -70,7 +70,7 @@ function create() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../backend/Code.gs'), 'utf8'), box);
   box.setUp();
   const call = q => JSON.parse(box.doPost({ postData: { contents: JSON.stringify(q) } }).text);
-  return { call, box, sheets, props, said, clock, admin: id => { answers.push(id); box.makeAdmin(); } };
+  return { call, box, sheets, props, said, answers, clock, admin: id => { answers.push(id); box.makeAdmin(); } };
 }
 /* The same over http, answering any site as Google does */
 function serve(backend, port) {

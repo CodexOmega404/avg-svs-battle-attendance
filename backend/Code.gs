@@ -6,13 +6,15 @@
  * Tabs it keeps:
  *   Members      one row per player, for reading
  *   Attendance   one row per player and battle, for reading and history
+ *   Who came     one row per player and battle that an admin marked as seen or not seen in the game
  *   Rally Plan   who leads and joins which group, for reading
  *   Log          who verified, sent back, reset or removed what
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
- * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows.
+ * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
  */
 var DAY = 86400000;
 var BATTLE_DAY = Date.UTC(2027, 0, 2); // one SvS battle day; the next ones follow every 28 days
+var BATTLE_START_HOUR = 12; // UTC
 var BATTLE_END_HOUR = 17; // UTC
 var SLOTS = 10; // half hours from 12:00 to 17:00 UTC
 var MAX_TRIES = 5; // wrong PINs in a row
@@ -126,6 +128,7 @@ var ACTIONS = {
   setWord: { write: true, run: setWord_ },
   saveGuests: { write: true, run: saveGuests_ },
   joinGuest: { write: true, run: joinGuest_ },
+  mark: { write: true, run: mark_ },
   remove: { write: true, run: remove_ },
   setRole: { write: true, run: setRole_ },
   setSettings: { write: true, run: setSettings_ },
@@ -411,6 +414,7 @@ function list_(q) {
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
   out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
   out.rechecks = true; // and that it remembers what was verified
+  out.seen = seen_().filter(function (s) { return plans || ids[s.id]; }); // its presence tells the page that this backend can save marks
   var plan = plan_(out.battle);
   out.words = {};
   Object.keys(plan.words).forEach(function (id) { if (plans || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
@@ -608,6 +612,7 @@ function moveGuest_(from, to) {
     if (none) { setCell_(plan, to, cell); had.forEach(function (g) { g.inspector = to; }); }
     storePlan_(plan.by, plan);
   }
+  moveSeen_(from, to);
   var at = rowOf_(sheet_('_guests'), from);
   if (at) sheet_('_guests').deleteRow(at);
 }
@@ -619,6 +624,84 @@ function joinGuest_(q) {
   moveGuest_(from, rec.m.id);
   log_(staff.m.name, 'joined the row added by hand with', rec.m);
   return { plan: plan_(battleDate_()) };
+}
+
+/* ---------- Who really came ----------
+   The answers only say who meant to come. After the battle has started, an admin marks by hand whom they saw in the game: yes, no, or nothing at all.
+   Nothing means that nobody looked, never that the player was away. Every mark says what the page showed before. When the Sheet has something else
+   by now, another admin was faster: that one mark is left out and named in `missed`, and the others are saved. */
+function mark_(q) {
+  var staff = admin_(q);
+  var date = String(q.date || '');
+  if (!battles_()[date]) throw problem_('bad', 'This battle is not in the tracker.');
+  if (Date.now() < Date.parse(date + 'T00:00:00Z') + BATTLE_START_HOUR * 3600000) throw problem_('early', 'Marking opens when the battle starts, at UTC ' + BATTLE_START_HOUR + ':00.');
+  if (!Array.isArray(q.marks) || !q.marks.length || q.marks.length > 200) throw problem_('bad', 'The marks could not be read.');
+  var known = {};
+  all_().forEach(function (r) { known[r.m.id] = r.m; });
+  guests_().forEach(function (g) { known[g.id] = g; });
+  var sheet = sheet_('Who came');
+  var rows = rows_(sheet);
+  var old = rows.length;
+  var at = {};
+  rows.forEach(function (r, i) { at[String(r[0])] = i; });
+  var now = new Date().toISOString();
+  var over = {};
+  var missed = [];
+  var did = [];
+  q.marks.forEach(function (c) {
+    var id = playerId_(c.id);
+    var to = markOf_(c.to);
+    var m = known[id];
+    if (!m) { missed.push(id); return; }
+    var key = date + '|' + id;
+    var i = at[key];
+    var there = i === undefined ? '' : markOf_(rows[i][5]);
+    if (there === to) return; // another admin saw the same, or this is a second try after a lost answer
+    if (there !== markOf_(c.was)) { missed.push(id); return; }
+    if (i === undefined) { i = rows.length; at[key] = i; }
+    rows[i] = [key, date, id, cell_(m.tag), cell_(m.name), to, cell_(staff.m.name), now];
+    if (i < old) over[i] = true;
+    did.push(m);
+  });
+  Object.keys(over).forEach(function (i) { writeRows_(sheet, Number(i) + 2, [rows[i]]); });
+  if (rows.length > old) writeRows_(sheet, old + 2, rows.slice(old)); // all new rows at once
+  if (did.length) log_(staff.m.name, 'marked who came on ' + date + (did.length > 1 ? ', ' + did.length + ' players' : ''), did.length > 1 ? { id: '', tag: '', name: '' } : did[0]);
+  return { seen: seen_().filter(function (s) { return s.date === date; }), missed: missed };
+}
+function markOf_(v) { return v === 'yes' || v === 'no' ? v : ''; }
+function writeRows_(sheet, at, rows) {
+  if (at + rows.length - 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), rows.length + 200);
+  var range = sheet.getRange(at, 1, rows.length, rows[0].length);
+  range.setNumberFormat('@');
+  range.setValues(rows);
+}
+function seen_() {
+  return rows_(sheet_('Who came')).filter(function (r) { return r[0] && markOf_(r[5]); }).map(function (r) {
+    var key = String(r[0]).split('|');
+    return { date: key[0], id: key[1], seen: String(r[5]), by: String(r[6]), at: String(r[7]) };
+  });
+}
+/* Every battle the tracker knows: those with an answer or a mark, and the one people register for */
+function battles_() {
+  var out = {};
+  out[battleDate_()] = true;
+  attendance_().concat(seen_(), guests_().filter(function (g) { return g.answer; })).forEach(function (a) { out[a.date] = true; });
+  return out;
+}
+/* The marks of a row added by hand go to the player it turned out to be, who keeps any mark of their own. The same ID twice only takes them out. */
+function moveSeen_(from, to) {
+  var sheet = sheet_('Who came');
+  var rows = rows_(sheet);
+  var own = {};
+  var day = function (r) { return String(r[0]).split('|')[0]; };
+  rows.forEach(function (r) { if (String(r[2]) === to && markOf_(r[5])) own[day(r)] = true; });
+  var rec = from === to ? null : find_(to);
+  for (var i = rows.length - 1; i >= 0; i -= 1) {
+    var r = rows[i];
+    if (String(r[2]) !== from) continue;
+    if (rec && markOf_(r[5]) && !own[day(r)]) put_(sheet, [day(r) + '|' + to, day(r), to, cell_(rec.m.tag), cell_(rec.m.name), r[5], cell_(r[6]), r[7]]);
+    sheet.deleteRow(i + 2);
+  }
 }
 
 /* The readable copy, only for the battle being planned */
@@ -865,6 +948,7 @@ var HEADS = {
   _data: ['Account ID', 'Member', 'Sign-in'],
   Members: ['Account ID', 'Alliance', 'Rank', 'Chief name', 'City power (M)', 'Furnace', 'Infantry', 'Lancer', 'Marksman', 'Coat', 'Pants', 'Helm', 'Watch', 'Ring', 'Cane', 'Coat charms', 'Pants charms', 'Helm charms', 'Watch charms', 'Ring charms', 'Cane charms', 'Check', 'Checked by', 'Role', 'Registered'],
   Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
+  'Who came': ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Seen in the game', 'Marked by', 'Marked'],
   'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
   _guests: ['Row', 'Player'],
   _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
@@ -948,9 +1032,11 @@ function erase_(rec) {
     var at = rowOf_(sheet_(name), rec.m.id);
     if (at) sheet_(name).deleteRow(at);
   });
-  var sheet = sheet_('Attendance');
-  var rows = rows_(sheet);
-  for (var i = rows.length - 1; i >= 0; i -= 1) if (String(rows[i][2]) === rec.m.id) sheet.deleteRow(i + 2);
+  ['Attendance', 'Who came'].forEach(function (name) {
+    var sheet = sheet_(name);
+    var rows = rows_(sheet);
+    for (var i = rows.length - 1; i >= 0; i -= 1) if (String(rows[i][2]) === rec.m.id) sheet.deleteRow(i + 2);
+  });
 }
 function attendance_() {
   return rows_(sheet_('Attendance')).filter(function (r) { return r[0]; }).map(function (r) {

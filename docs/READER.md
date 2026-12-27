@@ -9,7 +9,7 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 | Bonus Overview | Tech, Chief Gear, Hero and Pet Power, Deployment Capacity, and the 16 Attack, Defense, Lethality and Health totals |
 | Battle report, Stat Bonuses | The 12 bonuses on the player's own side, the left one |
 | Troops Preview, All tab (avatar, then Troops) | Every troop in the list: type, tier from its name, FC level, and how many |
-| Infantry, Lancer, Marksman Camp | FC level, and T10 or T11 from the troop's title |
+| Infantry, Lancer, Marksman Camp | FC level, and T10 or T11 (Helios) from the troop's title |
 
 The Bonus Overview and battle reports belong to the old Rally page, which is switched off.
 

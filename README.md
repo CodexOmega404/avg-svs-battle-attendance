@@ -15,6 +15,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `shared.js`, `shared.css`, `guests.js` | Header, language window, turtle and mascots, copied from the Event Guide by `tools/sync_from_guide.js`. Edit only `guests.js` |
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
+| `came.js` | History, and the list where State Admins mark who came |
 | `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
 | `demo.js` | Made-up players for the demo |
 | `config.js` | Address of the backend |
@@ -31,7 +32,7 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 - **Two admins at once:** every change says what the cell held before. If the Sheet holds something else by then, that one change is refused and the page says what is there now.
 - **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
 - **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.
-- Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). What is copied stays "FC9 T11", as in the state's sheet.
+- Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). Wherever the page names one of these two tiers, its name stands with it (`tier` in `app.js`). What is copied or saved stays "FC9 T11", as in the state's sheet. Both ways can be typed or pasted.
 - Players can add how many troops they have. The numbers are optional and seen only by the player, their representative, state planners and admins. In the Roster, "Troop numbers" shows them under each troop, and a player's details list the troops of other tiers too.
 - Representatives see only their own alliance, and no Assignments.
 
@@ -78,6 +79,18 @@ The State Admins decide who leads and who joins, and tell the players. The track
 - 14 joiners per rally comes from a player guide whose author looked it up in the game (wosunraveled.com). It needs all Rally Expansion research. "Four joiner skills count" comes from player guides too (wosunraveled.com, wosformations.com).
 - Members had a Rally page until 27 December 2026. Its code is still there, switched off (`RALLY_PAGE` in `app.js`).
 
+## History and who really came
+
+The answers say who meant to come. Who was there, a State Admin marks by hand: **History > Mark who came**.
+
+- **Marks:** seen, not seen, or nothing. Nothing means that nobody looked, and never counts as away. How long somebody was there isn't asked.
+- **When:** from 12:00 UTC on the day of the battle, and later for any battle in the tracker. The script checks this, and the role, itself.
+- **Who marks:** admins only. State planners, and representatives for the players they can see, see the marks in History. Members don't.
+- **Two admins at once:** every mark says what the page showed before. If the Sheet holds something else by then, that one mark is left out and the page says what is there. Every save brings along what the others have marked. A tap in the moment another admin's mark appears does nothing, so it can't take that mark back.
+- **Undo** and "mark all of them" never change what another admin has marked.
+- **History** shows four numbers for each battle: said they'd come and seen, said they'd come but not seen, came without saying so, said they'd come but not marked. A battle without marks shows only what players said, and says so. **Always there** needs two battles with marks, and means seen in every one of them.
+- Marks are kept in the tab `Who came`, with who marked and when. A removed player's marks go too. The marks of a row added by hand move to the player when they register, unless they have a mark of their own.
+
 ## Before publishing a change
 
 1. `node tools/stamp.js <pull request number>` writes the versions into `index.html`. Open pages compare them with the live ones and move on to the new version by themselves, unless something is unsaved. The number shows at the end of the page.
@@ -96,7 +109,7 @@ node tools/check_core.js
 node tools/check_backend.js
 node tools/check_languages.js
 node tools/check_embed.js
-node tools/check_page.js [folder for screenshots] [live | demo | guests | languages]
+node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages]
 ```
 
 The last two need Playwright. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.

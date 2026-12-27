@@ -11,7 +11,7 @@
 
   function create(x) {
     const { S, esc, btn, options } = x;
-    const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, hints: new Map(), left: null, add: null, form: null, say: '', bad: false, sums: true };
+    const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, hints: new Map(), left: null, add: null, form: null, card: null, say: '', bad: false, sums: true };
     /* Cells on their way to the Sheet: id -> { was: what the Sheet had, to: what it should have } */
     const wait = new Map();
     const past = [];
@@ -80,7 +80,7 @@
       const cols = [
         ['name', 'Chief Name', `<input data-rf="name" class="${G.f.name ? 'set' : ''}" value="${esc(G.f.name || '')}" placeholder="Find" aria-label="Find a player by name, ID or alliance" autocomplete="off">`],
         ['av', 'Availability', pick('av', [...[...new Set(all.map(m => x.word(m) || C.SHIFTS[m.shift]))].sort((a, b) => a.localeCompare(b)), ...C.SLOTS.map(i => [String(i), `At ${x.inOne(i)}`])], 'All')],
-        ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k), ['-', 'Empty']], 'All')]),
+        ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k).map(v => [v, x.withName(v)]), ['-', 'Empty']], 'All')]),
         ...(plans() ? [['asg', 'Assignment', pick('asg', [['-', 'Empty'], ['*', 'Assigned'], ['lead', 'Rally leads'], ...S.plan.groups.map(g => g.name), ['text', 'Own words']], 'All')]] : []),
         ['power', 'Power', ''], ['fc', 'Furnace', pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', 'Other']]), 'All')],
         ['gear', 'Chief Gear', pick('gear', [['all', 'Gear and charms complete'], ['part', 'Something missing']], 'All')], ['check', 'Check', pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, v[0]]), 'All')]];
@@ -179,10 +179,11 @@
        An admin adds them one by one, or pastes their rows from the state's sheet. Their own registration replaces the row (Code.gs, adopt_). */
     const ANSWERS = [['', 'No answer yet'], ['full', 'Full Battle'], ['first', 'First Half'], ['second', 'Second Half'], ['unsure', 'Unsure'], ['no', "Can't fight"]];
     const WORD = { '': '', full: 'full battle', first: 'first half', second: 'second half', unsure: 'unsure', no: "can't fight" };
-    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? C.troopText(m.troops && m.troops[k]) : ''])) });
-    const field = (k, label, more) => `<label class="f">${label}<input data-rg="${k}" value="${esc(G.form[k])}" autocomplete="off" ${more}></label>`;
-    const boxes = () => `<div class="fields">${field('name', 'Chief Name', 'maxlength="60"')}${field('tag', 'Alliance tag', 'data-caps maxlength="3"')}<label class="f">Availability<select data-rg="av">${options(G.form.av === 'keep' ? [...ANSWERS, ['keep', 'As it is now']] : ANSWERS, G.form.av)}</select></label>${TROOPS.map(([k, t]) => field(k, t, 'data-caps maxlength="9" placeholder="FC9 T11"')).join('')}</div>`;
-    const note = () => (G.note ? `<div class="note bad" role="alert">${esc(G.note)}</div>` : '');
+    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(m.troops && m.troops[k])) : ''])) });
+    /* G.form is the form under "Add players", G.card the one of an added player who is open in the pop-up. Both can be there at once. */
+    const field = (f, k, label, more) => `<label class="f">${label}<input data-rg="${k}" value="${esc(f[k])}" autocomplete="off" ${more}></label>`;
+    const boxes = f => `<div class="fields">${field(f, 'name', 'Chief Name', 'maxlength="60"')}${field(f, 'tag', 'Alliance tag', 'data-caps maxlength="3"')}<label class="f">Availability<select data-rg="av">${options(f.av === 'keep' ? [...ANSWERS, ['keep', 'As it is now']] : ANSWERS, f.av)}</select></label>${TROOPS.map(([k, t]) => field(f, k, t, 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
+    const note = text => (text ? `<div class="note bad" role="alert">${esc(text)}</div>` : '');
     /* What a form or a pasted row becomes. Throws a sentence for the admin. */
     function player(f, m) {
       const name = f.name.trim();
@@ -190,7 +191,7 @@
       if (!name) throw new Error('Please enter the Chief Name.');
       if (!/^[A-Z0-9]{3}$/.test(tagOk)) throw new Error('The alliance tag has 3 letters or numbers.');
       const troops = {};
-      TROOPS.forEach(([k, t]) => { troops[k] = f[k].trim() ? C.troopFrom(f[k]) : null; if (f[k].trim() && !troops[k]) throw new Error(`${t}: please write it like FC9 T11, or T10 without Fire Crystals.`); });
+      TROOPS.forEach(([k, t]) => { troops[k] = f[k].trim() ? C.troopFrom(f[k]) : null; if (f[k].trim() && !troops[k]) throw new Error(`${t}: please write it like FC9 T11 (Helios), or T10 without Fire Crystals.`); });
       const when = f.av === 'keep' ? { answer: m.a.answer, slots: m.a.slots, word: '' } : { ...C.timesFrom(WORD[f.av]), word: m && !f.av ? m.word : '' };
       return { ...(m ? { id: m.id } : {}), name, tag: tagOk, ...when, troops };
     }
@@ -221,13 +222,13 @@
       const one = G.add.mode === 'one';
       return `<div class="card"><div class="row spread"><h3>Add players who haven't registered</h3>${btn('rAdd', 'Close', '', 'link')}</div>
         <div class="seg" role="group" aria-label="How">${[['one', 'One player'], ['rows', 'Paste from the sheet']].map(([v, t]) => `<button type="button" data-act="rAddMode" data-v="${v}" aria-pressed="${G.add.mode === v}">${t}</button>`).join('')}</div>
-        ${one ? `${boxes()}${note()}<div class="row">${btn('rAddOne', 'Add this player', G.sending ? 'disabled' : '', 'main')}<span class="muted">When they register with the same alliance and name, this row becomes theirs.</span></div>`
-          : `<div class="fields"><label class="f">Alliance, if the rows don't say it<input data-radd="tag" data-caps maxlength="3" value="${esc(G.add.tag)}" autocomplete="off"></label></div><label class="f">Rows from the sheet<textarea data-radd="text" rows="5" spellcheck="false">${esc(G.add.text)}</textarea></label>${note()}<div id="rfound">${summary()}</div>`}</div>`;
+        ${one ? `${boxes(G.form)}${note(G.note)}<div class="row">${btn('rAddOne', 'Add this player', G.sending ? 'disabled' : '', 'main')}<span class="muted">When they register with the same alliance and name, this row becomes theirs.</span></div>`
+          : `<div class="fields"><label class="f">Alliance, if the rows don't say it<input data-radd="tag" data-caps maxlength="3" value="${esc(G.add.tag)}" autocomplete="off"></label></div><label class="f">Rows from the sheet<textarea data-radd="text" rows="5" spellcheck="false">${esc(G.add.text)}</textarea></label>${note(G.note)}<div id="rfound">${summary()}</div>`}</div>`;
     }
     const redraw = () => { const el = document.getElementById('radd'); if (el) el.innerHTML = adding(); };
     async function save(players, after) {
       G.sending = true;
-      G.note = '';
+      G.note = G.oops = '';
       const made = [];
       let ok = true;
       try {
@@ -239,7 +240,7 @@
           S.staff.attendance = S.staff.attendance.filter(a => !(ids.has(a.id) && a.date === S.data.battle)).concat(out.attendance);
           made.push(...out.members);
         }
-      } catch (e) { G.note = `${made.length ? `${made.length} were added, then it stopped: ` : ''}${e.message}`; ok = false; }
+      } catch (e) { G[S.open ? 'oops' : 'note'] = `${made.length ? `${made.length} were added, then it stopped: ` : ''}${e.message}`; ok = false; }
       G.sending = false;
       after(made, ok);
       x.draw();
@@ -260,16 +261,16 @@
     /* A row added by hand, opened */
     function card(m) {
       if (!plans()) return `<div class="detail"><p class="muted">Added by hand by ${esc(m.by)}. Not registered.</p></div>`;
-      if (!G.form || G.form.id !== m.id) { G.form = guestForm(m); G.note = ''; }
+      if (!G.card || G.card.id !== m.id) { G.card = guestForm(m); G.oops = ''; }
       const real = S.staff.members.filter(y => !y.manual).sort((a, b) => (b.tag.toUpperCase() === m.tag.toUpperCase()) - (a.tag.toUpperCase() === m.tag.toUpperCase()) || a.tag.localeCompare(b.tag) || a.name.localeCompare(b.name));
-      return `<div class="detail"><p class="muted">Added by hand by ${esc(m.by)}, ${esc(x.shortDate(m.at.slice(0, 10)))}. This player has not registered.${m.word ? ` Availability in the sheet: “${esc(m.word)}”.` : ''}</p>${boxes()}${note()}
+      return `<div class="detail"><p class="muted">Added by hand by ${esc(m.by)}, ${esc(x.shortDate(m.at.slice(0, 10)))}. This player has not registered.${m.word ? ` Availability in the sheet: “${esc(m.word)}”.` : ''}</p>${boxes(G.card)}${note(G.oops)}
         <div class="row">${btn('rSave', 'Save', `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`, 'main')}${G.sure === m.id ? btn('rDrop', `Yes, remove ${esc(m.name)}`, `data-id="${m.id}"`, 'danger') : btn('rSure', 'Remove', `data-id="${m.id}"`, 'danger')}</div>
         <div class="fields"><label class="f">Registered under another name? This is<select data-rjoin>${options(real.map(y => [y.id, `[${y.tag}] ${y.name}`]), '', 'Choose a player')}</select></label></div><p class="muted">Their own details count then. The Assignment moves over if theirs is still empty, and this row goes away.</p><div class="row">${btn('rJoin', 'Join them', `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`)}</div></div>`;
     }
     async function away(job, id, said) {
-      if (wait.size) { G.note = 'An Assignment is still being saved. Please try again in a moment.'; x.draw(); return; }
+      if (wait.size) { G.oops = 'An Assignment is still being saved. Please try again in a moment.'; x.draw(); return; }
       G.sending = true;
-      try { await job(); past.length = 0; G.picked.delete(id); G.form = null; G.note = ''; S.open = ''; G.sending = false; await x.loadStaff(); say(said); } catch (e) { G.sending = false; G.note = e.message; x.draw(); }
+      try { await job(); past.length = 0; G.picked.delete(id); G.card = null; G.oops = ''; S.open = ''; G.sending = false; await x.loadStaff(); say(said); } catch (e) { G.sending = false; G.oops = e.message; x.draw(); }
     }
 
     /* ---------- Changing and saving ---------- */
@@ -503,12 +504,12 @@
       rSave: (v, el) => {
         const m = S.staff.members.find(y => y.id === el.dataset.id);
         let p;
-        try { p = player({ ...G.form }, { ...m, a: people().find(y => y.id === m.id).a }); } catch (e) { G.note = e.message; x.draw(); return; }
-        save([p], (made, ok) => { if (ok) { G.form = null; S.open = ''; say('Saved ✓'); } });
+        try { p = player({ ...G.card }, { ...m, a: people().find(y => y.id === m.id).a }); } catch (e) { G.oops = e.message; x.draw(); return; }
+        save([p], (made, ok) => { if (ok) { G.card = null; S.open = ''; say('Saved ✓'); } });
       },
       rSure: (v, el) => { G.sure = el.dataset.id; x.draw(); },
       rDrop: (v, el) => away(() => x.ask('remove', { id: el.dataset.id }), el.dataset.id, 'Removed.'),
-      rJoin: (v, el) => { const to = document.querySelector('[data-rjoin]').value; if (!to) { G.note = 'Choose the player first.'; x.draw(); return; } away(() => x.ask('joinGuest', { id: el.dataset.id, to }), el.dataset.id, 'Joined.'); },
+      rJoin: (v, el) => { const to = document.querySelector('[data-rjoin]').value; if (!to) { G.oops = 'Choose the player first.'; x.draw(); return; } away(() => x.ask('joinGuest', { id: el.dataset.id, to }), el.dataset.id, 'Joined.'); },
       rJoiner: (v, el) => chosen(() => C.joinCell(v), el),
       rLead: (v, el) => chosen(() => C.leadCell(S.plan, v), el),
       rWords: (v, el) => chosen(() => ({ ...C.EMPTY, text: v }), el),
@@ -572,14 +573,15 @@
     document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.rf === 'name') { G.f.name = e.target.value; draw(); } });
     document.addEventListener('input', e => {
       const d = e.target.dataset || {};
-      if (d.rg && G.form) G.form[d.rg] = e.target.value; else if (d.radd && G.add) { G.add[d.radd] = e.target.value; document.getElementById('rfound').innerHTML = summary(); }
+      const form = e.target.closest('#popup') ? G.card : G.form;
+      if (d.rg && form) form[d.rg] = e.target.value; else if (d.radd && G.add) { G.add[d.radd] = e.target.value; document.getElementById('rfound').innerHTML = summary(); }
     });
     document.addEventListener('change', e => {
       const d = e.target.dataset || {};
       if (d.rf && d.rf !== 'name') { G.f[d.rf] = e.target.value; draw(); } else if ('rcount' in d) { G.counts = e.target.checked; draw(); } else if ('rby' in d) { G.by = e.target.checked; draw(); }
     });
     document.addEventListener('toggle', e => { if (e.target.dataset && 'sums' in e.target.dataset) G.sums = e.target.open; }, true);
-    return { page, acts, aim, card, from, back, person: id => people().find(m => m.id === id), busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))), again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)), forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
+    return { page, acts, aim, card, from, back, person: id => people().find(m => m.id === id), busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))), again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)), forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; G.card = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
       own: () => { const text = document.getElementById('rown').value.trim(); if (text) chosen(() => C.cellFrom(S.plan, text)); } };
   }
   root.Roster = { create };

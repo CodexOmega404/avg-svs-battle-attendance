@@ -54,6 +54,16 @@
       if (i === 1) m.asked = { note: 'Your lancers are one tier higher', by: 'Frostbite', at: ago };
     });
     const change = (m, to) => { root.Core.remember(m); Object.assign(m, to); root.Core.recheck(m); };
+    /* Whom an admin saw in the battles so far. The one three battles ago has no marks, and a few players nobody looked for. */
+    let seen = [];
+    members.forEach(m => [2, 1].forEach(n => {
+      const date = back(battle, n);
+      const a = attendance.find(y => y.id === m.id && y.date === date);
+      const yes = a && a.answer === 'yes';
+      const r = rnd();
+      if (r < 0.12 || (!yes && r < 0.7)) return;
+      seen.push({ date, id: m.id, seen: r < (yes ? 0.88 : 0.9) ? 'yes' : 'no', by: r < 0.5 ? 'Frostbite' : 'Glacier', at: now });
+    }));
     const guests = [];
     let last = 0;
     let plan = { date: battle, rev: 0, groups: null, texts: {}, words: {}, by: '', at: '' };
@@ -87,8 +97,23 @@
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code } : {}) }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, seen: seen.filter(a => list.some(m => m.id === a.id)), words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code } : {}) }; },
       verify(q) { const [m, s] = other(q); root.Core.judge(m, q.result, q.note || '', s.name, new Date().toISOString()); return { member: m }; },
+      mark(q) {
+        const s = who(q);
+        if (s.role !== 'admin') fail('denied', 'Only an admin can do this.');
+        if (Date.now() < Date.parse(q.date) + 12 * 36e5) fail('early', 'Marking opens when the battle starts, at UTC 12:00.');
+        const missed = [];
+        q.marks.forEach(c => {
+          const old = seen.find(a => a.id === c.id && a.date === q.date);
+          const there = old ? old.seen : '';
+          if (there === c.to) return;
+          if (there !== c.was) { missed.push(c.id); return; }
+          seen = seen.filter(a => a !== old);
+          if (c.to) seen.push({ date: q.date, id: c.id, seen: c.to, by: s.name, at: new Date().toISOString() });
+        });
+        return { seen: seen.filter(a => a.date === q.date), missed };
+      },
       resetPin(q) { other(q); return { pin: '402817' }; },
       setWord(q) { who(q); if (q.word) plan.words[q.id] = { w: q.word, s: q.slots || '' }; else delete plan.words[q.id]; return { words: plan.words }; },
       saveGuests(q) {
@@ -107,10 +132,12 @@
         who(q);
         const cell = root.Core.cellOf(plan, q.id);
         if (plan.groups && root.Core.isEmpty(root.Core.cellOf(plan, q.to))) root.Core.setCell(plan, q.to, cell);
+        seen.filter(a => a.id === q.id && !seen.some(b => b.id === q.to && b.date === a.date)).forEach(a => seen.push({ ...a, id: q.to }));
         act.remove(q);
         return { plan };
       },
       remove(q) {
+        seen = seen.filter(a => a.id !== q.id);
         const i = guests.findIndex(g => g.id === q.id);
         if (i >= 0) { guests.splice(i, 1); attendance = attendance.filter(a => a.id !== q.id); if (plan.groups) root.Core.setCell(plan, q.id, root.Core.EMPTY); return {}; }
         const [m] = other(q); members.splice(members.indexOf(m), 1); return {}; },

@@ -1,2 +1,2 @@
-<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#ddd;display:flex;gap:10px}iframe{border:0;background:#fff;flex:none}</style><script>
-const f=new URLSearchParams(location.search).getAll('f');f.forEach(x=>{const [w,h,...q]=x.split(',');const i=document.createElement('iframe');i.width=w;i.height=h;i.src='index.html?'+q.join(',');document.documentElement.appendChild(i);document.body.appendChild(i);});</script>
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#ddd;display:flex;gap:10px}iframe{border:0;background:#fff;flex:none}</style><body><script>
+const f=new URLSearchParams(location.search).getAll('f');f.forEach(x=>{const [w,h,...q]=x.split(',');const i=document.createElement('iframe');i.width=w;i.height=h;i.src='index.html?'+q.join('&');document.body.appendChild(i);});</script>

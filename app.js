@@ -633,7 +633,9 @@
           c.height = img.height;
           c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
           const r = await worker.recognize(c, {}, { text: true, blocks: !o.mode });
-          return { text: r.data.text.trim(), lines: (r.data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines.map(l => ({ text: l.text.trim(), sure: l.confidence, ...l.bbox })))) };
+          const lines = (r.data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines));
+          const part = o => ({ text: o.text.trim(), sure: o.confidence, ...o.bbox });
+          return { text: r.data.text.trim(), lines: lines.map(part), words: lines.flatMap(l => l.words.map(part)) };
         };
         return img => window.Screens.read(img, ocr, ref);
       })();
@@ -646,7 +648,8 @@
     const img = new Image();
     img.src = url;
     await img.decode();
-    const k = Math.min(1, 1290 / img.naturalWidth);
+    /* A wide picture is a whole desktop, with the game in a part of it */
+    const k = Math.min(1, (img.naturalWidth > img.naturalHeight ? 2600 : 1290) / img.naturalWidth);
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * k);
     c.height = Math.round(img.naturalHeight * k);
@@ -773,6 +776,7 @@
       const got = [r.fc && `FC${r.fc}`, r.t && `T${r.t}`].filter(Boolean).join(' ');
       return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, r.t === 10 ? T`If you have already unlocked T11, please correct the tier.` : !r.t && T`Please choose the tier yourself.`, S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
     }
+    if (r.kind === 'lost') return { html: T`<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.` };
     return { html: T`<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.` };
   }
   function useGear(r, p) {

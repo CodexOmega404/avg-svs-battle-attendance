@@ -480,7 +480,7 @@
   const pasteSpot = () => (S.pasting ? `<div class="pastebox"><div id="pastespot" contenteditable="true" role="textbox" aria-label="${T`Paste your screenshot here`}"></div><p class="muted">${window.matchMedia('(pointer: coarse)').matches ? T`Tap and hold in the box, then choose <b>Paste</b>.` : T`Press <b>Ctrl+V</b>, or <b>⌘V</b> on a Mac.`} ${T`If that doesn't work here, choose the screenshot file instead.`}</p></div>` : '');
   const HOW = {
     chief: [['sample-profile.webp', K`1. Your Chief Profile`, K`Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.`], ['sample-gear.webp', K`2. Each piece of gear`, K`On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.`]],
-    troops: [['guide-troops.webp', K`1. Tap your avatar, then Troops`, K`Your avatar is at the top left. The Troops button is at the bottom of your Chief Profile.`], ['sample-troops.webp', K`2. Take one screenshot of the list`, K`Keep the All tab open, not City or Wilderness. If the list is longer than your screen, scroll and take another one.`], ['sample-camp.webp', K`Or: your three troop camps`, K`Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with the troop selected that you have the most of. A camp shows one tier only.`]],
+    troops: [['guide-troops.webp', K`1. Tap your avatar, then Troops`, K`Your avatar is at the top left. The Troops button is at the bottom of your Chief Profile.`], ['sample-troops.webp', K`2. Take one screenshot of the list`, K`Keep the All tab open, not City or Wilderness. If the list is longer than your screen, scroll and take another one.`], ['sample-camp.webp', K`Or: your three troop camps`, K`Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected of which you have at least 100,000. A camp shows one tier only.`]],
     rally: [['sample-report.webp', K`Best: a rally you called`, K`Open its battle report and scroll to Stat Bonuses, so that all 12 rows show. Your side is on the left.`], ['sample-overview.webp', K`Or: your Bonus Overview`, K`On your Chief Profile, tap the magnifying glass beside your power. Take one screenshot at the top, then scroll to Troops' Attack and take two or three until Marksman Lethality.`]]
   };
   /* One box for every screenshot: choose it, drop it, or paste it */
@@ -626,7 +626,8 @@
     if (rows.length < 2 || !list) return '';
     if (!C.counted(list)) return T`Add how many you have of each tier, so that the right one counts.`;
     const main = C.mainTroop({ troops: C.packTroops({ [k]: list }, []) }, k);
-    return list.filter(v => v.n === main.n).length > 1 ? T`${troopName(main)} counts: equal numbers, so the higher tier.` : T`${troopName(main)} counts: you have the most of it.`;
+    if (main.n >= C.ENOUGH) return T`${troopName(main)} counts: your highest tier with at least 100,000 troops.`;
+    return list.some(v => v.n > main.n) ? T`${troopName(main)} counts: T1 to T6 don't count beside T7 or higher.` : T`${troopName(main)} counts: no tier has 100,000 troops yet, so your largest group does.`;
   }
   /* A row that still needs something before it can be saved */
   const rowOpen = (k, v) => filled(v) && (v.fc === '' || v.t === '' || (!v.n.trim() && rowsNow(k).rows.length > 1));
@@ -651,7 +652,7 @@
   }
   function troops() {
     const saved = S.data.me.troops;
-    return `<div class="card"><h2>${T`Troops`}</h2><p class="muted">${T`Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, the tier you have the most of counts.`}</p>${modes('troops')}</div>
+    return `<div class="card"><h2>${T`Troops`}</h2><p class="muted">${T`Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, your highest tier with at least 100,000 troops counts.`}</p>${modes('troops')}</div>
       ${S.mode.troops === 'auto' ? uploads('troops') : ''}
       <div class="card"><h3>${S.mode.troops === 'auto' ? T`Check and correct` : T`Enter your troops`}</h3>
       ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
@@ -975,9 +976,9 @@
   function army(m) {
     const lists = TROOPS.map(([k, name]) => [T(name), C.troopsOf(m, k), C.mainTroop(m, k)]);
     const several = lists.filter(([, list]) => list.length > 1);
-    const open = several.filter(([, list]) => !C.counted(list)).map(([name]) => name);
+    const open = several.filter(([, list]) => !C.deciding(list)).map(([name]) => name);
     return `<table class="army"><thead><tr><th>${T`Troops`}</th><th>${T`FC level and tier`}</th><th class="n">${T`How many`}</th></tr></thead>${lists.map(([name, list, main]) => `<tbody>${(list.length ? list : [null]).map((v, i) => { const on = v && list.length > 1 && v.t === main.t && v.fc === main.fc; return `<tr class="${on ? 'on' : ''}">${i ? '' : `<th scope="rowgroup" rowspan="${list.length || 1}">${name}</th>`}<td>${v ? `${troopTag(v)}${on ? ` ${countsPill()}` : ''}` : `<span class="muted">${T`Not entered yet.`}</span>`}</td><td class="n">${v && v.n !== undefined ? C.countText(v.n) : '–'}</td></tr>`; }).join('')}</tbody>`).join('')}</table>
-      ${several.length > open.length ? `<p class="muted">${T`The tier with the most troops counts. With equal numbers, the higher one.`}</p>` : ''}${open.length ? `<p class="muted">${open.join(', ')}: ${T`a tier has no number, so the tiers can't be compared. The marked one counts, as before.`}</p>` : ''}`;
+      ${several.length > open.length ? `<p class="muted">${T`The highest tier with at least 100,000 troops counts. If none has that many, the largest group does. T1 to T6 don't count beside T7 or higher.`}</p>` : ''}${open.length ? `<p class="muted">${open.join(', ')}: ${T`a tier has no number, so the tiers can't be compared. The marked one counts, as before.`}</p>` : ''}`;
   }
   /* One detail of a player, as in C.sinceVerified. `other` is the value beside it: what differs in the charms stands out. */
   function factHtml(f, v, other) {
@@ -1143,7 +1144,7 @@
       <div class="card"><h3>${T`First half or second half`}</h3><div class="muted">${T`The second half starts at:`}${whenAt(C.FIRST_HALF)}${T`"${T(C.SHIFTS.flex)}" means times in both, but not all.`}</div>${legend(shiftKeys.map((k, i) => [colour(i), T(C.SHIFTS[k])]))}
         ${shares(x.alliances.map(a => ({ name: a.tag, parts: shiftKeys.map(k => a.shifts[k]), tip: `<b>${esc(a.tag)}</b>${Object.keys(C.SHIFTS).map(k => `<br>${esc(T(C.SHIFTS[k]))}: ${a.shifts[k]}`).join('')}` })), shiftKeys.map((k, i) => colour(i)))}
         ${tableOf([T`Alliance`, ...Object.values(C.SHIFTS).map(w => T(w))], x.alliances.map(a => [a.tag, ...Object.keys(C.SHIFTS).map(k => a.shifts[k])]))}</div>
-      <div class="card"><h3>${T`Troop readiness`}</h3><p class="muted">${T`Share of the players who entered that troop type. Each counts with the tier they have the most of.`}</p>${legend([['var(--s1)', T`T11 (Helios) or higher`], ['var(--s2)', 'FC10'], ['var(--s3)', 'FC9']])}
+      <div class="card"><h3>${T`Troop readiness`}</h3><p class="muted">${T`Share of the players who entered that troop type. Each counts with the tier that counts in the Roster.`}</p>${legend([['var(--s1)', T`T11 (Helios) or higher`], ['var(--s2)', 'FC10'], ['var(--s3)', 'FC9']])}
         <div class="scroll"><table><thead><tr><th>${T`Troop`}</th><th class="wrap">${T`T11 (Helios) or higher`}</th><th>FC10</th><th>FC9</th><th class="n">${T`Entered`}</th></tr></thead><tbody>${x.troops.map((t, i) => `<tr><td>${T(TROOPS[i][1])}</td>${[t.t11, t.fc10, t.fc9].map((n, k) => { const p = t.known ? Math.round(n / t.known * 100) : 0; return `<td style="min-width:104px"><div>${t.known ? `${p}%` : '–'} <span class="muted">(${n})</span></div><div style="height:8px;border-radius:4px;background:#EDE6D8"><div style="height:8px;border-radius:4px;width:${p}%;background:var(--s${k + 1})"></div></div></td>`; }).join('')}<td class="n">${t.known}</td></tr>`).join('')}</tbody></table></div></div>
       <div class="card"><h3>${T`Alliances`}</h3><div class="scroll"><table><thead><tr><th>${T`Alliance`}</th><th class="n">${T`Chiefs`}</th><th class="n">${T`Answered`}</th><th class="n">${T`Average power`}</th><th class="n">${T`Average Furnace`}</th><th class="n">${T`Peak`}</th></tr></thead><tbody>${x.alliances.map(a => `<tr><td><b>${esc(a.tag)}</b></td><td class="n">${a.n}</td><td class="n">${a.answered}</td><td class="n">${C.power(a.power)}</td><td class="n">${a.fc ? `FC${a.fc.toFixed(1)}` : '–'}</td><td class="n">${a.peak}</td></tr>`).join('')}</tbody></table></div></div>`;
   });

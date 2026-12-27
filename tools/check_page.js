@@ -164,13 +164,13 @@ async function demo(browser, size) {
   await context.close();
 }
 
-/* The tier that counts, on every page: 5,000 Helios beside a million T10 make a T10 player, with the Helios small under it */
+/* The tier that counts, on every page: 5,000 Helios beside a million T10 make a T10 player, with the Helios small under it, and 100,000 Helios a Helios player */
 async function promoting(f, size) {
   await go(f, 'roster');
   const line = f.locator('#grid tr[data-id]:has(.up)', { hasText: '+5K T11 (Helios)' }).first();
   const id = await line.getAttribute('data-id');
   const cells = await line.locator('td.tr').allInnerTexts();
-  expect(/^FC10\s+T10\s+\+5K T11 \(Helios\)$/.test(cells[0].trim()) && /^FC10\s+T10$/.test(cells[1].trim()) && /^FC10\s+T10\s+\+412K T11 \(Helios\)$/.test(cells[2].trim()), `${size}: somebody who is promoting reads ${JSON.stringify(cells)}`);
+  expect(/^FC10\s+T10\s+\+5K T11 \(Helios\)$/.test(cells[0].trim()) && /^FC10\s+T10$/.test(cells[1].trim()) && /^FC10\s+T11\s+Helios$/.test(cells[2].trim()), `${size}: somebody who is promoting reads ${JSON.stringify(cells)}`);
   expect(!await line.locator('td.tr').first().evaluate(td => /\bf\d/.test(td.className)), `${size}: a T10 player has the color of Helios`);
   const has = () => f.locator(`#grid tr[data-id="${id}"]`).count();
   await f.selectOption('[data-rf="inf"]', 'FC10 T11');
@@ -895,7 +895,11 @@ async function tiers(page, f, backend, { cell, press, done }) {
   same(await rows('lan'), ['9 10 431,275', '9 9 317,528', '9 8 35,255', '9 7 136,900', '9 2 101,429', '9 1 45,200'], 'Lancers from two screenshots');
   same(await rows('mrk'), ['8 11 640,000', '8 10 640,000', '8 8 7,803', '8 6 123,756'], 'Marksmen from two screenshots');
   expect(await f.locator('[data-sum]').isHidden(), 'the whole list is there, and the page says a part is missing');
-  same(await f.locator('[data-counts]').allInnerTexts(), ['FC8 T10 counts: you have the most of it.', 'FC9 T10 counts: you have the most of it.', 'FC8 T11 (Helios) counts: equal numbers, so the higher tier.'], 'which tier counts');
+  same(await f.locator('[data-counts]').allInnerTexts(), ['FC8 T10 counts: your highest tier with at least 100,000 troops.', 'FC9 T10 counts: your highest tier with at least 100,000 troops.', 'FC8 T11 (Helios) counts: your highest tier with at least 100,000 troops.'], 'which tier counts');
+  const line = async (n, want) => { for (const [i, v] of n.entries()) if (v) await cell('mrk', 'n', i).fill(v); same(await f.locator('[data-counts="mrk"]').innerText(), want, 'the line while typing'); };
+  await line(['60,000', '80,000'], "FC8 T10 counts: T1 to T6 don't count beside T7 or higher.");
+  await line(['', '', '', '9'], 'FC8 T10 counts: no tier has 100,000 troops yet, so your largest group does.');
+  await line(['640,000', '640,000', '', '123,756'], 'FC8 T11 (Helios) counts: your highest tier with at least 100,000 troops.');
   /* By hand: one more tier, its gaps, twice the same, and taking one out */
   await f.click('[data-act="addTroop"][data-v="mrk"]');
   await cell('mrk', 't', 4).selectOption('5');

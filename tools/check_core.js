@@ -165,12 +165,22 @@ const T10 = { fc: 10, t: 10 };
 const promoting = inf({ ...T11, n: 5000 }, { ...T10, n: 1000000 });
 assert.deepStrictEqual([main(promoting), main(inf({ ...T10, n: 1000000 }, { ...T11, n: 5000 }))], ['FC10 T10', 'FC10 T10']);
 assert.deepStrictEqual(C.higherTroops(promoting, 'inf'), [{ fc: 10, t: 11, n: 5000 }]);
+/* From 100,000 on the higher tier counts, however many there are below it */
+assert.deepStrictEqual([100000, 99999].map(n => main(inf({ ...T11, n }, { ...T10, n: 1000000 }))), ['FC10 T11', 'FC10 T10']);
+assert.strictEqual(main(inf({ ...T11, n: 99999 }, { ...T10, n: 100000 }, { fc: 10, t: 9, n: 900000 })), 'FC10 T10');
+/* No tier has as many: the largest group. T1 to T6 don't count beside T7 or higher, and count by themselves */
+assert.strictEqual(main(inf({ ...T11, n: 60000 }, { ...T10, n: 80000 })), 'FC10 T10');
+assert.deepStrictEqual([main(inf({ ...T10, n: 50000 }, { fc: 10, t: 6, n: 1000000 })), main(inf({ fc: 1, t: 7, n: 1 }, { fc: 1, t: 6, n: 200000 }))], ['FC10 T10', 'FC1 T7']);
+assert.deepStrictEqual([main(inf({ fc: 1, t: 6, n: 100000 }, { fc: 1, t: 5, n: 300000 })), main(inf({ fc: 1, t: 6, n: 5 }, { fc: 1, t: 5, n: 9 }))], ['FC1 T6', 'FC1 T5']);
 /* Equal numbers: the higher tier. More of the higher one: that one, with nothing above it */
 assert.deepStrictEqual([main(inf({ ...T10, n: 700 }, { ...T11, n: 700 })), main(inf({ ...T11, n: 701 }, { ...T10, n: 700 }))], ['FC10 T11', 'FC10 T11']);
 assert.deepStrictEqual(C.higherTroops(inf({ ...T11, n: 701 }, { ...T10, n: 700 }), 'inf'), []);
 /* Many tiers, in any order, are listed from the highest down */
 const tall = inf({ fc: 9, t: 8, n: 10 }, { ...T11, n: 20 }, { fc: 7, t: 3, n: 900 }, { ...T10, n: 899 }, { fc: 7, t: 12, n: 1 });
-assert.deepStrictEqual([C.troopsOf(tall, 'inf').map(v => v.t), main(tall), C.higherTroops(tall, 'inf').map(v => v.t)], [[12, 11, 10, 8, 3], 'FC7 T3', [12, 11, 10, 8]]);
+assert.deepStrictEqual([C.troopsOf(tall, 'inf').map(v => v.t), main(tall), C.higherTroops(tall, 'inf').map(v => v.t)], [[12, 11, 10, 8, 3], 'FC10 T10', [12, 11]]);
+/* A missing number matters only where it could change the answer */
+assert.deepStrictEqual([main(inf({ ...T11, n: 100000 }, T10)), main(inf({ ...T11, n: 5000 }, T10))], ['FC10 T11', 'FC10 T11']);
+assert.deepStrictEqual([C.deciding([{ ...T11, n: 100000 }, T10]), C.deciding([{ ...T11, n: 5000 }, T10])], [{ ...T11, n: 100000 }, null]);
 /* One tier, or no numbers: what was entered, as before. A tier without its number can't be compared either */
 assert.deepStrictEqual([main(inf(T11)), main(inf({ ...T11, n: 0 })), main(inf(T11, { ...T10, n: 1000000 })), main(inf(null)), main(army(null))], ['FC10 T11', 'FC10 T11', 'FC10 T11', '', '']);
 assert.strictEqual(main(inf(null, { ...T10, n: 5 })), 'FC10 T10');

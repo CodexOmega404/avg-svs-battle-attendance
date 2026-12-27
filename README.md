@@ -38,12 +38,20 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 
 ### The tier that counts
 
-A player often has several tiers of one troop type. **The tier they have the most of counts, and with equal numbers the higher one** (JP, 27 December 2026). 5,000 Infantry at FC10 T11 beside 1,000,000 at FC10 T10 make an FC10 T10 player.
+A player often has several tiers of one troop type. **For each type, the highest tier with at least 100,000 troops counts** (JP, 27 December 2026). A joiner sends 140,000 to 200,000 troops into a rally, so that group carries most of it.
 
-- `mainTroop` in `core.js` works it out from what is saved, for every page: the Roster with its colors, sorting, filter and copy, the State Sheet, Insights, the suggestions and the Rally Plan. Nothing saved is rewritten for it.
+| Infantry | Counts |
+|---|---|
+| 5,000 at T11, 1,000,000 at T10 | T10 |
+| 100,000 at T11, 1,000,000 at T10 | T11 |
+| 60,000 at T11, 80,000 at T10 (none has 100,000) | T10, the largest group. With equal numbers, the higher tier |
+| 50,000 at T10, 1,000,000 at T6 | T10. T1 to T6 don't count beside T7 or higher |
+
+
+- `deciding` in `core.js` is the rule, and `mainTroop` works it out from what is saved, for every page: the Roster with its colors, sorting, filter and copy, the State Sheet, Insights, the suggestions and the Rally Plan. Nothing saved is rewritten for it.
 - In the Roster cell, troops above that tier stand small under it: "+5K T11 (Helios)" is somebody who is still promoting. The details list every tier with its number and mark the one that counts.
-- With one tier, or no numbers, the entered troop counts, as before. Where some tiers have a number and others don't (only possible in older records), nothing can be compared, so the troop entered as the main one counts until the player completes it.
-- A record keeps one troop of each type in `troops.inf`, `lan` and `mrk`, and the others in `troops.more`. Records from before v26 have the highest tier in front, newer ones the tier that counts (`packTroops`). That way it also shows to representatives of other alliances, who don't get the numbers. For older records these still see the highest tier.
+- With one tier, or no numbers, the entered troop counts, as before. Where a missing number leaves it open (only possible in older records), the troop entered as the main one counts until the player completes it.
+- A record keeps one troop of each type in `troops.inf`, `lan` and `mrk`, and the others in `troops.more`. Records from before v26 have the highest tier in front, newer ones the tier that counted when they were saved (`packTroops`). That way it also shows to representatives of other alliances, who don't get the numbers. For older records these still see the highest tier.
 - Saving the same troops again keeps their places in the record, so no check is lost by it.
 
 ### My profile

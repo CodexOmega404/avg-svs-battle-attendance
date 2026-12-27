@@ -201,12 +201,12 @@
   function draw() {
     const d = S.data;
     const me = d ? d.me : S.wake && S.wake.me;
+    const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
     const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
     if (d) remember();
-    const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     /* Only the member pages are translated so far */
     const own = !d || S.made || d.me.mustChange || ['time', 'chief', 'troops', 'rally', 'account'].includes(S.view);
     const rtl = document.documentElement.dir === 'rtl';

@@ -3,7 +3,7 @@
   'use strict';
   const NAMES = ['Frostbite', 'Ember', 'Snowfox', 'Juniper', 'Old Pike', 'Marrow', 'Cinder', 'Glacier', 'Pinecone', 'Hazel', 'Rook', 'Tundra', 'Birch', 'Maple', 'Drift', 'Quill', 'Saffron', 'Basalt', 'Wren', 'Onyx', 'Tallow', 'Bramble', 'Sable', 'Icicle', 'Flint', 'Mossy', 'Harbor', 'Zephyr', 'Lark', 'Copper', 'Nimbus', 'Thistle', 'Aspen', 'Dune', 'Pepper', 'Vesper', 'Badger', 'Clover', 'Nettle', 'Orchid', 'Comet', 'Ripple', 'Domino', 'Velvet', 'Walnut', 'Sprocket', 'Biscuit', 'Lantern'];
   const TAGS = ['AAA', 'BBB', 'CCC', 'DDD'];
-  const PATTERNS = ['1111111111', '1111110000', '0000001111', '1111000000', '0011111100', '1111111111', '0000111111', '1100000011'];
+  const PATTERNS = ['1111111111', '1111100000', '0000011111', '1111000000', '0011111100', '1111111111', '0000111111', '1100000011'];
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const pick = list => list[Math.floor(rnd() * list.length)];

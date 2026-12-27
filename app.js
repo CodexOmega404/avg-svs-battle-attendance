@@ -420,7 +420,7 @@
       <p><b>${T`Castle battle: ${esc(times(ALL))}`}</b></p>
       <p class="muted">${esc(countdown(battle))} ${T`Tap every half hour you can be online.`}</p>
       ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${T`${esc(me.check.by)} asks you to fix something:`}</b> ${esc(me.check.note)}</div>` : ''}
-      <div class="row">${btn('quick', T`Full battle`, 'data-v="1111111111"')}${btn('quick', T`First half`, 'data-v="1111110000"')}${btn('quick', T`Second half`, 'data-v="0000001111"')}${last && last.slots !== on ? btn('quick', T`Same as last battle`, `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', T`Clear`, 'data-v="0000000000"', 'link') : ''}</div>
+      <div class="row">${btn('quick', T`Full battle`, 'data-v="1111111111"')}${btn('quick', T`First half`, `data-v="${C.HALVES.first}"`)}${btn('quick', T`Second half`, `data-v="${C.HALVES.second}"`)}${last && last.slots !== on ? btn('quick', T`Same as last battle`, `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', T`Clear`, 'data-v="0000000000"', 'link') : ''}</div>
       ${half(T`First half`, C.SLOTS.filter(i => i < C.FIRST_HALF))}${half(T`Second half`, C.SLOTS.filter(i => i >= C.FIRST_HALF))}
       <div class="row"><span class="muted">${T`Or:`}</span>${btn('answer', T`I can't join`, `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', T`I'm not sure yet`, `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
       ${message()}

@@ -10,6 +10,75 @@ const join = (b, id, tag = 'AVG', more = {}) => b.call({ action: 'register', id,
 const code = (r, c) => assert.strictEqual(r.code, c, JSON.stringify(r).slice(0, 200));
 const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
 
+test('a long code signs in alone, replaces the PIN, and a reset replaces it', b => {
+  const KEY = '4071 9925 3308 1764';
+  const r = join(b, '100001', 'AVG', { pin: undefined, key: KEY });
+  assert.equal(r.ok, true);
+  assert.equal(r.me.long, true);
+  assert.equal(b.call({ action: 'loginKey', key: '4071992533081764' }).me.id, '100001');
+  code(b.call({ action: 'loginKey', key: '4071992533081765' }), 'wrong');
+  code(b.call({ action: 'loginKey', key: '' }), 'bad');
+  code(b.call({ action: 'loginKey' }), 'bad');
+  ['', undefined, '4071992533081764', PIN].forEach(pin => code(b.call({ action: 'login', id: '100001', pin }), 'wrong'));
+  for (let i = 0; i < 9; i += 1) b.call({ action: 'login', id: '100001', pin: '111112' });
+  assert.equal(b.call({ action: 'loginKey', key: KEY }).ok, true); // wrong PINs can't lock them out
+  code(join(b, '100002', 'AVG', { key: KEY }), 'bad'); // taken
+  code(join(b, '100002', 'AVG', { key: '1111111111111111' }), 'bad');
+  code(join(b, '100002', 'AVG', { key: '12345' }), 'bad');
+  assert.equal(join(b, '100002').me.long, false);
+  const all = JSON.stringify(Object.values(b.sheets).map(s => s.rows));
+  assert.ok(!all.includes('4071992533081764') && !all.includes(KEY));
+  /* PIN to code and back */
+  const two = b.call({ action: 'login', id: '100002', pin: PIN });
+  const to = b.call({ action: 'changePin', token: two.token, old: PIN, key: '8260413397152048' });
+  assert.equal(to.me.long, true);
+  code(b.call({ action: 'login', id: '100002', pin: PIN }), 'wrong');
+  code(b.call({ action: 'changePin', token: to.token, old: PIN, pin: '730164' }), 'wrong');
+  assert.equal(b.call({ action: 'changePin', token: to.token, old: '8260 4133 9715 2048', pin: '730164' }).me.long, false);
+  code(b.call({ action: 'loginKey', key: '8260413397152048' }), 'wrong');
+  assert.equal(b.call({ action: 'login', id: '100002', pin: '730164' }).ok, true);
+  /* The Sheet's owner can let an admin with a lost long code back in */
+  b.answers.push('100001');
+  b.box.resetFromSheet();
+  const given = b.said[b.said.length - 1].match(/: (\d{6})/)[1];
+  code(b.call({ action: 'loginKey', key: KEY }), 'wrong');
+  const back = b.call({ action: 'login', id: '100001', pin: given });
+  assert.equal(back.me.mustChange, true);
+  assert.equal(b.call({ action: 'changePin', token: back.token, old: given, key: KEY }).me.long, true);
+  assert.equal(b.call({ action: 'loginKey', key: KEY }).me.mustChange, false);
+  /* A representative's reset */
+  b.admin('100002');
+  const boss = b.call({ action: 'login', id: '100002', pin: '730164' }).token;
+  const { pin } = b.call({ action: 'resetPin', token: boss, id: '100001' });
+  code(b.call({ action: 'loginKey', key: KEY }), 'wrong');
+  assert.equal(b.call({ action: 'login', id: '100001', pin }).me.mustChange, true);
+});
+test('the registration code: only for new players, made by the tracker, shown to admins only', b => {
+  join(b, '100001'); b.admin('100001');
+  const admin = b.call({ action: 'login', id: '100001', pin: PIN }).token;
+  assert.equal(join(b, '100002').ok, true); // off at first
+  const { code } = b.call({ action: 'setCode', token: admin, on: true });
+  assert.match(code, /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+  assert.equal(join(b, '100003').code, 'code');
+  assert.equal(join(b, '100003', 'AVG', { code: 'WRONG-ONE' }).code, 'code');
+  assert.equal(join(b, '100001', 'AVG', { code: 'WRONG-ONE' }).code, 'code'); // doesn't tell which IDs exist
+  assert.equal(join(b, '100003', 'AVG', { code: ` ${code.toLowerCase().replace('-', ' ')} ` }).ok, true);
+  assert.equal(b.call({ action: 'login', id: '100002', pin: PIN }).ok, true); // no code to sign in
+  assert.equal(b.call({ action: 'list', token: admin }).code, code);
+  b.call({ action: 'setRole', token: admin, id: '100002', role: 'planner' });
+  b.call({ action: 'setRole', token: admin, id: '100003', role: 'rep', roleTag: 'AVG' });
+  ['100002', '100003'].forEach(id => {
+    const me = b.call({ action: 'login', id, pin: PIN });
+    assert.ok(!JSON.stringify([me, b.call({ action: 'list', token: me.token }), join(b, '100009')]).includes(code));
+    assert.equal(b.call({ action: 'setCode', token: me.token, on: false }).code, 'denied');
+  });
+  assert.ok(!JSON.stringify(Object.values(b.sheets).map(s => s.rows)).includes(code)); // not in any tab
+  const next = b.call({ action: 'setCode', token: admin, on: true }).code;
+  assert.notEqual(next, code);
+  assert.equal(join(b, '100004', 'AVG', { code }).code, 'code');
+  b.call({ action: 'setCode', token: admin, on: false });
+  assert.equal(join(b, '100004').ok, true);
+});
 test('register, sign in, and only the right PIN works', b => {
   const r = join(b, '100000001');
   assert(r.ok && r.token);

@@ -14,6 +14,7 @@
   function create() {
     const battle = nextBattle();
     const now = new Date().toISOString();
+    let code = '';
     const settings = { closed: false, seeAll: false, date: '' };
     let attendance = [];
     const GEAR = root.Core.GEAR.filter(g => ['mythic', 'legendary'].includes(g.q) && g.t < 3).map(g => g.id);
@@ -63,6 +64,7 @@
     const act = {
       register(q) { if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(m); },
       login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
+      loginKey() { return fail('wrong', 'The long code is wrong.'); },
       me: q => mine(who(q)),
       saveAccount(q) { const m = who(q); Object.assign(m, { name: q.name, tag: q.tag, rank: q.rank, check: null }); return mine(m); },
       saveChief(q) { const m = who(q); m.chief = { ...q.chief, at: new Date().toISOString() }; m.check = null; return mine(m); },
@@ -73,11 +75,12 @@
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, ...(s.role === 'rep' ? {} : { plan }) }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code } : {}) }; },
       verify(q) { const [m, s] = other(q); m.check = q.result === 'clear' ? null : { result: q.result, note: q.note || '', by: s.name, at: now }; return { member: m }; },
       resetPin(q) { other(q); return { pin: '402817' }; },
       remove(q) { const [m] = other(q); members.splice(members.indexOf(m), 1); return {}; },
       setRole(q) { const [m] = other(q); m.role = q.role; m.roleTag = q.role === 'rep' ? q.roleTag : ''; return { member: m }; },
+      setCode(q) { code = q.on ? 'DEMO-2345' : ''; return { code }; },
       setSettings(q) { ['closed', 'seeAll', 'date'].forEach(k => { if (q[k] !== undefined) settings[k] = q[k]; }); return { battle, settings }; }
     };
     return async q => {

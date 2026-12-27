@@ -28,7 +28,7 @@ var GEAR = /^(uncommon-0-[01]|rare-0-[0-3]|epic-[01]-[0-3]|mythic-[0-2]-[0-3]|le
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('SvS Tracker')
     .addItem('1. Set up', 'setUp')
-    .addItem('2. Make someone an admin', 'makeAdmin')
+    .addItem('2. Make someone an admin', 'makeAdmin').addItem('3. Reset a sign-in', 'resetFromSheet')
     .addToUi();
 }
 function setUp() {
@@ -54,6 +54,19 @@ function makeAdmin() {
   ui.alert('Done. They see the admin pages the next time they open the tracker.');
 }
 
+/* The way back in for an admin who lost their own PIN or long code, when nobody else can reset it */
+function resetFromSheet() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.prompt('Reset a sign-in', 'The Account ID of the member who lost their PIN or long code.', ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  var id = answer.getResponseText().replace(/\D/g, '');
+  var rec = find_(id);
+  if (!rec) { ui.alert('No member with Account ID ' + id + '.'); return; }
+  var pin = newPin_(rec);
+  log_('Sheet owner', 'reset the PIN of', rec.m);
+  ui.alert('New PIN for ' + rec.m.name + ' [' + rec.m.tag + ']: ' + pin, 'It is shown only now. They sign in with their Account ID and this PIN, then choose their own PIN or a long code.', ui.ButtonSet.OK);
+}
+
 /* ---------- Web app ---------- */
 function doGet() {
   return reply_({ ok: true, service: 'svs-tracker' });
@@ -66,6 +79,7 @@ function doPost(e) {
     var q = JSON.parse(text);
     var action = Object.prototype.hasOwnProperty.call(ACTIONS, q.action) ? ACTIONS[q.action] : null;
     if (!action) throw problem_('bad', 'Unknown request.');
+    if (action.first) action.first(q); // before the lock, so that wrong guesses never keep others waiting
     if (action.write) {
       var lock = LockService.getScriptLock();
       if (!lock.tryLock(20000)) throw problem_('busy', 'Many people are saving right now. Please try again in a moment.');
@@ -91,8 +105,9 @@ function problem_(code, message) {
 }
 
 var ACTIONS = {
-  register: { write: true, run: register_ },
+  register: { write: true, first: checkCode_, run: register_ },
   login: { write: true, run: login_ },
+  loginKey: { run: loginKey_ },
   me: { run: function (q) { return mine_(session_(q)); } },
   saveAccount: { write: true, run: saveAccount_ },
   saveChief: { write: true, run: saveChief_ },
@@ -108,21 +123,46 @@ var ACTIONS = {
   savePlan: { write: true, run: savePlan_ },
   remove: { write: true, run: remove_ },
   setRole: { write: true, run: setRole_ },
-  setSettings: { write: true, run: setSettings_ }
+  setSettings: { write: true, run: setSettings_ },
+  setCode: { write: true, run: setCode_ }
 };
 
 /* ---------- Members ---------- */
-function register_(q) {
+/* New sign-ups need the code that the alliances share in their chats. It keeps out strangers and copies of the page.
+   The tracker makes the code itself: 8 characters out of 31, about 850 billion codes, so guessing is hopeless without
+   a limit on tries. A limit would let one stranger lock everyone out, because a script can't tell visitors apart. */
+var CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // without those that look alike
+function code_() { return PropertiesService.getScriptProperties().getProperty('code') || ''; }
+function checkCode_(q) {
   if (settings_().closed) throw problem_('closed', 'Registration is closed right now. Please ask your alliance representative.');
+  var code = code_();
+  if (code && !same_(plainCode_(q.code), plainCode_(code))) throw problem_('code', 'The registration code is wrong. You find it in your alliance chat, or ask your alliance representative.');
+}
+function plainCode_(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20); }
+function setCode_(q) {
+  var staff = admin_(q);
+  var code = '';
+  if (q.on) {
+    while (code.length < 8) {
+      var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, randomText_() + randomText_());
+      for (var i = 0; i < bytes.length && code.length < 8; i += 1) { var b = bytes[i] & 255; if (b < 248) code += CODE_LETTERS.charAt(b % 31); }
+    }
+    code = code.slice(0, 4) + '-' + code.slice(4);
+  }
+  PropertiesService.getScriptProperties().setProperty('code', code);
+  log_(staff.m.name, q.on ? 'made a new registration code' : 'turned the registration code off', { id: '', tag: '', name: '' });
+  return { code: code };
+}
+function register_(q) {
   var who = account_(q);
   var id = accountId_(q.id);
-  var pin = pin_(q.pin);
+  var pin = q.key ? '' : pin_(q.pin);
   if (find_(id)) throw problem_('taken', 'This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.');
   if (sheet_('_data').getLastRow() > MAX_MEMBERS) throw problem_('full', 'The tracker is full. Please tell an admin.');
   var now = new Date().toISOString();
   var m = { id: id, tag: who.tag, rank: who.rank, name: who.name, role: '', roleTag: '', at: now, seen: {}, chief: null, troops: null, check: null };
   var rec = { row: 0, m: m, s: { v: 1, fails: 0, until: 0 } };
-  setPin_(rec, pin);
+  if (q.key) setKey_(rec, q.key); else setPin_(rec, pin);
   store_(rec);
   return entered_(rec);
 }
@@ -132,6 +172,7 @@ function login_(q) {
   var wrong = 'The Account ID or the PIN is wrong.';
   if (!rec) throw problem_('wrong', wrong);
   var now = Date.now();
+  if (rec.s.key) throw problem_('wrong', wrong); // they sign in with a long code, so there is no PIN to guess
   if (rec.s.until > now) throw problem_('locked', 'Too many wrong PINs. Try again in ' + Math.ceil((rec.s.until - now) / 60000) + ' minutes, or ask your alliance representative to reset your PIN.');
   if (!same_(hash_(String(q.pin || ''), rec.s.salt), rec.s.hash)) {
     rec.s.fails += 1;
@@ -142,6 +183,14 @@ function login_(q) {
   if (rec.s.fails || rec.s.until) { rec.s.fails = 0; rec.s.until = 0; storeData_(rec); }
   return entered_(rec);
 }
+/* A long code signs in alone. It is 16 random digits: with 1,000 members and 30 guesses a second, a whole year of guessing
+   has about 1 chance in 10,000 of finding any of them. So wrong ones are not counted, which could only lock everyone out. */
+function loginKey_(q) {
+  var hash = keyHash_(key_(q.key));
+  var rec = all_().filter(function (r) { return r.s.key && same_(r.s.key, hash); })[0];
+  if (!rec) throw problem_('wrong', 'The long code is wrong.');
+  return entered_(rec);
+}
 function entered_(rec) {
   var out = mine_(rec);
   out.token = token_(rec);
@@ -150,7 +199,9 @@ function entered_(rec) {
 function mine_(rec) {
   var id = rec.m.id;
   var battles = attendance_().filter(function (a) { return a.id === id; });
-  return { me: open_(rec), battle: battleDate_(), battles: battles, settings: publicSettings_() };
+  var me = open_(rec);
+  me.long = !!rec.s.key;
+  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_() };
 }
 /* What may leave the server: never the PIN's hash */
 function open_(rec) {
@@ -245,13 +296,14 @@ function saveBattle_(q) {
 }
 function changePin_(q) {
   var rec = session_(q);
-  if (!same_(hash_(String(q.old || ''), rec.s.salt), rec.s.hash)) {
+  var old = String(q.old || '');
+  if (!(rec.s.key ? same_(keyHash_(old.replace(/\D/g, '')), rec.s.key) : same_(hash_(old, rec.s.salt), rec.s.hash))) {
     rec.s.fails += 1;
     if (rec.s.fails >= MAX_TRIES) { rec.s.fails = 0; rec.s.until = Date.now() + LOCK_MINUTES * 60000; rec.s.v += 1; }
     storeData_(rec);
-    throw problem_('wrong', 'Your current PIN is wrong.');
+    throw problem_('wrong', 'Your current PIN or long code is wrong.');
   }
-  setPin_(rec, pin_(q.pin));
+  if (q.key) setKey_(rec, q.key); else setPin_(rec, pin_(q.pin));
   rec.s.v += 1; // signs out every other device
   storeData_(rec);
   return entered_(rec);
@@ -298,6 +350,7 @@ function list_(q) {
   var rows = attendance_().filter(function (a) { return ids[a.id]; });
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
   if (plans) out.plan = plan_(out.battle);
+  if (staff.m.role === 'admin') out.code = code_(); // nobody else gets it from here
   return out;
 }
 
@@ -386,17 +439,22 @@ function verify_(q) {
 function stamp_(m) {
   return [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
 }
-function resetPin_(q) {
-  var staff = staff_(q);
-  var rec = target_(staff, q.id);
-  /* Otherwise a representative could take over an admin who carries their tag */
-  if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can reset the PIN of a representative or an admin.');
+/* A PIN for one sign-in, after which they choose for themselves */
+function newPin_(rec) {
   var pin = '';
   while (!pin || weak_(pin)) pin = digits_(6);
   setPin_(rec, pin);
   rec.s.temp = true;
   rec.s.v += 1;
   storeData_(rec);
+  return pin;
+}
+function resetPin_(q) {
+  var staff = staff_(q);
+  var rec = target_(staff, q.id);
+  /* Otherwise a representative could take over an admin who carries their tag */
+  if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can reset the PIN of a representative or an admin.');
+  var pin = newPin_(rec);
   log_(staff.m.name, 'reset the PIN of', rec.m);
   return { pin: pin };
 }
@@ -471,7 +529,7 @@ function number_(v, min, max, what) {
 function source_(v) { return v === 'auto' || v === 'mixed' ? v : 'manual'; }
 function tag_(v) {
   var t = String(v || '').trim();
-  if (!/^[A-Za-z0-9]{3}$/.test(t)) throw problem_('bad', 'The alliance tag has 3 letters or numbers, such as AVG.');
+  if (!/^[A-Za-z0-9]{3}$/.test(t)) throw problem_('bad', 'The alliance tag has 3 letters or numbers, such as ABC.');
   return t;
 }
 function account_(q) {
@@ -520,7 +578,25 @@ function same_(a, b) {
   for (var i = 0; i < a.length; i += 1) off |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
   return off === 0;
 }
+function key_(v) {
+  var k = String(v || '').replace(/[\s-]/g, '');
+  if (!/^\d{16}$/.test(k)) throw problem_('bad', 'The long code has 16 digits.');
+  return k;
+}
+/* The same for everyone, without a salt, because the member is found by it */
+function keyHash_(key) { return hash_(key, 'long code'); }
+function setKey_(rec, value) {
+  var key = key_(value);
+  var kinds = {};
+  key.split('').forEach(function (d) { kinds[d] = true; });
+  var hash = keyHash_(key);
+  /* The page makes it at random, so these only stop someone who sends their own */
+  if (Object.keys(kinds).length < 4 || all_().some(function (r) { return r.m.id !== rec.m.id && r.s.key === hash; })) throw problem_('bad', 'This long code can\'t be used. Please try again.');
+  setPin_(rec, randomText_()); // no PIN works any more
+  rec.s.key = hash;
+}
 function setPin_(rec, pin) {
+  delete rec.s.key;
   rec.s.salt = randomText_();
   rec.s.hash = hash_(pin, rec.s.salt);
   rec.s.fails = 0;

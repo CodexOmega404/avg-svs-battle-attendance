@@ -28,7 +28,7 @@
         const out = JSON.parse(await res.text());
         if (out.code !== 'busy') {
           /* A first try may have been saved although its answer got lost */
-          if (n && action === 'register' && out.code === 'taken') return ask('login', { id: body.id, pin: body.pin });
+          if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.pin }));
           return check(out);
         }
         last = out;
@@ -94,6 +94,7 @@
 
   /* ---------- Small pieces ---------- */
   const btn = (act, text, more = '', cls = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${S.busy ? 'disabled' : ''} ${more}>${text}</button>`;
+  const T = (text, ...parts) => text.reduce((all, piece, i) => all + parts[i - 1] + piece); // the page's languages come here next
   const seg = (act, now, list, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === now}">${t}</button>`).join('')}</div>`;
   const options = (list, now, none) => (none === undefined ? '' : `<option value="">${none}</option>`) + list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(now) ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
   const get = path => path.split('.').reduce((o, k) => (o ? o[k] : undefined), S.form);
@@ -114,8 +115,8 @@
     const tabs = [['time', 'Battle Time'], ['chief', 'Chief Profile'], ['troops', 'Troops'], ['rally', 'Rally'], ['account', 'Account']];
     const more = staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet']].concat(planner() ? [['plan', 'Rally Plan']] : [], d.me.role === 'admin' ? [['settings', 'Settings']] : []) : [];
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
-    $('nav').innerHTML = d && !d.me.mustChange ? tabs.map(tab).join('') + (more.length ? `<hr>${more.map(tab).join('')}` : '') : '';
-    const page = !d ? door : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
+    $('nav').innerHTML = d && !d.me.mustChange && !S.made ? tabs.map(tab).join('') + (more.length ? `<hr>${more.map(tab).join('')}` : '') : '';
+    const page = !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + page();
     /* Redrawing must not take the keyboard's place on the page */
@@ -130,47 +131,91 @@
     const f = S.form;
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
     const idHelp = 'In the game, tap your avatar at the top left. The number after "ID:" is your Account ID, and the icon beside it copies it.';
-    const pin = 'inputmode="numeric" maxlength="6" type="password"';
     const fresh = S.door === 'new';
+    const long = !fresh && S.long;
     return `${demoRow}<div class="card">
       <h2>${fresh ? 'Register for the SvS battle' : 'Sign in'}</h2>
-      ${seg('door', S.door, [['in', 'I have a PIN'], ['new', 'First time here']], 'Sign in or register')}
+      ${seg('door', S.door, [['in', 'I am registered'], ['new', 'First time here']], 'Sign in or register')}
       <form data-form="${fresh ? 'register' : 'login'}" class="card" style="border:0;padding:0" novalidate>
-        ${fresh ? `<p class="muted">Takes about a minute. Next time you only need your Account ID and PIN.</p>
+        ${fresh ? `<p class="muted">Takes about a minute.</p>
         <div class="row"><label class="btn">Fill in from my Chief Profile screenshot<input type="file" accept="image/*" data-files="door" hidden></label>${btn('paste', 'Paste a copied screenshot', 'data-v="door"')}<span class="muted" id="reading" role="status">${esc(f.reading || 'Optional. It is read on your device and not sent.')}</span></div>${pasteSpot()}` : ''}
         <div class="fields">
-          ${input('id', 'Account ID', 'inputmode="numeric" autocomplete="username" maxlength="14" required', idHelp)}
+          ${long ? input('key', 'Your long code', 'inputmode="numeric" autocomplete="off" maxlength="24" required', '16 digits')
+    : input('id', 'Account ID', 'inputmode="numeric" autocomplete="username" maxlength="14" required', idHelp)}
           ${fresh ? `${input('name', 'In-game chief name', 'maxlength="60" autocomplete="off" required', 'Exactly as in the game. You can copy and paste it.')}
           ${input('tag', 'Alliance tag', 'maxlength="3" autocomplete="off" autocapitalize="characters" required', 'The 3 letters before your name, such as AVG.')}
           <label class="f">Alliance rank${select('rank', RANKS, 'Choose', 'Alliance rank')}</label>` : ''}
-          ${input('pin', fresh ? 'Choose a PIN' : 'PIN', `${pin} autocomplete="${fresh ? 'new-password' : 'current-password'}" required`, fresh ? '6 digits that only you know. Don\'t use a PIN from your bank or phone.' : '')}
-          ${fresh ? input('pin2', 'The PIN again', `${pin} autocomplete="new-password" required`) : ''}
+          ${fresh ? input('code', 'Registration code', 'maxlength="12" autocomplete="off" autocapitalize="characters"', 'Shared in your alliance chat. Leave it empty if there is none.') : ''}
+          ${fresh || long ? '' : input('pin', 'PIN', `${pinFields} autocomplete="current-password"`)}
         </div>
+        ${fresh ? how() : ''}
         ${message()}
         <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : fresh ? 'Register' : 'Sign in'}</button>
-        ${fresh ? '' : '<span class="muted">Forgot your PIN? Your alliance representative can reset it.</span>'}</div>
+        ${fresh ? '' : `${btn('long', long ? 'Use Account ID and PIN' : 'Use a long code', `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">Lost it? Your alliance representative can reset it.</span>`}</div>
         ${fresh ? '<p class="muted">What you enter is kept in a private Google Sheet for planning the SvS battle. Your alliance\'s representatives and the state admins can see it. You can delete it at any time under Account.</p>' : ''}
       </form></div>`;
   }
   const forms = {
-    login: () => work(async () => { enter(await ask('login', { id: clean(S.form.id), pin: S.form.pin })); start(); }),
+    login: () => work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }),
     register: () => {
       const f = S.form;
-      if (f.pin !== f.pin2) { S.msg = { text: 'The two PINs are not the same.' }; draw(); return; }
-      work(async () => { enter(await ask('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, pin: f.pin })); start(); return 'You are registered. Now choose when you can fight.'; });
+      withSecret('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, code: f.code }, () => 'You are registered. Now choose when you can fight.');
     },
     account: () => work(async () => { const f = S.form; enter(await ask('saveAccount', { name: f.name, tag: String(f.tag).trim(), rank: f.rank })); }, 'Saved.'),
     pin: () => {
       const f = S.form;
-      if (f.pin !== f.pin2) { S.msg = { text: 'The two PINs are not the same.' }; draw(); return; }
-      work(async () => { enter(await ask('changePin', { old: f.old, pin: f.pin })); start(S.view); return 'Your PIN is changed. Other devices are signed out.'; });
+      withSecret('changePin', { id: S.data.me.id, old: f.old }, () => 'Changed. Other devices are signed out.');
     }
   };
   const clean = v => String(v || '').replace(/^\s*ID\s*:?/i, '').replace(/\s/g, '');
+  /* Three ways to sign in: a random PIN, a PIN of their own, or a long code that works alone */
+  function how() {
+    const v = S.form.how || 'random';
+    return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div>${seg('how', v, [['random', T`Random PIN`], ['own', T`My own PIN`], ['long', T`Long code`]], T`How do you want to sign in?`)}
+      ${v === 'own' ? `<div class="fields">${input('pin', T`Choose a PIN`, `${pinFields} autocomplete="new-password"`, T`6 digits that only you know. Don't use a PIN from your bank or phone.`)}${input('pin2', T`The PIN again`, `${pinFields} autocomplete="new-password"`)}</div>`
+    : `<p class="muted">${v === 'long' ? T`A 16-digit code that signs you in alone, without your Account ID. It is the hardest to guess, but too long to remember. You see it in the next step.` : T`We make a 6-digit PIN for you. You see it in the next step, so that you can save it.`}</p>`}</div>`;
+  }
+  function randomDigits(n) {
+    let out = '';
+    while (out.length < n) crypto.getRandomValues(new Uint8Array(32)).forEach(b => { if (b < 250 && out.length < n) out += b % 10; });
+    return out;
+  }
+  const easy = p => new Set(p).size < 3 || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
+  function withSecret(action, body, said) {
+    const f = S.form;
+    const kind = f.how || 'random';
+    if (kind === 'own' && f.pin !== f.pin2) { S.msg = { text: T`The two PINs are not the same.` }; draw(); return; }
+    /* Made here and kept until it is saved, so that a lost answer from the server never loses the PIN or code with it */
+    if (kind !== 'own' && (!f.made || f.made.kind !== kind)) {
+      let text = '';
+      do text = randomDigits(kind === 'long' ? 16 : 6); while (easy(text));
+      f.made = { kind, text };
+    }
+    const secret = kind === 'long' ? { key: f.made.text } : { pin: kind === 'own' ? f.pin : f.made.text };
+    work(async () => {
+      let out;
+      try { out = await ask(action, { ...body, ...secret, again: f.tried }); } catch (e) { f.tried = e.code === 'offline'; throw e; }
+      const made = kind === 'own' ? null : { ...f.made, said };
+      enter(out);
+      S.made = made;
+      start(action === 'register' ? undefined : S.view);
+      return made ? '' : said();
+    });
+  }
+  /* Shown once, after registering or a change */
+  function saveIt() {
+    const { kind, text } = S.made;
+    const long = kind === 'long';
+    return `<div class="card"><h2>${long ? T`Save your long code` : T`Save your PIN`}</h2>
+      <div class="pin" dir="ltr">${long ? text.match(/\d{4}/g).join(' ') : text}</div>
+      <p>${long ? T`You sign in with this code alone.` : T`You sign in with your Account ID and this PIN.`} <b>${T`It is shown only now.`}</b> ${T`Copy it into your notes or take a screenshot, and don't share it.`}</p>
+      ${message()}<div class="row">${btn('copyMade', S.copied === 'made' ? T`Copied ✓` : T`Copy`)}${btn('savedMade', T`I have saved it`, '', 'main')}</div>
+      <p class="muted">${T`If you lose it, your alliance representative can reset it.`}</p></div>`;
+  }
   const pinFields = `inputmode="numeric" maxlength="6" type="password" required`;
   function newPin() {
-    return `<form data-form="pin" class="card" novalidate><h2>Choose your own PIN</h2><p class="muted">You signed in with a PIN from your representative. Replace it with one that only you know.</p>
-      <div class="fields">${input('old', 'The PIN you were given', pinFields)}${input('pin', 'New PIN', pinFields, '6 digits')}${input('pin2', 'New PIN again', pinFields)}</div>${message()}<div class="row"><button class="btn main">Save my PIN</button>${btn('leave', 'Sign out')}</div></form>`;
+    return `<form data-form="pin" class="card" novalidate><h2>Choose how you sign in</h2><p class="muted">You signed in with a PIN from your representative. Replace it with one that only you know.</p>
+      <div class="fields">${input('old', 'The PIN you were given', pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">Save</button>${btn('leave', 'Sign out')}</div></form>`;
   }
   /* Fresh forms from what is saved */
   function start(view) {
@@ -472,14 +517,14 @@
     return `<form data-form="account" class="card" novalidate><h2>My Account</h2><p class="muted">Account ID ${esc(me.id)}. ${role}</p>
       <div class="fields">${input('name', 'In-game chief name', 'maxlength="60" required')}${input('tag', 'Alliance tag', 'maxlength="3" required')}<label class="f">Alliance rank${select('rank', RANKS, undefined, 'Alliance rank')}</label></div>
       ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>Save</button>${btn('leave', 'Sign out')}</div></form>
-      <form data-form="pin" class="card" novalidate><h3>Change my PIN</h3><div class="fields">${input('old', 'Current PIN', pinFields)}${input('pin', 'New PIN', pinFields, '6 digits')}${input('pin2', 'New PIN again', pinFields)}</div><div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>Change PIN</button></div></form>
+      <form data-form="pin" class="card" novalidate><h3>Change how I sign in</h3><div class="fields">${input('old', me.long ? 'Current long code' : 'Current PIN', me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>Save</button></div></form>
       <div class="card"><h3>Delete my record</h3><p class="muted">Removes your details and all your battle times from the tracker for good.</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', 'Yes, delete everything', '', 'danger') + btn('setup', 'Keep it', 'data-v=""') : btn('setup', 'Delete my record', 'data-v="delete"', 'danger')}</div></div>`;
   }
 
   /* ---------- Representatives ---------- */
   const loadStaff = () => work(async () => {
     const out = await ask('list', {});
-    S.staff = { members: out.members, attendance: out.attendance };
+    S.staff = { members: out.members, attendance: out.attendance, code: out.code || '' };
     if (out.plan && !(S.plan && S.plan.dirty)) S.plan = { ...out.plan, groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), dirty: false };
     S.data.battle = out.battle;
     S.data.settings = out.settings;
@@ -771,6 +816,8 @@
       <div class="row">${btn('setDate', 'Save the date')}${s.date ? btn('setDate', 'Back to every 28 days', 'data-v="auto"', 'link') : ''}</div>
       <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> Close registration. Registered players can still sign in.</label>
       <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> Representatives may look at every alliance. They can still verify only their own.</label></div>
+      <div class="card"><h3>Registration code</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.</p>` : '<p class="muted">Off. Anyone who has the link can register. With a code, only players who have it can.</p>'}
+      <div class="row">${S.setup === 'code' ? btn('setCode', 'Yes, make a new code', 'data-v="on"') + btn('setup', 'Keep this one', 'data-v=""') : S.staff.code ? btn('setup', 'New code', 'data-v="code"') : btn('setCode', 'Turn it on', 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', 'Turn it off', 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? '<p class="muted">The old code stops working at once.</p>' : ''}</div>
       <div class="card"><h3>Representatives, state planners and admins</h3><p class="muted">To add one, open the player in the Roster and tap Change role. They have to register first.</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : `Represents ${esc(m.roleTag)}`}</span></div>`).join('')}</div>`;
   });
 
@@ -780,6 +827,14 @@
   const changed = () => { S.plan.dirty = true; draw(); };
   const acts = {
     door: v => { S.door = v; S.pasting = false; S.msg = null; draw(); },
+    how: v => { S.form.how = v; S.msg = null; draw(); },
+    long: v => { S.long = !!v; S.msg = null; draw(); },
+    copyMade: () => {
+      const { kind, text } = S.made;
+      copy(kind === 'long' ? `${T`SvS Battle Attendance`}\n${T`Long code`}: ${text}` : `${T`SvS Battle Attendance`}\n${T`Account ID`}: ${S.data.me.id}\nPIN: ${text}`)
+        .then(() => { S.copied = 'made'; S.msg = null; draw(); }, () => { S.msg = { text: T`Your browser did not allow copying. Please write it down.` }; draw(); });
+    },
+    savedMade: () => { S.msg = { good: true, text: S.made.said() }; S.made = null; S.copied = ''; draw(); },
     demo: v => work(async () => { enter(await ask('login', { id: v })); start(); }),
     leave: () => { leave(); S.msg = null; draw(); },
     paste: v => pasteFrom(v),
@@ -790,7 +845,7 @@
       S.msg = null;
       S.setup = '';
       S.act = null;
-      if (leaving !== v) { S.shots = []; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = ''; }
+      if (leaving !== v) { S.shots = []; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
       if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff) loadStaff();
@@ -866,6 +921,7 @@
       const { x, rows } = stateRows();
       copy(C.paste(v === '*' ? C.rosterRows(x.list) : rows[v].map(r => r.cells))).then(() => { S.copied = v; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'sheet') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying. Open the tracker outside Google Sites and try again.' }; draw(); });
     },
+    setCode: v => work(async () => { S.staff.code = (await ask('setCode', { on: v === 'on' })).code; S.setup = ''; return S.staff.code ? 'The new code works now. Share it in the alliance chats.' : 'The code is off.'; }),
     setDate: v => { const date = v === 'auto' ? '' : document.querySelector('[data-date]').value; work(async () => { const out = await ask('setSettings', { date }); S.data.battle = out.battle; S.data.settings = out.settings; S.date = out.battle; start('settings'); }, 'Saved.'); }
   };
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) acts[el.dataset.act](el.dataset.v, el); });

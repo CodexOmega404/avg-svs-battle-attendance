@@ -29,7 +29,7 @@ The tabs `Members`, `Attendance`, `Rally Plan` and `Log` are for reading. The pa
 3. Execute as: **Me**. Who has access: **Anyone**.
 4. **Deploy**, and copy the **Web app URL**. It ends in `/exec`.
 
-"Anyone" means anyone may ask the script. The script then checks the Account ID, PIN and role itself. Nobody can open the Sheet with this address.
+"Anyone" means anyone may ask the script. The script then checks the sign-in and role itself. Nobody can open the Sheet with this address.
 
 ## 5. Connect the page
 
@@ -43,7 +43,7 @@ This file is public, and so is the address. The Sheet's own link must never go i
 
 ## 6. Become the admin
 
-1. Register on the page like every member, with your own PIN.
+1. Register on the page like every member. Leave **Registration code** empty, because there is none yet. Save the PIN or long code it shows you.
 2. In the Sheet: **SvS Tracker > 2. Make someone an admin**, and enter your Account ID.
 3. Reload the page. Roster, Insights, History, State Sheet and Settings appear.
 
@@ -58,5 +58,6 @@ A **state planner** sees every alliance and the Rally Plan, but can't verify, re
 ## Later
 
 - **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address.
-- **Someone forgot their PIN:** Roster, open the player, **Reset PIN**. If you forgot your own, another admin can do it.
+- **Someone lost their PIN:** Roster, open the player, **Reset PIN**. This works for a lost long code too. If you lost your own, another admin can do it, or you: in the Sheet, **SvS Tracker > 3. Reset a sign-in**.
+- **Registration code:** Settings, **Turn it on**. The tracker makes the code. Share it in the alliance chats only, and make a new one if it gets out. It is only asked when someone registers, never to sign in.
 - **The battle moves:** Settings, **Next battle**.

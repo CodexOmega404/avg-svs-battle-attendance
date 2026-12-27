@@ -173,6 +173,8 @@ async function live(browser, backend) {
   await box('name').fill('Snow <b>fox</b> ❄');
   await box('tag').fill('AAA');
   await box('rank').selectOption('R4');
+  await sound(f, 'live, register');
+  await f.click('[data-act="how"][data-v="own"]');
   await box('pin').fill('482913');
   await box('pin2').fill('482914');
   await press('Register');
@@ -279,6 +281,72 @@ async function live(browser, backend) {
   await go(h, 'sheet');
   await h.locator('[data-act="copy"]').last().click();
   await h.waitForFunction(() => /Copied/.test(document.body.innerText));
+
+  /* The admin turns the registration code on: without it nobody new gets in */
+  await go(h, 'settings');
+  await h.click('[data-act="setCode"][data-v="on"]');
+  await h.waitForSelector('text=The new code works now.');
+  const code = (await h.locator('.pin').innerText()).trim();
+  await sound(h, 'live, settings with a code');
+  await picture(b.page, h, 'live-settings');
+  const d = await open(browser, 'phone', true);
+  await d.f.click('[data-act="door"][data-v="new"]');
+  for (const [k, v] of Object.entries({ id: '555555555', name: 'Pip', tag: 'BBB', code: 'nope' })) await d.f.locator(`[data-bind="${k}"]`).fill(v);
+  await d.f.locator('[data-bind="rank"]').selectOption('R1');
+  await d.f.locator('.btn.main', { hasText: 'Register' }).click();
+  await d.f.waitForSelector('text=The registration code is wrong.');
+  await d.f.locator('[data-bind="code"]').fill(code.toLowerCase());
+  await d.f.locator('.btn.main', { hasText: 'Register' }).click();
+  /* The random PIN is shown once, and works */
+  const signIn = async (fields, long) => {
+    await d.f.click('#nav [data-v="account"]');
+    await d.f.locator('[data-act="leave"]').first().click();
+    if (long) await d.f.click('[data-act="long"][data-v="1"]');
+    for (const [k, v] of Object.entries(fields)) await d.f.locator(`[data-bind="${k}"]`).fill(v);
+    if (long) await picture(d.page, d.f, 'live-signin-long');
+    await d.f.locator('.btn.main').click();
+    await d.f.waitForSelector('.slot');
+    if (long) { await d.f.click('#nav [data-v="account"]'); await d.f.locator('[data-act="leave"]').first().click(); await d.f.click('[data-act="long"][data-v=""]'); for (const [k, v] of Object.entries(long)) await d.f.locator(`[data-bind="${k}"]`).fill(v); }
+  };
+  await d.f.waitForSelector('text=Save your PIN');
+  const random = (await d.f.locator('.pin').innerText()).trim();
+  expect(/^\d{6}$/.test(random) && !await d.f.locator('#nav button').count(), `the random PIN is "${random}"`);
+  await sound(d.f, 'live, the PIN to save');
+  await picture(d.page, d.f, 'live-save-pin');
+  await d.f.click('[data-act="copyMade"]');
+  await d.f.waitForSelector('text=Copied');
+  await d.f.click('[data-act="savedMade"]');
+  await d.f.waitForSelector('.slot');
+  await signIn({ id: '555555555', pin: random });
+  /* From the PIN to a long code */
+  await d.f.click('#nav [data-v="account"]');
+  await d.f.click('[data-act="how"][data-v="long"]');
+  await d.f.locator('[data-bind="old"]').fill(random);
+  await d.f.locator('[data-form="pin"] button:not([type="button"])').click();
+  await d.f.waitForSelector('text=Save your long code');
+  const long = (await d.f.locator('.pin').innerText()).trim();
+  expect(/^\d{4} \d{4} \d{4} \d{4}$/.test(long), `the long code is "${long}"`);
+  await sound(d.f, 'live, the long code to save');
+  await picture(d.page, d.f, 'live-save-long');
+  await d.f.click('[data-act="savedMade"]');
+  await signIn({ key: long }, { id: '555555555', pin: random });
+  await d.f.locator('.btn.main').click();
+  await d.f.waitForSelector('text=The Account ID or the PIN is wrong.');
+  await d.f.click('[data-act="long"][data-v="1"]');
+  await d.f.locator('[data-bind="key"]').fill(long);
+  await d.f.locator('.btn.main').click();
+  await d.f.waitForSelector('.slot');
+  expect(backend.box.all_().some(x => x.m.id === '555555555'), 'the right code does not let a new player in');
+  await d.f.click('#nav [data-v="account"]');
+  await d.f.click('[data-act="setup"][data-v="delete"]');
+  await d.f.click('[data-act="deleteMe"]');
+  await d.f.waitForSelector('text=Your record is deleted.');
+  await d.context.close();
+  await h.click('[data-act="setup"][data-v="code"]');
+  await h.click('[data-act="setCode"][data-v="on"]');
+  await h.waitForFunction(old => document.querySelector('.pin') && document.querySelector('.pin').textContent.trim() !== old, code);
+  await h.click('[data-act="setCode"][data-v=""]');
+  await h.waitForSelector('text=The code is off.');
   await b.context.close();
 
   /* The representative signs in with the new PIN, has to choose their own, and sees only BBB */
@@ -287,7 +355,8 @@ async function live(browser, backend) {
   await r.locator('[data-bind="id"]').fill('987654321');
   await r.locator('[data-bind="pin"]').fill(pin);
   await r.locator('.btn.main').click();
-  await r.waitForSelector('text=Choose your own PIN');
+  await r.waitForSelector('text=Choose how you sign in');
+  await r.click('[data-act="how"][data-v="own"]');
   await r.locator('[data-bind="old"]').fill(pin);
   await r.locator('[data-bind="pin"]').fill('550917');
   await r.locator('[data-bind="pin2"]').fill('550917');

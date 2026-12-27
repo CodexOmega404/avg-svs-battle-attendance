@@ -34,7 +34,9 @@
     const tags = c => c.leads.map(l => tag(l.g, true, x.period(l.from, l.to))).concat(c.joins.map(j => tag(j.g)), c.text ? [`<span class="tag own"><bdi>${esc(c.text)}</bdi></span>`] : []).join(' ');
     const named = c => c.leads.map(l => T`Lead: ${l.g}`).concat(c.joins.map(j => j.g), c.text || []).join(', ') || T`empty`;
     const inOrder = c => [...c.leads.map(l => `${l.g} `), ...c.joins.map(j => j.g), c.text || []].join(', '); // for sorting: a group's lead after its joiners
-    const troop = (m, k) => { const v = m.troops && m.troops[k]; return `<td class="tr ${k}${v && v.t >= 11 ? ` f${v.fc >= 10 ? 10 : v.fc}` : ''}" data-c="${k}">${v ? `<span class="troop">${x.fcIcon(v.fc)} <span>T${v.t}${x.TIER[v.t] ? `<small>${x.TIER[v.t]}</small>` : ''}</span></span>${G.counts && v.n !== undefined ? `<small class="num">${C.countShort(v.n)}</small>` : ''}` : '<span class="none">–</span>'}</td>`; };
+    /* The tier that counts, and small under it what the player has above it: they are still promoting */
+    const rising = (m, k) => C.higherTroops(m, k).map(v => `<small class="up" dir="ltr">+${C.countShort(v.n)} T${v.t}${x.TIER[v.t] ? ` (${x.TIER[v.t]})` : ''}</small>`).join('');
+    const troop = (m, k) => { const v = C.mainTroop(m, k); return `<td class="tr ${k}${v && v.t >= 11 ? ` f${v.fc >= 10 ? 10 : v.fc}` : ''}" data-c="${k}">${v ? `<span class="troop">${x.fcIcon(v.fc)} <span>T${v.t}${x.TIER[v.t] ? `<small>${x.TIER[v.t]}</small>` : ''}</span></span>${G.counts && v.n !== undefined ? `<small class="num">${C.countShort(v.n)}</small>` : ''}${rising(m, k)}` : '<span class="none">–</span>'}</td>`; };
     function hintText(m, h) {
       if (h.lead) return T`Gear and charms ${x.pct(h.score)}, #${h.rank} of those free, and there at UTC ${x.utcSpan(h.at[0], h.at[1])}`;
       return T`#${h.rank} by troops of those free, and ${h.cell.joins[0].g} has room at all their times`;
@@ -74,7 +76,7 @@
     const order = ['full', 'first', 'flex', 'second', 'unsure', 'no', 'none'];
     const by = {
       name: (a, b) => a.name.localeCompare(b.name), av: (a, b) => order.indexOf(a.shift) - order.indexOf(b.shift),
-      ...Object.fromEntries(TROOPS.map(([k]) => [k, (a, b) => level(b.troops && b.troops[k]) - level(a.troops && a.troops[k])])),
+      ...Object.fromEntries(TROOPS.map(([k]) => [k, (a, b) => level(C.mainTroop(b, k)) - level(C.mainTroop(a, k))])),
       asg: (a, b) => (C.isEmpty(cell(a.id)) - C.isEmpty(cell(b.id))) || inOrder(cell(a.id)).localeCompare(inOrder(cell(b.id))),
       power: () => 0, fc: (a, b) => ((b.chief && b.chief.fc) || 0) - ((a.chief && a.chief.fc) || 0),
       gear: (a, b) => C.kit(b).gear + C.kit(b).charms - C.kit(a).gear - C.kit(a).charms, check: (a, b) => CHECKED.indexOf(C.checkOf(a)) - CHECKED.indexOf(C.checkOf(b))
@@ -84,7 +86,7 @@
       const c = id => cell(id);
       const fits = m => (!f.name || C.finds(m, f.name)) && (!f.tag || m.tag.toUpperCase() === f.tag)
         && (!f.av || (/^\d$/.test(f.av) ? m.a && m.a.answer === 'yes' && m.a.slots[+f.av] === '1' : avail(m) === f.av))
-        && TROOPS.every(([k]) => !f[k] || (C.troopText(m.troops && m.troops[k]) || '-') === f[k])
+        && TROOPS.every(([k]) => !f[k] || (C.troopText(C.mainTroop(m, k)) || '-') === f[k])
         && (!f.asg || !plans() || (f.asg === '-' ? C.isEmpty(c(m.id)) : f.asg === '*' ? !C.isEmpty(c(m.id)) : f.asg === 'lead' ? c(m.id).leads.length || /^rally lead$/i.test(c(m.id).text) : f.asg === 'text' ? c(m.id).text : [...c(m.id).leads, ...c(m.id).joins].some(y => y.g === f.asg)))
         && (!f.fc || String((m.chief && m.chief.fc) || '-') === f.fc) && (!f.gear || (f.gear === 'all') === (C.kit(m).pieces === 6 && C.kit(m).levels === 18)) && (!f.check || SHOW[f.check][1](m));
       const list = people().filter(fits);
@@ -92,7 +94,7 @@
       return G.by ? list.map((m, i) => [m, i]).sort((a, b) => a[0].tag.toUpperCase().localeCompare(b[0].tag.toUpperCase()) || a[1] - b[1]).map(y => y[0]) : list;
     }
     function heads(all) {
-      const seen = k => [...new Set(all.map(m => C.troopText(m.troops && m.troops[k])).filter(Boolean))].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+      const seen = k => [...new Set(all.map(m => C.troopText(C.mainTroop(m, k))).filter(Boolean))].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
       const pick = (k, list, any) => `<select data-rf="${k}" class="${G.f[k] ? 'set' : ''}" aria-label="${T`Filter`}">${options(list, G.f[k] || '', any)}</select>`;
       const cols = [
         ['name', K`Chief Name`, `<input data-rf="name" class="${G.f.name ? 'set' : ''}" value="${esc(G.f.name || '')}" placeholder="${T`Find`}" aria-label="${T`Find a player by name, ID or alliance`}" autocomplete="off">`],
@@ -157,7 +159,7 @@
         ${plans() ? btn('rSuggest', T`Suggest a roster`, '', 'x') + btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') + btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') : ''}
         ${btn('rCopy', S.copied === 'roster' ? T`Copied ✓` : n ? P(n)`Copy {0} row|Copy {0} rows` : T`Copy for Google Sheets`, '', 'x')}
         <label class="check"><input type="checkbox" data-rby ${G.by ? 'checked' : ''}> ${T`By alliance`}</label>
-        ${all.some(m => m.troops && TROOPS.some(([k]) => m.troops[k] && m.troops[k].n !== undefined)) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
+        ${all.some(m => m.troops && TROOPS.some(([k]) => C.troopsOf(m, k).some(v => v.n !== undefined))) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
         <span class="muted">${list.length === all.length ? players(all.length) : P(all.length, list.length)`{1} of {0} player|{1} of {0} players`}</span>${filtered ? btn('rAll', T`Clear the filters`, '', 'link') : ''}${status()}</div>
         ${n ? `<div class="rbar"><b>${T`${n} selected`}</b>${plans() ? btn('rMany', T`Assign…`, '', 'x main') + btn('rClear', T`Empty their Assignment`, '', 'x') : ''}${btn('rNone', T`Unselect`, '', 'link')}</div>` : ''}
         ${hints.length || G.left ? `<div class="rbar soft"><span><b>${P(hints.length)`{0} suggestion.|{0} suggestions.`}</b> ${T`Nothing is saved until you accept.`}${G.left ? ` ${esc(G.left)}` : ''}</span>${hints.length ? btn('rYesAll', T`Accept all ${hints.length}`, '', 'x main') : ''}${btn('rNoAll', hints.length ? T`Discard them` : T`Close`, '', 'link')}</div>` : ''}`;
@@ -197,7 +199,7 @@
        An admin adds them one by one, or pastes their rows from the state's sheet. Their own registration replaces the row (Code.gs, adopt_). */
     const ANSWERS = [['', K`No answer yet`], ['full', K`Full Battle`], ['first', K`First Half`], ['second', K`Second Half`], ['unsure', K`Unsure`], ['no', K`Can't fight`]];
     const WORD = { '': '', full: 'full battle', first: 'first half', second: 'second half', unsure: 'unsure', no: "can't fight" };
-    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(m.troops && m.troops[k])) : ''])) });
+    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(C.mainTroop(m, k))) : ''])) });
     /* G.form is the form under "Add players", G.card the one of an added player who is open in the pop-up. Both can be there at once. */
     const field = (f, k, label, more) => `<label class="f">${label}<input data-rg="${k}" value="${esc(f[k])}" autocomplete="off" ${more}></label>`;
     const boxes = f => `<div class="fields">${field(f, 'name', T`Chief Name`, 'maxlength="60"')}${field(f, 'tag', T`Alliance tag`, 'data-caps maxlength="3"')}<label class="f">${T`Availability`}<select data-rg="av">${options((f.av === 'keep' ? [...ANSWERS, ['keep', K`As it is now`]] : ANSWERS).map(([v, t]) => [v, T(t)]), f.av)}</select></label>${TROOPS.map(([k, t]) => field(f, k, T(t), 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
@@ -476,7 +478,7 @@
       const m = people().find(y => y.id === at.id);
       if (at.c === 'asg') return C.cellText(cell(at.id));
       if (at.c === 'av') return avail(m);
-      if (TROOPS.some(([k]) => k === at.c)) return C.troopText(m.troops && m.troops[at.c]);
+      if (TROOPS.some(([k]) => k === at.c)) return C.troopText(C.mainTroop(m, at.c));
       if (document.documentElement.lang === 'en') return document.activeElement.innerText.trim();
       const box = document.createElement('table');
       box.innerHTML = english(() => row(m));
@@ -499,7 +501,7 @@
     function rowsFor(ids) {
       const want = ids ? new Set(ids) : null;
       const list = shown().filter(m => !want || want.has(m.id));
-      const cells = m => ['', m.name, x.word(m) || (m.shift === 'no' ? C.SHIFTS.no : ''), ...TROOPS.map(([k]) => C.troopText(m.troops && m.troops[k])), ...(plans() ? [C.cellText(cell(m.id))] : [])];
+      const cells = m => ['', m.name, x.word(m) || (m.shift === 'no' ? C.SHIFTS.no : ''), ...TROOPS.map(([k]) => C.troopText(C.mainTroop(m, k))), ...(plans() ? [C.cellText(cell(m.id))] : [])];
       if (want) return list.map(cells);
       const out = [['Alliance', 'Chief Name', 'Availability', 'Infantry troops', 'Lancer Troops', 'Marks Troops', ...(plans() ? ['Assignment'] : [])]];
       [...new Set(list.map(m => m.tag.toUpperCase()))].sort().forEach(t => { out.push([t]); list.filter(m => m.tag.toUpperCase() === t).forEach(m => out.push(cells(m))); });

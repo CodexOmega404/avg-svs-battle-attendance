@@ -1,11 +1,16 @@
 /* The page's languages. English is in the code itself: T`Saved: ${x}` shows that text, or its translation from lang/<code>.json,
    where the key is the English text with {0}, {1} for the parts that change. A missing translation shows the English.
-   K`...` only marks a text that is translated later, by T(text). tools/check_languages.js finds every T and K. */
+   K`...` only marks a text that is translated later, by T(text).
+   P(n)`{0} player|{0} players` is a text with a number: one form for 1, one for the rest. {0} is the number, P(n, x) gives {1}. Its translation has the
+   forms that the language needs, with | between them: one, two (for 1, and the rest) or, in Arabic, six (0, 1, 2, few, many, other).
+   tools/check_languages.js finds every T, K and P, and what the Sheet can answer. */
 (function () {
   'use strict';
   let words = {};
   let code = 'en';
-  const LOCALES = { en: 'en-GB', zh: 'zh-CN', pt: 'pt-BR', ar: 'ar-u-nu-latn-ca-gregory' };
+  let spoken = 'en'; // the language that `words` holds: another one than `code` while that one is still loading
+  const LOCALES = { en: 'en-US', zh: 'zh-CN', pt: 'pt-BR', ar: 'ar-u-nu-latn-ca-gregory' };
+  const KINDS = ['zero', 'one', 'two', 'few', 'many', 'other'];
   const loaded = {};
   const fill = (text, parts) => text.replace(/\{(\d)\}/g, (all, i) => parts[i]);
   function T(text, ...parts) {
@@ -13,15 +18,28 @@
     return fill(words[key] || key, parts);
   }
   const K = strings => strings[0];
-  /* What the Sheet answers is English. Texts with a changing part are recognized by the words around it. */
+  const P = (n, ...parts) => ([key]) => {
+    const forms = (words[key] || key).split('|');
+    const kind = new Intl.PluralRules(words[key] ? spoken : 'en').select(n);
+    return fill(forms.length === KINDS.length ? forms[KINDS.indexOf(kind)] : kind === 'one' ? forms[0] : forms[forms.length - 1], [n, ...parts]);
+  };
+  /* What the Sheet answers is English. Texts with changing parts are recognized by the words around them. */
   function say(text) {
     if (words[text]) return words[text];
     for (const key of Object.keys(words)) {
-      if (!key.includes('{0}')) continue;
-      const [before, after] = key.split('{0}');
-      if (before.length > 8 && text.startsWith(before) && text.endsWith(after)) return fill(words[key], [text.slice(before.length, text.length - after.length)]);
+      const around = key.split(/\{\d\}/);
+      if (around.length < 2 || key.includes('|') || around.join('').length < 12) continue;
+      const hit = text.match(new RegExp(`^${around.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`));
+      if (hit) return fill(words[key], hit.slice(1).map(t => words[t] || t));
     }
     return text;
+  }
+  /* Runs something with the English texts, for what is copied: the state's Google Sheet is in English */
+  function english(job) {
+    const now = [words, code];
+    words = {};
+    code = 'en';
+    try { return job(); } finally { [words, code] = now; }
   }
   /* False when another language was chosen meanwhile */
   async function use(next) {
@@ -35,7 +53,8 @@
     }
     if (code !== next) return false;
     words = loaded[next] || {};
+    spoken = next;
     return true;
   }
-  window.I18N = { T, K, say, use, locale: () => LOCALES[code] || code };
+  window.I18N = { T, K, P, say, english, use, locale: () => LOCALES[code] || code };
 }());

@@ -257,19 +257,155 @@
     return { text: level(text), shape, odd: gap < 0.3 || gap > 0.8 };
   }
 
-  /* ---- Troop camp ---- */
-  async function readCamp(img, title, ocr, s, ref) {
-    const m = title.text.match(/(\w+)\s+(Infantry|Lancer|Marksman)/i);
-    const troop = { infantry: 'inf', lancer: 'lan', marksman: 'mrk' }[m[2].toLowerCase()];
-    const tier = { apex: 10, helios: 11 }[m[1].toLowerCase()] || null;
-    const y = (title.y0 + title.y1) / 2;
-    const fc = await badge(img, around(55 * s, y + 109 * s, 54, 50, s), ocr, s, ref);
-    return { kind: 'camp', troop, t: tier, fc };
+  /* ---- Troop camp ----
+     Five portraits stand in a row, 169.5 apart, each between two pale lines 131 apart. Nothing else in the game looks like that, so the row
+     tells that this is a camp, where the game lies in the picture and how large it is. That is surer than the title, which the text reader
+     often misses among the picture. */
+  const SLOTS = [0, 1, 2, 3, 4];
+  const slot = i => 99 + 169.5 * i;
+  /* The size and place that fit pairs of [place in the game, place in the picture] best */
+  function fitted(all) {
+    let ends = all;
+    for (;;) {
+      const f = straight(ends);
+      const off = ends.map(e => Math.abs(e[1] - f.x - e[0] * f.s) / f.s);
+      const worst = off.indexOf(Math.max(...off));
+      if (off[worst] < 1.5 || ends.length < 6) return { ...f, left: ends.length };
+      ends = ends.filter((e, k) => k !== worst);
+    }
+  }
+  function straight(ends) {
+    const mean = k => ends.reduce((sum, e) => sum + e[k], 0) / ends.length;
+    const [mx, my] = [mean(0), mean(1)];
+    const s = ends.reduce((sum, e) => sum + (e[0] - mx) * (e[1] - my), 0) / ends.reduce((sum, e) => sum + (e[0] - mx) ** 2, 0);
+    return { s, x: my - mx * s };
+  }
+  function campRow(img) {
+    const { data: d, width: W, height: H } = img;
+    const at = (x, y) => (x < 0 || y < 0 || x > W - 1 || y > H - 1 ? 0 : low(d, (Math.round(y) * W + Math.round(x)) * 4));
+    /* A tier that isn't unlocked has gray lines */
+    const framed = (x, y, s) => SLOTS.every(i => { const [a, b] = [at(x + (slot(i) - 65) * s, y), at(x + (slot(i) + 65) * s, y)]; return Math.min(a, b) > 130 && Math.abs(a - b) < 45; });
+    const step = Math.max(2, Math.round(W / 460));
+    let best = null;
+    let open = [];
+    for (let y = 0; y < H; y += step) {
+      const runs = [];
+      for (let x = 0; x < W; x += 1) if (at(x, y) > 195) { const from = x; while (x < W && at(x, y) > 195) x += 1; if (x - from < 0.05 * W) runs.push((from + x - 1) / 2); }
+      const next = [];
+      const add = (x, s) => {
+        if (next.some(o => Math.abs(o.x - x) < 4 * s && Math.abs(o.s / s - 1) < 0.02)) return;
+        const old = open.find(o => Math.abs(o.x - x) < 6 * s && Math.abs(o.s / s - 1) < 0.02);
+        next.push(old ? { ...old, to: y } : { x, s, from: y, to: y });
+      };
+      open.forEach(o => { if (framed(o.x, y, o.s)) add(o.x, o.s); });
+      runs.forEach((a, i) => runs.slice(i + 1, i + 5).forEach(b => {
+        const s = (b - a) / 131;
+        if (s < 0.25 || s > W / 850) return;
+        /* Two lines alone are not exact enough, so all lines near their places count */
+        SLOTS.forEach(k => {
+          const x = a - (slot(k) - 65.5) * s;
+          const near = SLOTS.flatMap(i => [-65.5, 65.5].map(side => slot(i) + side)).flatMap(p => { const q = runs.find(v => Math.abs(v - x - p * s) < 12 * s); return q === undefined ? [] : [[p, q]]; });
+          if (near.length < 6) return;
+          const f = fitted(near);
+          if (f.left > 5 && framed(f.x, y, f.s)) add(f.x, f.s);
+        });
+      }));
+      open = next;
+      open.forEach(o => { const size = (o.to - o.from) / o.s; if (size > 60 && size < 130 && (!best || size > (best.to - best.from) / best.s)) best = o; });
+    }
+    if (!best) return null;
+    /* The middle of each pale line gives the exact place. The glow makes the lines of the chosen one wider, so those don't count. */
+    const middle = (best.from + best.to) / 2;
+    const ends = [];
+    for (const up of [-30, -15, 0, 15, 30]) for (const i of SLOTS) for (const side of [-65.5, 65.5]) {
+      const y = middle + up * best.s;
+      const x = best.x + (slot(i) + side) * best.s;
+      let [n, sum] = [0, 0];
+      for (let xx = Math.round(x - 8 * best.s); xx <= x + 8 * best.s; xx += 1) { const v = clamp((at(xx, y) - 150) / 60); n += v; sum += v * xx; }
+      if (n > 3.5 * best.s && n < 11 * best.s) ends.push([slot(i) + side, sum / n]);
+    }
+    if (ends.length < 20) return null;
+    const { s, x } = fitted(ends);
+    /* How bright a line is from top to bottom */
+    const line = xx => { const v = [-30, -20, -10, 0, 10, 20, 30].map(up => at(xx, middle + up * s)).sort((a, b) => a - b); return v[1]; };
+    const glow = SLOTS.filter(i => line(x + (slot(i) - 76.5) * s) > 195 && line(x + (slot(i) + 76.5) * s) > 195);
+    return { s, x, y: middle + 111 * s, chosen: glow.length === 1 ? glow[0] : null };
+  }
+  async function readCamp(img, camp, ocr, ref) {
+    const { s } = camp;
+    const d = img.data;
+    /* The title stands in the middle above the row, higher on a longer screen */
+    let title = null;
+    for (const [from, to] of [[1450, 650], [1250, 1050], [1100, 900], [1000, 800], [900, 700], [1450, 1200]]) {
+      const top = Math.max(0, camp.y - from * s);
+      const h = camp.y - to * s - top;
+      if (h < 50 * s) continue;
+      const k = 2 / s;
+      const box = { x: Math.max(0, camp.x + 130 * s), y: top, w: 660 * s, h };
+      const seen = (await ocr(clean(img, box, k, white(d)), {})).lines;
+      title = seen.map(l => ({ m: l.text.match(/([A-Za-z]+)\s+(Infantry|Lancer|Marksman)\b/i), x: box.x + ((l.x0 + l.x1) / 2 - 20) / k, y: top + ((l.y0 + l.y1) / 2 - 20) / k, h: (l.y1 - l.y0) / k })).filter(l => l.m && TIERS[l.m[1].toLowerCase()] && Math.abs(l.x - camp.x - 460 * s) < 40 * s).sort((a, b) => a.y - b.y)[0];
+      if (title) break;
+    }
+    if (!title) return null;
+    return campFrom(img, title.m[0], camp, title.y, ocr, ref);
+  }
+  async function campFrom(img, title, camp, y, ocr, ref) {
+    const [, name, type] = title.match(/(\w+)\s+(Infantry|Lancer|Marksman)/i);
+    const tier = { apex: 10, helios: 11 }[name.toLowerCase()] || null;
+    const fc = await badge(img, around(camp.x + 55 * camp.s, y + 109 * camp.s, 54, 50, camp.s), ocr, camp.s, ref);
+    return { kind: 'camp', troop: TYPES[type.toLowerCase()], t: tier, fc, n: tier && camp.y ? await campCount(img, camp, tier, ocr) : null };
+  }
+  /* The troop named in the title has a pale glow around its portrait, and its number is white, while the others are pale blue.
+     Both have to point to the same one, and the color behind it has to fit the tier. */
+  async function campCount(img, { s, x, y, chosen }, tier, ocr) {
+    if (chosen === null) return null;
+    const { data: d, width: W } = img;
+    if (y + 15 * s > img.height) return null;
+    const point = (xx, yy) => (Math.round(yy) * W + Math.min(W - 1, Math.max(0, Math.round(xx)))) * 4;
+    const bright = i => { const v = []; for (let yy = y - 14 * s; yy < y + 14 * s; yy += 1) for (let xx = x + (slot(i) - 70) * s; xx < x + (slot(i) + 70) * s; xx += 1) v.push(low(d, point(xx, yy))); return v.sort((a, b) => b - a)[Math.round(12 * s * s)]; };
+    if (bright(chosen) < 225 || SLOTS.some(i => i !== chosen && bright(i) > 215)) return null;
+    /* T10 stands before orange, T11 before red */
+    let [red, orange] = [0, 0];
+    for (let yy = y - 145 * s; yy < y - 90 * s; yy += 1) for (let xx = x + (slot(chosen) - 56) * s; xx < x + (slot(chosen) + 56) * s; xx += 1) {
+      const i = point(xx, yy);
+      if (d[i] > 170 && d[i + 1] < 105 && d[i + 2] < 115) red += 1;
+      else if (d[i] > 190 && d[i + 1] > 120 && d[i + 1] < 165 && d[i + 2] < 90) orange += 1;
+    }
+    if (tier === 11 ? red < 2 * orange : orange < 2 * red) return null;
+    /* The number's own white tells exactly where it stands */
+    const bands = [];
+    for (let yy = Math.round(y - 24 * s); yy < y + 24 * s && yy < img.height; yy += 1) {
+      let n = 0;
+      for (let xx = x + (slot(chosen) - 70) * s; xx < x + (slot(chosen) + 70) * s; xx += 1) if (low(d, point(xx, yy)) > 215) n += 1;
+      if (n < 4 * s) continue;
+      const last = bands[bands.length - 1];
+      if (last && yy - last.to < 2) { last.to = yy; last.n += n; } else bands.push({ from: yy, to: yy, n });
+    }
+    const band = bands.sort((a, b) => b.n - a.n)[0];
+    if (!band || band.to - band.from > 32 * s || band.to - band.from < 10 * s) return null;
+    return sureNumber(img, null, { x: x + (slot(chosen) - 80) * s, y: band.from - 3 * s, w: 160 * s, h: band.to - band.from + 9 * s }, white(d), /^\d{1,3}(,\d{3})*$/, ocr, s);
   }
 
   /* ---- Troops Preview: every troop with its Fire Crystal level and number ---- */
   const TIERS = { rookie: 1, trained: 2, senior: 3, veteran: 4, hardy: 5, heroic: 6, brave: 7, elite: 8, supreme: 9, apex: 10, helios: 11, exalted: 12 };
   const TYPES = { infantry: 'inf', lancer: 'lan', marksman: 'mrk' };
+  /* "3.6M/3.8M" under Total Troops: the second number is the sum of the All tab's list, rounded (so on both accounts seen so far). It tells when a part of a
+     long list is still missing. { n, step } with the step of its last digit, or null when two readings differ. */
+  async function inAll(img, y, ocr, s) {
+    const seen = [];
+    for (const k of [3, 4.5, 6]) {
+      const text = (await ocr(clean(img, { x: 80 * s, y: y + 24 * s, w: 215 * s, h: 32 * s }, k / s, white(img.data)), { mode: 'line', chars: '0123456789.KM/' })).text.replace(/\s/g, '');
+      const m = text.match(/^(\d{1,3}(?:\.\d)?)([KM]?)\/(\d{1,3})(\.\d)?([KM]?)$/);
+      if (!m) continue;
+      const unit = { K: 1e3, M: 1e6 };
+      const n = Math.round(+(m[3] + (m[4] || '')) * (unit[m[5]] || 1));
+      /* Those at home are never more than all */
+      if (+m[1] * (unit[m[2]] || 1) > n) continue;
+      if (seen.includes(n)) return { n, step: (unit[m[5]] || 1) / (m[4] ? 10 : 1) };
+      seen.push(n);
+    }
+    return null;
+  }
   async function readPreview(img, lines, ocr, s, ref) {
     const d = img.data;
     const mid = l => (l.y0 + l.y1) / 2;
@@ -278,7 +414,8 @@
     const head = lines.find(l => /Total\s+Troops|March\s+Queue|Injured/i.test(l.text));
     const top = head ? mid(head) - 133 * s : wild ? mid(wild) - 38 * s : 0;
     const light = x => { let n = 0; for (let k = -40; k <= 40; k += 4) { const i = (Math.round(top) * img.width + Math.round((x + k) * s)) * 4; if (d[i] > 200) n += 1; } return n > 15; };
-    const out = { kind: 'troops', tab: !top ? null : light(455) ? 'city' : light(750) ? 'wild' : light(170) ? 'all' : null, list: [], cut: false };
+    const out = { kind: 'troops', tab: !top ? null : light(455) ? 'city' : light(750) ? 'wild' : light(170) ? 'all' : null, list: [], cut: false, lost: 0, total: null };
+    if (head) out.total = await inAll(img, mid(head), ocr, s);
     /* The badge stands out over the edge of the portrait. Where only the list's pale blue shows, there is no Fire Crystal level. */
     const bare = (x, y) => { let n = 0; for (let k = -8; k <= 8; k += 1) { const i = (Math.round(y + k * s) * img.width + Math.round(x)) * 4; if (d[i] > 170 && d[i] < 225 && d[i + 2] > 235) n += 1; } return n > 15; };
     const level = async (x, y) => {
@@ -299,7 +436,7 @@
     };
     const cells = new Map();
     const at = (y, c) => `${Math.round((y - first) / (161 * s))} ${c}`;
-    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 260 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), x: l.x0, text: l.text })).sort((a, b) => a.y - b.y);
+    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 230 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), x: l.x0, text: l.text })).sort((a, b) => a.y - b.y);
     if (!names.length) return out;
     const first = names[0].y;
     /* Names that don't start where they should mean that the badges and numbers are elsewhere too */
@@ -309,15 +446,18 @@
     const tier = m => (m && TIERS[m[1].toLowerCase()]) || null;
     /* The text reader sometimes skips a card, so every other place in the grid is looked at once more, on its own */
     const last = Math.max(...names.map(n => n.y));
-    for (let y = first - Math.floor((first - top - 280 * s) / (161 * s)) * 161 * s; y <= last + 170 * s && y + 60 * s < img.height; y += 161 * s) for (const c of [0, 1]) {
+    for (let y = first - Math.floor((first - top - 230 * s) / (161 * s)) * 161 * s; y <= last + 170 * s && y + 60 * s < img.height; y += 161 * s) for (const c of [0, 1]) {
       if (cells.has(at(y, c)) || !place(y, c)) continue;
       const text = await alone(y, c);
       if (NAME.test(text)) cells.set(at(y, c), { y, c, name: text });
+      /* There is a card, but its name can't be read. The type alone is enough for a row that the player completes. Below the last name it is a card at the list's edge. */
+      else if (/Infantry|Lancer|Marksman/i.test(text)) cells.set(at(y, c), { y, c, name: text });
+      else if (y > last + 80 * s) out.cut = true; else out.lost += 1;
     }
     for (const { y, c, name } of [...cells.values()].sort((a, b) => Math.round((a.y - b.y) / (161 * s)) || a.c - b.c)) {
       /* Cut off at the edge of the picture */
       if (y + 60 * s > img.height) { out.cut = true; continue; }
-      const m = name.match(NAME);
+      const m = name.match(NAME) || [null, '', name.match(/Infantry|Lancer|Marksman/i)[0]];
       const x = c ? 604 : 196;
       const line = lines.find(o => /\d/.test(o.text) && Math.abs(mid(o) - y - 38 * s) < 12 * s && side(o) === c);
       const n = !aligned ? null : await sureNumber(img, line, { x: (x - 4) * s, y: y + 20 * s, w: 270 * s, h: 38 * s }, i => clamp((190 - d[i]) / 90), /^\d{1,3}(,\d{3})*$/, ocr, s);
@@ -505,11 +645,13 @@
     }
   }
 
-  /* A camp has only the troop's name, in the middle at the top */
+  /* A picture cut above the row of portraits still has the troop's name, in the middle at the top */
   const TITLE = { infantry: 184, lancer: 159, marksman: 218 };
   function locateCamp(words, width) {
     if (words.some(w => /^(preview|queue|injured)$/.test(w.t))) return null;
-    const titles = words.filter(w => TITLE[w.t]).map(w => ({ w, tier: words.find(o => TIERS[o.t] && o.x1 < w.x0 && w.x0 - o.x1 < (w.x1 - w.x0) / 3 && Math.abs(o.y - w.y) < (w.x1 - w.x0) / 8) })).filter(o => o.tier);
+    const titles = words.filter(w => TITLE[w.t]).map(w => ({ w, tier: words.find(o => TIERS[o.t] && o.x1 < w.x0 && w.x0 - o.x1 < (w.x1 - w.x0) / 3 && Math.abs(o.y - w.y) < (w.x1 - w.x0) / 8) })).filter(o => o.tier)
+      /* "Training 1491 Helios Infantry" further down is no title */
+      .filter(({ w, tier }) => !words.some(o => o.x1 < tier.x0 && tier.x0 - o.x1 < (w.x1 - w.x0) / 3 && Math.abs(o.y - w.y) < (w.x1 - w.x0) / 8));
     if (titles.length !== 1) return null;
     const [{ w, tier }] = titles;
     const s = (w.x1 - w.x0) / TITLE[w.t];
@@ -520,6 +662,9 @@
 
   /* What one screenshot shows, or { kind: null }. { kind: 'lost' } is a wide picture in which the game isn't found. */
   async function read(picture, ocr, ref) {
+    const camp = campRow(picture);
+    const found = camp && await readCamp(picture, camp, ocr, ref);
+    if (found) return found;
     let img = withoutBars(picture);
     let seen = await ocr(img, {});
     const place = locate((seen.words || []).filter(w => w.sure > 35).map(w => ({ t: plain(w.text), x0: w.x0, x1: w.x1, y: (w.y0 + w.y1) / 2 })), img.width);
@@ -555,7 +700,7 @@
       const top = clean(img, { x: 110 * s, y: 0, w: 700 * s, h: 0.13 * img.height }, k, white(img.data));
       title = titles((await ocr(top, {})).lines.map(l => ({ ...l, y0: (l.y0 - 20) / k, y1: (l.y1 - 20) / k })));
     }
-    if (title) return readCamp(img, title, ocr, s, ref);
+    if (title) return campFrom(img, title.text, { s, x: 0 }, (title.y0 + title.y1) / 2, ocr, ref);
     return { kind: null };
   }
 

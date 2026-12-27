@@ -55,6 +55,22 @@ assert.strictEqual(C.lowest(x.slots, 'n').length, 6);
 const h = C.history(members, rows);
 assert.deepStrictEqual(h.battles.map(b => b.coming), [1, 4]);
 assert.strictEqual(h.people[0].full, 2);
+assert.deepStrictEqual([h.counted, h.always.length, h.battles.map(b => b.marked)], [0, 0, [0, 0]]); // no marks: nothing is said about who came
+/* What admins saw is kept apart from what players said, and "not marked" is never counted as away */
+{
+  const mark = (id, seen, d = date) => ({ id, date: d, seen, by: 'Frost' });
+  const ids = list => list.map(m => m.id).sort();
+  const one = C.history(members, rows, [mark('1', 'yes'), mark('2', 'no'), mark('5', 'yes'), mark('999', 'yes')]); // 3 and 4 nobody looked for, 999 is no member any more
+  const b = one.battles[1];
+  assert.deepStrictEqual([ids(b.kept), ids(b.gone), ids(b.extra), ids(b.open), b.marked], [['1'], ['2'], ['5'], ['3', '4'], 3]);
+  assert.deepStrictEqual([one.counted, one.always.length], [1, 0]); // one battle is not "always"
+  const p = id => one.people.find(y => y.m.id === id);
+  assert.deepStrictEqual(['1', '2', '4', '5'].map(id => [p(id).seen, p(id).marked, p(id).gone]), [[1, 1, 0], [0, 1, 1], [0, 0, 0], [1, 1, 0]]);
+  const two = C.history(members, rows, [mark('1', 'yes'), mark('5', 'yes'), mark('1', 'yes', '2026-12-05'), mark('2', 'yes', '2026-12-05'), mark('3', 'no', '2026-12-05')]);
+  assert.deepStrictEqual([two.counted, two.always.map(y => y.m.id)], [2, ['1']]);
+  assert.deepStrictEqual(ids(two.battles[0].gone), []); // not seen, but had never said they'd come
+  assert.deepStrictEqual(C.history(members, [], [mark('3', 'yes', '2026-11-07')]).battles.map(y => [y.date, y.coming, ids(y.extra)]), [['2026-11-07', 0, ['3']]]);
+}
 
 /* One Assignment: into the plan and out again, in the sheet's words */
 {
@@ -92,6 +108,8 @@ assert.strictEqual(h.people[0].full, 2);
   assert.deepStrictEqual(got.players[0].troops, { inf: { fc: 10, t: 11 }, lan: { fc: 9, t: 10 }, mrk: { fc: 0, t: 10 } });
   assert.deepStrictEqual([got.unclear, got.noTag, C.rowsFrom('Pebble\tUnsure', '').noTag, C.rowsFrom('Pebble\tUnsure', 'ccc').players[0].tag], [1, 0, 1, 'CCC']);
   assert.deepStrictEqual(['FC11 T11', 'T13', 'T0', 'x'].map(C.troopFrom), [null, null, null, null]);
+  assert.deepStrictEqual(['FC9 T11 (Helios)', 'fc10 t12 (EXALTED)', 'T11 Helios'].map(C.troopFrom), [{ fc: 9, t: 11 }, { fc: 10, t: 12 }, { fc: 0, t: 11 }]);
+  assert.deepStrictEqual(['FC9 T12 (Helios)', 'T10 (Helios)', 'Helios'].map(C.troopFrom), [null, null, null]);
 }
 
 /* Rally leads: each kind of source has its own order, and a report comes first */
@@ -136,4 +154,71 @@ assert.strictEqual(C.paste([['=Ember', 700, '007', 'a\tb']]), "'=Ember\t700\t'00
 const roster = C.rosterRows(x.list);
 assert(roster.every(r => r.length === 18));
 assert.strictEqual(roster[1].filter(c => c === 'TRUE').length, 10);
+
+/* ---- All troops, and the tier that counts ---- */
+const army = (troops, id = '1') => ({ ...person(id, `P${id}`, 'AAA', 600, 10), troops, a: yes('1111111111'), shift: 'full' });
+const inf = (first, ...more) => army({ inf: first, lan: { fc: 10, t: 10 }, mrk: { fc: 10, t: 10 }, ...(more.length ? { more: more.map(v => ({ k: 'inf', ...v })) } : {}) });
+const main = m => C.troopText(C.mainTroop(m, 'inf'));
+const T11 = { fc: 10, t: 11 };
+const T10 = { fc: 10, t: 10 };
+/* JP's example: 5,000 Helios beside a million T10 make a T10 player, whichever of them stands in front */
+const promoting = inf({ ...T11, n: 5000 }, { ...T10, n: 1000000 });
+assert.deepStrictEqual([main(promoting), main(inf({ ...T10, n: 1000000 }, { ...T11, n: 5000 }))], ['FC10 T10', 'FC10 T10']);
+assert.deepStrictEqual(C.higherTroops(promoting, 'inf'), [{ fc: 10, t: 11, n: 5000 }]);
+/* From 100,000 on the higher tier counts, however many there are below it */
+assert.deepStrictEqual([100000, 99999].map(n => main(inf({ ...T11, n }, { ...T10, n: 1000000 }))), ['FC10 T11', 'FC10 T10']);
+assert.strictEqual(main(inf({ ...T11, n: 99999 }, { ...T10, n: 100000 }, { fc: 10, t: 9, n: 900000 })), 'FC10 T10');
+/* No tier has as many: the largest group. T1 to T6 don't count beside T7 or higher, and count by themselves */
+assert.strictEqual(main(inf({ ...T11, n: 60000 }, { ...T10, n: 80000 })), 'FC10 T10');
+assert.deepStrictEqual([main(inf({ ...T10, n: 50000 }, { fc: 10, t: 6, n: 1000000 })), main(inf({ fc: 1, t: 7, n: 1 }, { fc: 1, t: 6, n: 200000 }))], ['FC10 T10', 'FC1 T7']);
+assert.deepStrictEqual([main(inf({ fc: 1, t: 6, n: 100000 }, { fc: 1, t: 5, n: 300000 })), main(inf({ fc: 1, t: 6, n: 5 }, { fc: 1, t: 5, n: 9 }))], ['FC1 T6', 'FC1 T5']);
+/* Equal numbers: the higher tier. More of the higher one: that one, with nothing above it */
+assert.deepStrictEqual([main(inf({ ...T10, n: 700 }, { ...T11, n: 700 })), main(inf({ ...T11, n: 701 }, { ...T10, n: 700 }))], ['FC10 T11', 'FC10 T11']);
+assert.deepStrictEqual(C.higherTroops(inf({ ...T11, n: 701 }, { ...T10, n: 700 }), 'inf'), []);
+/* Many tiers, in any order, are listed from the highest down */
+const tall = inf({ fc: 9, t: 8, n: 10 }, { ...T11, n: 20 }, { fc: 7, t: 3, n: 900 }, { ...T10, n: 899 }, { fc: 7, t: 12, n: 1 });
+assert.deepStrictEqual([C.troopsOf(tall, 'inf').map(v => v.t), main(tall), C.higherTroops(tall, 'inf').map(v => v.t)], [[12, 11, 10, 8, 3], 'FC10 T10', [12, 11]]);
+/* A missing number matters only where it could change the answer */
+assert.deepStrictEqual([main(inf({ ...T11, n: 100000 }, T10)), main(inf({ ...T11, n: 5000 }, T10))], ['FC10 T11', 'FC10 T11']);
+assert.deepStrictEqual([C.deciding([{ ...T11, n: 100000 }, T10]), C.deciding([{ ...T11, n: 5000 }, T10])], [{ ...T11, n: 100000 }, null]);
+/* One tier, or no numbers: what was entered, as before. A tier without its number can't be compared either */
+assert.deepStrictEqual([main(inf(T11)), main(inf({ ...T11, n: 0 })), main(inf(T11, { ...T10, n: 1000000 })), main(inf(null)), main(army(null))], ['FC10 T11', 'FC10 T11', 'FC10 T11', '', '']);
+assert.strictEqual(main(inf(null, { ...T10, n: 5 })), 'FC10 T10');
+/* Every page goes by the same tier */
+const seenBy = C.insights([promoting], [], '2027-01-02');
+assert.deepStrictEqual([seenBy.troops[0].t11, seenBy.troops[0].fc10, seenBy.t11], [0, 1, 0]);
+assert.strictEqual(C.stateRows([promoting], () => 'x').AAA[0].cells[2], 'FC10 T10');
+assert.strictEqual(C.rosterRows([promoting])[1][5], 'FC10 T10');
+assert.strictEqual(C.troopScore(promoting), 3 * 120);
+const allTop = n => army({ inf: { ...T11, n }, lan: T11, mrk: T11, more: [{ k: 'inf', ...T10, n: 1000 }] });
+assert.deepStrictEqual([999, 1000].map(n => [C.lead(allTop(n)).best, C.candidates([allTop(n)], 'troops')[0].best]), [[false, false], [true, true]]);
+const [few, lots] = [army({ inf: { ...T11, n: 5 }, lan: T11, mrk: T11, more: [{ k: 'inf', ...T10, n: 9 }] }, '1'), army({ inf: { ...T11, n: 9 }, lan: T11, mrk: T11, more: [{ k: 'inf', ...T10, n: 5 }] }, '2')];
+assert.deepStrictEqual(C.suggestJoiners(empty, [empty], [few, lots]), ['2', '1']);
+/* Saved: every tier, the one that counts in front. The same troops as before keep their places, so that no check is lost */
+const packed = C.packTroops({ inf: [{ ...T11, n: 5000 }, { fc: 9, t: 9, n: 7 }, { ...T10, n: 1000000 }], lan: [T10], mrk: [] }, []);
+assert.deepStrictEqual(packed, { inf: { ...T10, n: 1000000 }, lan: T10, mrk: null, more: [{ k: 'inf', ...T11, n: 5000 }, { k: 'inf', fc: 9, t: 9, n: 7 }] });
+const before = { inf: { ...T11, n: 5000 }, lan: null, mrk: null, more: [{ k: 'inf', ...T10, n: 1000000 }] };
+assert.deepStrictEqual(C.packTroops({ inf: [{ ...T10, n: 1000000 }, { ...T11, n: 5000 }] }, [null, before]), before);
+assert.deepStrictEqual(C.packTroops({ inf: [{ ...T10, n: 1000001 }, { ...T11, n: 5000 }] }, [null, before]).inf, { ...T10, n: 1000001 });
+/* Two overlapping screenshots of one list: a troop in both counts once, with the newer number, and what one of them didn't show is filled in */
+const see = (k, t, fc, n) => ({ k, t, fc, n });
+const page1 = [see('inf', 11, 10, 5000), see('inf', 10, 10, 900), see('lan', null, 9, 77), see('mrk', 9, 9, null)];
+const page2 = [see('inf', 10, null, 950), see('lan', 8, 9, 77), see('mrk', 9, 9, 33), see('mrk', 8, 9, 12), see('mrk', 7, 9, null)];
+assert.deepStrictEqual(C.addSeen(C.addSeen([], page1), page2), [see('inf', 11, 10, 5000), see('inf', 10, 10, 950), see('lan', 8, 9, 77), see('mrk', 9, 9, 33), see('mrk', 8, 9, 12), see('mrk', 7, 9, null)]);
+assert.strictEqual(C.addSeen(C.addSeen([], page1), page1).length, 4);
+/* Two rows of one screenshot are two troops, even when neither tier was read */
+assert.strictEqual(C.addSeen([], [see('inf', null, 9, 5), see('inf', null, 9, 5)]).length, 2);
+/* A name that an admin corrected for the Roster: every page and copy shows it, a check is still about the registered one, and it counts only for the name it was made for */
+const fox = C.named({ id: '900000009', tag: 'AAA', rank: 'R3', name: 'Frost Fox®', fixed: { name: '༺Frost_Fox༻', of: 'Frost Fox®', by: 'x', at: 'y' }, chief: null, troops: { inf: T10 }, shift: 'full' });
+assert.deepStrictEqual([fox.name, fox.own, C.ownName(fox), C.snapshot(fox, { by: 'x', at: 'y' }).name], ['༺Frost_Fox༻', 'Frost Fox®', 'Frost Fox®', 'Frost Fox®']);
+assert.strictEqual(C.named({ name: 'Fox', fixed: { name: 'X', of: 'Frost Fox®' } }).name, 'Fox');
+assert.deepStrictEqual([C.stateRows([fox], () => 'x').AAA[0].cells[0], C.rosterRows([fox])[1][1], C.paste([[fox.name]])], ['༺Frost_Fox༻', '༺Frost_Fox༻', '༺Frost_Fox༻']);
+/* Found by plain letters, by the name itself and by the registered one */
+const found = (name, ...words) => words.every(w => C.finds({ id: '1', tag: 'AAA', name }, w));
+assert.ok(['frost', 'FROST FOX', '༺Frost', '®'].every(w => C.finds(fox, w)));
+assert.ok(found('『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』', 'snowy', 'Snowy Deer', 'ᴅꫀ') && found('𝓣𝓮𝓭𝓭𝔂', 'teddy') && found('🅣🅔🅓🅓🅨', 'teddy') && found('ᗷᗴᗩᖇ', 'bear') && found('ĐẶNG', 'dang') && found('çılgın_ayı', 'cilgin') && found('ملك الثلج', 'ملك') && found('눈사람', '사람') && found('🐻', '🐻'));
+assert.ok(!found('눈사람', 'teddy') && !found('🐻', 'x'));
+assert.deepStrictEqual(['꧁Zed꧂', 'Bob', '༺Frost_Fox༻', '『ᴀɴɴ』'].map(name => ({ name })).sort(C.byName).map(m => m.name), ['『ᴀɴɴ』', 'Bob', '༺Frost_Fox༻', '꧁Zed꧂']);
+/* Pasted from the state's sheet: letter by letter, and never half an emoji */
+assert.deepStrictEqual(C.rowsFrom(`AAA\n\t༺Frost_Fox༻\tFull Battle\n\t${'x'.repeat(59)}🐻\n\tملك الثلج\tUnsure`, '').players.map(p => p.name), ['༺Frost_Fox༻', 'x'.repeat(59), 'ملك الثلج']);
 console.log('Passed.');

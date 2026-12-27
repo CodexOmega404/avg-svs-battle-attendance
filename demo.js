@@ -1,7 +1,7 @@
 /* The page without its private Google Sheet: made-up players, kept in memory only. Same answers as backend/Code.gs. */
 (function (root) {
   'use strict';
-  const NAMES = ['Frostbite', 'Ember', 'Snowfox', 'Juniper', 'Old Pike', 'Marrow', 'Cinder', 'Glacier', 'Pinecone', 'Hazel', 'Rook', 'Tundra', 'Birch', 'Maple', 'Drift', 'Quill', 'Saffron', 'Basalt', 'Wren', 'Onyx', 'Tallow', 'Bramble', 'Sable', 'Icicle', 'Flint', 'Mossy', 'Harbor', 'Zephyr', 'Lark', 'Copper', 'Nimbus', 'Thistle', 'Aspen', 'Dune', 'Pepper', 'Vesper', 'Badger', 'Clover', 'Nettle', 'Orchid', 'Comet', 'Ripple', 'Domino', 'Velvet', 'Walnut', 'Sprocket', 'Biscuit', 'Lantern'];
+  const NAMES = ['Frostbite', 'Ember', 'Frost Fox®', 'The Very Long Chief Name Of The Northern Wall 60', 'ملك الثلج', '『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』', '꧁F O X꧂', '눈사람', '𝓣𝓮𝓭𝓭𝔂🐻', '🇵🇭 Quokka ❄️', '༺☬Ice☬༻', 'Z̷̛a̸͝l̶͘g̷̈́o̷͂', 'Birch', 'Maple', 'Drift', 'Quill', 'Saffron', 'Basalt', 'Wren', 'Onyx', 'Tallow', 'Bramble', 'Sable', 'Icicle', 'Flint', 'Mossy', 'Harbor', 'Zephyr', 'Lark', 'Copper', 'Nimbus', 'Thistle', 'Aspen', 'Dune', 'Pepper', 'Vesper', 'Badger', 'Clover', 'Nettle', 'Orchid', 'Comet', 'Ripple', 'Domino', 'Velvet', 'Walnut', 'Sprocket', 'Biscuit', 'Lantern'];
   const TAGS = ['AAA', 'BBB', 'CCC', 'DDD'];
   const PATTERNS = ['1111111111', '1111100000', '0000011111', '1111000000', '0011111100', '1111111111', '0000111111', '1100000011'];
   let seed = 7;
@@ -43,15 +43,49 @@
     });
     /* A few with the highest troops */
     members.forEach((m, i) => { if (m.chief && m.chief.fc === 10 && i % 2 === 0) m.troops = { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 11 }, mrk: { fc: 10, t: rnd() < 0.8 ? 11 : 10 }, from: 'auto', at: now }; });
+    /* Two who are still promoting: few Helios Infantry beside many T10, and just enough Helios Marksmen to count */
+    const army = (n, more) => ({ inf: { fc: 10, t: 11, n: 5000 }, lan: { fc: 10, t: 10, n: 846300 }, mrk: { fc: 10, t: 11, n: 100000 }, more: [{ k: 'inf', fc: 10, t: 10, n }, { k: 'mrk', fc: 10, t: 10, n: 951400 }, ...more], from: 'auto', at: now });
+    members.filter(m => m.chief && !m.check).slice(-2).forEach((m, i) => { m.troops = army(1000000 + i * 64000, i ? [] : [{ k: 'lan', fc: 10, t: 9, n: 61250 }, { k: 'inf', fc: 10, t: 9, n: 38400 }]); });
+    /* Some changed their details after they were verified. One of them had been asked to. */
+    const ago = new Date(Date.now() - 6 * day).toISOString();
+    members.filter((m, i) => i > 3 && m.chief && !m.check).slice(0, 5).forEach((m, i) => {
+      m.verified = root.Core.snapshot(m, { by: 'Frostbite', at: ago });
+      const old = m.verified;
+      old.chief.power = Math.round((old.chief.power - 21.4) * 10) / 10;
+      if (i % 2 === 0) { old.chief.gear.coat = 'mythic-0-2'; old.chief.charms.coat = [old.chief.charms.coat[0], 3, old.chief.charms.coat[2]]; }
+      if (i % 3 === 1) old.troops.lan = { ...old.troops.lan, t: old.troops.lan.t - 1 };
+      if (i === 1) m.asked = { note: 'Your lancers are one tier higher', by: 'Frostbite', at: ago };
+    });
+    const change = (m, to) => { root.Core.remember(m); Object.assign(m, to); root.Core.recheck(m); };
+    /* Whom an admin saw in the battles so far. The one three battles ago has no marks, and a few players nobody looked for. */
+    let seen = [];
+    members.forEach(m => [2, 1].forEach(n => {
+      const date = back(battle, n);
+      const a = attendance.find(y => y.id === m.id && y.date === date);
+      const yes = a && a.answer === 'yes';
+      const r = rnd();
+      if (r < 0.12 || (!yes && r < 0.7)) return;
+      seen.push({ date, id: m.id, seen: r < (yes ? 0.88 : 0.9) ? 'yes' : 'no', by: r < 0.5 ? 'Frostbite' : 'Glacier', at: now });
+    }));
     const guests = [];
     let last = 0;
+    /* A chief name that an admin corrected for the Roster (Code.gs, fixName_) */
+    const names = [];
+    const nameOf = m => root.Core.named(m).name;
+    const noted = (what, m, before, after, by, at) => names.unshift({ at: at || new Date().toISOString(), what, id: m.id, tag: m.tag, own: m.name, before, after, by });
+    [['Frost Fox®', '༺Frost_Fox༻'], ['Quill', '『ǫᴜɪʟʟ』']].forEach(([name, to], i) => {
+      const m = members.find(y => y.name === name);
+      const at = new Date(Date.now() - (2 - i) * day).toISOString();
+      m.fixed = { name: to, of: name, by: 'Frostbite', at };
+      noted('corrected', m, name, to, 'Frostbite', at);
+    });
     let plan = { date: battle, rev: 0, groups: null, texts: {}, words: {}, by: '', at: '' };
     Object.assign(members[0], { role: 'admin' });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA' });
     attendance = attendance.filter(a => !(a.date === battle && a.id === '900000004'));
     const fail = (code, error) => { throw Object.assign(new Error(error), { code }); };
     const who = q => members.find(m => m.id === q.token) || fail('signin', 'Please sign in again.');
-    const mine = m => ({ me: m, battle, battles: attendance.filter(a => a.id === m.id), settings, token: m.id });
+    const mine = m => ({ me: { ...m, fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, token: m.id });
     const reach = (s, m) => s.role === 'admin' || (s.role === 'rep' && m.tag === s.roleTag);
     const other = q => { const s = who(q); const m = members.find(x => x.id === q.id); if (!m || !reach(s, m)) fail('denied', 'This member is not in your alliance.'); return [m, s]; };
     const act = {
@@ -59,10 +93,22 @@
       login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
       loginKey() { return fail('wrong', 'The long code is wrong.'); },
       me: q => mine(who(q)),
-      saveAccount(q) { const m = who(q); Object.assign(m, { name: q.name, tag: q.tag, rank: q.rank, check: null }); return mine(m); },
-      saveChief(q) { const m = who(q); m.chief = { ...q.chief, at: new Date().toISOString() }; m.check = null; return mine(m); },
-      saveTroops(q) { const m = who(q); m.troops = { ...q.troops, at: new Date().toISOString() }; m.check = null; return mine(m); },
-      saveRally(q) { const m = who(q); m.rally = { ...q.rally, at: new Date().toISOString() }; m.check = null; return mine(m); },
+      saveAccount(q) { const m = who(q); if (m.name !== q.name || m.tag !== q.tag || m.rank !== q.rank) { const f = m.fixed; if (f && f.of !== q.name) delete m.fixed; change(m, { name: q.name, tag: q.tag, rank: q.rank }); if (f && !m.fixed) noted('ended', m, f.name, q.name, 'The player'); } return mine(m); },
+      fixName(q) {
+        const [m, s] = other(q);
+        if (s.role !== 'admin') fail('denied', 'Only an admin can do this.');
+        const was = nameOf(m);
+        if (q.own !== m.name || q.was !== was) fail('changed', 'This name has changed in the meantime. Please look again before you correct it.');
+        const to = String(q.name || '').trim() || m.name;
+        if (to !== was) {
+          if (to === m.name) delete m.fixed; else m.fixed = { name: to, of: m.name, by: nameOf(s), at: new Date().toISOString() };
+          noted(m.fixed ? 'corrected' : 'taken back', m, was, to, nameOf(s));
+        }
+        return { member: m, names };
+      },
+      saveChief(q) { const m = who(q); change(m, { chief: { ...q.chief, at: new Date().toISOString() } }); return mine(m); },
+      saveTroops(q) { const m = who(q); change(m, { troops: { ...q.troops, at: new Date().toISOString() } }); return mine(m); },
+      saveRally(q) { const m = who(q); change(m, { rally: { ...q.rally, at: new Date().toISOString() } }); return mine(m); },
       savePlan(q) { plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, texts: plan.texts || {}, words: plan.words, by: who(q).name, at: new Date().toISOString() }; return { plan }; },
       assign(q) {
         const s = who(q);
@@ -76,8 +122,23 @@
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code } : {}) }; },
-      verify(q) { const [m, s] = other(q); m.check = q.result === 'clear' ? null : { result: q.result, note: q.note || '', by: s.name, at: now }; return { member: m }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, seen: seen.filter(a => list.some(m => m.id === a.id)), words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code, names } : {}) }; },
+      verify(q) { const [m, s] = other(q); root.Core.judge(m, q.result, q.note || '', s.name, new Date().toISOString()); return { member: m }; },
+      mark(q) {
+        const s = who(q);
+        if (s.role !== 'admin') fail('denied', 'Only an admin can do this.');
+        if (Date.now() < Date.parse(q.date) + 12 * 36e5) fail('early', 'Marking opens when the battle starts, at UTC 12:00.');
+        const missed = [];
+        q.marks.forEach(c => {
+          const old = seen.find(a => a.id === c.id && a.date === q.date);
+          const there = old ? old.seen : '';
+          if (there === c.to) return;
+          if (there !== c.was) { missed.push(c.id); return; }
+          seen = seen.filter(a => a !== old);
+          if (c.to) seen.push({ date: q.date, id: c.id, seen: c.to, by: s.name, at: new Date().toISOString() });
+        });
+        return { seen: seen.filter(a => a.date === q.date), missed };
+      },
       resetPin(q) { other(q); return { pin: '402817' }; },
       setWord(q) { who(q); if (q.word) plan.words[q.id] = { w: q.word, s: q.slots || '' }; else delete plan.words[q.id]; return { words: plan.words }; },
       saveGuests(q) {
@@ -96,10 +157,12 @@
         who(q);
         const cell = root.Core.cellOf(plan, q.id);
         if (plan.groups && root.Core.isEmpty(root.Core.cellOf(plan, q.to))) root.Core.setCell(plan, q.to, cell);
+        seen.filter(a => a.id === q.id && !seen.some(b => b.id === q.to && b.date === a.date)).forEach(a => seen.push({ ...a, id: q.to }));
         act.remove(q);
         return { plan };
       },
       remove(q) {
+        seen = seen.filter(a => a.id !== q.id);
         const i = guests.findIndex(g => g.id === q.id);
         if (i >= 0) { guests.splice(i, 1); attendance = attendance.filter(a => a.id !== q.id); if (plan.groups) root.Core.setCell(plan, q.id, root.Core.EMPTY); return {}; }
         const [m] = other(q); members.splice(members.indexOf(m), 1); return {}; },

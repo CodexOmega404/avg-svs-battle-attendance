@@ -1,12 +1,6 @@
-/* Throwaway: signs in as a made-up player and gives it a name, a tag, a language */
-(function () {
-  document.head.insertAdjacentHTML('beforeend', '<style>html{scrollbar-width:none}</style>');
-  const q = new URLSearchParams(location.search);
-  try { localStorage.setItem('wos_resource_event_stacker_lang_v1', q.get('lang') || 'en'); } catch (e) {}
-  const make = window.Demo.create;
-  window.Demo.create = () => { const d = make(); return async x => { const r = await d(x); if (r && r.me) { if (q.get('name')) r.me.name = q.get('name'); if (q.get('tag')) r.me.tag = q.get('tag'); if (q.get('staff')) r.me.role = 'admin'; r.me.chief = { power: 512.5, fc: +(q.get('fc') || 9), level: null, gear: {}, charms: {}, from: 'manual' }; if (q.get('nofc')) r.me.chief = null; } return r; }; };
-  addEventListener('load', () => setTimeout(async () => {
-    document.querySelector(`[data-time-mode="${q.get('local') ? 'local' : 'utc'}"]`).click();
-    if (!q.get('out')) document.querySelector(`[data-act="demo"][data-v="${q.get('as') || '900000001'}"]`).click();
-  }, 1200));
-}());
+/* Preview only: signs the demo's admin in and opens a view */
+(async()=>{const q=new URLSearchParams(location.search);const s=ms=>new Promise(r=>setTimeout(r,ms));await s(900);const c=x=>{const e=document.querySelector(x);if(e)e.click();};
+if(q.get('as')!=='none'){c('[data-act="demo"][data-v="'+(q.get('as')||'900000001')+'"]');await s(500);}
+if(q.get('v')){c('#nav [data-v="'+q.get('v')+'"]');await s(700);}
+for(const x of (q.get('do')||'').split('~').filter(Boolean)){c(x);await s(500);}
+if(q.get('y'))scrollTo(0,+q.get('y'));if(q.get('to')){const e=document.querySelector(q.get('to'));if(e)scrollTo(0,e.getBoundingClientRect().top+scrollY-8);}})();

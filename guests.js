@@ -27,7 +27,7 @@ const DATA = true; // the guide waits for its data before it shows a mascot; the
 let RUNS = [{ id: 'svsbattle', start: dayOf('2027-01-02'), end: dayOf('2027-01-02') }];
 async function loadSvsDates() {
   try {
-    const res = await fetch(`https://codexomega404.github.io/2931-wos-event-resource-guide/data/calendar.json?d=${new Date().toISOString().slice(0, 13)}`);
+    const res = await fetch(`https://guide.oxpro.stream/data/calendar.json?d=${new Date().toISOString().slice(0, 13)}`);
     const runs = (await res.json()).runs.filter(r => /^svs(prep|battle)$/.test(r.id)).map(r => ({ id: r.id, start: dayOf(r.start), end: dayOf(r.end) }));
     if (!runs.some(r => r.id === 'svsbattle')) return;
     const before = turtleSays(today());
@@ -36,10 +36,10 @@ async function loadSvsDates() {
   } catch (e) { /* the count above goes on */ }
 }
 
-/* The clock and the UTC / My Time switch. The clock shows the game's time in both. */
+/* The clock and the UTC / My Time switch. The clock shows the game's time in both, and beside My Time each has its own line. */
 function renderTimeBar() {
   const { local, zone, now } = window.Tracker.time();
-  document.getElementById('header-date-pill').textContent = now;
+  document.getElementById('header-date-pill').innerHTML = now;
   document.querySelector('.time-switch').setAttribute('aria-label', t('timeSwitch'));
   document.querySelectorAll('[data-time-mode]').forEach(b => {
     const on = (b.dataset.timeMode === 'local') === local;
@@ -167,7 +167,7 @@ window.Guests = {
   get('version').textContent = `v${version}`;
 
   let saved = null;
-  try { saved = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) { /* the browser blocks it */ } // shared with the other AVG tools
+  try { saved = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) { /* the browser blocks it */ }
   applyLanguage(TEXT[saved] ? saved : detectBrowserLang());
   if (!TEXT[saved] && canRemember()) openLangModal(); // never asks when the answer can't be saved
   setupGuests();

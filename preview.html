@@ -1,17 +1,2 @@
-<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#F6F1E7;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;justify-content:center}iframe{border:0;background:#fff}</style><body><script>
-const sets = {
-  mix: [[600,330,'name=Frostbite&tag=ABC'],[768,330,'name=Frostbite&tag=ABC'],[820,330,'name=Frostbite&tag=ABC&lang=id'],[768,330,'name=Frostbite&tag=ABC&local=1'],[844,330,'name=Frostbite&tag=ABC'],[600,330,'name=Frostbite&tag=ABC&lang=ar']],
-  shotphone: [[390,600,'name=Frostbite&tag=ABC']],
-  shotpc: [[1280,600,'name=Frostbite&tag=ABC']],
-  phone: [[390,470,'name=Frostbite&tag=ABC'],[390,470,'name=Frostbite&tag=ABC&nofc=1&as=900000004'],[390,470,'name=Frostbite&tag=ABC&local=1'],[320,520,'name=Frostbite&tag=ABC']],
-  names: [[390,470,'name=%EA%A7%81e%20b%20o%20o%EA%A7%82%20%E2%99%AC%CA%95%E2%80%A2%E1%B4%A5%E2%80%A2%CA%94&tag=ABC'],[390,470,'name=The%20Very%20Long%20Chief%20Name%20Of%20The%20Northern%20Wall%20Number%2060%20xx&tag=WWW'],[390,470,'name=%D9%85%D9%84%D9%83%20%D8%A7%D9%84%D8%AB%D9%84%D8%AC%2077&tag=ABC'],[390,470,'name=%EC%84%9C%EC%9A%B8%EA%B2%A8%EC%9A%B8&tag=ABC&lang=ko']],
-  rtl: [[390,470,'name=%D9%85%D9%84%D9%83%20%D8%A7%D9%84%D8%AB%D9%84%D8%AC&tag=ABC&lang=ar'],[390,470,'name=Frostbite&tag=ABC&lang=ar'],[820,400,'name=Frostbite&tag=ABC&lang=ar'],[390,470,'out=1']],
-  tablet: [[768,400,'name=Frostbite&tag=ABC&local=1'],[600,400,'name=Frostbite&tag=ABC'],[768,400,'name=Frostbite&tag=ABC'],[834,400,'name=The%20Very%20Long%20Chief%20Name&tag=ABC&local=1'],[1024,400,'name=Frostbite&tag=ABC']],
-  computer: [[1280,400,'name=Frostbite&tag=ABC'],[1280,400,'name=The%20Very%20Long%20Chief%20Name&tag=ABC&local=1']]
-};
-const langs = ['zh','ja','es','pt','tr','id','de','fr','it'];
-const p = new URLSearchParams(location.search).get('set');
-const list = p === 'langs' ? langs.map(l => [390,330,`name=Frostbite&tag=ABC&lang=${l}`]) : p === 'langs2' ? langs.map(l => [820,300,`name=Frostbite&tag=ABC&lang=${l}`]) : sets[p] || sets.phone;
-/* One after the other: they share the kept language */
-(async () => { for (const [w,h,s] of list) { const f = document.createElement('iframe'); f.width = w; f.height = h; f.src = 'index.html?' + s; document.body.append(f); await new Promise(r => { f.onload = r; }); await new Promise(r => setTimeout(r, 700)); } })();
-</script>
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#ddd;display:flex;gap:10px}iframe{border:0;background:#fff;flex:none}</style><script>
+const f=new URLSearchParams(location.search).getAll('f');f.forEach(x=>{const [w,h,...q]=x.split(',');const i=document.createElement('iframe');i.width=w;i.height=h;i.src='index.html?'+q.join(',');document.documentElement.appendChild(i);document.body.appendChild(i);});</script>

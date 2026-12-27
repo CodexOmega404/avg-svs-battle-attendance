@@ -6,13 +6,17 @@
  * Tabs it keeps:
  *   Members      one row per player, for reading
  *   Attendance   one row per player and battle, for reading and history
+ *   Who came     one row per player and battle that an admin marked as seen or not seen in the game
  *   Rally Plan   who leads and joins which group, for reading
+ *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
  *   Log          who verified, sent back, reset or removed what
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
- * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows.
+ * Members holds the name each player registered. Attendance, Who came and Rally Plan hold the name that the Roster shows when the row is written.
+ * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
  */
 var DAY = 86400000;
 var BATTLE_DAY = Date.UTC(2027, 0, 2); // one SvS battle day; the next ones follow every 28 days
+var BATTLE_START_HOUR = 12; // UTC
 var BATTLE_END_HOUR = 17; // UTC
 var SLOTS = 10; // half hours from 12:00 to 17:00 UTC
 var MAX_TRIES = 5; // wrong PINs in a row
@@ -126,6 +130,8 @@ var ACTIONS = {
   setWord: { write: true, run: setWord_ },
   saveGuests: { write: true, run: saveGuests_ },
   joinGuest: { write: true, run: joinGuest_ },
+  mark: { write: true, run: mark_ },
+  fixName: { write: true, run: fixName_ },
   remove: { write: true, run: remove_ },
   setRole: { write: true, run: setRole_ },
   setSettings: { write: true, run: setSettings_ },
@@ -206,24 +212,109 @@ function mine_(rec) {
   var id = rec.m.id;
   var battles = attendance_().filter(function (a) { return a.id === id; });
   var me = open_(rec);
+  delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
   return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_() };
 }
-/* What may leave the server: never the PIN's hash */
+/* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
 function open_(rec) {
   var m = JSON.parse(JSON.stringify(rec.m));
+  delete m.verifiedBefore;
+  if (m.check && m.check.result === 'ok') delete m.verified;
   m.mustChange = !!rec.s.temp;
   return m;
 }
 function saveAccount_(q) {
   var rec = session_(q);
   var who = account_(q);
-  if (who.tag !== rec.m.tag || who.rank !== rec.m.rank || who.name !== rec.m.name) rec.m.check = null;
-  rec.m.tag = who.tag;
-  rec.m.rank = who.rank;
-  rec.m.name = who.name;
-  store_(rec);
+  if (who.name === name_(rec.m.name)) who.name = rec.m.name; // registered before invisible characters were taken out: nothing has changed
+  var ended = rec.m.fixed;
+  if (ended && ended.of === who.name) ended = null;
+  update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; if (ended) delete m.fixed; }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
+  if (ended) noteName_('ended', rec.m, ended.name, who.name, 'The player');
   return mine_(rec);
+}
+
+/* ---------- Chief names corrected by an admin ----------
+   m.name stays what the player registered: their profile shows it, and a check is about it, so a correction never undoes a check.
+   m.fixed = { name, of, by, at } is what the Roster and everything planned from it shows instead. It counts only for the registered name it was made for (`of`):
+   when the player saves another name, that one counts and the correction ends. Every step stands in the tab Name corrections. */
+function shownName_(m) { return m.fixed && m.fixed.of === m.name ? m.fixed.name : m.name; }
+function fixName_(q) {
+  var staff = admin_(q);
+  var rec = target_(staff, q.id);
+  var m = rec.m;
+  var was = shownName_(m);
+  /* The player or another admin may have changed it after this admin opened it */
+  if (q.own !== m.name || q.was !== was) throw problem_('changed', 'This name has changed in the meantime. Please look again before you correct it.');
+  var to = q.name ? name_(q.name) : m.name; // an empty name takes the correction back
+  if (!to || to.length > 60) throw problem_('bad', 'Please enter the Chief Name.');
+  if (to !== was) {
+    var by = shownName_(staff.m);
+    if (to === m.name) delete m.fixed; else m.fixed = { name: to, of: m.name, by: by, at: new Date().toISOString() };
+    storeData_(rec);
+    noteName_(m.fixed ? 'corrected' : 'taken back', m, was, to, by);
+    log_(staff.m.name, m.fixed ? 'corrected the name for the Roster to ' + to : 'took back the corrected name ' + was, m);
+    var plan = plan_(battleDate_());
+    if (plan.groups) showPlan_(plan.date, plan.groups, plan.texts);
+  }
+  return { member: open_(rec), names: nameLog_() };
+}
+function noteName_(what, m, before, after, by) {
+  var sheet = sheet_('Name corrections');
+  writeRows_(sheet, sheet.getLastRow() + 1, [[new Date().toISOString(), what, m.id, cell_(m.tag), cell_(m.name), cell_(before), cell_(after), cell_(by)]]);
+}
+/* The newest 300 for the page. The tab keeps them all. */
+function nameLog_() {
+  return rows_(sheet_('Name corrections')).filter(function (r) { return r[0]; }).slice(-300).reverse().map(function (r) {
+    return { at: String(r[0]), what: String(r[1]), id: String(r[2]), tag: String(r[3]), own: String(r[4]), before: String(r[5]), after: String(r[6]), by: String(r[7]) };
+  });
+}
+
+/* ---------- What was verified, and what is new since ----------
+   A check used to be forgotten with every change, so everything had to be looked at again. Now a record also keeps:
+     verified        what the last person who verified it saw, with their name and the time
+     verifiedBefore  the one before that, for "Take back"
+     asked           the last request to fix something, until somebody verifies
+   A record without them counts as before. snapshot_, facts_, remember_ and recheck_ are the same as in core.js. */
+function snapshot_(m, check) {
+  var c = m.chief;
+  var t = m.troops;
+  return JSON.parse(JSON.stringify({
+    by: check.by, at: check.at, tag: m.tag, rank: m.rank, name: m.name, rally: m.rally ? { at: m.rally.at } : null,
+    chief: c ? { power: c.power, fc: c.fc, level: c.level, gear: c.gear, charms: c.charms } : null,
+    troops: t ? { inf: t.inf, lan: t.lan, mrk: t.mrk, more: t.more } : null
+  }));
+}
+/* Everything a check is about, as one text to compare. Not the battle time, and not how the values were entered. */
+function facts_(m) {
+  var c = m.chief || {};
+  var t = m.troops || {};
+  var or = function (v) { return v === undefined || v === '' ? null : v; };
+  var troop = function (v) { return v ? [v.fc, v.t, or(v.n)] : null; };
+  return JSON.stringify([m.tag, m.rank, m.name, or(c.power), or(c.fc), or(c.level),
+    PIECES.map(function (p) { return or((c.gear || {})[p]); }), PIECES.map(function (p) { return [0, 1, 2].map(function (i) { return or(((c.charms || {})[p] || [])[i]); }); }),
+    TROOPS.map(function (k) { return troop(t[k]); }), (t.more || []).map(function (v) { return [v.k].concat(troop(v)).join(' '); }).sort(), m.rally ? m.rally.at : null]);
+}
+/* Before a record changes: what somebody verified or asked for with the script before this one is remembered too */
+function remember_(m) {
+  var c = m.check;
+  if (c && c.result === 'ok' && (!m.verified || m.verified.at !== c.at)) { m.verified = snapshot_(m, c); delete m.asked; }
+  if (c && c.result === 'fix' && (!m.asked || m.asked.at !== c.at)) m.asked = { note: c.note, by: c.by, at: c.at };
+}
+/* After it changed: a new check is due, except when all is as it was verified. When somebody asked for a fix since, a person has to look. */
+function recheck_(m) {
+  var v = m.verified;
+  m.check = v && !m.asked && facts_(v) === facts_(m) ? { result: 'ok', note: '', by: v.by, at: v.at } : null;
+}
+function update_(rec, change, same) {
+  var m = rec.m;
+  var was = m.check && m.check.result;
+  if (!same) remember_(m);
+  change(m);
+  if (!same) recheck_(m);
+  store_(rec);
+  if (was !== 'ok' && !same && m.check) log_('The tracker', 'verified again, the details are back to what ' + m.verified.by + ' verified', m);
 }
 function saveChief_(q) {
   var rec = session_(q);
@@ -238,9 +329,7 @@ function saveChief_(q) {
     var list = (c.charms && c.charms[p]) || [];
     out.charms[p] = [0, 1, 2].map(function (i) { return filled_(list[i]) ? whole_(list[i], 0, 18, 'Charm level') : null; });
   });
-  rec.m.chief = out;
-  rec.m.check = null;
-  store_(rec);
+  update_(rec, function (m) { m.chief = out; });
   return mine_(rec);
 }
 function saveTroops_(q) {
@@ -260,9 +349,7 @@ function saveTroops_(q) {
       return { k: v.k, fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier'), n: whole_(v.n, 0, 99999999, 'A number of troops') };
     });
   }
-  rec.m.troops = out;
-  rec.m.check = null;
-  store_(rec);
+  update_(rec, function (m) { m.troops = out; });
   return mine_(rec);
 }
 /* What helps to choose rally leads and joiners. Everything is optional. */
@@ -284,16 +371,20 @@ function saveRally_(q) {
   });
   ['hero', 'gear', 'pet', 'tech'].forEach(function (k) { if (r.powers && filled_(r.powers[k])) out.powers[k] = number_(r.powers[k], 0, 20000, 'A power'); });
   if (r.stats && filled_(r.stats.deploy)) out.stats.deploy = whole_(r.stats.deploy, 1, 5000000, 'Deployment Capacity');
-  rec.m.rally = out;
-  rec.m.check = null;
-  store_(rec);
+  update_(rec, function (m) { m.rally = out; });
   return mine_(rec);
 }
 function hero_(v) {
   if (!/^[a-z]{2,20}$/.test(String(v))) throw problem_('bad', 'A hero is not valid.');
   return String(v);
 }
-function line_(v, max) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
+function line_(v, max) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, ''); } // never half an emoji
+/* A chief's name with every letter and sign it has in the game. Only what nobody can see and what disturbs the text around it goes: line breaks, the marks that
+   turn the writing direction (some chat apps copy them along), and halves of characters. */
+function name_(v) {
+  return String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (c) { return c.length > 1 ? c : ''; }).trim();
+}
 function saveBattle_(q) {
   var rec = session_(q);
   var date = battleDate_();
@@ -303,7 +394,7 @@ function saveBattle_(q) {
   if (!answer || !/^[01]{10}$/.test(slots)) throw problem_('bad', 'Please choose your times again.');
   if (answer === 'yes' && slots.indexOf('1') < 0) throw problem_('bad', 'Choose at least one time.');
   if (answer !== 'yes') slots = '0000000000';
-  var row = [date + '|' + rec.m.id, date, rec.m.id, cell_(rec.m.tag), cell_(rec.m.name), answer];
+  var row = [date + '|' + rec.m.id, date, rec.m.id, cell_(rec.m.tag), cell_(shownName_(rec.m)), answer];
   for (var i = 0; i < SLOTS; i += 1) row.push(slots.charAt(i) === '1');
   row.push(new Date().toISOString());
   put_(sheet_('Attendance'), row);
@@ -364,6 +455,7 @@ function list_(q) {
     var m = open_(r);
     m.mine = !!reaches_(staff, r.m);
     if (!plans && !m.mine && m.troops) m.troops = uncounted_(m.troops);
+    if (!plans && !m.mine && m.verified && m.verified.troops) m.verified.troops = uncounted_(m.verified.troops);
     return m;
   });
   var ids = {};
@@ -371,6 +463,8 @@ function list_(q) {
   var rows = attendance_().filter(function (a) { return ids[a.id]; });
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
   out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
+  out.rechecks = true; // and that it remembers what was verified
+  out.seen = seen_().filter(function (s) { return plans || ids[s.id]; }); // its presence tells the page that this backend can save marks
   var plan = plan_(out.battle);
   out.words = {};
   Object.keys(plan.words).forEach(function (id) { if (plans || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
@@ -381,7 +475,10 @@ function list_(q) {
       if (g.answer) rows.push({ date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at });
     });
   }
-  if (staff.m.role === 'admin') out.code = code_(); // nobody else gets it from here
+  if (staff.m.role === 'admin') {
+    out.code = code_(); // nobody else gets it from here
+    out.names = nameLog_(); // its presence tells the page that this backend can correct names
+  }
   return out;
 }
 
@@ -454,7 +551,7 @@ function assign_(q) {
   if (!Array.isArray(q.changes) || !q.changes.length || q.changes.length > 100) throw problem_('bad', 'The changes could not be read.');
   if (!plan.groups) plan.groups = GROUPS.map(function (name) { return { name: name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }; });
   var names = {};
-  all_().forEach(function (r) { names[r.m.id] = r.m.name; });
+  all_().forEach(function (r) { names[r.m.id] = shownName_(r.m); });
   guests_().forEach(function (g) { names[g.id] = g.name; });
   var missed = [];
   var did = [];
@@ -522,7 +619,7 @@ function saveGuests_(q) {
   last = Number(props.getProperty('guest') || 0); // a number is never used again, so an old Assignment can't fall to a new player
   var made = q.players.map(function (p) {
     if (p.id && !old[p.id]) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
-    var name = line_(p.name, 60);
+    var name = line_(name_(p.name), 60);
     if (!name) throw problem_('bad', 'Every player needs a chief name.');
     var answer = ['yes', 'no', 'unsure'].indexOf(p.answer) < 0 ? '' : p.answer;
     var slots = answer === 'yes' && /^[01]{10}$/.test(p.slots) && p.slots.indexOf('1') >= 0 ? p.slots : '0000000000';
@@ -549,7 +646,9 @@ function saveGuests_(q) {
   log_(staff.m.name, made.length === 1 ? (fresh.length ? 'added by hand' : 'changed by hand') : 'added ' + fresh.length + ' players by hand', made.length === 1 ? made[0] : { id: '', tag: '', name: '' });
   return { members: made.map(guest_), attendance: made.filter(function (g) { return g.answer; }).map(function (g) { return { date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at }; }) };
 }
-function sameName_(a, b) { return String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && String(a.name).replace(/\s+/g, ' ').trim().toLowerCase() === String(b.name).replace(/\s+/g, ' ').trim().toLowerCase(); }
+/* Capitals, spaces, invisible characters and the two ways to write é make no difference. core.js has the same. */
+function bare_(name) { return String(name || '').normalize('NFC').replace(/[\u200b-\u200f\u2060\ufe0e\ufe0f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function sameName_(a, b) { return String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && bare_(a.name) === bare_(b.name); }
 function adopt_(m) {
   var same = guests_().filter(function (g) { return sameName_(g, m); });
   if (same.length !== 1) return; // two rows with one name: a person decides
@@ -568,6 +667,7 @@ function moveGuest_(from, to) {
     if (none) { setCell_(plan, to, cell); had.forEach(function (g) { g.inspector = to; }); }
     storePlan_(plan.by, plan);
   }
+  moveSeen_(from, to);
   var at = rowOf_(sheet_('_guests'), from);
   if (at) sheet_('_guests').deleteRow(at);
 }
@@ -581,10 +681,88 @@ function joinGuest_(q) {
   return { plan: plan_(battleDate_()) };
 }
 
+/* ---------- Who really came ----------
+   The answers only say who meant to come. After the battle has started, an admin marks by hand whom they saw in the game: yes, no, or nothing at all.
+   Nothing means that nobody looked, never that the player was away. Every mark says what the page showed before. When the Sheet has something else
+   by now, another admin was faster: that one mark is left out and named in `missed`, and the others are saved. */
+function mark_(q) {
+  var staff = admin_(q);
+  var date = String(q.date || '');
+  if (!battles_()[date]) throw problem_('bad', 'This battle is not in the tracker.');
+  if (Date.now() < Date.parse(date + 'T00:00:00Z') + BATTLE_START_HOUR * 3600000) throw problem_('early', 'Marking opens when the battle starts, at UTC ' + BATTLE_START_HOUR + ':00.');
+  if (!Array.isArray(q.marks) || !q.marks.length || q.marks.length > 200) throw problem_('bad', 'The marks could not be read.');
+  var known = {};
+  all_().forEach(function (r) { r.m.name = shownName_(r.m); known[r.m.id] = r.m; });
+  guests_().forEach(function (g) { known[g.id] = g; });
+  var sheet = sheet_('Who came');
+  var rows = rows_(sheet);
+  var old = rows.length;
+  var at = {};
+  rows.forEach(function (r, i) { at[String(r[0])] = i; });
+  var now = new Date().toISOString();
+  var over = {};
+  var missed = [];
+  var did = [];
+  q.marks.forEach(function (c) {
+    var id = playerId_(c.id);
+    var to = markOf_(c.to);
+    var m = known[id];
+    if (!m) { missed.push(id); return; }
+    var key = date + '|' + id;
+    var i = at[key];
+    var there = i === undefined ? '' : markOf_(rows[i][5]);
+    if (there === to) return; // another admin saw the same, or this is a second try after a lost answer
+    if (there !== markOf_(c.was)) { missed.push(id); return; }
+    if (i === undefined) { i = rows.length; at[key] = i; }
+    rows[i] = [key, date, id, cell_(m.tag), cell_(m.name), to, cell_(staff.m.name), now];
+    if (i < old) over[i] = true;
+    did.push(m);
+  });
+  Object.keys(over).forEach(function (i) { writeRows_(sheet, Number(i) + 2, [rows[i]]); });
+  if (rows.length > old) writeRows_(sheet, old + 2, rows.slice(old)); // all new rows at once
+  if (did.length) log_(staff.m.name, 'marked who came on ' + date + (did.length > 1 ? ', ' + did.length + ' players' : ''), did.length > 1 ? { id: '', tag: '', name: '' } : did[0]);
+  return { seen: seen_().filter(function (s) { return s.date === date; }), missed: missed };
+}
+function markOf_(v) { return v === 'yes' || v === 'no' ? v : ''; }
+function writeRows_(sheet, at, rows) {
+  if (at + rows.length - 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), rows.length + 200);
+  var range = sheet.getRange(at, 1, rows.length, rows[0].length);
+  range.setNumberFormat('@');
+  range.setValues(rows);
+}
+function seen_() {
+  return rows_(sheet_('Who came')).filter(function (r) { return r[0] && markOf_(r[5]); }).map(function (r) {
+    var key = String(r[0]).split('|');
+    return { date: key[0], id: key[1], seen: String(r[5]), by: String(r[6]), at: String(r[7]) };
+  });
+}
+/* Every battle the tracker knows: those with an answer or a mark, and the one people register for */
+function battles_() {
+  var out = {};
+  out[battleDate_()] = true;
+  attendance_().concat(seen_(), guests_().filter(function (g) { return g.answer; })).forEach(function (a) { out[a.date] = true; });
+  return out;
+}
+/* The marks of a row added by hand go to the player it turned out to be, who keeps any mark of their own. The same ID twice only takes them out. */
+function moveSeen_(from, to) {
+  var sheet = sheet_('Who came');
+  var rows = rows_(sheet);
+  var own = {};
+  var day = function (r) { return String(r[0]).split('|')[0]; };
+  rows.forEach(function (r) { if (String(r[2]) === to && markOf_(r[5])) own[day(r)] = true; });
+  var rec = from === to ? null : find_(to);
+  for (var i = rows.length - 1; i >= 0; i -= 1) {
+    var r = rows[i];
+    if (String(r[2]) !== from) continue;
+    if (rec && markOf_(r[5]) && !own[day(r)]) put_(sheet, [day(r) + '|' + to, day(r), to, cell_(rec.m.tag), cell_(shownName_(rec.m)), r[5], cell_(r[6]), r[7]]);
+    sheet.deleteRow(i + 2);
+  }
+}
+
 /* The readable copy, only for the battle being planned */
 function showPlan_(date, groups, texts) {
   var names = {};
-  all_().forEach(function (r) { names[r.m.id] = r.m; });
+  all_().forEach(function (r) { r.m.name = shownName_(r.m); names[r.m.id] = r.m; });
   guests_().forEach(function (g) { names[g.id] = g; });
   var rows = [];
   var add = function (g, what, id, from, to, hero) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(g.name), what, id, cell_(m.tag), cell_(m.name), clock_(from), clock_(to), hero, cell_(g.ratio)]); };
@@ -613,10 +791,23 @@ function verify_(q) {
   var note = String(q.note || '').trim().slice(0, 200);
   if (q.result !== 'ok' && q.result !== 'fix' && q.result !== 'clear') throw problem_('bad', 'Unknown result.');
   if (q.result === 'fix' && !note) throw problem_('bad', 'Write what the member should fix.');
-  rec.m.check = q.result === 'clear' ? null : { result: q.result, note: q.result === 'fix' ? note : '', by: staff.m.name, at: new Date().toISOString() };
+  judge_(rec.m, q.result, note, staff.m.name, new Date().toISOString());
   store_(rec);
   log_(staff.m.name, { ok: 'verified', fix: 'asked to fix: ' + note, clear: 'took back the check of' }[q.result], rec.m);
   return { member: open_(rec) };
+}
+function judge_(m, result, note, by, at) {
+  remember_(m);
+  var was = m.check && m.check.result;
+  m.check = result === 'clear' ? null : { result: result, note: result === 'fix' ? note : '', by: by, at: at };
+  if (result === 'ok') {
+    if (m.verified && facts_(m.verified) !== facts_(m)) m.verifiedBefore = m.verified;
+    m.verified = snapshot_(m, m.check);
+  } else if (result === 'clear' && was === 'ok') {
+    if (m.verifiedBefore) m.verified = m.verifiedBefore; else delete m.verified;
+    delete m.verifiedBefore;
+  }
+  if (result === 'fix') m.asked = { note: note, by: by, at: at }; else delete m.asked;
 }
 function stamp_(m) {
   return [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
@@ -722,7 +913,7 @@ function tag_(v) {
   return t;
 }
 function account_(q) {
-  var name = String(q.name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  var name = name_(q.name);
   if (!name || name.length > 60) throw problem_('bad', 'Please enter your in-game chief name.');
   if (!/^R[1-5]$/.test(q.rank)) throw problem_('bad', 'Please choose your alliance rank, R1 to R5.');
   return { tag: tag_(q.tag), rank: q.rank, name: name };
@@ -812,7 +1003,9 @@ var HEADS = {
   _data: ['Account ID', 'Member', 'Sign-in'],
   Members: ['Account ID', 'Alliance', 'Rank', 'Chief name', 'City power (M)', 'Furnace', 'Infantry', 'Lancer', 'Marksman', 'Coat', 'Pants', 'Helm', 'Watch', 'Ring', 'Cane', 'Coat charms', 'Pants charms', 'Helm charms', 'Watch charms', 'Ring charms', 'Cane charms', 'Check', 'Checked by', 'Role', 'Registered'],
   Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
+  'Who came': ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Seen in the game', 'Marked by', 'Marked'],
   'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
+  'Name corrections': ['When', 'What', 'Account ID', 'Alliance', 'Registered name', 'Roster before', 'Roster after', 'Who'],
   _guests: ['Row', 'Player'],
   _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
   Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
@@ -876,7 +1069,7 @@ function store_(rec) {
   TROOPS.forEach(function (k) { row.push(t[k] ? (t[k].fc ? 'FC' + t[k].fc + ' ' : '') + 'T' + t[k].t : ''); });
   PIECES.forEach(function (p) { row.push(gearText_(c.gear[p])); });
   PIECES.forEach(function (p) { row.push((c.charms[p] || []).map(function (n) { return n === null ? '?' : n; }).join(' / ')); });
-  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : '', m.at);
+  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : m.verified ? 'Changed, check again' : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : '', m.at);
   put_(sheet_('Members'), row);
 }
 function gearText_(g) {
@@ -895,9 +1088,11 @@ function erase_(rec) {
     var at = rowOf_(sheet_(name), rec.m.id);
     if (at) sheet_(name).deleteRow(at);
   });
-  var sheet = sheet_('Attendance');
-  var rows = rows_(sheet);
-  for (var i = rows.length - 1; i >= 0; i -= 1) if (String(rows[i][2]) === rec.m.id) sheet.deleteRow(i + 2);
+  ['Attendance', 'Who came', 'Name corrections'].forEach(function (name) {
+    var sheet = sheet_(name);
+    var rows = rows_(sheet);
+    for (var i = rows.length - 1; i >= 0; i -= 1) if (String(rows[i][2]) === rec.m.id) sheet.deleteRow(i + 2);
+  });
 }
 function attendance_() {
   return rows_(sheet_('Attendance')).filter(function (r) { return r[0]; }).map(function (r) {

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live | demo | guests | languages]   (without a part: all of them; needs Playwright)
+   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin [phone | small | computer [languages, such as ar,tr]]]
+   (without a part: all of them; the size is for the demo and the admin pages, which on a slow computer need one at a time; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
 const fs = require('fs');
@@ -35,14 +36,15 @@ const server = http.createServer((req, res) => {
   res.end(path.basename(file) === 'config.js' ? `window.SVS_BACKEND = '${live ? backendUrl : ''}';` : fs.readFileSync(file));
 });
 
-const CALENDAR = 'https://codexomega404.github.io/2931-wos-event-resource-guide/data/calendar.json'; // the turtle's dates
-async function open(browser, size, live, lang = 'en', first = false) {
+const CALENDAR = 'https://guide.oxpro.stream/data/calendar.json'; // the turtle's dates
+async function open(browser, size, live, lang = 'en', first = false, at = 0) {
   const context = await browser.newContext({ ...SIZES[size], timezoneId: 'Asia/Manila', locale: first ? lang : 'en-US' });
   await context.route(url => !['localhost', '127.0.0.1'].includes(url.hostname) && !/^fonts\./.test(url.hostname), route => { problems.push(`${size}: the page asked for ${route.request().url()}`); return route.abort(); });
   await context.route(url => url.href.startsWith(CALENDAR), route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { runs: [{ id: 'svsprep', start: '2026-12-28', end: '2027-01-01' }, { id: 'svsbattle', start: '2027-01-02', end: '2027-01-02' }] } }));
   if (!first) await context.addInitScript(code => { try { if (window.top !== window && !localStorage.getItem('wos_resource_event_stacker_lang_v1')) localStorage.setItem('wos_resource_event_stacker_lang_v1', code); } catch (e) { /* the outer page */ } }, lang);
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
+  if (at) await page.clock.install({ time: at });
   page.on('pageerror', e => problems.push(`${size}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.|ERR_|Estimating resolution|Detected \d+ diacritics|Clipboard API has been blocked/.test(m.text() + m.location().url)) problems.push(`${size}: ${m.text()}`); });
   page.on('response', r => { if (r.status() >= 400) problems.push(`${size}: ${r.status()} for ${r.url()}`); });
@@ -52,13 +54,20 @@ async function open(browser, size, live, lang = 'en', first = false) {
   await f.waitForFunction(code => document.documentElement.lang === code && document.getElementById('main').lang === code, lang);
   return { context, page, f };
 }
-/* Nothing wider than the screen, no text cut off in a button, everything labelled */
 /* A time without its clock could be taken for the reader's own. Only the labels under the charts are bare: the line above them says it. */
 async function clocks(f, where) {
   const bare = await f.evaluate(() => [...document.querySelectorAll('main *')].filter(el => !el.closest('svg') && !el.matches('.x') && [...el.childNodes].some(n => n.nodeType === 3 && /\d:\d\d/.test(n.data))
-    && !/UTC|GMT|your time/i.test((el.closest('label') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
+    && !/UTC|GMT|your time/i.test((el.closest('label, .when li, .slot > *') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
   expect(!bare.length, `${where}: a time without its clock: ${bare.slice(0, 3).join(' | ')}`);
+  /* The game's time and the player's own, together, are two points of a list, each on its own line */
+  const odd = await f.evaluate(() => {
+    const lists = [...document.querySelectorAll('.when')].map(u => [...u.children].map(li => li.textContent.replace(/\s+/g, ' '))).filter(l => l.length !== 2 || !l.some(t => /^Game Time: UTC \d\d:\d\d/.test(t)) || !l.some(t => /^Your Time: \S.*\d/.test(t)));
+    const loose = [...document.querySelectorAll('main p, main div, main small, main td, main option, #popup div, #header-date-pill')].filter(el => !el.querySelector('.when, .slot') && /UTC.*(·|;).*your time|your time.*(·|;).*UTC/i.test(el.textContent)).map(el => el.textContent.trim().slice(0, 90));
+    return [...lists.map(l => l.join(' / ')), ...loose];
+  });
+  expect(!odd.length, `${where}: the two times don't have their own lines: ${odd.slice(0, 3).join(' | ')}`);
 }
+/* Nothing wider than the screen, no text cut off in a button, everything labelled, and no T11 or T12 without its name */
 async function sound(f, where) {
   const bad = await f.evaluate(() => {
     const out = [];
@@ -68,7 +77,10 @@ async function sound(f, where) {
     document.querySelectorAll('input:not([hidden]), select, textarea').forEach(i => { if (!i.labels.length && !i.getAttribute('aria-label')) out.push(`a box has no label: ${i.outerHTML.slice(0, 80)}`); });
     document.querySelectorAll('button').forEach(b => { if (b.offsetHeight && b.offsetHeight < 40 && b.id !== 'turtle-bye' && !b.closest('.grid, .sums, .rtools .seg')) out.push(`"${b.textContent.trim()}" is only ${b.offsetHeight}px high`); });
     document.querySelectorAll('img').forEach(i => { if (i.complete && !i.naturalWidth) out.push(`picture missing: ${i.src}`); });
-    if (/undefined|NaN|\[object|null/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null).{0,30}/)[0]}`);
+    const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
+    const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []);
+    if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
+    if (/undefined|NaN|\[object|\bnull\b|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|\bnull\b|=>).{0,30}/)[0]}`);
     return out;
   });
   checks += 1;
@@ -145,7 +157,183 @@ async function demo(browser, size) {
     if (!v || v === 'role') await picture(page, f, `${size}-person${v}`);
     if (v) await f.click('[data-act="staffAct"][data-v=""]');
   }
+  await f.click('#popup .modal-close');
+  await promoting(f, size);
+  await popup(page, f, size);
+  if (SIZES[size].hasTouch) await touched(page, f, size);
   await context.close();
+}
+
+/* The tier that counts, on every page: 5,000 Helios beside a million T10 make a T10 player, with the Helios small under it, and 100,000 Helios a Helios player */
+async function promoting(f, size) {
+  await go(f, 'roster');
+  const line = f.locator('#grid tr[data-id]:has(.up)', { hasText: '+5K T11 (Helios)' }).first();
+  const id = await line.getAttribute('data-id');
+  const cells = await line.locator('td.tr').allInnerTexts();
+  expect(/^FC10\s+T10\s+\+5K T11 \(Helios\)$/.test(cells[0].trim()) && /^FC10\s+T10$/.test(cells[1].trim()) && /^FC10\s+T11\s+Helios$/.test(cells[2].trim()), `${size}: somebody who is promoting reads ${JSON.stringify(cells)}`);
+  expect(!await line.locator('td.tr').first().evaluate(td => /\bf\d/.test(td.className)), `${size}: a T10 player has the color of Helios`);
+  const has = () => f.locator(`#grid tr[data-id="${id}"]`).count();
+  await f.selectOption('[data-rf="inf"]', 'FC10 T11');
+  expect(!await has(), `${size}: the filter for T11 shows a T10 player`);
+  await f.selectOption('[data-rf="inf"]', 'FC10 T10');
+  expect(await has() === 1, `${size}: the filter for T10 leaves out a T10 player with some Helios`);
+  await f.click('[data-act="rAll"]');
+  await f.locator(`#grid tr[data-id="${id}"] .person`).click();
+  const army = await f.locator('#popup table.army tr').evaluateAll(l => l.map(r => `${r.className}|${r.innerText.replace(/\s+/g, ' ').trim()}`));
+  expect(army.length === 8 && army[1] === '|Infantry FC10 T11 (Helios) 5,000' && army[2] === 'on|FC10 T10 Counts 1,000,000' && army[3] === '|FC10 T9 38,400', `${size}: the pop-up shows the troops as ${JSON.stringify(army)}`);
+  await sound(f, `${size}, all troops in the pop-up`);
+  await f.click('#popup .modal-close');
+}
+
+/* The pop-up with a player's details: from the name and from the check, whole on the screen, and closed in every way without losing a note */
+async function popup(page, f, size) {
+  const row = who => f.locator('#grid tr[data-id]', { hasText: who });
+  const gone = how => f.waitForSelector('#popup', { state: 'detached', timeout: 3000 }).catch(() => problems.push(`${size}: the pop-up stays open after ${how}`));
+  const focus = () => f.evaluate(() => { const e = document.activeElement; return `${e.className} ${e.closest('tr') ? e.closest('tr').dataset.id : ''}`; });
+  const inside = () => f.evaluate(() => {
+    const [card, x, body] = ['.modal-card', '.modal-close', '.modal-body-scroll'].map(q => document.querySelector(`#popup ${q}`));
+    const fits = r => r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight;
+    body.scrollTop = body.scrollHeight;
+    const all = body.querySelectorAll('button');
+    const ok = fits(card.getBoundingClientRect()) && fits(x.getBoundingClientRect()) && fits(all[all.length - 1].getBoundingClientRect()) && body.scrollWidth <= body.clientWidth;
+    body.scrollTop = 0;
+    return ok;
+  });
+  const checks = { 'Not checked': '.look .pill:not(.ok):not(.fix):not(.again)', Verified: '.look .pill.ok' };
+  for (const [what, q] of Object.entries(checks)) {
+    const b = f.locator(`#grid tr[data-id] ${q}`).first();
+    const id = await b.evaluate(e => e.closest('tr').dataset.id);
+    const name = await b.evaluate(e => e.closest('tr').querySelector('.person b').innerText);
+    await b.click();
+    expect(await f.locator('#popup-title').innerText() === name, `${size}: "${what}" does not open ${name}`);
+    expect(await inside(), `${size}: the pop-up from "${what}" does not fit`);
+    await page.keyboard.press('Escape');
+    await gone('Escape');
+    expect(await focus() === `look ${id}`, `${size}: after Escape the keyboard is at "${await focus()}"`);
+  }
+  /* Changed after a check: only what is new, the button right below it, the rest folded away, and all of it verified again with one tap */
+  const again = f.locator('#grid tr[data-id]:has(.pill.again)').first();
+  const chief = await again.getAttribute('data-id');
+  await again.locator('.look').click();
+  const n = await f.locator('#popup .detail > .diff tbody tr').count();
+  expect(n > 0 && n < 5 && (await f.locator('#popup .detail').innerText()).includes(`Check again: ${n} change`), `${size}: a second check shows ${n} rows`);
+  expect(/Battle time:\s+(Game Time: UTC\s\d\d:\d\d - \d\d:\d\d|Unsure|Can't fight|no answer yet)/.test(await f.locator('#popup .detail').innerText()), `${size}: a second check does not show the battle time: ${(await f.locator('#popup .detail').innerText()).slice(-300)}`);
+  await f.click('#popup .kept summary');
+  expect(await f.locator('#popup .kept tr').count() > 12 && await f.evaluate(() => { const b = document.querySelector('#popup .modal-body-scroll'); return b.scrollWidth <= b.clientWidth; }), `${size}: what is verified already does not open or does not fit`);
+  await sound(f, `${size}, a second check`);
+  await picture(page, f, `${size}-recheck`);
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup [data-act="check"][data-v="clear"]');
+  await f.waitForSelector('#popup .pill.again');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  expect(/Verified/.test(await f.locator(`#grid tr[data-id="${chief}"] .look`).innerText()), `${size}: the row does not become verified`);
+  /* Nothing behind it can be reached or scrolled */
+  await f.locator('.person').nth(4).click();
+  const y = await f.evaluate(() => window.scrollY);
+  await page.mouse.move(150, 300);
+  for (let i = 0; i < 6; i += 1) if (!SIZES[size].isMobile) await page.mouse.wheel(0, 900);
+  expect(await f.evaluate(() => window.scrollY) === y, `${size}: the page behind the pop-up scrolls`);
+  let out = false;
+  for (let i = 0; i < 14; i += 1) { await page.keyboard.press(i < 9 ? 'Tab' : 'Shift+Tab'); out = out || !await f.evaluate(() => document.getElementById('popup').contains(document.activeElement)); }
+  expect(!out, `${size}: Tab leaves the pop-up`);
+  /* A note that was begun is still there after a tap beside the pop-up, and the row says so */
+  const id = await f.locator('#popup [data-act="staffAct"][data-v="fix"]').getAttribute('data-id');
+  const own = f.locator(`#grid tr[data-id="${id}"]`);
+  await f.click('#popup [data-act="staffAct"][data-v="fix"]');
+  await f.fill('[data-note]', 'Your lancers are T10');
+  const beside = await f.evaluate(() => { const c = document.querySelector('#popup .modal-card').getBoundingClientRect(); return [Math.round(c.left / 2), Math.round(c.top + 40)]; });
+  await f.locator('#popup').click({ position: { x: beside[0], y: beside[1] } });
+  await gone('a tap beside it');
+  expect(/not sent yet/.test(await own.innerText()) && await f.evaluate(() => window.Tracker.unsaved()), `${size}: the row does not say that a note is waiting`);
+  await own.locator('.look').click();
+  expect(await f.inputValue('[data-note]') === 'Your lancers are T10', `${size}: the note is lost`);
+  await picture(page, f, `${size}-popup-note`);
+  await f.click('#popup [data-act="check"][data-v="fix"]');
+  await f.waitForSelector('#popup .pill.fix');
+  await f.click('#popup .modal-close');
+  await gone('its button');
+  expect(/To fix/.test(await own.innerText()) && !/not sent/.test(await own.innerText()) && !await f.evaluate(() => window.Tracker.unsaved()), `${size}: after sending, the row reads ${await own.innerText()}`);
+  /* A new PIN shows once: a tap beside it does not take it away */
+  await own.locator('.look').click();
+  await f.click('#popup [data-act="staffAct"][data-v="pin"]');
+  await f.click('#popup [data-act="resetPin"]');
+  await f.waitForSelector('#popup .pin');
+  await f.locator('#popup').click({ position: { x: beside[0], y: beside[1] } });
+  expect(await f.locator('#popup .pin').count() === 1, `${size}: a tap beside the pop-up loses the new PIN`);
+  await f.click('#popup .modal-close');
+  /* Verified while the filter shows only those not checked: the row goes, and the keyboard is at the next one */
+  await f.selectOption('[data-rf="check"]', 'todo');
+  const first = f.locator('#grid tr[data-id]').first();
+  const was = await first.getAttribute('data-id');
+  await first.locator('.look').click();
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  expect(await first.getAttribute('data-id') !== was && await focus() === `look ${await first.getAttribute('data-id')}`, `${size}: after verifying, the keyboard is at "${await focus()}"`);
+  await f.click('[data-act="rAll"]');
+  /* With the keys alone */
+  await f.locator('#grid tr[data-id] [data-c="power"]').first().click();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await f.waitForSelector('#popup');
+  await page.keyboard.press('Escape');
+  await gone('Escape');
+  expect(await f.evaluate(() => document.activeElement.matches('td[data-c="check"]')), `${size}: the keyboard does not come back to the cell`);
+}
+
+/* A tap on an Assignment opens a pop-up, with no keyboard until somebody wants to write own words. Then the box is in the upper half: the keyboard covers the lower one. */
+async function touched(page, f, size) {
+  const cell = who => f.locator('#grid tr[data-id]', { hasText: who }).locator('.asg');
+  const gone = () => f.waitForSelector('#popup', { state: 'detached', timeout: 3000 }).catch(() => problems.push(`${size}: the choices stay open`));
+  const typing = () => f.evaluate(() => document.activeElement.matches('input, textarea'));
+  const last = await f.locator('#grid tr[data-id]').last().locator('.person b').innerText();
+  for (const who of ['Hazel', last]) {
+    await cell(who).tap();
+    await f.waitForSelector('#popup .picks');
+    expect(!await typing() && !await f.locator('#rpick').count(), `${size}: a tap on an Assignment opens the keyboard`);
+    expect(await f.evaluate(() => [...document.querySelectorAll('#popup .picks button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1) && document.querySelector('#popup .modal-card').getBoundingClientRect().bottom <= window.innerHeight), `${size}: the choices do not fit`);
+    await picture(page, f, `${size}-assign-${who === last ? 'last' : 'first'}`);
+    await f.locator('#popup [data-act="rLead"]', { hasText: 'ASH GROUP 2' }).tap();
+    await gone();
+    await f.waitForFunction(w => /LEAD ASH GROUP 2/.test([...document.querySelectorAll('#grid tr[data-id]')].find(r => r.innerText.includes(w)).innerText), who);
+  }
+  const before = await cell('Hazel').innerText();
+  await cell('Hazel').tap();
+  const on = f.locator('#popup [aria-pressed="true"]');
+  expect(await on.count() === 1 && /ASH GROUP 2/.test(await on.innerText()), `${size}: the choice now is not marked`);
+  await on.tap();
+  await gone();
+  expect(await cell('Hazel').innerText() === before, `${size}: choosing the same again changes "${before}" to "${await cell('Hazel').innerText()}"`);
+  await cell('Hazel').tap();
+  await f.locator('#popup [data-act="rOwn"]').tap();
+  expect(await typing() && await f.evaluate(() => document.querySelector('#popup form').getBoundingClientRect().bottom < window.innerHeight * 0.45), `${size}: the box for own words would be behind the keyboard`);
+  await picture(page, f, `${size}-assign-own`);
+  await page.keyboard.type('garrison');
+  await f.locator('#popup form button').tap();
+  await gone();
+  expect(/garrison/.test(await cell('Hazel').innerText()), `${size}: own words are not taken`);
+  await cell('Hazel').tap();
+  await f.locator('#popup [data-act="rEmpty"]').tap();
+  await gone();
+  expect(/Choose/.test(await cell('Hazel').innerText()), `${size}: Empty does not empty`);
+  /* Several at once */
+  for (const who of ['Hazel', last]) await f.locator('#grid tr[data-id]', { hasText: who }).locator('[data-pick]').check();
+  await f.locator('[data-act="rMany"]').tap();
+  expect(await f.locator('#popup-title').innerText() === '2 players', `${size}: "Assign…" does not open for 2 players`);
+  await f.locator('#popup [data-act="rJoiner"]', { hasText: 'DAZ secondary' }).tap();
+  await gone();
+  expect(/DAZ secondary/.test(await cell('Hazel').innerText()) && /DAZ secondary/.test(await cell(last).innerText()), `${size}: several players are not assigned at once`);
+  await f.click('[data-act="rNone"]');
+  /* A note in a player's details, the same way */
+  await f.locator('#grid tr[data-id]', { hasText: 'Hazel' }).locator('.person').tap();
+  await f.locator('#popup [data-act="staffAct"][data-v="fix"]').tap();
+  expect(await typing() && await f.evaluate(() => document.querySelector('#popup [data-note]').getBoundingClientRect().bottom < window.innerHeight * 0.45), `${size}: the note would be behind the keyboard`);
+  await f.locator('#popup [data-act="staffAct"][data-v=""]').tap();
+  await f.click('#popup .modal-close');
+  await f.waitForSelector('#rsay:text("Saved ✓")');
 }
 
 /* The Roster as a table: keys, choices, undo, sheet copies, suggestions, players added by hand, and a whole state in it */
@@ -157,6 +345,28 @@ async function table(page, f, size) {
   await f.click('.rhead [data-act="savePlan"]');
   await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
   await sound(f, `${size}, roster`);
+  /* On a phone, Chief Gear is wider than what shows beside the names: while 100 pixels of it show, its heading and its filter do too */
+  if (size !== 'computer') {
+    const hidden = await f.evaluate(() => {
+      const grid = document.querySelector('#grid');
+      const names = grid.querySelector('thead .nm').getBoundingClientRect().right;
+      const cells = [...grid.querySelectorAll('thead tr')].map(tr => tr.children[[...grid.querySelector('thead tr').children].findIndex(th => /Chief Gear/.test(th.innerText))]);
+      const was = grid.scrollLeft;
+      const bad = [];
+      for (let left = 0; left <= grid.scrollWidth - grid.clientWidth; left += 10) {
+        grid.scrollLeft = left;
+        for (const c of cells) {
+          const words = document.createRange();
+          words.selectNodeContents(c.firstElementChild);
+          const from = (c.querySelector('select') || words).getBoundingClientRect().left;
+          if (c.getBoundingClientRect().right - names >= 100 && from < names - 1) bad.push(`${c.tagName} at ${left}`);
+        }
+      }
+      grid.scrollLeft = was;
+      return bad;
+    });
+    expect(!hidden.length, `${size}, roster: the names cover the heading or the filter of Chief Gear: ${hidden.slice(0, 3).join(', ')}`);
+  }
   /* Tier and stars are on every gear picture, whole and apart from each other */
   const levels = await f.evaluate(() => [...document.querySelectorAll('#grid .gears .gi')].map(g => {
     const box = g.getBoundingClientRect();
@@ -166,6 +376,9 @@ async function table(page, f, size) {
   }));
   expect(levels.some(l => /T\d★★★/.test(l.shown)) && levels.some(l => !l.shown), `${size}: the roster shows no gear levels`);
   levels.filter(l => l.shown !== l.said || !l.fits).slice(0, 3).forEach(l => problems.push(`${size}, roster: a gear picture shows "${l.shown}" for "${l.said}"${l.fits ? '' : ', and it does not fit'}`));
+  /* The three charm levels beside each piece are the ones that are said with it */
+  const charms = await f.evaluate(() => [...document.querySelectorAll('#grid .kit')].map(k => [[...k.querySelectorAll('.charms > *')].map(el => el.textContent).join(', ').replace(/–/g, 'empty'), (k.querySelector('.gi').getAttribute('aria-label').match(/Charms (.*)$/) || ['', ''])[1]]));
+  expect(charms.some(c => /^\d+, \d+, \d+$/.test(c[0])) && charms.every(([seen, said]) => seen === said || (said === 'empty' && seen === 'empty, empty, empty')), `${size}: the roster shows other charm levels than it says`);
   await f.evaluate(() => document.querySelectorAll('[data-pick]').forEach((b, i, all) => { if (!i || i === all.length - 1) document.querySelector(`[data-pick="${b.dataset.pick}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: i > 0 })); }));
   await f.click('[data-act="rClear"]');
   await saved();
@@ -218,6 +431,24 @@ async function table(page, f, size) {
   await f.click('[data-act="rSort"][data-v="name"]');
   const names = await f.locator('#grid .person b').allInnerTexts();
   expect(names.slice(0, 12).join() === names.slice(0, 12).sort((a, b) => a.localeCompare(b)).join(), `${size}: sorted by name it starts ${names.slice(0, 5)}`);
+  /* Availability: the bar, the word below it, and all of it beside the names. The Furnace sign and its heading are in the middle. */
+  const av = await f.evaluate(() => {
+    const cells = [...document.querySelectorAll('#grid td.av')];
+    const below = cells.filter(c => c.querySelector('.strip')).every(c => c.querySelector('.strip').getBoundingClientRect().bottom <= c.querySelector('.word').getBoundingClientRect().top + 1);
+    const grid = document.getElementById('grid');
+    const at = grid.scrollLeft;
+    grid.scrollLeft = 0;
+    const right = Math.max(...cells.flatMap(c => [...c.querySelectorAll('.strip, .word')]).map(x => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right; }));
+    const out = right - grid.getBoundingClientRect().right;
+    const pick = document.querySelector('#grid [data-rf="av"]').getBoundingClientRect().width - cells[0].getBoundingClientRect().width;
+    grid.scrollLeft = at;
+    const sign = document.querySelector('#grid tbody td[data-c="fc"] .fc');
+    const mid = b => (b.left + b.right) / 2;
+    const off = Math.abs(mid(sign.getBoundingClientRect()) - mid(sign.closest('td').getBoundingClientRect()));
+    return { below, out, pick, off, head: getComputedStyle(document.querySelector('#grid thead [data-v="fc"]')).textAlign };
+  });
+  expect(av.below && av.out <= 0 && av.pick <= 0, `${size}: the Availability cell: ${JSON.stringify(av)}`);
+  expect(av.off <= 1.5 && av.head === 'center', `${size}: the Furnace sign is not in the middle: ${JSON.stringify(av)}`);
   await f.selectOption('[data-rf="av"]', 'Full Battle');
   expect(await f.locator('#grid td.av:not(.full)').count() === 0 && await f.locator('#grid td.av').count() > 3, `${size}: the filter for Full Battle shows others`);
   await f.click('[data-act="rAll"]');
@@ -250,7 +481,7 @@ async function table(page, f, size) {
   await sound(f, `${size}, roster, rows from the sheet`);
   await picture(page, f, `${size}-roster-add`);
   await f.click('[data-act="rAddRows"]');
-  await f.locator('#grid tr[data-id]', { hasText: 'Sheet 149' }).waitFor({ state: 'attached' });
+  await f.locator('#grid tr[data-id]', { hasText: 'Sheet 149' }).waitFor({ state: 'attached', timeout: 45000 });
   await saved();
   await f.click('[data-act="rTag"][data-v="EEE"]');
   await says('Sheet 149', 'ASH GROUP 4');
@@ -259,6 +490,19 @@ async function table(page, f, size) {
   expect(ms < 700, `${size}: with ${await f.locator('#grid .person').count()} players one change takes ${Math.round(ms)} ms`);
   await sound(f, `${size}, roster, 199 players`);
   await picture(page, f, `${size}-roster`);
+  /* An added player's details are changed while "Add players" is open and half filled in: they save and close, and the other form stays */
+  await f.click('[data-act="rAdd"]');
+  await f.fill('#radd [data-rg="name"]', 'Half typed');
+  await f.locator('.person', { hasText: 'Pebble' }).click();
+  await f.fill('#popup [data-rg="lan"]', 'fc99');
+  await f.click('#popup [data-act="rSave"]');
+  await f.waitForSelector('#popup .note.bad');
+  expect(!await f.locator('#radd .note.bad').count(), `${size}: a mistake in the pop-up shows under "Add players" too`);
+  await f.fill('#popup [data-rg="lan"]', 'fc8 t10');
+  await f.click('#popup [data-act="rSave"]');
+  await f.waitForSelector('#popup', { state: 'detached', timeout: 3000 }).catch(() => problems.push(`${size}: the pop-up stays open after an added player is saved`));
+  expect(await f.inputValue('#radd [data-rg="name"]') === 'Half typed' && /T10/.test(await f.locator('#grid tr[data-id]', { hasText: 'Pebble' }).innerText()), `${size}: saving an added player loses what stands under "Add players", or itself`);
+  await f.click('#radd [data-act="rAdd"]');
   /* The added row opens, is joined with a registered player, and goes */
   await f.locator('.person', { hasText: 'Pebble' }).click();
   await sound(f, `${size}, roster, an added player`);
@@ -266,6 +510,80 @@ async function table(page, f, size) {
   await f.click('[data-act="rJoin"]');
   await f.waitForSelector('#rsay:text("Joined.")');
   expect(!await f.locator('.person', { hasText: 'Pebble' }).count(), `${size}: the joined row is still there`);
+}
+
+/* A player changes details after a check: the admin sees only what is new. Then the same with a backend that doesn't remember checks. */
+async function rechecks(o, backend) {
+  const { page, context, f } = o;
+  const id = '987654321';
+  const me = () => backend.box.token_(backend.box.find_(id));
+  const temp = on => { const rec = backend.box.find_(id); rec.s.temp = on; backend.box.storeData_(rec); }; // their PIN was reset before and is changed only later
+  temp(false);
+  const save = (action, more) => { const r = backend.call({ action, token: me(), ...more }); expect(r.ok, `${action}: ${r.error}`); return r; };
+  const coat = (gear, power) => ({ chief: { power, fc: 9, gear: { coat: gear }, charms: { coat: [16, 16, 15] } } });
+  const look = f.locator('#grid tr[data-id]', { hasText: 'Ember' }).locator('.look');
+  const refresh = async word => { await f.click('.rhead [data-act="reload"]'); await f.waitForFunction(([w, n]) => { const r = [...document.querySelectorAll('#grid tr[data-id]')].find(x => x.dataset.id === n); return r && r.querySelector('.pill').textContent === w && !document.querySelector('.rhead [data-act="reload"][disabled]'); }, [word, id]).catch(() => problems.push(`live: the check does not become "${word}"`)); };
+  const text = () => f.locator('#popup .detail').innerText();
+  save('saveChief', coat('mythic-1-2', 512.5));
+  await refresh('Not checked');
+  await look.click();
+  expect(/First check/.test(await text()), 'live: the pop-up does not say that this is the first check');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  save('saveChief', coat('mythic-2-0', 512.5));
+  await refresh('Changed, check again');
+  await look.click();
+  const rows = await f.locator('#popup .detail > .diff tbody tr').allInnerTexts();
+  expect(rows.length === 1 && /Coat\s+T1[\s\S]*Mythic T1, ★★\s+T2\s+Mythic T2$/.test(rows[0]) && /1 change\./.test(await text()), `live: the second check shows ${JSON.stringify(rows)}`);
+  expect(!await f.locator('#popup .kept[open]').count() && /Already verified: 6 details/.test(await text()), `live: what is verified already is not folded away: ${await text()}`);
+  /* The player saves once more while the admin looks: not verified, and the newest is there with the reason */
+  save('saveChief', coat('mythic-2-0', 600));
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .note.bad');
+  expect(/has just changed/.test(await text()) && await f.locator('#popup .detail > .diff tbody tr').count() === 2, `live: a change meanwhile is not shown: ${await text()}`);
+  await sound(f, 'live, a second check');
+  await picture(page, f, 'live-recheck');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  await f.selectOption('[data-rf="check"]', 'again');
+  expect(!await f.locator('#grid tr[data-id]').count(), 'live: the filter for changed players shows others');
+  await f.click('[data-act="rAll"]');
+  /* Promoted since: all tiers of that type, old beside new, with the one that counts */
+  const T10 = n => ({ fc: 10, t: 10, n });
+  save('saveTroops', { troops: { inf: T10(1000000), lan: T10(5), more: [{ k: 'inf', fc: 10, t: 11, n: 5000 }] } });
+  await refresh('Changed, check again');
+  await look.click();
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  save('saveTroops', { troops: { inf: { fc: 10, t: 11, n: 805000 }, lan: T10(5), more: [{ k: 'inf', ...T10(200000) }] } });
+  await refresh('Changed, check again');
+  await look.click();
+  const promoted = (await f.locator('#popup .detail > .diff tbody tr').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
+  expect(promoted.length === 1 && promoted[0] === 'Infantry FC10 T11 (Helios) · 5,000 FC10 T10 · 1,000,000 Counts FC10 T11 (Helios) · 805,000 Counts FC10 T10 · 200,000', `live: promoted troops show as ${JSON.stringify(promoted)}`);
+  await sound(f, 'live, promoted troops');
+  await picture(page, f, 'live-promoted');
+  await f.click('#popup .modal-close');
+  /* An older backend: the words of before, and nothing about first or second checks */
+  save('saveChief', coat('mythic-2-1', 600));
+  const where = url => url.href.startsWith(backendUrl);
+  const route = async r => {
+    const res = await r.fetch();
+    const out = JSON.parse(await res.text());
+    delete out.rechecks;
+    (out.members || []).forEach(m => { delete m.verified; delete m.asked; });
+    return r.fulfill({ response: res, body: JSON.stringify(out) });
+  };
+  await context.route(where, route);
+  await refresh('Not checked');
+  await look.click();
+  expect(!/First check|Check again|Already verified/.test(await text()) && await f.locator('#popup [data-act="check"][data-v="ok"]').innerText() === '✓ Verify', `live: with an older backend the pop-up says ${await text()}`);
+  await f.click('#popup .modal-close');
+  await context.unroute(where, route);
+  await refresh('Changed, check again');
+  temp(true);
 }
 
 /* Another admin is faster, the connection fails for a moment, and a backend from before the Roster table */
@@ -330,6 +648,50 @@ async function language(browser, size, lang) {
     await f.click('[data-act="mode"][data-v="manual"]');
     await looks(`${v}-manual`);
   }
+  await context.close();
+}
+/* Every admin page in every language, and everything copied there still the same as in English */
+let copiedInEnglish = null;
+async function admin(browser, size, lang) {
+  const { context, page, f } = await open(browser, size, false, lang);
+  const where = `${size}, ${lang}`;
+  const looks = async name => { await sound(f, `${where}, ${name}`); await picture(page, f, `admin-${size}-${lang}-${name}`); };
+  const copies = {};
+  await f.evaluate(() => { document.execCommand = () => { window.copiedText = document.activeElement.value; return true; }; });
+  const copy = async (name, target) => { await f.evaluate(() => { window.copiedText = null; }); await target.click(); await f.waitForFunction(() => window.copiedText !== null); copies[name] = await f.evaluate(() => window.copiedText); };
+  await f.click('[data-act="door"][data-v="new"]');
+  await f.click('[data-act="demo"][data-v="900000001"]');
+  await f.waitForSelector('.slot');
+  for (const v of ['roster', 'insights', 'history', 'sheet', 'plan', 'settings']) {
+    await go(f, v);
+    await looks(v);
+    if (v === 'sheet') { await copy('state sheet', f.locator('[data-act="copy"]').first()); await copy('whole roster', f.locator('[data-act="copy"][data-v="*"]')); }
+    if (v === 'plan') {
+      for (const t of ['joiners', 'groups']) { await f.click(`[data-act="planTab"][data-v="${t}"]`); await looks(`plan-${t}`); }
+      await copy('plan', f.locator('[data-act="copyPlan"]'));
+    }
+    if (v === 'history' && await f.locator('[data-act="cTab"]').count()) { await f.locator('[data-act="cTab"]').last().click(); await looks('mark'); }
+  }
+  await go(f, 'roster');
+  await copy('roster', f.locator('[data-act="rCopy"]'));
+  await f.locator('#grid tr[data-id] .asg').first().click();
+  await f.waitForSelector('#rpick');
+  await looks('roster-choices');
+  await page.keyboard.press('Escape');
+  await f.locator('[data-act="rSuggest"]').first().click();
+  await f.waitForSelector('.hint');
+  await looks('roster-suggested');
+  await f.locator('[data-act="rNoAll"]').first().click();
+  await f.locator('[data-act="rAdd"]').first().click();
+  await looks('roster-add');
+  await f.locator('.person').nth(4).click();
+  for (const v of ['', 'fix', 'pin', 'role', 'remove']) {
+    if (v) await f.click(`[data-act="staffAct"][data-v="${v}"]`);
+    await looks(`player${v}`);
+    if (v) await f.click('[data-act="staffAct"][data-v=""]');
+  }
+  if (lang === 'en') copiedInEnglish = copies;
+  else Object.keys(copies).forEach(k => expect(copies[k] && copies[k] === copiedInEnglish[k], `${where}: what is copied for ${k} differs from the English one`));
   await context.close();
 }
 /* The language window on a first visit, a change halfway through a form, and mascots that stay off the form */
@@ -409,13 +771,14 @@ async function guests(browser) {
     await o.f.click('[data-act="demo"][data-v="900000001"]');
     await o.f.waitForSelector('.slot');
     expect(/\d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock does not show UTC');
-    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'UTC 12:00 to 12:30 Your time: Sat 8:00 PM to 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
+    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Game Time: UTC 12:00 - 12:30 Your Time: Sat 8:00 PM - 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
     await clocks(o.f, `${size}, UTC, time`);
     await o.f.click('[data-time-mode="local"]');
-    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your time: Sat 8:00 PM to 8:30 PM UTC 12:00 to 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
+    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your Time: Sat 8:00 PM - 8:30 PM Game Time: UTC 12:00 - 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
     expect((await o.f.locator('.daybreak').allInnerTexts()).join('|') === 'Saturday, 2 January 2027|Sunday, 3 January 2027', `the days are ${await o.f.locator('.daybreak').allInnerTexts()}`);
     expect(await o.f.evaluate(() => document.querySelectorAll('.daybreak')[1].nextElementSibling.dataset.v) === '8', 'the new day does not start at midnight');
-    expect(/GMT\+8\) · \d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock lost UTC');
+    expect(/^Your Time: .*\(GMT\+8\)\s+Game Time: UTC \d\d:\d\d$/.test((await o.f.locator('#header-date-pill').innerText()).trim()), 'the clock lost UTC');
+    expect((await o.f.locator('.battle').innerText()).replace(/\s+/g, ' ').trim() === 'Castle battle: Your Time: Sat 8:00 PM - Sun 1:00 AM Game Time: UTC 12:00 - 17:00', `the battle reads ${await o.f.locator('.battle').innerText()}`);
     for (const v of ['time', 'roster', 'insights', 'history', 'plan']) {
       await go(o.f, v);
       if (v === 'plan') {
@@ -479,6 +842,97 @@ const pastePicture = (f, where, file) => f.evaluate(([w, b64]) => {
   else data.setData('text/plain', 'only text');
   document.querySelector(w).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
 }, [where, file ? fs.readFileSync(file).toString('base64') : '']);
+/* Troops Preview with a long list, painted onto the sample: name, number and a portrait for each troop. `from` is the first row of cards that shows, as after scrolling. */
+const longList = (f, rows, from, total) => f.evaluate(async ([list, first, sum]) => {
+  const img = new Image();
+  img.src = 'images/sample-troops.webp';
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0);
+  const faces = { Infantry: [76, 436], Marksman: [484, 436], Lancer: [76, 597] };
+  x.fillStyle = '#C5E8FF';
+  x.fillRect(50, 392, 820, 1050);
+  x.textBaseline = 'middle';
+  list.slice(first * 2, first * 2 + 12).forEach(([name, n], i) => {
+    const [left, y] = [i % 2 ? 604 : 196, 484 + Math.floor(i / 2) * 161];
+    x.drawImage(img, ...faces[name.split(' ')[1]], 119, 135, left - 120, y - 48, 119, 135);
+    x.font = 'bold 27px sans-serif';
+    x.fillStyle = '#1C486E';
+    x.fillText(name, left, y);
+    x.fillStyle = '#3074AA';
+    x.fillText(n, left, y + 38);
+  });
+  x.fillStyle = '#315B9B';
+  x.fillRect(88, 292, 200, 34);
+  x.fillStyle = '#FFFFFF';
+  x.font = 'bold 24px sans-serif';
+  x.fillText(sum, 93, 309);
+  const data = new DataTransfer();
+  data.items.add(new File([await new Promise(done => c.toBlob(done))], 'list.png', { type: 'image/png' }));
+  const input = document.querySelector('[data-files="troops"]');
+  input.files = data.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}, [rows, from, total]);
+/* Several tiers of each type, from two overlapping screenshots and by hand. Then the same player as the admin sees them. */
+async function tiers(page, f, backend, { cell, press, done }) {
+  const list = [['Helios Infantry', '5,000'], ['Helios Marksman', '640,000'], ['Apex Infantry', '1,000,000'], ['Apex Marksman', '640,000'], ['Apex Lancer', '431,275'], ['Supreme Infantry', '69,279'], ['Supreme Lancer', '317,528'], ['Elite Infantry', '62,350'],
+    ['Elite Marksman', '7,803'], ['Elite Lancer', '35,255'], ['Brave Infantry', '246,912'], ['Brave Lancer', '136,876'], ['Heroic Infantry', '3,669'], ['Heroic Marksman', '123,756'], ['Trained Lancer', '101,429'], ['Rookie Lancer', '45,200']];
+  const shots = n => f.waitForFunction(k => document.querySelectorAll('.shot').length === k && !/Reading screenshot/.test(document.getElementById('reading').textContent), n);
+  const rows = k => f.locator(`[data-army="${k}"] .trow`).evaluateAll(l => l.map(r => [...r.querySelectorAll('select, input')].map(e => e.value).join(' ')));
+  const same = (a, b, what) => expect(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)} instead of ${JSON.stringify(b)}`);
+  const had = await f.locator('.shot').count();
+  await longList(f, list, 0, '2.0M/3.8M');
+  await shots(had + 1);
+  expect(/The game counts 3\.80M troops in total/.test(await f.locator('[data-sum]').innerText()), 'the page does not say that a part of the list is missing');
+  /* What the player corrects stays, also when the next screenshot shows that troop again */
+  await cell('lan', 'n', 3).fill('136,900');
+  await longList(f, list, 2, '2.0M/3.8M');
+  await shots(had + 2);
+  same(await rows('inf'), ['8 11 5,000', '8 10 1,000,000', '8 9 69,279', '8 8 62,350', '8 7 246,912', '8 6 3,669'], 'Infantry from two screenshots');
+  same(await rows('lan'), ['9 10 431,275', '9 9 317,528', '9 8 35,255', '9 7 136,900', '9 2 101,429', '9 1 45,200'], 'Lancers from two screenshots');
+  same(await rows('mrk'), ['8 11 640,000', '8 10 640,000', '8 8 7,803', '8 6 123,756'], 'Marksmen from two screenshots');
+  expect(await f.locator('[data-sum]').isHidden(), 'the whole list is there, and the page says a part is missing');
+  same(await f.locator('[data-counts]').allInnerTexts(), ['FC8 T10 counts: your highest tier with at least 100,000 troops.', 'FC9 T10 counts: your highest tier with at least 100,000 troops.', 'FC8 T11 (Helios) counts: your highest tier with at least 100,000 troops.'], 'which tier counts');
+  const line = async (n, want) => { for (const [i, v] of n.entries()) if (v) await cell('mrk', 'n', i).fill(v); same(await f.locator('[data-counts="mrk"]').innerText(), want, 'the line while typing'); };
+  await line(['60,000', '80,000'], "FC8 T10 counts: T1 to T6 don't count beside T7 or higher.");
+  await line(['', '', '', '9'], 'FC8 T10 counts: no tier has 100,000 troops yet, so your largest group does.');
+  await line(['640,000', '640,000', '', '123,756'], 'FC8 T11 (Helios) counts: your highest tier with at least 100,000 troops.');
+  /* By hand: one more tier, its gaps, twice the same, and taking one out */
+  await f.click('[data-act="addTroop"][data-v="mrk"]');
+  await cell('mrk', 't', 4).selectOption('5');
+  await press('Save my troops');
+  await done('Please choose both the FC level and the tier: Marksman.');
+  await cell('mrk', 'fc', 4).selectOption('8');
+  await press('Save my troops');
+  await done("Please add how many you have of each tier, or remove the tier you don't need: Marksman.");
+  expect(await f.locator('[data-army="mrk"] .trow').nth(4).evaluate(r => r.classList.contains('open')), 'the row to complete is not marked');
+  await cell('mrk', 't', 4).selectOption('6');
+  await cell('mrk', 'n', 4).fill('9');
+  await press('Save my troops');
+  await done('The same tier is there twice. Please correct or remove one: Marksman.');
+  await cell('mrk', 't', 4).selectOption('5');
+  await cell('mrk', 'n', 4).fill('9,999');
+  await f.locator('[data-army="inf"] [data-act="dropTroop"]').last().click();
+  await sound(f, 'live, many tiers');
+  await picture(page, f, 'live-tiers');
+  await press('Save my troops');
+  await done('Saved. Thank you!');
+  const saved = () => backend.box.all_().find(x => x.m.id === '123456789').m.troops;
+  same(['inf', 'lan', 'mrk'].map(k => [saved()[k].t, saved().more.filter(v => v.k === k).length]), [[10, 4], [10, 5], [11, 4]], 'the saved troops');
+  same(await rows('mrk'), ['8 11 640,000', '8 10 640,000', '8 8 7,803', '8 6 123,756', '8 5 9,999'], 'the troops after saving');
+  /* The game's list is shorter now: what was promoted goes, and the page says so */
+  await longList(f, list.slice(0, 5), 0, '2.0M/2.7M');
+  await shots(had + 3);
+  same(await rows('inf'), ['8 11 5,000', '8 10 1,000,000'], 'Infantry after promoting');
+  expect(/Taken out of the form, because the game doesn't show them any more: Infantry FC8 T9, Infantry FC8 T8/.test(await f.locator('.shots').innerText()), `the page does not say what it took out: ${await f.locator('.shots').innerText()}`);
+  await cell('inf', 'n', 1).fill('1,000,001');
+  await press('Save my troops');
+  await done('Saved. Thank you!');
+}
+
 async function live(browser, backend) {
   const size = 'phone';
   const { context, page, f } = await open(browser, size, true);
@@ -538,6 +992,8 @@ async function live(browser, backend) {
   expect(await chip.getAttribute('aria-label') === 'My Account: [AAA] Snow <b>fox</b> ❄', 'the badge does not say whose account it is');
   await chip.click();
   await f.waitForSelector('[data-form="account"]');
+  const own = () => f.locator('#profile').innerText();
+  expect((await own()).split('Not entered yet.').length === 3 && await f.locator('#profile .btn').count() === 2 && !await f.locator('#profile .gi, #profile table').count(), `a new player's profile reads ${await own()}`);
   await f.locator('#nav [data-v="account"]').press('Enter');
   expect(await f.evaluate(() => !!document.activeElement.closest('#nav')), 'the badge took the keyboard away from the tabs');
   await f.click('#nav [data-v="time"]');
@@ -552,7 +1008,7 @@ async function live(browser, backend) {
   await f.click('.slot[data-v="9"]');
   await f.click('[data-time-mode="utc"]');
   await press('Save my times');
-  await done('UTC 12:00 to 16:30');
+  await f.waitForFunction(() => /Saved:\s+Game Time: UTC\s12:00 - 16:30\s+Your Time: Sat\s8:00\sPM - Sun\s12:30\sAM/.test(document.body.innerText));
   await picture(page, f, 'live-time');
   await press('Add my Chief Profile');
   await f.setInputFiles('[data-files="chief"]', [sample('profile'), sample('gear')]);
@@ -636,7 +1092,7 @@ async function live(browser, backend) {
   /* The picture follows the level */
   const icon = async () => f.locator('[data-icon="coat"]').evaluate(el => `${getComputedStyle(el).getPropertyValue('--r')}|${el.textContent}`);
   const kept = await value('gear.coat');
-  for (const [id, want] of [['', '5|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-6-3', '4|T6★★★']]) {
+  for (const [id, want] of [['', '7|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-0-0', '4|'], ['legendary-3-3', '4|T3★★★'], ['legendary-4-0', '5|T4'], ['legendary-5-1', '6|T5★'], ['legendary-6-3', '6|T6★★★']]) {
     await box('gear.coat').selectOption(id);
     expect(await icon() === want, `the picture for ${id || 'no level'} is ${await icon()}`);
   }
@@ -656,21 +1112,27 @@ async function live(browser, backend) {
   await press('Save my Chief Profile');
   await done('Saved. Thank you!');
   await go(f, 'troops');
+  const cell = (k, x, i = 0) => f.locator(`[data-army="${k}"] .trow`).nth(i).locator(`[data-bind$=".${x}"]`);
   await f.setInputFiles('[data-files="troops"]', sample('camp'));
   await done('Screenshots read: 1');
-  only(await value('troops.inf.fc'), '8', 'sample camp, FC');
-  only(await value('troops.inf.t'), '11', 'sample camp, tier');
+  only(await cell('inf', 'fc').inputValue(), '8', 'sample camp, FC');
+  only(await cell('inf', 't').inputValue(), '11', 'sample camp, tier');
+  expect(await cell('inf', 'n').inputValue() === '1,000,000', `the number under the chosen troop is ${await cell('inf', 'n').inputValue()}`);
   /* One screenshot of Troops Preview gives all three types, with their numbers */
   await f.setInputFiles('[data-files="troops"]', sample('troops'));
   await f.waitForFunction(() => document.querySelectorAll('.shot').length === 2 && !document.querySelector('.shots').textContent.includes('…'));
-  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
-  const troop = async k => [await value(`troops.${k}.fc`), await value(`troops.${k}.t`), await value(`troops.${k}.n`)].join(' ');
+  await f.waitForFunction(() => document.querySelector('[data-army="lan"] [data-bind$=".n"]').value);
+  const troop = async k => [await cell(k, 'fc').inputValue(), await cell(k, 't').inputValue(), await cell(k, 'n').inputValue()].join(' ');
   only(await troop('inf'), '8 11 1,264,853', 'sample list, Infantry');
   only(await troop('lan'), '9 10 431,275', 'sample list, Lancer');
   only(await troop('mrk'), '8 11 1,153,682', 'sample list, Marksman');
+  /* The camp's number doesn't take the place of the one in the list */
+  await f.setInputFiles('[data-files="troops"]', sample('camp'));
+  await f.waitForFunction(() => document.querySelectorAll('.shot').length === 3 && !document.querySelector('.shots').textContent.includes('…'));
+  only(await troop('inf'), '8 11 1,264,853', 'the list, then the camp');
   /* The same list on a tablet, between two blurred bars, has to give the same */
   const whole = [await troop('inf'), await troop('lan'), await troop('mrk')];
-  for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }
+  for (const k of ['inf', 'lan', 'mrk']) { await cell(k, 'fc').selectOption(''); await cell(k, 'n').fill(''); }
   await f.evaluate(async src => {
     const img = new Image();
     img.src = src;
@@ -691,7 +1153,7 @@ async function live(browser, backend) {
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, 'images/sample-troops.webp');
-  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  await f.waitForFunction(() => document.querySelector('[data-army="lan"] [data-bind$=".n"]').value);
   for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) expect(await troop(k) === whole[i], `a list between bars gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
   /* A whole desktop with the game in a window. Fire Crystal levels are small there, so they may stay empty. Then a desktop without the game. */
   const desktop = game => f.evaluate(async src => {
@@ -718,37 +1180,52 @@ async function live(browser, backend) {
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, game);
-  for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }
+  for (const k of ['inf', 'lan', 'mrk']) { await cell(k, 'fc').selectOption(''); await cell(k, 'n').fill(''); }
   await desktop('images/sample-troops.webp');
-  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  await f.waitForFunction(() => document.querySelector('[data-army="lan"] [data-bind$=".n"]').value);
   for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) {
     const [got, want] = [(await troop(k)).split(' '), whole[i].split(' ')];
     expect(got.slice(1).join(' ') === want.slice(1).join(' ') && ['', want[0]].includes(got[0]), `a list on a desktop gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
-    await box(`troops.${k}.fc`).selectOption(want[0]);
+    await cell(k, 'fc').selectOption(want[0]);
   }
   await done('Screenshots read: 1');
   await desktop('');
   await done('The game was not found in this picture.');
   await picture(page, f, 'live-troops');
-  await box('troops.mrk.n').fill('many');
+  await cell('mrk', 'n').fill('many');
   await press('Save my troops');
   await done('Please write the number like 1,200,000 or 1.2M: Marksman.');
-  await box('troops.mrk.n').fill('1.4m');
-  await box('troops.lan.fc').selectOption('');
-  await box('troops.lan.t').selectOption('');
-  await box('troops.inf.fc').selectOption('10');
-  await box('troops.inf.t').selectOption('11');
-  await box('troops.lan.fc').selectOption('9');
+  await cell('mrk', 'n').fill('1.4m');
+  await cell('lan', 'fc').selectOption('');
+  await cell('lan', 't').selectOption('');
+  await cell('inf', 'fc').selectOption('10');
+  await cell('inf', 't').selectOption('11');
+  await cell('lan', 'fc').selectOption('9');
   await press('Save my troops');
   await done('Please choose both the FC level and the tier: Lancer.');
-  await box('troops.lan.t').selectOption('10');
+  await cell('lan', 't').selectOption('10');
   await press('Save my troops');
   await done('Saved. Thank you!');
   only(await troop('mrk'), '8 11 1,400,000', 'the number after saving');
+  await tiers(page, f, backend, { cell, press, done });
+  /* My profile on the Account page: what is saved, not what stands unsaved in the forms, with what is still missing */
+  await cell('inf', 'n').fill('7');
+  await f.click('#who button');
+  await f.waitForSelector('#profile .kits');
+  const mine = (await own()).replace(/\s+/g, ' ');
+  expect(/City power: 1\.4B Furnace level: FC8/.test(mine) && mine.includes('Coat Legendary T6, ★★★ 0 0 0') && mine.includes('Ring – 0 0 0') && mine.includes('Mythic T2, ★★★ 0 0 –') && mine.includes('Still missing: Gear levels: 1 of 6, Charms: 1 of 18.'), `my profile reads ${mine}`);
+  expect(mine.includes('Infantry FC8 T11 (Helios) 5,000 FC8 T10 Counts 1,000,001') && mine.includes('Marksman FC8 T11 (Helios) Counts 640,000 FC8 T10 640,000'), `my troops read ${mine}`);
+  expect(await f.locator('#profile .ch i.gap').count() === 1 && await f.locator('#profile .kits li').count() === 6, 'a missing charm is not marked in my profile');
+  expect(await f.locator('[data-form="account"], [data-act="setup"][data-v="pin"], [data-act="setup"][data-v="delete"], [data-act="leave"]').count() === 4, 'something of the Account page is gone');
+  await sound(f, 'live, my profile');
+  await picture(page, f, 'live-profile');
+  await f.click('#profile [data-act="view"][data-v="troops"]');
+  await f.waitForSelector('[data-army="inf"] .trow');
+  await cell('inf', 'n').fill('5,000');
   /* Coming back on the same phone keeps the player signed in, with everything there */
   await page.reload();
   const g = page.frames()[1];
-  await g.waitForSelector('[data-bind="troops.inf.fc"]'); // on the page they were on
+  await g.waitForSelector('[data-army="inf"] .trow'); // on the page they were on
   await go(g, 'time');
   expect(await g.locator('.slot[aria-pressed="true"]').count() === 9, 'the saved times are not there after coming back');
   await go(g, 'chief');
@@ -760,7 +1237,10 @@ async function live(browser, backend) {
   await g.waitForFunction(() => /Screenshots read: 1/.test(document.body.innerText));
   expect(await g.locator('[data-bind="gear.ring"] option').allInnerTexts().then(l => l.some(t => /^mythic t2$/i.test(t)) && l.some(t => /^mythic t2, ★★★$/i.test(t)) && !l.some(t => /\d ★|, $/.test(t))), 'the stars are not shown as in the game');
   await go(g, 'troops');
-  for (const [k, v] of [['inf.fc', '9'], ['inf.t', '10'], ['lan.fc', '8'], ['lan.t', '9'], ['mrk.fc', ''], ['mrk.t', '']]) await g.locator(`[data-bind="troops.${k}"]`).selectOption(v);
+  for (const k of ['inf', 'lan', 'mrk']) while (await g.locator(`[data-army="${k}"] .trow`).count() > 1) await g.locator(`[data-army="${k}"] [data-act="dropTroop"]`).last().click();
+  for (const [k, x, v] of [['inf', 'fc', '9'], ['inf', 't', '10'], ['lan', 'fc', '8'], ['lan', 't', '9']]) await g.locator(`[data-army="${k}"] .trow [data-bind$=".${x}"]`).selectOption(v);
+  await g.locator('[data-army="mrk"] [data-act="dropTroop"]').click();
+  await g.locator('[data-army="inf"] [data-bind$=".n"]').fill('');
   await g.locator('[data-act="saveTroops"]').click();
   await g.waitForFunction(() => /Saved\. Thank you/.test(document.body.innerText));
   expect(from('troops') === 'manual', `troops typed by hand are saved as ${from('troops')}`);
@@ -782,15 +1262,16 @@ async function live(browser, backend) {
   expect(await h.locator('.person').count() === 2, 'the admin does not see both players');
   await h.locator('.person', { hasText: 'Snow' }).click();
   expect((await h.locator('.detail').innerText()).includes('Legendary T6, ★★★'), 'the gear is missing in the details');
-  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 576; }), 'the gear pictures are missing in the roster');
+  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear-looks.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 768; }), 'the gear pictures are missing in the roster');
   const row = who => h.locator('#grid tr[data-id]', { hasText: who });
   const line = await row('Snow').innerText();
   expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);
-  expect(/Infantry\s+FC9\s+T10, Lancer\s+FC8\s+T9/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
+  expect(/Infantry\s+FC9\s+T10\s+–\s+Lancer\s+FC8\s+T9\s+–\s+Marksman\s+Not entered yet/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
   expect(/Missing: Chief Profile, Troops$/.test((await row('Ember').innerText()).trim()), 'the roster does not say that nothing was entered');
   await picture(b.page, h, 'live-roster');
   await h.locator('.detail [data-act="check"]').click();
-  await h.waitForSelector('.pill.ok');
+  await h.waitForSelector('#popup .pill.ok');
+  await h.click('#popup .modal-close');
   await h.locator('.person', { hasText: 'Ember' }).click();
   await h.click('[data-v="role"]');
   await h.locator('[data-role]').selectOption('rep');
@@ -802,6 +1283,7 @@ async function live(browser, backend) {
   await h.click('[data-v="pin"]');
   await h.locator('.btn', { hasText: 'Reset the PIN' }).click();
   const pin = (await h.locator('.pin').innerText()).trim();
+  await h.click('#popup .modal-close');
   await go(h, 'plan');
   await h.locator('[data-put="lead"]').first().selectOption('0');
   await h.locator('[data-act="savePlan"]').click();
@@ -885,6 +1367,7 @@ async function live(browser, backend) {
   await go(h, 'account');
   expect(!await h.locator('input[type="password"]').count(), 'a PIN box is on the Account page before anybody asked for it');
   await go(h, 'roster');
+  await rechecks(b, backend);
   await twoAdmins(b, backend);
   await reloads(b);
   await b.context.close();
@@ -962,6 +1445,158 @@ async function reloads(o) {
   expect(await f.evaluate(() => !localStorage.getItem('svs-tracker-session') && !localStorage.getItem('svs-tracker-seen')), 'an ended sign-in leaves something behind');
 }
 
+/* Who came: the battle starts, two admins mark, the connection fails, the Sheet's script is an old one, and who may see it */
+async function came(browser) {
+  const DAY = '2027-01-02';
+  const T = t => Date.parse(`${DAY}T${t}Z`);
+  const backend = fake.create();
+  const service = await fake.serve(backend, 0);
+  const before = backendUrl;
+  backendUrl = `http://localhost:${service.address().port}/`;
+  backend.clock.now = T('11:50:00');
+  const PIN = '481516';
+  const token = {};
+  const add = (id, name, tag, slots, answer = 'yes') => {
+    token[name] = backend.call({ action: 'register', id, name, tag, rank: 'R3', pin: PIN }).token;
+    if (slots !== undefined) backend.call({ action: 'saveBattle', token: token[name], date: DAY, answer, slots });
+  };
+  add('100001', 'Boss', 'AAA', '1111111111'); add('100002', 'Second', 'AAA'); add('100003', 'Rep', 'BBB', '1111100000'); add('100004', 'Planner', 'BBB', '0000000000', 'no');
+  ['Ember', 'Rook', 'Wren'].forEach((n, i) => add(`10001${i}`, n, 'AAA', '1111111111')); add('100020', '<i>Lark</i>', 'BBB', '0000011111'); add('100021', 'Flint', 'BBB', '0000000000', 'unsure'); add('100022', 'Onyx', 'BBB');
+  backend.admin('100001');
+  [['100002', 'admin'], ['100003', 'rep'], ['100004', 'planner']].forEach(([id, role]) => backend.call({ action: 'setRole', token: token.Boss, id, role, roleTag: 'BBB' }));
+  const sheet = () => Object.fromEntries(backend.call({ action: 'list', token: token.Boss }).seen.map(s => [backend.box.find_(s.id).m.name, s.seen]));
+  const second = (id, was, to) => backend.call({ action: 'mark', token: token.Second, date: DAY, marks: [{ id, was, to }] });
+  const enter = async (size, id) => {
+    const o = await open(browser, size, true, 'en', false, T('11:59:50'));
+    await o.f.locator('[data-bind="id"]').fill(id);
+    await o.f.locator('[data-bind="pin"]').fill(PIN);
+    await o.f.locator('main .btn.main').click();
+    await o.f.waitForSelector('.slot');
+    await go(o.f, 'history');
+    return o;
+  };
+  const flat = v => JSON.stringify(Array.isArray(v) || typeof v !== 'object' ? v : Object.entries(v).sort());
+  const same = (got, want, what) => expect(flat(got) === flat(want), `came: ${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`);
+  const o = await enter('phone', '100001');
+  const { f, page, context } = o;
+  const box = name => f.locator('.cm', { hasText: name });
+  const text = sel => f.locator(sel).innerText().then(t => t.replace(/\s+/g, ' ').trim());
+  const says = (sel, t) => f.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some(e => e.innerText.replace(/\s+/g, ' ').includes(w)), [sel, t]);
+  const saved = async () => { await f.waitForFunction(() => !window.Tracker.unsaved()); await says('#csay', 'Saved ✓'); };
+  /* Before the battle */
+  await says('.bt', 'The battle has not started.');
+  expect(!await f.locator('.bts, [data-act="cGo"]').count(), 'came: numbers or marking before the battle');
+  await f.click('[data-act="cTab"][data-v="mark"]');
+  await says('.note', 'Marking opens when the battle of 2 Jan 2027 starts:');
+  await says('.note', 'Game Time: UTC 12:00');
+  await says('.note', 'Your Time: Sat 8:00 PM');
+  expect(await f.locator('.cm button:not([disabled])').count() === 0, 'came: a player can be marked before the battle');
+  await sound(f, 'came, before the battle'); await clocks(f, 'came, before the battle');
+  await picture(page, f, 'came-before');
+  /* It opens by itself */
+  backend.clock.now = T('12:00:10');
+  await page.clock.fastForward(20000);
+  await f.waitForSelector('.cm-yes:not([disabled])');
+  same(await f.locator('.cm b').allInnerTexts(), ['Boss', 'Ember', 'Rook', 'Wren', 'Second', '<i>Lark</i>', 'Rep', 'Flint', 'Onyx', 'Planner'], 'the order');
+  await box('Ember').locator('.cm-yes').click();
+  await saved();
+  same(sheet(), { Ember: 'yes' }, 'one mark');
+  /* The second admin's marks come with the next save, and theirs count when they were faster */
+  second('100011', '', 'no'); second('100012', '', 'yes');
+  await box('Lark').locator('.cm-yes').click();
+  await saved();
+  await says('.cm.no', 'not seen, says Second');
+  await box('Wren').locator('.cm-yes').click(); // meant to mark, in the moment Second's mark came up: does nothing
+  expect(await box('Wren').evaluate(e => e.classList.contains('yes')), 'came: a tap took back what another admin had just marked');
+  await page.clock.runFor(1500);
+  await box('Wren').locator('.cm-yes').click(); // now on purpose
+  await saved();
+  same(sheet(), { Ember: 'yes', Rook: 'no', '<i>Lark</i>': 'yes' }, 'marks of two admins');
+  second('100021', '', 'no');
+  await box('Flint').locator('.cm-yes').click();
+  await says('#csay', 'Another admin was faster, so yours was not saved: Flint is not seen, says Second.');
+  expect(await box('Flint').evaluate(e => e.classList.contains('no')) && sheet().Flint === 'no', 'came: the faster admin lost their mark');
+  await sound(f, 'came, a clash');
+  /* No connection */
+  let down = true;
+  let old = false;
+  const where = url => url.href.startsWith(backendUrl);
+  await context.route(where, async r => {
+    if (down && /"mark"/.test(r.request().postData() || '')) return r.abort();
+    if (!old) return r.continue();
+    const res = await r.fetch();
+    return r.fulfill({ response: res, body: (await res.text()).replace(/"seen":\[[^\]]*\],/, '') });
+  });
+  await box('Onyx').locator('.cm-yes').click();
+  await page.clock.runFor(30000);
+  await says('#csay', 'Not saved yet');
+  expect(await box('Onyx').evaluate(e => e.classList.contains('late')) && await f.evaluate(() => window.Tracker.unsaved()), 'came: a mark that is not saved got lost');
+  await sound(f, 'came, no connection');
+  await picture(page, f, 'came-offline');
+  down = false;
+  await f.click('[data-act="cAgain"]');
+  await saved();
+  expect(sheet().Onyx === 'yes', 'came: trying again did not save');
+  /* All that are left, and back. Rows stay where they are while somebody marks. */
+  await f.click('[data-act="cShow"][data-v="todo"]');
+  same(await f.locator('.cm b').allInnerTexts(), ['Boss', 'Wren', 'Second', 'Rep', 'Planner'], 'not marked');
+  await box('Boss').locator('.cm-yes').click();
+  await saved();
+  expect(await f.locator('.cm').count() === 5, 'came: a marked row jumped away');
+  await f.click('[data-act="cMany"][data-v="no"]');
+  await saved();
+  same(sheet(), { Ember: 'yes', Rook: 'no', '<i>Lark</i>': 'yes', Flint: 'no', Onyx: 'yes', Boss: 'yes', Wren: 'no', Second: 'no', Rep: 'no', Planner: 'no' }, 'all that were left');
+  second('100012', 'no', 'yes');
+  await box('Rep').locator('.cm-yes').click(); // brings Second's change along
+  await saved();
+  await f.click('[data-act="cUndo"]'); await saved();
+  await f.click('[data-act="cUndo"]');
+  await f.waitForFunction(() => !window.Tracker.unsaved());
+  same(sheet(), { Ember: 'yes', Rook: 'no', '<i>Lark</i>': 'yes', Flint: 'no', Onyx: 'yes', Boss: 'yes', Wren: 'yes' }, 'undone, but not what another admin chose since');
+  await f.fill('[data-cfind]', 'rook');
+  expect(await f.locator('.cm').count() === 0, 'came: search and filter do not work together');
+  await f.click('[data-act="cAll"]');
+  await f.fill('[data-cfind]', 'rook');
+  same(await f.locator('.cm b').allInnerTexts(), ['Rook'], 'search');
+  expect(await f.evaluate(() => document.activeElement.matches('[data-cfind]')), 'came: the search box loses the keyboard');
+  await f.fill('[data-cfind]', '');
+  await picture(page, f, 'came-marking');
+  /* History keeps what players said and what admins saw apart */
+  await f.click('[data-act="cTab"][data-v="past"]');
+  same(await f.locator('.btn-n').allInnerTexts().then(l => l.map(t => +t.match(/\d+/)[0])), [4, 1, 1, 1], 'the four numbers');
+  await f.click('.btn-n.gone');
+  same(await text('.who'), 'AAA Rook', 'said yes, not seen');
+  await f.click('.btn-n.extra');
+  same(await text('.who'), 'BBB Onyx', 'came without saying so');
+  await says('.card', 'This needs at least two battles with marks. So far there is one.');
+  await sound(f, 'came, history'); await clocks(f, 'came, history');
+  await picture(page, f, 'came-history');
+  /* A removed player */
+  backend.call({ action: 'remove', token: token.Second, id: '100011' });
+  await f.click('[data-act="reload"]');
+  await f.waitForFunction(() => document.querySelector('.btn-n.gone b').textContent === '0');
+  /* The script from before the marks: said plainly, and only what players said is shown */
+  old = true;
+  await f.click('[data-act="reload"]');
+  await says('.note', 'still runs an older version');
+  await says('.bt', 'Nobody has marked who came, so this is only what players said.');
+  await f.click('[data-act="cTab"][data-v="mark"]');
+  expect(await f.locator('.cm').count() > 0 && await f.locator('.cm button:not([disabled])').count() === 0, 'came: an older script is offered marks it cannot save');
+  await sound(f, 'came, an older script');
+  await context.close();
+  /* Representatives and planners see the numbers, nobody else marks, and members have no History at all */
+  for (const [id, want] of [['100003', [1, 0, 1, 1]], ['100004', [4, 0, 1, 1]]]) {
+    const p = await enter('small', id);
+    await p.f.waitForSelector('.btn-n');
+    same(await p.f.locator('.btn-n').allInnerTexts().then(l => l.map(t => +t.match(/\d+/)[0])), want, `the numbers of ${id}`);
+    expect(!await p.f.locator('[data-act="cTab"], [data-act="cGo"], .cm').count(), `came: ${id} can mark`);
+    await sound(p.f, `came, ${id}`);
+    await p.context.close();
+  }
+  backendUrl = before;
+  service.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   await new Promise(done => server.listen(0, done));
@@ -970,9 +1605,15 @@ async function reloads(o) {
   backendUrl = `http://localhost:${service.address().port}/`;
   const browser = await chromium.launch();
   const part = name => !process.argv[3] || process.argv[3] === name;
-  await Promise.all([...(part('demo') ? Object.keys(SIZES) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
+  await Promise.all([...(part('demo') ? Object.keys(SIZES).filter(s => !process.argv[4] || process.argv[4] === s) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
+  if (part('came')) await came(browser).catch(e => problems.push(`came: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
   if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
   if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
+  if (part('admin')) for (const size of ['phone', 'small', 'computer'].filter(z => !process.argv[4] || process.argv[4] === z)) {
+    await admin(browser, size, 'en').catch(e => problems.push(`${size}, en: stopped, ${e.message}`));
+    const rest = LANGS.filter(l => l !== 'en' && (!process.argv[5] || process.argv[5].split(',').includes(l)));
+    for (let i = 0; i < rest.length; i += 4) await Promise.all(rest.slice(i, i + 4).map(l => admin(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
+  }
   await browser.close();
   server.close();
   service.close();

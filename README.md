@@ -11,10 +11,12 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | File | What it does |
 |---|---|
 | `index.html`, `style.css`, `app.js` | The page |
-| `i18n.js`, `lang/` | 12 languages for the member pages. The key of each text is its English text. No native speaker has checked them |
+| `i18n.js`, `lang/` | 12 languages for all pages, the admin pages included. The key of each text is its English text. Texts with a number hold their forms, split by a bar (`P` in `i18n.js`). No native speaker has checked them. In English in every language: what is stored, copied or exported, the Assignment names, player names, Helios and Exalted. The state sheet's own words stand small beside their translation |
 | `shared.js`, `shared.css`, `guests.js` | Header, language window, turtle and mascots, copied from the Event Guide by `tools/sync_from_guide.js`. Edit only `guests.js` |
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
+| `came.js` | History, and the list where State Admins mark who came |
+| `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
 | `demo.js` | Made-up players for the demo |
 | `config.js` | Address of the backend |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
@@ -22,15 +24,58 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 
 ## Roster
 
-One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear and the check.
+One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear with the three charm levels beside each piece, and the check.
 
 - **Assignment** changes in its cell and saves by itself. Choices are the groups of the Rally Plan, as joiner or as lead, or any own words. It is the same data as the Rally Plan, so both always agree. Own words are kept beside it (`texts`).
+- **A player's details** open in a pop-up, from the name or from the check. A note that was begun under "Ask to fix" stays until it is sent or cancelled. In the Google Site a pop-up goes by our frame and not by the screen, and a phone's keyboard covers its lower half without telling us, so what is typed in moves to the top of the pop-up (`popup.js`).
+- **On a touch screen** an Assignment opens as a pop-up too, with a button for each choice. The keyboard comes only for own words. With a mouse or a keyboard it stays the list in the cell.
 - **Two admins at once:** every change says what the cell held before. If the Sheet holds something else by then, that one change is refused and the page says what is there now.
 - **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
 - **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.
-- Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). What is copied stays "FC9 T11", as in the state's sheet.
-- Players can add how many troops they have. The numbers are optional and seen only by the player, their representative, state planners and admins. In the Roster, "Troop numbers" shows them under each troop, and a player's details list the troops of other tiers too.
+- Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). Wherever the page names one of these two tiers, its name stands with it (`tier` in `app.js`). What is copied or saved stays "FC9 T11", as in the state's sheet. Both ways can be typed or pasted.
+- Players can add every tier they have, with its number. The numbers are seen only by the player, their representative, state planners and admins. With one tier of a type the number is optional; with several, each needs one. In the Roster, "Troop numbers" shows the number of the tier that counts.
 - Representatives see only their own alliance, and no Assignments.
+
+### The tier that counts
+
+A player often has several tiers of one troop type. **For each type, the highest tier with at least 100,000 troops counts** (JP, 27 December 2026). A joiner sends 140,000 to 200,000 troops into a rally, so that group carries most of it.
+
+| Infantry | Counts |
+|---|---|
+| 5,000 at T11, 1,000,000 at T10 | T10 |
+| 100,000 at T11, 1,000,000 at T10 | T11 |
+| 60,000 at T11, 80,000 at T10 (none has 100,000) | T10, the largest group. With equal numbers, the higher tier |
+| 50,000 at T10, 1,000,000 at T6 | T10. T1 to T6 don't count beside T7 or higher |
+
+
+- `deciding` in `core.js` is the rule, and `mainTroop` works it out from what is saved, for every page: the Roster with its colors, sorting, filter and copy, the State Sheet, Insights, the suggestions and the Rally Plan. Nothing saved is rewritten for it.
+- In the Roster cell, troops above that tier stand small under it: "+5K T11 (Helios)" is somebody who is still promoting. The details list every tier with its number and mark the one that counts.
+- With one tier, or no numbers, the entered troop counts, as before. Where a missing number leaves it open (only possible in older records), the troop entered as the main one counts until the player completes it.
+- A record keeps one troop of each type in `troops.inf`, `lan` and `mrk`, and the others in `troops.more`. Records from before v26 have the highest tier in front, newer ones the tier that counted when they were saved (`packTroops`). That way it also shows to representatives of other alliances, who don't get the numbers. For older records these still see the highest tier.
+- Saving the same troops again keeps their places in the record, so no check is lost by it.
+
+### My profile
+
+The Account page, which the name badge in the header opens, shows players what is saved about them: city power, Furnace, the six pieces with their charm levels, all troops with the tier that counts, and what is still missing (`profile` in `app.js`). It is for looking only; "Change" leads to Chief Profile and Troops. The table of troops is the one from the Roster's pop-up (`army`).
+
+### First and later checks
+
+The Sheet remembers what was verified last (`verified` in a player's record), so after a change only the new part needs a check.
+
+| Status | Means |
+|---|---|
+| Not checked | Nobody has verified this player, as far as the Sheet remembers |
+| Changed, check again | Verified once, and something is new since. The pop-up shows the new values beside the verified ones, and folds away the rest |
+| To fix | Somebody asked the player to fix something, and they have not saved since |
+| Verified | All details are as they were verified |
+
+- Alliance, rank, name, Chief Profile and troops count, the numbers of troops too. The battle time and the way something was entered don't.
+- **Back to the verified values:** the player is verified again by itself, with the first check's name and date, and the Log says so. Nothing is new then. The same goes for saving again without a change. Only when somebody asked for a fix since, a person has to look, and the request stays in view.
+- **Take back** goes one step back: to the check before, or to Not checked.
+- "Only verified players" on the State Sheet leaves out those who changed something.
+- Checks from before 27 December 2026: a player who was verified then stays verified, and that becomes the remembered state at their next change. One whose check was already cleared stays Not checked.
+- With an older script in the Sheet the page shows Not checked, Verified and To fix as before.
+- The rules are in `core.js` and `backend/Code.gs`, twice. `tools/check_backend.js` compares them.
 
 ### Availability
 
@@ -47,6 +92,15 @@ The word comes from the half hours a player saved, in the words of the state she
 
 An admin can choose another word. It is saved for everyone, marked with ✎, and ends when the player changes their times.
 
+## Times
+
+Where the game's time and the player's own stand together, each has its own line:
+
+- Game Time: UTC 12:00 - 17:00
+- Your Time: Sat 8:00 PM - Sun 1:00 AM
+
+`when` in `app.js` makes this list, and the switch in the header decides which line comes first. Choices, tables, chart axes and the Rally Plan's warnings show only the clock of the switch. The half-hour buttons have both lines without the bullets.
+
 ## Rally Plan
 
 The State Admins decide who leads and who joins, and tell the players. The tracker only helps: it lists every registered player, and anyone can be picked.
@@ -55,6 +109,18 @@ The State Admins decide who leads and who joins, and tell the players. The track
 - Players with something missing are listed after the ranked ones, with what is missing.
 - 14 joiners per rally comes from a player guide whose author looked it up in the game (wosunraveled.com). It needs all Rally Expansion research. "Four joiner skills count" comes from player guides too (wosunraveled.com, wosformations.com).
 - Members had a Rally page until 27 December 2026. Its code is still there, switched off (`RALLY_PAGE` in `app.js`).
+
+## History and who really came
+
+The answers say who meant to come. Who was there, a State Admin marks by hand: **History > Mark who came**.
+
+- **Marks:** seen, not seen, or nothing. Nothing means that nobody looked, and never counts as away. How long somebody was there isn't asked.
+- **When:** from 12:00 UTC on the day of the battle, and later for any battle in the tracker. The script checks this, and the role, itself.
+- **Who marks:** admins only. State planners, and representatives for the players they can see, see the marks in History. Members don't.
+- **Two admins at once:** every mark says what the page showed before. If the Sheet holds something else by then, that one mark is left out and the page says what is there. Every save brings along what the others have marked. A tap in the moment another admin's mark appears does nothing, so it can't take that mark back.
+- **Undo** and "mark all of them" never change what another admin has marked.
+- **History** shows four numbers for each battle: said they'd come and seen, said they'd come but not seen, came without saying so, said they'd come but not marked. A battle without marks shows only what players said, and says so. **Always there** needs two battles with marks, and means seen in every one of them.
+- Marks are kept in the tab `Who came`, with who marked and when. A removed player's marks go too. The marks of a row added by hand move to the player when they register, unless they have a mark of their own.
 
 ## Before publishing a change
 
@@ -72,9 +138,9 @@ The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17
 ```
 node tools/check_core.js
 node tools/check_backend.js
-node tools/check_languages.js
+node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
-node tools/check_page.js [folder for screenshots] [live | demo | guests | languages]
+node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin]
 ```
 
 The last two need Playwright. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.

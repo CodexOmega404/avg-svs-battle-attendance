@@ -2,11 +2,12 @@
 (function () {
   'use strict';
   const C = window.Core;
+  const { T, K, say: serverSays, locale } = window.I18N;
   const LIVE = !!window.SVS_BACKEND;
   const KEY = 'svs-tracker-session';
   const $ = id => document.getElementById(id);
   const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const TROOPS = [['inf', 'Infantry'], ['lan', 'Lancer'], ['mrk', 'Marksman']];
+  const TROOPS = [['inf', K`Infantry`], ['lan', K`Lancer`], ['mrk', K`Marksman`]];
   const RANKS = ['R5', 'R4', 'R3', 'R2', 'R1'];
   const FLEX = ['First Half/Middle', 'Middle/Second Half', 'On and off', 'First Half', 'Second Half', 'Unsure'];
 
@@ -34,7 +35,7 @@
         last = out;
       } catch (e) {
         if (e.code) throw e;
-        last = { code: 'offline', error: 'The tracker could not be reached. Check your connection and try again. Nothing on this page is lost.' };
+        last = { code: 'offline', error: K`The tracker could not be reached. Check your connection and try again. Nothing on this page is lost.` };
       }
     }
     return check(last);
@@ -42,7 +43,7 @@
   function check(out) {
     if (out.ok) return out;
     if (out.code === 'signin' && S.token) leave();
-    throw Object.assign(new Error(out.error || 'Something went wrong.'), { code: out.code });
+    throw Object.assign(new Error((out.error || 'Something went wrong.').replace('such as AVG', 'such as ABC')), { code: out.code });
   }
   function keep(token) {
     S.token = token || '';
@@ -66,42 +67,89 @@
     let ok = true;
     try { const text = await job(); S.msg = good || text ? { good: true, text: good || text } : null; } catch (e) {
       if (!e.code) console.error(e);
-      S.msg = { text: e.message };
+      S.msg = { text: serverSays(e.message) };
       ok = false;
     }
     S.busy = false;
     draw();
     const m = $('msg');
-    if (m && (m.getBoundingClientRect().top < 0 || m.getBoundingClientRect().bottom > window.innerHeight)) m.scrollIntoView({ block: 'center' });
+    if (m) show(m);
     return ok;
   }
 
+  /* Scrolls our own window only. scrollIntoView would also move the Google Site around us. */
+  function show(el) {
+    const box = el.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) window.scrollTo({ top: window.scrollY + box.top - window.innerHeight / 3 });
+  }
+
   /* ---------- Dates ---------- */
-  const longDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const longDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const moment = (d, i) => new Date(Date.parse(`${d}T12:00:00Z`) + i * 18e5);
+  /* The header's switch: UTC, the game's time, or the visitor's own. What is saved, exported or copied stays in UTC. */
+  const ZONE_KEY = 'svs_tracker_time';
+  try { S.local = localStorage.getItem(ZONE_KEY) === 'local'; } catch (e) { /* the browser blocks it */ }
+  function offset() {
+    try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'shortOffset' }).formatToParts(Date.now()).find(p => p.type === 'timeZoneName').value; } catch (e) { return new Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }
+  }
+  const zone = () => (S.local ? offset() : 'UTC');
+  const localeHere = () => (document.documentElement.lang === 'en' ? [] : locale());
+  const dayHere = (i, d = S.data.battle) => moment(d, i).toDateString();
+  const twoDays = d => dayHere(0, d) !== dayHere(10, d);
+  /* From one half hour's start to another's: "12:00-17:00", or "Sat 8:00 PM-Sun 1:00 AM" where the battle passes midnight */
+  function range(a, b, d = S.data.battle) {
+    if (!S.local) return `${C.clock(a)}-${C.clock(b)}`;
+    if (dayHere(a, d) === dayHere(b, d)) return sameDay(a, b, d, twoDays(d));
+    return `${local(d, a, true)}-${local(d, b, true)}`;
+  }
+  /* "8:00-8:30 PM" */
+  function sameDay(a, b, d, day) {
+    try {
+      const text = new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? undefined : locale(), { hour: 'numeric', minute: '2-digit' }).formatRange(moment(d, a), moment(d, b));
+      return (day ? `${moment(d, a).toLocaleDateString(localeHere(), { weekday: 'short' })} ` : '') + text.replace(/\s*[–—-]\s*/, '-').replace(/[\u2009\u202f]/g, ' ');
+    } catch (e) { return `${local(d, a, day)}-${local(d, b)}`; }
+  }
+  const spansHere = slots => C.spans(slots, (a, b) => range(a, b));
+  const slotHere = i => range(i, i + 1);
+  /* Short, for charts and the tops of tables: 24 hours */
+  const hourHere = i => (S.local ? moment(S.data.battle, i).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : C.clock(i));
+  const dayMark = i => (S.local && twoDays(S.data.battle) && (!i || dayHere(i) !== dayHere(i - 1)) ? moment(S.data.battle, i).toLocaleDateString(localeHere(), { weekday: 'short' }) : '');
+  const hourHead = i => `<th class="n">${S.local && twoDays(S.data.battle) ? `<small>${dayMark(i) || '&nbsp;'}</small><br>` : ''}${hourHere(i)}</th>`;
+  const zoneNote = () => (S.local ? `<p class="muted">Times are yours (${esc(zone())}): the battle runs ${esc(range(0, 10))}.</p>` : '');
+  const dateHere = i => moment(S.data.battle, i).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function local(d, i, day) {
     const opt = { hour: 'numeric', minute: '2-digit' };
     if (day) opt.weekday = 'short';
-    return moment(d, i).toLocaleString([], opt);
+    return moment(d, i).toLocaleString(localeHere(), opt);
   }
   function countdown(d) {
     const left = moment(d, 0) - Date.now();
-    if (left <= 0) return 'The battle has started.';
+    if (left <= 0) return T`The battle has started.`;
     const h = Math.floor(left / 36e5);
-    return h >= 48 ? `Starts in ${Math.floor(h / 24)} days.` : `Starts in ${h} h ${Math.floor(left / 6e4) % 60} min.`;
+    return h >= 48 ? T`Days to go: ${Math.floor(h / 24)}.` : T`Starts in ${h} h ${Math.floor(left / 6e4) % 60} min.`;
   }
 
   /* ---------- Small pieces ---------- */
+  /* Words that come from core.js or the Sheet, listed here so that the language files hold them */
+  const MORE_WORDS = [K`Coat`, K`Pants`, K`Helm`, K`Watch`, K`Ring`, K`Cane`, K`Uncommon`, K`Rare`, K`Epic`, K`Mythic`, K`Legendary`,
+    K`Many people are saving right now. Please try again in a moment.`, K`Registration is closed right now. Please ask your alliance representative.`,
+    K`This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.`, K`The tracker is full. Please tell an admin.`,
+    K`The registration code is wrong. You find it in your alliance chat, or ask your alliance representative.`, K`The Account ID or the PIN is wrong.`, K`The long code is wrong.`, K`The long code has 16 digits.`, K`Too many wrong PINs. Try again in {0} minutes, or ask your alliance representative to reset your PIN.`,
+    K`The battle date has changed to {0}. Please reload the page and choose again.`, K`Choose at least one time.`, K`Your current PIN or long code is wrong.`,
+    K`The alliance tag has 3 letters or numbers, such as ABC.`, K`Please enter your in-game chief name.`, K`Please choose your alliance rank, R1 to R5.`,
+    K`The Account ID is the number after "ID:" on your Chief Profile.`, K`The PIN has 6 digits.`, K`This PIN is too easy to guess. Please choose another one.`,
+    K`Please sign in again.`, K`Please choose your own PIN first.`, K`Something went wrong on the server. Nothing was saved.`,
+    K`SvS Battle Attendance`, K`State 2931`, K`Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.`];
+  const gearLabel = id => { const g = C.gearOf(id); return `${T(MORE_WORDS.find(w => w.toLowerCase() === g.q))}${g.t ? ` T${g.t}` : ''}, ${g.star} ★`; };
   const btn = (act, text, more = '', cls = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${S.busy ? 'disabled' : ''} ${more}>${text}</button>`;
-  const T = (text, ...parts) => text.reduce((all, piece, i) => all + parts[i - 1] + piece); // the page's languages come here next
   const seg = (act, now, list, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === now}">${t}</button>`).join('')}</div>`;
   const options = (list, now, none) => (none === undefined ? '' : `<option value="">${none}</option>`) + list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(now) ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
   const get = path => path.split('.').reduce((o, k) => (o ? o[k] : undefined), S.form);
   const input = (path, label, more = '', small = '') => `<label class="f">${label}<input data-bind="${path}" value="${esc(get(path))}" class="${S.read.has(path) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
   const select = (path, list, none, aria, cls = '') => `<select data-bind="${path}" aria-label="${esc(aria)}" class="${cls} ${S.read.has(path) ? 'read' : ''}">${options(list, get(path), none)}</select>`;
   const message = () => (S.msg ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
-  const strip = slots => `<span class="strip" role="img" aria-label="${esc(C.spans(slots) || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
+  const strip = slots => `<span class="strip" role="img" aria-label="${esc(spansHere(slots) || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
   const checkPill = m => (m.check ? (m.check.result === 'ok' ? '<span class="pill ok">✓ Verified</span>' : '<span class="pill fix">To fix</span>') : '<span class="pill">Not checked</span>');
   const answerFor = date => S.data.battles.find(b => b.date === date);
 
@@ -110,64 +158,80 @@
   /* ---------- The whole page ---------- */
   function draw() {
     const d = S.data;
-    $('headRight').innerHTML = d ? `<span>[${esc(d.me.tag)}] ${esc(d.me.name)}</span>` : '';
+    $('who').textContent = d ? `[${d.me.tag}] ${d.me.name}` : '';
     const staff = d && !d.me.mustChange && d.me.role;
-    const tabs = [['time', 'Battle Time'], ['chief', 'Chief Profile'], ['troops', 'Troops'], ['rally', 'Rally'], ['account', 'Account']];
+    const tabs = [['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ['rally', T`Rally`], ['account', T`Account`]];
     const more = staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet']].concat(planner() ? [['plan', 'Rally Plan']] : [], d.me.role === 'admin' ? [['settings', 'Settings']] : []) : [];
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = d && !d.me.mustChange && !S.made ? tabs.map(tab).join('') + (more.length ? `<hr>${more.map(tab).join('')}` : '') : '';
     const page = !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
+    /* Only the member pages are translated so far */
+    const own = !d || S.made || d.me.mustChange || ['time', 'chief', 'troops', 'rally', 'account'].includes(S.view);
+    const rtl = document.documentElement.dir === 'rtl';
+    $('main').lang = own ? document.documentElement.lang : 'en';
+    $('main').dir = own && rtl ? 'rtl' : 'ltr';
+    const cards = [...$('main').querySelectorAll('.card')];
     $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + page();
+    if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */
     const same = spot.bind ? `[data-bind="${CSS.escape(spot.bind)}"]` : spot.act ? `[data-act="${CSS.escape(spot.act)}"]${spot.v !== undefined ? `[data-v="${CSS.escape(spot.v)}"]` : ''}${spot.id !== undefined ? `[data-id="${CSS.escape(spot.id)}"]` : ''}` : '';
     const again = same && document.querySelector(same);
     if (again) again.focus({ preventScroll: true });
     $('tip').hidden = true;
+    if (window.Guests) window.Guests.offerUpdate();
   }
 
   /* ---------- Sign in and register ---------- */
   function door() {
     const f = S.form;
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
-    const idHelp = 'In the game, tap your avatar at the top left. The number after "ID:" is your Account ID, and the icon beside it copies it.';
     const fresh = S.door === 'new';
     const long = !fresh && S.long;
     return `${demoRow}<div class="card">
-      <h2>${fresh ? 'Register for the SvS battle' : 'Sign in'}</h2>
-      ${seg('door', S.door, [['in', 'I am registered'], ['new', 'First time here']], 'Sign in or register')}
-      <form data-form="${fresh ? 'register' : 'login'}" class="card" style="border:0;padding:0" novalidate>
-        ${fresh ? `<p class="muted">Takes about a minute.</p>
-        <div class="row"><label class="btn">Fill in from my Chief Profile screenshot<input type="file" accept="image/*" data-files="door" hidden></label>${btn('paste', 'Paste a copied screenshot', 'data-v="door"')}<span class="muted" id="reading" role="status">${esc(f.reading || 'Optional. It is read on your device and not sent.')}</span></div>${pasteSpot()}` : ''}
+      <h2>${fresh ? T`Register for the SvS battle` : T`Sign in`}</h2>
+      ${seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
+      <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
+        ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
+        ${dropBox('door', f.got ? `<img src="${f.got.url}" alt="">` : `<img src="images/sample-profile.webp" alt="${T`1. Your Chief Profile`}">`, T`Fill this in for me`, f.got ? `${f.got.filled.length ? `<b>✓ ${T`Filled in: ${f.got.filled.map(k => T(FOUND[k])).join(', ')}.`}</b> ` : ''}${f.got.missing.length ? T`Not found, please type: ${f.got.missing.map(k => T(FOUND[k])).join(', ')}.` : ''}` : T`Take a screenshot of your Chief Profile. Your Account ID, name and tag are filled in below.`, f.reading, f.got ? T`Choose another screenshot` : T`Choose a screenshot`)}
+        <div class="or"><span>${T`Or type it in yourself`}</span></div>` : ''}
         <div class="fields">
-          ${long ? input('key', 'Your long code', 'inputmode="numeric" autocomplete="off" maxlength="24" required', '16 digits')
-    : input('id', 'Account ID', 'inputmode="numeric" autocomplete="username" maxlength="14" required', idHelp)}
-          ${fresh ? `${input('name', 'In-game chief name', 'maxlength="60" autocomplete="off" required', 'Exactly as in the game. You can copy and paste it.')}
-          ${input('tag', 'Alliance tag', 'maxlength="3" autocomplete="off" autocapitalize="characters" required', 'The 3 letters before your name, such as AVG.')}
-          <label class="f">Alliance rank${select('rank', RANKS, 'Choose', 'Alliance rank')}</label>` : ''}
-          ${fresh ? input('code', 'Registration code', 'maxlength="12" autocomplete="off" autocapitalize="characters"', 'Shared in your alliance chat. Leave it empty if there is none.') : ''}
+          ${long ? input('key', T`Your long code`, 'inputmode="numeric" autocomplete="off" maxlength="24" required', T`16 digits`)
+    : input('id', T`Account ID`, 'inputmode="numeric" autocomplete="username" maxlength="14" required')}
+          ${long ? '' : findId()}
+          ${fresh ? `${input('name', T`In-game chief name`, 'maxlength="60" autocomplete="off" required', T`Exactly as in the game. You can copy and paste it.`)}
+          ${input('tag', T`Alliance tag`, 'data-caps maxlength="3" autocomplete="off" autocapitalize="characters" required', T`The 3 letters before your name, such as ABC.`)}
+          <label class="f">${T`Alliance rank`}${select('rank', RANKS, T`Choose`, T`Alliance rank`)}</label>` : ''}
+          ${fresh && S.needCode ? input('code', T`Registration code`, 'data-caps maxlength="12" autocomplete="off" autocapitalize="characters"', T`You find it in your alliance chat.`) : ''}
           ${fresh || long ? '' : input('pin', 'PIN', `${pinFields} autocomplete="current-password"`)}
         </div>
         ${fresh ? how() : ''}
-        ${message()}
-        <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : fresh ? 'Register' : 'Sign in'}</button>
-        ${fresh ? '' : `${btn('long', long ? 'Use Account ID and PIN' : 'Use a long code', `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">Lost it? Your alliance representative can reset it.</span>`}</div>
-        ${fresh ? '<p class="muted">What you enter is kept in a private Google Sheet for planning the SvS battle. Your alliance\'s representatives and the state admins can see it. You can delete it at any time under Account.</p>' : ''}
+        ${message()}${forgetsNote()}
+        <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${S.busy ? T`One moment…` : fresh ? T`Register` : T`Sign in`}</button>
+        ${fresh ? '' : `${btn('long', long ? T`Use Account ID and PIN` : T`Use a long code`, `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">${T`Lost it? Your alliance representative can reset it.`}</span>`}</div>
+        ${fresh ? `<p class="muted">${T`What you enter is kept in a private Google Sheet for planning the SvS battle. Your alliance's representatives and the state admins can see it. You can delete it at any time under Account.`}</p>` : ''}
       </form></div>`;
   }
   const forms = {
     login: () => work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }),
     register: () => {
       const f = S.form;
-      withSecret('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, code: f.code }, () => 'You are registered. Now choose when you can fight.');
+      withSecret('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, code: f.code }, () => T`You are registered. Now choose when you can fight.`);
     },
-    account: () => work(async () => { const f = S.form; enter(await ask('saveAccount', { name: f.name, tag: String(f.tag).trim(), rank: f.rank })); }, 'Saved.'),
+    account: () => work(async () => { const f = S.form; enter(await ask('saveAccount', { name: f.name, tag: String(f.tag).trim(), rank: f.rank })); }, T`Saved.`),
     pin: () => {
       const f = S.form;
-      withSecret('changePin', { id: S.data.me.id, old: f.old }, () => 'Changed. Other devices are signed out.');
+      withSecret('changePin', { id: S.data.me.id, old: f.old }, () => T`Changed. Other devices are signed out.`);
     }
   };
   const clean = v => String(v || '').replace(/^\s*ID\s*:?/i, '').replace(/\s/g, '');
+  /* Inside another site, such as the Google Site, every browser on an iPhone, Safari and Brave drop what we keep when they
+     close (webkit.org/tracking-prevention). Others keep the sign-in, unless they are set to block it. */
+  const forgets = (() => {
+    try { localStorage.setItem(`${KEY}_test`, '1'); localStorage.removeItem(`${KEY}_test`); } catch (e) { return true; }
+    return window.parent !== window && (navigator.vendor === 'Apple Computer, Inc.' || !!navigator.brave);
+  })();
+  const forgetsNote = () => (!forgets ? '' : `<p class="note">${T`Here, your browser signs you out when it closes, so keep your PIN or long code at hand.`}${window.parent === window ? '' : ` <a href="${esc(window.location.origin + window.location.pathname)}" target="_blank" rel="noopener">${T`Open the tracker in its own tab to stay signed in longer.`}</a>`}</p>`);
   /* Three ways to sign in: a random PIN, a PIN of their own, or a long code that works alone */
   function how() {
     const v = S.form.how || 'random';
@@ -194,7 +258,12 @@
     const secret = kind === 'long' ? { key: f.made.text } : { pin: kind === 'own' ? f.pin : f.made.text };
     work(async () => {
       let out;
-      try { out = await ask(action, { ...body, ...secret, again: f.tried }); } catch (e) { f.tried = e.code === 'offline'; throw e; }
+      try { out = await ask(action, { ...body, ...secret, again: f.tried }); } catch (e) {
+        f.tried = e.code === 'offline';
+        /* The box for the code shows only once the tracker has asked for one */
+        if (e.code === 'code' && !S.needCode) { S.needCode = true; throw Object.assign(new Error(K`New players need a registration code. You find it in your alliance chat, or ask your alliance representative.`), { code: 'code' }); }
+        throw e;
+      }
       const made = kind === 'own' ? null : { ...f.made, said };
       enter(out);
       S.made = made;
@@ -210,25 +279,28 @@
       <div class="pin" dir="ltr">${long ? text.match(/\d{4}/g).join(' ') : text}</div>
       <p>${long ? T`You sign in with this code alone.` : T`You sign in with your Account ID and this PIN.`} <b>${T`It is shown only now.`}</b> ${T`Copy it into your notes or take a screenshot, and don't share it.`}</p>
       ${message()}<div class="row">${btn('copyMade', S.copied === 'made' ? T`Copied ✓` : T`Copy`)}${btn('savedMade', T`I have saved it`, '', 'main')}</div>
-      <p class="muted">${T`If you lose it, your alliance representative can reset it.`}</p></div>`;
+      ${forgetsNote()}<p class="muted">${T`If you lose it, your alliance representative can reset it.`}</p></div>`;
   }
   const pinFields = `inputmode="numeric" maxlength="6" type="password" required`;
   function newPin() {
-    return `<form data-form="pin" class="card" novalidate><h2>Choose how you sign in</h2><p class="muted">You signed in with a PIN from your representative. Replace it with one that only you know.</p>
-      <div class="fields">${input('old', 'The PIN you were given', pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">Save</button>${btn('leave', 'Sign out')}</div></form>`;
+    return `<form data-form="pin" class="card" novalidate><h2>${T`Choose how you sign in`}</h2><p class="muted">${T`You signed in with a PIN from your representative. Replace it with one that only you know.`}</p>
+      <div class="fields">${input('old', T`The PIN you were given`, pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>`;
   }
   /* Fresh forms from what is saved */
   function start(view) {
+    S.form = savedForm();
     S.view = view || 'time';
     S.shots = [];
     S.read = new Set();
     S.touched = false;
     S.open = '';
+  }
+  function savedForm() {
     const { me, battle } = S.data;
     const a = answerFor(battle);
     const c = me.chief || { gear: {}, charms: {} };
     const t = me.troops || {};
-    S.form = {
+    return {
       name: me.name, tag: me.tag, rank: me.rank,
       answer: a ? a.answer : '', slots: a ? a.slots.split('') : Array(10).fill('0'),
       power: c.power ? C.power(c.power) : '', furnace: c.fc ? `fc${c.fc}` : c.level ? `lv${c.level}` : '',
@@ -239,6 +311,15 @@
     };
   }
 
+  /* Is there anything a refresh would lose? When unsure, yes. */
+  function unsaved() {
+    const f = S.form;
+    if (S.busy || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && (S.act.note || S.act.pin))) return true;
+    if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
+    const plain = o => JSON.stringify(o).toUpperCase();
+    return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
+  }
+
   /* ---------- Battle Time ---------- */
   function time() {
     const f = S.form;
@@ -246,89 +327,104 @@
     const saved = answerFor(battle);
     const last = S.data.battles.filter(b => b.date < battle && b.answer === 'yes').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
     const on = f.slots.join('');
-    const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `<button type="button" class="slot" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${C.slotName(i)}</span><span class="tick"></span><small>${esc(local(battle, i, true))}</small></button>`).join('')}</div></div>`;
-    const now = saved ? (saved.answer === 'yes' ? C.spans(saved.slots) + ' UTC' : C.SHIFTS[saved.answer]) : '';
+    /* The date stands above the first half hour of each day, when the battle passes midnight here */
+    const newDay = i => (S.local && twoDays(battle) && (!i || dayHere(i) !== dayHere(i - 1)) ? `<div class="daybreak">${esc(dateHere(i))}</div>` : '');
+    const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `${newDay(i)}<button type="button" class="slot${S.local ? ' mine' : ''}" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${S.local ? esc(dayHere(i) === dayHere(i + 1) ? sameDay(i, i + 1, battle) : `${local(battle, i)}-${local(battle, i + 1)}`) : C.slotName(i)}</span><span class="tick"></span><small>${S.local ? `${C.slotName(i)} UTC` : esc(local(battle, i, true))}</small></button>`).join('')}</div></div>`;
+    const now = saved ? (saved.answer === 'yes' ? `${spansHere(saved.slots)} ${zone()}` : saved.answer === 'no' ? T`I can't join` : T`I'm not sure yet`) : '';
     const changed = f.answer !== (saved ? saved.answer : '') || (f.answer === 'yes' && on !== saved.slots);
-    const todo = [!me.chief && 'Chief Profile', !me.troops && 'Troops', !me.rally && 'Rally'].filter(Boolean);
-    return `<div class="card"><div><div class="eyebrow">${esc(longDate(battle))}</div><h2>When can you fight?</h2></div>
-      <p class="muted">Castle battle, 12:00 to 17:00 UTC. ${esc(countdown(battle))} Tap every half hour you can be online. Your own time is below each one.</p>
-      ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${esc(me.check.by)} asks you to fix something:</b> ${esc(me.check.note)}</div>` : ''}
-      <div class="row">${btn('quick', 'Full battle', 'data-v="1111111111"')}${btn('quick', 'First half', 'data-v="1111110000"')}${btn('quick', 'Second half', 'data-v="0000001111"')}${last && last.slots !== on ? btn('quick', 'Same as last battle', `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', 'Clear', 'data-v="0000000000"', 'link') : ''}</div>
-      ${half('First half', C.SLOTS.filter(i => i < C.FIRST_HALF))}${half('Second half', C.SLOTS.filter(i => i >= C.FIRST_HALF))}
-      <div class="row"><span class="muted">Or:</span>${btn('answer', "I can't join", `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', "I'm not sure yet", `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
+    const todo = [!me.chief && 'chief', !me.troops && 'troops', !me.rally && 'rally'].filter(Boolean);
+    return `<div class="card"><div><div class="eyebrow">${esc(S.local ? dateHere(0) : longDate(battle))}</div><h2>${T`When can you fight?`}</h2></div>
+      <p class="muted">${T`Castle battle: ${esc(range(0, 10))} (${esc(zone())}).`} ${esc(countdown(battle))} ${S.local ? T`Tap every half hour you can be online. UTC, the game's time, is below each one.` : T`Tap every half hour you can be online. Your own time is below each one.`}</p>
+      ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${T`${esc(me.check.by)} asks you to fix something:`}</b> ${esc(me.check.note)}</div>` : ''}
+      <div class="row">${btn('quick', T`Full battle`, 'data-v="1111111111"')}${btn('quick', T`First half`, 'data-v="1111110000"')}${btn('quick', T`Second half`, 'data-v="0000001111"')}${last && last.slots !== on ? btn('quick', T`Same as last battle`, `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', T`Clear`, 'data-v="0000000000"', 'link') : ''}</div>
+      ${half(T`First half`, C.SLOTS.filter(i => i < C.FIRST_HALF))}${half(T`Second half`, C.SLOTS.filter(i => i >= C.FIRST_HALF))}
+      <div class="row"><span class="muted">${T`Or:`}</span>${btn('answer', T`I can't join`, `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', T`I'm not sure yet`, `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
       ${message()}
-      <div class="row">${btn('saveTime', S.busy ? 'Saving…' : saved ? 'Save my changes' : 'Save my times', changed && f.answer && (f.answer !== 'yes' || on.includes('1')) ? '' : 'disabled', 'main')}<span class="muted">${now ? `Saved: ${esc(now)}` : 'Not saved yet.'}</span></div></div>
-      ${saved && todo.length ? `<div class="card"><h3>You are done. Want to help the planners more?</h3><p class="muted">Optional: your gear, charms and troops help them build stronger rallies. You can add them later.</p><div class="row">${todo.includes('Chief Profile') ? btn('view', 'Add my Chief Profile', 'data-v="chief"') : ''}${todo.includes('Troops') ? btn('view', 'Add my troops', 'data-v="troops"') : ''}${todo.includes('Rally') ? btn('view', 'Rally: heroes and leading', 'data-v="rally"') : ''}</div></div>` : ''}`;
+      <div class="row">${btn('saveTime', S.busy ? T`Saving…` : saved ? T`Save my changes` : T`Save my times`, changed && f.answer && (f.answer !== 'yes' || on.includes('1')) ? '' : 'disabled', 'main')}<span class="muted">${now ? T`Saved: ${esc(now)}` : T`Not saved yet.`}</span></div></div>
+      ${saved && todo.length ? `<div class="card"><h3>${T`You are done. Want to help the planners more?`}</h3><p class="muted">${T`Optional: your gear, charms and troops help them build stronger rallies. You can add them later.`}</p><div class="row">${todo.includes('chief') ? btn('view', T`Add my Chief Profile`, 'data-v="chief"') : ''}${todo.includes('troops') ? btn('view', T`Add my troops`, 'data-v="troops"') : ''}${todo.includes('rally') ? btn('view', T`Rally: heroes and leading`, 'data-v="rally"') : ''}</div></div>` : ''}`;
   }
 
   /* ---------- Chief Profile and Troops ---------- */
-  const modes = kind => seg('mode', S.mode[kind], [['auto', 'Auto Mode'], ['manual', 'Manual Mode']], 'How to fill this in');
+  const modes = kind => seg('mode', S.mode[kind], [['auto', T`Auto Mode`], ['manual', T`Manual Mode`]], T`How to fill this in`);
   /* For browsers and frames that don't let a button look at what was copied */
-  const pasteSpot = () => (S.pasting ? `<div class="pastebox"><div id="pastespot" contenteditable="true" role="textbox" aria-label="Paste your screenshot here"></div><p class="muted">${window.matchMedia('(pointer: coarse)').matches ? 'Tap and hold in the box, then choose <b>Paste</b>.' : 'Press <b>Ctrl+V</b>, or <b>⌘V</b> on a Mac.'} If that doesn't work here, choose the screenshot file instead.</p></div>` : '');
+  const englishOnly = () => (document.documentElement.lang === 'en' ? '' : `<p class="note">${T`Auto Mode reads screenshots of the game in English only. If your game is in another language, use Manual Mode.`}</p>`);
+  const pasteSpot = () => (S.pasting ? `<div class="pastebox"><div id="pastespot" contenteditable="true" role="textbox" aria-label="${T`Paste your screenshot here`}"></div><p class="muted">${window.matchMedia('(pointer: coarse)').matches ? T`Tap and hold in the box, then choose <b>Paste</b>.` : T`Press <b>Ctrl+V</b>, or <b>⌘V</b> on a Mac.`} ${T`If that doesn't work here, choose the screenshot file instead.`}</p></div>` : '');
   const HOW = {
-    chief: [['sample-profile.webp', '1. Your Chief Profile', 'Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.'], ['sample-gear.webp', '2. Each piece of gear', 'On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.']],
-    troops: [['sample-camp.webp', 'Your three troop camps', 'Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected.']],
-    rally: [['sample-report.webp', 'Best: a rally you called', 'Open its battle report and scroll to Stat Bonuses, so that all 12 rows show. Your side is on the left.'], ['sample-overview.webp', 'Or: your Bonus Overview', 'On your Chief Profile, tap the magnifying glass beside your power. Take one screenshot at the top, then scroll to Troops\' Attack and take two or three until Marksman Lethality.']]
+    chief: [['sample-profile.webp', K`1. Your Chief Profile`, K`Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.`], ['sample-gear.webp', K`2. Each piece of gear`, K`On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.`]],
+    troops: [['sample-camp.webp', K`Your three troop camps`, K`Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected.`]],
+    rally: [['sample-report.webp', K`Best: a rally you called`, K`Open its battle report and scroll to Stat Bonuses, so that all 12 rows show. Your side is on the left.`], ['sample-overview.webp', K`Or: your Bonus Overview`, K`On your Chief Profile, tap the magnifying glass beside your power. Take one screenshot at the top, then scroll to Troops' Attack and take two or three until Marksman Lethality.`]]
   };
+  /* One box for every screenshot: choose it, drop it, or paste it */
+  const FOUND = { id: K`Account ID`, name: K`In-game chief name`, tag: K`Alliance tag` };
+  function dropBox(kind, picture, title, text, status, choose) {
+    const mouse = !window.matchMedia('(pointer: coarse)').matches;
+    return `<div class="drop" data-drop="${kind}">${picture}<div class="stack"><h3>${title}</h3><p>${text}</p>
+      <div class="row"><label class="btn main">${choose}<input type="file" accept="image/*" ${kind === 'door' ? '' : 'multiple'} data-files="${kind}" hidden></label>${btn('paste', T`Paste`, `data-v="${kind}"`, 'link')}${mouse ? `<span class="muted">${T`Or drag it here, or press Ctrl+V.`}</span>` : ''}</div>${pasteSpot()}
+      <p id="reading" role="status">${esc(status || '')}</p><p class="muted">🔒 ${T`Read on your device, never sent.`}</p></div></div>`;
+  }
+  /* Pictures of the way to the Account ID, with a made-up player */
+  const findId = () => `<details class="find"><summary>${T`Where do I find my Account ID?`}</summary><div class="samples">
+      <figure><img src="images/guide-avatar.webp" alt=""><span>${T`1. In the game, tap your avatar at the top left.`}</span></figure>
+      <figure><img src="images/guide-id.webp" alt=""><span>${T`2. Your Account ID is the number after "ID:". The icon beside it copies it.`}</span></figure></div></details>`;
   function uploads(kind) {
-    return `<div class="card"><h3>Upload your screenshots</h3><p class="muted">You can choose several at once, or copy one and paste it here. They are read on your device and never sent. Then check the values below and save.</p>
-      <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="Sample screen with made-up values: ${esc(t)}" loading="lazy"><b>${t}</b><span class="muted">${text}</span></figure>`).join('')}</div>
-      <div class="row"><label class="btn main">Choose screenshots<input type="file" accept="image/*" multiple data-files="${kind}" hidden></label>${btn('paste', 'Paste a copied screenshot', `data-v="${kind}"`)}<span class="muted" id="reading" role="status">${esc(S.reading || '')}</span></div>${pasteSpot()}
-      ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="Which piece is this?">${options(s.choices.map(p => [p, C.PIECE[p].name]), '', 'Which piece is this?')}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
+    return `<div class="card">${englishOnly()}
+      <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="${esc(T(t))}" loading="lazy"><b>${T(t)}</b><span class="muted">${T(text)}</span></figure>`).join('')}</div>
+      ${dropBox(kind, '', T`Upload your screenshots`, T`Choose one or several. Then check the values below and save.`, S.reading, T`Choose screenshots`)}
+      ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="Which piece is this?">${options(s.choices.map(p => [p, T(C.PIECE[p].name)]), '', T`Which piece is this?`)}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
   }
-  const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Level ${30 - i}`])];
+  const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Lv. ${30 - i}`])];
   function chief() {
-    const levels = C.GEAR.slice().reverse().map(g => [g.id, g.label]);
-    const charm = Array.from({ length: 19 }, (_, i) => [String(18 - i), i === 18 ? 'None' : `Lv. ${18 - i}`]);
+    const levels = C.GEAR.slice().reverse().map(g => [g.id, gearLabel(g.id)]);
+    const charm = Array.from({ length: 19 }, (_, i) => [String(18 - i), i === 18 ? T`None` : `Lv. ${18 - i}`]);
     const saved = S.data.me.chief;
-    return `<div class="card"><h2>Chief Profile</h2><p class="muted">Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.</p>${modes('chief')}</div>
+    return `<div class="card"><h2>${T`Chief Profile`}</h2><p class="muted">${T`Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.`}</p>${modes('chief')}</div>
       ${S.mode.chief === 'auto' ? uploads('chief') : ''}
-      <div class="card"><h3>${S.mode.chief === 'auto' ? 'Check and correct' : 'Enter your details'}</h3>
-      ${S.read.size ? '<p class="muted">Green boxes were read from your screenshots. Please compare them with the game.</p>' : ''}
-      <div class="fields">${input('power', 'City power', 'placeholder="512.5M" autocomplete="off"', 'As the game shows it, such as 512.5M or 1.4B')}<label class="f">Furnace level${select('furnace', furnaces, 'Choose', 'Furnace level')}</label></div>
-      <div class="gear"><span class="hd">Piece</span><span class="hd">Gear level</span><span class="hd">Charm 1</span><span class="hd">Charm 2</span><span class="hd">Charm 3</span>
-      ${C.PIECES.map(p => `<span class="nm">${C.PIECE[p].name}</span>${select(`gear.${p}`, levels, 'Gear level', `${C.PIECE[p].name} level`, 'lv')}${[0, 1, 2].map(i => select(`charms.${p}.${i}`, charm, 'Charm', `${C.PIECE[p].name} charm ${i + 1}`)).join('')}`).join('')}</div>
-      <label class="f" style="max-width:260px">Set all 18 charms at once<select data-all-charms>${options(charm, '', 'Choose a level')}</select></label>
-      ${message()}<div class="row">${btn('saveChief', S.busy ? 'Saving…' : 'Save my Chief Profile', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}. ${checkText()}` : 'Not saved yet.'}</span></div></div>`;
+      <div class="card"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>
+      ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
+      <div class="fields">${input('power', T`City power`, 'data-caps placeholder="512.5M" autocomplete="off"', T`As the game shows it, such as 512.5M or 1.4B`)}<label class="f">${T`Furnace level`}${select('furnace', furnaces, T`Choose`, T`Furnace level`)}</label></div>
+      <div class="gear"><span class="hd">${T`Piece`}</span><span class="hd">${T`Gear level`}</span><span class="hd">${T`Charm ${1}`}</span><span class="hd">${T`Charm ${2}`}</span><span class="hd">${T`Charm ${3}`}</span>
+      ${C.PIECES.map(p => `<span class="nm">${T(C.PIECE[p].name)}</span>${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv')}${[0, 1, 2].map(i => select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`)).join('')}`).join('')}</div>
+      <label class="f" style="max-width:260px">${T`Set all 18 charms at once`}<select data-all-charms>${options(charm, '', T`Choose a level`)}</select></label>
+      ${message()}<div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div></div>`;
   }
-  const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? 'Verified by your representative.' : 'Your representative asked for a fix.') : 'Not checked by your representative yet.'; };
+  const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? T`Verified by your representative.` : T`Your representative asked for a fix.`) : T`Not checked by your representative yet.`; };
   function troops() {
     const saved = S.data.me.troops;
-    const fcs = Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? 'No FC' : `FC${10 - i}`]);
+    const fcs = Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? T`No FC` : `FC${10 - i}`]);
     const tiers = Array.from({ length: 12 }, (_, i) => [String(12 - i), `T${12 - i}`]);
-    return `<div class="card"><h2>Troops</h2><p class="muted">Optional. The best troop of each type that you can train, such as FC10 T11.</p>${modes('troops')}</div>
+    return `<div class="card"><h2>${T`Troops`}</h2><p class="muted">${T`Optional. The best troop of each type that you can train, such as FC10 T11.`}</p>${modes('troops')}</div>
       ${S.mode.troops === 'auto' ? uploads('troops') : ''}
-      <div class="card"><h3>${S.mode.troops === 'auto' ? 'Check and correct' : 'Enter your troops'}</h3>
-      ${S.read.size ? '<p class="muted">Green boxes were read from your screenshots. Please compare them with the game.</p>' : ''}
-      ${TROOPS.map(([k, t]) => `<div class="trow"><span>${t}</span>${select(`troops.${k}.fc`, fcs, 'FC level', `${t} Fire Crystal level`)}${select(`troops.${k}.t`, tiers, 'Tier', `${t} tier`)}</div>`).join('')}
-      ${message()}<div class="row">${btn('saveTroops', S.busy ? 'Saving…' : 'Save my troops', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}. ${checkText()}` : 'Not saved yet.'}</span></div></div>`;
+      <div class="card"><h3>${S.mode.troops === 'auto' ? T`Check and correct` : T`Enter your troops`}</h3>
+      ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
+      ${TROOPS.map(([k, t]) => `<div class="trow"><span>${T(t)}</span>${select(`troops.${k}.fc`, fcs, T`FC level`, `${T(t)}: ${T`FC level`}`)}${select(`troops.${k}.t`, tiers, T`Tier`, `${T(t)}: ${T`Tier`}`)}</div>`).join('')}
+      ${message()}<div class="row">${btn('saveTroops', S.busy ? T`Saving…` : T`Save my troops`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div></div>`;
   }
   /* ---------- Rally: joiner heroes for everyone, more for those who can lead ---------- */
-  const STAT_NAMES = [['Atk', 'Attack'], ['Def', 'Defense'], ['Let', 'Lethality'], ['Hea', 'Health']];
-  const TYPE_NAMES = [['all', 'Troops'], ...TROOPS];
-  const POWER_NAMES = [['hero', 'Hero Power'], ['gear', 'Chief Gear Power'], ['pet', 'Pet Power'], ['tech', 'Tech Power']];
+  const STAT_NAMES = [['Atk', K`Attack`], ['Def', K`Defense`], ['Let', K`Lethality`], ['Hea', K`Health`]];
+  const TYPE_NAMES = [['all', K`Troops`], ...TROOPS];
+  const POWER_NAMES = [['hero', K`Hero Power`], ['gear', K`Chief Gear Power`], ['pet', K`Pet Power`], ['tech', K`Tech Power`]];
   const chips = (act, list, on) => `<div class="chips">${list.map(h => `<button type="button" class="chip" data-act="${act}" data-v="${h}" aria-pressed="${on(h)}">${C.HEROES[h]}</button>`).join('')}</div>`;
-  const statTable = (part, types) => `<div class="stats" style="--n:${types.length}"><span></span>${types.map(([, t]) => `<b>${t}</b>`).join('')}${STAT_NAMES.map(([s, name]) => `<b>${name}</b>${types.map(([k, t]) => `<input data-bind="rally.${part}.${k}${s}" value="${esc(get(`rally.${part}.${k}${s}`))}" class="${S.read.has(`rally.${part}.${k}${s}`) ? 'read' : ''}" inputmode="decimal" autocomplete="off" placeholder="%" aria-label="${t} ${name}, percent">`).join('')}`).join('')}</div>`;
+  const statTable = (part, types) => `<div class="stats" style="--n:${types.length}"><span></span>${types.map(([, t]) => `<b>${T(t)}</b>`).join('')}${STAT_NAMES.map(([s, name]) => `<b>${T(name)}</b>${types.map(([k, t]) => `<input data-bind="rally.${part}.${k}${s}" value="${esc(get(`rally.${part}.${k}${s}`))}" class="${S.read.has(`rally.${part}.${k}${s}`) ? 'read' : ''}" inputmode="decimal" autocomplete="off" placeholder="%" aria-label="${T(t)}, ${T(name)}, %">`).join('')}`).join('')}</div>`;
   function rally() {
     const r = S.form.rally;
     const saved = S.data.me.rally;
     const leads = r.wants === 'lead';
     const filled = o => Object.values(o).filter(v => v !== '').length;
-    return `<div class="card"><h2>Rally</h2><p class="muted">Optional. It helps the planners put strong rallies together.</p>
-      <h3>Heroes for joining a rally</h3><p class="muted">Tap the heroes whose first skill you have at level 5. When you join, only the first skill of your first hero can count.</p>${chips('joiner', C.JOINER_HEROES, h => r.joiners.includes(h))}
-      <h3>Can you lead rallies?</h3>${seg('wants', r.wants, [['lead', 'Yes, I can lead'], ['join', 'I prefer to join']], 'Can you lead rallies?')}
-      ${leads ? '<p class="muted">Then please add what you can below. The more there is, the fairer the comparison. The state planners make the choice.</p>' : ''}
+    return `<div class="card"><h2>${T`Rally`}</h2><p class="muted">${T`Optional. It helps the planners put strong rallies together.`}</p>
+      <h3>${T`Heroes for joining a rally`}</h3><p class="muted">${T`Tap the heroes whose first skill you have at level 5. When you join, only the first skill of your first hero can count.`}</p>${chips('joiner', C.JOINER_HEROES, h => r.joiners.includes(h))}
+      <h3>${T`Can you lead rallies?`}</h3>${seg('wants', r.wants, [['lead', T`Yes, I can lead`], ['join', T`I prefer to join`]], T`Can you lead rallies?`)}
+      ${leads ? `<p class="muted">${T`Then please add what you can below. The more there is, the fairer the comparison. The state planners make the choice.`}</p>` : ''}
       ${leads ? '' : `${message()}${saveRow()}`}</div>
-      ${leads ? `<div class="card"><h3>Your bonuses</h3>${modes('rally')}</div>${S.mode.rally === 'auto' ? uploads('rally') : ''}
-      <div class="card">${S.read.size ? '<p class="muted">Green boxes were read from your screenshots. Please compare them with the game.</p>' : ''}
-        <details ${filled(r.report) || S.mode.rally === 'manual' ? 'open' : ''}><summary>From a battle report: Stat Bonuses (${filled(r.report)} of 12)</summary><p class="muted">Best: a recent rally <b>you called</b>. Use the numbers on your side, on the left. Temporary buffs may be included.</p>${statTable('report', TROOPS)}</details>
-        <details ${filled(r.stats) || S.mode.rally === 'manual' ? 'open' : ''}><summary>From your Bonus Overview (${filled(r.stats)} of 16)</summary><p class="muted">Used when you have no report.</p>${statTable('stats', TYPE_NAMES)}
-        <h3 style="margin-top:12px">Powers</h3><p class="muted">In a garrison, the game uses the bonuses of the chief with the highest total. These help to foresee who that is.</p><div class="fields">${POWER_NAMES.map(([k, t]) => input(`rally.powers.${k}`, t, 'autocomplete="off" placeholder="60.9M"')).join('')}</div></details></div>
-      <div class="card"><h3>Your heroes for leading</h3><p class="muted">Tap the ones you can use, then add their stars and Widget level.</p>${chips('leadHero', C.LEAD_HEROES, h => h in r.heroes)}
-        ${Object.keys(r.heroes).map(h => `<div class="trow"><span>${C.HEROES[h]}</span>${select(`rally.heroes.${h}.stars`, [5, 4, 3, 2, 1, 0].map(n => [String(n), `${n} ${n === 1 ? 'star' : 'stars'}`]), 'Stars', `${C.HEROES[h]} stars`)}${select(`rally.heroes.${h}.widget`, Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? 'No Widget' : `Widget ${10 - i}`]), 'Widget', `${C.HEROES[h]} Widget level`)}</div>`).join('')}
-        ${input('rally.other', 'Other heroes, or anything the planners should know', 'maxlength="120" autocomplete="off"')}
+      ${leads ? `<div class="card"><h3>${T`Your bonuses`}</h3>${modes('rally')}</div>${S.mode.rally === 'auto' ? uploads('rally') : ''}
+      <div class="card">${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
+        <details ${filled(r.report) || S.mode.rally === 'manual' ? 'open' : ''}><summary>${T`From a battle report: Stat Bonuses`} (${filled(r.report)}/12)</summary><p class="muted">${T`Best: a recent rally <b>you called</b>. Use the numbers on your side, on the left. Temporary buffs may be included.`}</p>${statTable('report', TROOPS)}</details>
+        <details ${filled(r.stats) || S.mode.rally === 'manual' ? 'open' : ''}><summary>${T`From your Bonus Overview`} (${filled(r.stats)}/16)</summary><p class="muted">${T`Used when you have no report.`}</p>${statTable('stats', TYPE_NAMES)}
+        <h3 style="margin-top:12px">${T`Powers`}</h3><p class="muted">${T`In a garrison, the game uses the bonuses of the chief with the highest total. These help to foresee who that is.`}</p><div class="fields">${POWER_NAMES.map(([k, t]) => input(`rally.powers.${k}`, T(t), 'data-caps autocomplete="off" placeholder="60.9M"')).join('')}</div></details></div>
+      <div class="card"><h3>${T`Your heroes for leading`}</h3><p class="muted">${T`Tap the ones you can use, then add their stars and Widget level.`}</p>${chips('leadHero', C.LEAD_HEROES, h => h in r.heroes)}
+        ${Object.keys(r.heroes).map(h => `<div class="trow"><span>${C.HEROES[h]}</span>${select(`rally.heroes.${h}.stars`, [5, 4, 3, 2, 1, 0].map(n => [String(n), `${n} ★`]), T`Stars`, `${C.HEROES[h]}: ${T`Stars`}`)}${select(`rally.heroes.${h}.widget`, Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? T`No Widget` : T`Widget ${10 - i}`]), T`Widget`, `${C.HEROES[h]}: ${T`Widget`}`)}</div>`).join('')}
+        ${input('rally.other', T`Other heroes, or anything the planners should know`, 'data-caps maxlength="120" autocomplete="off"')}
         ${message()}${saveRow()}</div>` : ''}`;
-    function saveRow() { return `<div class="row">${btn('saveRally', S.busy ? 'Saving…' : 'Save', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.` : 'Not saved yet.'}</span></div>`; }
+    function saveRow() { return `<div class="row">${btn('saveRally', S.busy ? T`Saving…` : T`Save`, '', 'main')}<span class="muted">${saved ? T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.` : T`Not saved yet.`}</span></div>`; }
   }
   function rallyForm(r) {
     const o = r || {};
@@ -349,9 +445,9 @@
     ['stats', 'report'].forEach(part => Object.entries(f[part]).forEach(([k, v]) => {
       if (v === '') return;
       const t = v.replace(/[%+\s]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.');
-      if (/^\d{1,5}(\.\d{1,2})?$/.test(t)) out[part][k] = +t; else bad = bad || `${TYPE_NAMES.find(([x]) => x === k.slice(0, 3))[1]} ${STAT_NAMES.find(([x]) => x === k.slice(3))[1]}`;
+      if (/^\d{1,5}(\.\d{1,2})?$/.test(t)) out[part][k] = +t; else bad = bad || `${T(TYPE_NAMES.find(([x]) => x === k.slice(0, 3))[1])}, ${T(STAT_NAMES.find(([x]) => x === k.slice(3))[1])}`;
     }));
-    POWER_NAMES.forEach(([k, t]) => { if (f.powers[k] === '') return; const v = C.powerFrom(f.powers[k]); if (v === null) bad = bad || t; else out.powers[k] = v; });
+    POWER_NAMES.forEach(([k, t]) => { if (f.powers[k] === '') return; const v = C.powerFrom(f.powers[k]); if (v === null) bad = bad || T(t); else out.powers[k] = v; });
     if (f.deploy) out.stats.deploy = +f.deploy;
     Object.entries(f.heroes).forEach(([h, v]) => { out.heroes[h] = { stars: v.stars === '' ? null : +v.stars, widget: v.widget === '' ? null : +v.widget }; });
     return { out, bad };
@@ -404,30 +500,30 @@
     S.readingNow = true;
     let done = 0;
     try {
-      say('Getting the reader ready. The first time takes a few seconds…');
+      say(T`Getting the reader ready. The first time takes a few seconds…`);
       const read = await loadReader();
       for (const file of files) {
-        say(`Reading screenshot ${done + 1} of ${files.length}…`);
+        say(T`Reading screenshot ${done + 1} of ${files.length}…`);
         await wait(20);
         let shot = { url: '', html: '' };
         try {
           const p = await pixels(file);
           shot.url = p.url;
           const r = await read(p.img);
-          if (kind === 'door') { fillDoor(r); URL.revokeObjectURL(p.url); } else shot = { ...shot, ...take(r) };
-        } catch (e) { console.error(e); shot.html = '<b>This file could not be opened.</b> Please choose a screenshot (PNG or JPEG).'; if (kind === 'door') S.form.reading = 'This file could not be opened. Please type your details.'; }
+          if (kind === 'door') fillDoor(r, p.url); else shot = { ...shot, ...take(r) };
+        } catch (e) { console.error(e); shot.html = T`<b>This file could not be opened.</b> Please choose a screenshot (PNG or JPEG).`; if (kind === 'door') S.form.reading = T`This file could not be opened. Please type your details.`; }
         done += 1;
         if (kind !== 'door') { S.shots.push(shot); if (S.data) draw(); }
       }
-      say(kind === 'door' ? S.form.reading : `${done} ${done === 1 ? 'screenshot' : 'screenshots'} read. Please check the values below, then save.`);
+      say(kind === 'door' ? S.form.reading : T`Screenshots read: ${done}. Please check the values below, then save.`);
     } catch (e) {
       console.error(e);
-      say('The reader could not be loaded. Check your connection, or use Manual Mode.');
+      say(T`The reader could not be loaded. Check your connection, or use Manual Mode.`);
     }
     S.readingNow = false;
     draw();
   }
-  const NO_PICTURE = 'No copied screenshot was found. Copy the picture itself first, then paste again.';
+  const NO_PICTURE = K`No copied screenshot was found. Copy the picture itself first, then paste again.`;
   async function pasteFrom(kind) {
     if (S.readingNow) return;
     let items = null;
@@ -435,7 +531,8 @@
     if (!items) {
       S.pasting = true;
       draw();
-      $('pastespot').focus();
+      $('pastespot').focus({ preventScroll: true });
+      show($('pastespot'));
       return;
     }
     const files = [];
@@ -443,7 +540,7 @@
       const type = item.types.find(t => t.startsWith('image/'));
       if (type) files.push(await item.getType(type));
     }
-    if (files.length) { S.pasting = false; readFiles(files, kind); } else say(NO_PICTURE);
+    if (files.length) { S.pasting = false; readFiles(files, kind); } else say(T(NO_PICTURE));
   }
   /* Ctrl+V anywhere on a page that takes screenshots. Pasting text into a box stays as it is. */
   function pasted(e) {
@@ -456,7 +553,7 @@
     if (!files.length && !spot) return;
     e.preventDefault();
     if (S.readingNow) return;
-    if (files.length) { S.pasting = false; if (spot) spot.closest('.pastebox').remove(); readFiles(files, upload.dataset.files); } else say(NO_PICTURE);
+    if (files.length) { S.pasting = false; if (spot) spot.closest('.pastebox').remove(); readFiles(files, upload.dataset.files); } else say(T(NO_PICTURE));
   }
   const put = (path, value) => {
     const keys = path.split('.');
@@ -464,61 +561,65 @@
     keys.reduce((o, k) => o[k], S.form)[last] = value;
     S.read.add(path);
   };
-  function fillDoor(r) {
-    if (r.kind !== 'profile') { S.form.reading = 'This does not look like your Chief Profile. Please type your details.'; return; }
+  function fillDoor(r, url) {
+    if (S.form.got) URL.revokeObjectURL(S.form.got.url);
+    S.form.got = null;
+    if (r.kind !== 'profile') { S.form.reading = T`This does not look like your Chief Profile. Please type your details.`; return; }
     ['id', 'name', 'tag'].forEach(k => { if (r[k]) put(k, r[k]); });
-    S.form.reading = 'Please check every green box. Decorated letters in names are often misread.';
+    S.form.got = { url, filled: ['id', 'name', 'tag'].filter(k => r[k]), missing: ['id', 'name', 'tag'].filter(k => !r[k]) };
+    S.form.reading = T`Please check every green box. Decorated letters in names are often misread.`;
   }
+  const sentences = (...list) => list.filter(Boolean).join(' ');
   /* Puts what one screenshot shows into the form, and says so */
   function take(r) {
     const { me } = S.data;
-    if (r.kind === 'power') return { html: '<b>The Power list.</b> Not needed. Please use the Bonus Overview behind it, which shows the same powers and more.' };
+    if (r.kind === 'power') return { html: T`<b>The Power list.</b> Not needed. Please use the Bonus Overview behind it, which shows the same powers and more.` };
     if (r.kind === 'bonus' || r.kind === 'report') {
       const report = r.kind === 'report';
       Object.entries(report ? r.report : r.stats).forEach(([k, v]) => { if (k === 'deploy') S.form.rally.deploy = String(v); else put(`rally.${report ? 'report' : 'stats'}.${k}`, v.toFixed(report ? 1 : 2)); });
       Object.entries(r.powers || {}).forEach(([k, v]) => put(`rally.powers.${k}`, C.power(v)));
       const n = Object.keys(report ? r.report : r.stats).length + Object.keys(r.powers || {}).length;
-      return { html: `<b>${report ? 'Battle report.' : 'Bonus Overview.'}</b> ${n} ${n === 1 ? 'value' : 'values'} read.${r.unclear ? ` ${r.unclear} not clear, please type ${r.unclear === 1 ? 'it' : 'them'}.` : ''}${report ? ' <b>Only use this if you called this rally.</b>' : ''}${S.view === 'rally' ? '' : ' It is under Rally, where you can save it.'}` };
+      return { html: sentences(`<b>${report ? T`Battle report` : T`Bonus Overview`}.</b>`, T`Values read: ${n}.`, r.unclear && T`Not clear, please type: ${r.unclear}.`, report && `<b>${T`Only use this if you called this rally.`}</b>`, S.view !== 'rally' && T`You find it under ${T`Rally`}, where you can save it.`) };
     }
     if (r.kind === 'profile') {
-      if (r.id && r.id !== me.id) return { html: `<b>Not used.</b> This Chief Profile has Account ID ${esc(r.id)}, but you are signed in as ${esc(me.id)}.` };
+      if (r.id && r.id !== me.id) return { html: T`<b>Not used.</b> This Chief Profile has Account ID ${esc(r.id)}, but you are signed in as ${esc(me.id)}.` };
       const got = [];
-      if (r.power) { put('power', C.power(r.power)); got.push(`power ${C.power(r.power)}`); }
-      if (r.fc || r.level) { put('furnace', r.fc ? `fc${r.fc}` : `lv${r.level}`); got.push(r.fc ? `Furnace FC${r.fc}` : `Furnace level ${r.level}`); }
+      if (r.power) { put('power', C.power(r.power)); got.push(`${T`City power`} ${C.power(r.power)}`); }
+      if (r.fc || r.level) { put('furnace', r.fc ? `fc${r.fc}` : `lv${r.level}`); got.push(`${T`Furnace level`} ${r.fc ? `FC${r.fc}` : r.level}`); }
       Object.entries(r.gear).forEach(([p, g]) => put(`gear.${p}`, g));
       const n = Object.keys(r.gear).length;
-      if (n) got.push(`${n} of 6 gear levels`);
-      return { html: `<b>Chief Profile.</b> ${got.length ? `Read: ${esc(got.join(', '))}.` : 'Nothing could be read clearly.'}${n < 6 ? ' For the other pieces, tap each one in the game and add a screenshot.' : ''}` };
+      if (n) got.push(`${T`Gear level`} ${n}/6`);
+      return { html: sentences(`<b>${T`Chief Profile`}.</b>`, got.length ? T`Read: ${esc(got.join(', '))}.` : T`Nothing could be read clearly.`, n < 6 && T`For the other pieces, tap each one in the game and add a screenshot.`) };
     }
     if (r.kind === 'gear') {
-      if (!r.piece) return { html: '<b>A piece of gear.</b> ', choices: r.choices, wait: r };
+      if (!r.piece) return { html: `<b>${T`A piece of gear`}.</b> `, choices: r.choices, wait: r };
       return { html: useGear(r, r.piece) };
     }
     if (r.kind === 'camp') {
-      const name = TROOPS.find(([k]) => k === r.troop)[1];
+      const name = T(TROOPS.find(([k]) => k === r.troop)[1]);
       if (r.fc) put(`troops.${r.troop}.fc`, String(r.fc));
       if (r.t) put(`troops.${r.troop}.t`, String(r.t));
       const got = [r.fc && `FC${r.fc}`, r.t && `T${r.t}`].filter(Boolean).join(' ');
-      return { html: `<b>${name} Camp.</b> ${got ? `Read: ${got}.` : 'Nothing could be read clearly.'}${r.t === 10 ? ' If you have already unlocked T11, please correct the tier.' : !r.t ? ' Please choose the tier yourself.' : ''}${S.view === 'chief' ? ' It is under Troops, where you can save it.' : ''}` };
+      return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, r.t === 10 ? T`If you have already unlocked T11, please correct the tier.` : !r.t && T`Please choose the tier yourself.`, S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
     }
-    return { html: '<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.' };
+    return { html: T`<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.` };
   }
   function useGear(r, p) {
     if (r.gear) put(`gear.${p}`, r.gear);
     const all = r.charms.every(n => n !== null);
     if (all) r.charms.forEach((n, i) => put(`charms.${p}.${i}`, String(n)));
-    return `<b>${C.PIECE[p].name}.</b> ${r.gear ? `Read: ${esc(C.gearOf(r.gear).label)}` : 'The gear level is not clear'}${all ? `, charms ${r.charms.join(', ')}.` : '. The charm levels are not clear, please choose them.'}${S.view === 'troops' ? ' It is under Chief Profile, where you can save it.' : ''}`;
+    return sentences(`<b>${T(C.PIECE[p].name)}.</b>`, r.gear ? T`Read: ${esc(gearLabel(r.gear))}.` : T`The gear level is not clear.`, all ? T`Charm levels: ${r.charms.join(', ')}.` : T`The charm levels are not clear, please choose them.`, S.view !== 'chief' && T`You find it under ${T`Chief Profile`}, where you can save it.`);
   }
 
   /* ---------- My Account ---------- */
   function account() {
     const { me } = S.data;
-    const role = me.role === 'admin' ? 'You are an admin.' : me.role === 'rep' ? `You represent ${esc(me.roleTag)}.` : '';
-    return `<form data-form="account" class="card" novalidate><h2>My Account</h2><p class="muted">Account ID ${esc(me.id)}. ${role}</p>
-      <div class="fields">${input('name', 'In-game chief name', 'maxlength="60" required')}${input('tag', 'Alliance tag', 'maxlength="3" required')}<label class="f">Alliance rank${select('rank', RANKS, undefined, 'Alliance rank')}</label></div>
-      ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>Save</button>${btn('leave', 'Sign out')}</div></form>
-      <form data-form="pin" class="card" novalidate><h3>Change how I sign in</h3><div class="fields">${input('old', me.long ? 'Current long code' : 'Current PIN', me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>Save</button></div></form>
-      <div class="card"><h3>Delete my record</h3><p class="muted">Removes your details and all your battle times from the tracker for good.</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', 'Yes, delete everything', '', 'danger') + btn('setup', 'Keep it', 'data-v=""') : btn('setup', 'Delete my record', 'data-v="delete"', 'danger')}</div></div>`;
+    const role = me.role === 'admin' ? T`You are an admin.` : me.role === 'rep' ? T`You represent ${esc(me.roleTag)}.` : me.role === 'planner' ? T`You are a state planner.` : '';
+    return `<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
+      <div class="fields">${input('name', T`In-game chief name`, 'maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
+      ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
+      <form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>
+      <div class="card"><h3>${T`Delete my record`}</h3><p class="muted">${T`Removes your details and all your battle times from the tracker for good.`}</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', T`Yes, delete everything`, '', 'danger') + btn('setup', T`Keep it`, 'data-v=""') : btn('setup', T`Delete my record`, 'data-v="delete"', 'danger')}</div></div>`;
   }
 
   /* ---------- Representatives ---------- */
@@ -574,7 +675,7 @@
     const f = S.act && S.act.id === m.id ? S.act : {};
     const table = c ? `<div class="scroll"><table><thead><tr><th>Gear</th><th>Level</th><th>Charms</th></tr></thead><tbody>${C.PIECES.map(p => `<tr><td>${C.PIECE[p].name}</td><td>${c.gear[p] ? esc(C.gearOf(c.gear[p]).label) : '–'}</td><td>${(c.charms[p] || []).map(n => (n === null ? '–' : n)).join(' / ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
     return `<div class="detail"><div class="muted">Account ID ${esc(m.id)} · registered ${esc(shortDate(m.at.slice(0, 10)))}</div>
-      <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? `${esc(C.spans(m.a.slots))} UTC` : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
+      <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? `${esc(spansHere(m.a.slots))} ${esc(zone())}` : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
       <div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${C.troopText(t[k]) || '–'}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
       <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? `FC${c.fc}` : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${table}
       ${m.rally ? `<div><b>Rally:</b> ${m.rally.wants === 'lead' ? 'offers to lead' : m.rally.wants === 'join' ? 'prefers to join' : 'no preference'}${m.rally.joiners.length ? ` · joiner heroes: ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}${heroText(m.rally) ? ` · lead heroes: ${esc(heroText(m.rally))}` : ''} <span class="muted">(${SOURCE[m.rally.from]})</span></div>${rallyNumbers(m.rally)}` : ''}
@@ -655,28 +756,28 @@
     const tint = x.tags.map(t => colour(every.indexOf(t)));
     const few = C.lowest(x.slots, 'n');
     const weak = C.lowest(x.slots, 'power');
-    const spell = list => C.spans(C.SLOTS.map(i => (list.some(s => s.i === i) ? '1' : '0')).join(''));
+    const spell = list => spansHere(C.SLOTS.map(i => (list.some(s => s.i === i) ? '1' : '0')).join(''));
     const best = x.slots.filter(s => s.n === x.peak && x.peak);
     const noPower = x.slots.reduce((a, s) => Math.max(a, s.noPower), 0);
     const powers = x.slots.map(s => s.power);
     const lines = !x.answered ? [] : [
-      best.length ? `<b>Most players:</b> ${x.peak} at ${spell(best)} UTC.` : '',
-      few.length ? `<b>Fewest players:</b> ${few[0].n} at ${spell(few)} UTC.` : '',
-      weak.length ? `<b>Least city power:</b> ${C.power(weak[0].power)} at ${spell(weak)} UTC.${weak[0].missing.length ? ` Strongest players missing then: ${names(weak[0].missing)}.` : ''}` : '',
+      best.length ? `<b>Most players:</b> ${x.peak} at ${esc(spell(best))} ${esc(zone())}.` : '',
+      few.length ? `<b>Fewest players:</b> ${few[0].n} at ${esc(spell(few))} ${esc(zone())}.` : '',
+      weak.length ? `<b>Least city power:</b> ${C.power(weak[0].power)} at ${esc(spell(weak))} ${esc(zone())}.${weak[0].missing.length ? ` Strongest players missing then: ${names(weak[0].missing)}.` : ''}` : '',
       `<b>There for the full battle:</b> ${x.full.length} ${x.full.length === 1 ? 'player' : 'players'}${x.full.length ? `, the strongest being ${names(x.full.slice(0, 5))}` : ''}.`,
       x.total - x.answered ? `<b>No answer yet:</b> ${x.total - x.answered} of ${x.total} registered players.` : ''
     ].filter(Boolean);
     const shiftKeys = ['full', 'first', 'second', 'flex', 'unsure'];
     return `${bar('Insights', `What players say about ${esc(longDate(S.date))}. It shows who said they can come, not who fought.`)}
-      <div class="tiles">${tile(x.total, 'Registered chiefs', `${x.answered} answered`)}${tile(x.peak, 'Peak attendance', best.length ? `${spell(best.slice(0, 1))} UTC` : 'no times yet')}${tile(x.t11 === null ? '–' : `${Math.round(x.t11 * 100)}%`, 'T11 readiness', `of ${x.troopsKnown} troop types entered`)}${tile(x.fc === null ? '–' : `FC${x.fc.toFixed(1)}`, 'Average Furnace', x.power ? `average power ${C.power(x.power)}` : '')}</div>
+      <div class="tiles">${tile(x.total, 'Registered chiefs', `${x.answered} answered`)}${tile(x.peak, 'Peak attendance', best.length ? esc(`${spell(best.slice(0, 1))} ${zone()}`) : 'no times yet')}${tile(x.t11 === null ? '–' : `${Math.round(x.t11 * 100)}%`, 'T11 readiness', `of ${x.troopsKnown} troop types entered`)}${tile(x.fc === null ? '–' : `FC${x.fc.toFixed(1)}`, 'Average Furnace', x.power ? `average power ${C.power(x.power)}` : '')}</div>
       ${lines.length ? `<div class="card"><h3>What stands out</h3>${lines.map(l => `<p>${l}</p>`).join('')}</div>` : ''}
       <div class="card"><h3>Players per half hour</h3>${x.tags.length > 1 ? legend(x.tags.map((t, i) => [tint[i], t])) : ''}
-        ${columns(x.slots.map(s => ({ x: C.clock(s.i), parts: s.tags, tip: `<b>${C.slotName(s.i)} UTC</b><br>${s.n} players${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.tags[i]}`).join('') : ''}` })), tint, { name: 'Players per half hour', axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
-        ${tableOf(['UTC', ...x.tags, 'Total'], x.slots.map(s => [C.slotName(s.i), ...s.tags, s.n]))}</div>
+        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: s.tags, tip: `<b>${esc(slotHere(s.i))} ${esc(zone())}</b><br>${s.n} players${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.tags[i]}`).join('') : ''}` })), tint, { name: 'Players per half hour', axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
+        ${tableOf([zone(), ...x.tags, 'Total'], x.slots.map(s => [slotHere(s.i), ...s.tags, s.n]))}</div>
       <div class="card"><h3>City power per half hour</h3><p class="muted">City power is a rough guide to fighting strength. It also counts buildings and research.${noPower ? ` Up to ${noPower} players per half hour have not entered theirs and are not included.` : ''}</p>
-        ${columns(x.slots.map(s => ({ x: C.clock(s.i), parts: [s.power], tip: `<b>${C.slotName(s.i)} UTC</b><br>${C.power(s.power)} from ${s.n - s.noPower} players${s.missing.length ? `<br>Strongest missing: ${s.missing.slice(0, 3).map(m => esc(m.name)).join(', ')}` : ''}` })), ['var(--teal)'], { name: 'City power per half hour', axis: v => (v ? C.power(v).replace(/\.0(?=[MB])/, '') : '0'), label: (c, i) => (powers[i] && (powers[i] === Math.max(...powers) || powers[i] === Math.min(...powers)) && powers.indexOf(powers[i]) === i ? C.power(powers[i]) : '') })}
-        ${tableOf(['UTC', 'Players', 'City power'], x.slots.map(s => [C.slotName(s.i), s.n, C.power(s.power)]))}</div>
-      <div class="card"><h3>First half or second half</h3><p class="muted">First half is before 15:00 UTC, second half from 15:00. Flex means times in both, but not all.</p>${legend(shiftKeys.map((k, i) => [colour(i), C.SHIFTS[k]]))}
+        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: [s.power], tip: `<b>${esc(slotHere(s.i))} ${esc(zone())}</b><br>${C.power(s.power)} from ${s.n - s.noPower} players${s.missing.length ? `<br>Strongest missing: ${s.missing.slice(0, 3).map(m => esc(m.name)).join(', ')}` : ''}` })), ['var(--teal)'], { name: 'City power per half hour', axis: v => (v ? C.power(v).replace(/\.0(?=[MB])/, '') : '0'), label: (c, i) => (powers[i] && (powers[i] === Math.max(...powers) || powers[i] === Math.min(...powers)) && powers.indexOf(powers[i]) === i ? C.power(powers[i]) : '') })}
+        ${tableOf([zone(), 'Players', 'City power'], x.slots.map(s => [slotHere(s.i), s.n, C.power(s.power)]))}</div>
+      <div class="card"><h3>First half or second half</h3><p class="muted">First half is before 15:00 UTC, second half from 15:00${S.local ? ` (${esc(local(S.data.battle, C.FIRST_HALF, true))} for you)` : ''}. Flex means times in both, but not all.</p>${legend(shiftKeys.map((k, i) => [colour(i), C.SHIFTS[k]]))}
         ${shares(x.alliances.map(a => ({ name: a.tag, parts: shiftKeys.map(k => a.shifts[k]), tip: `<b>${esc(a.tag)}</b>${Object.keys(C.SHIFTS).map(k => `<br>${esc(C.SHIFTS[k])}: ${a.shifts[k]}`).join('')}` })), shiftKeys.map((k, i) => colour(i)))}
         ${tableOf(['Alliance', ...Object.values(C.SHIFTS)], x.alliances.map(a => [a.tag, ...Object.keys(C.SHIFTS).map(k => a.shifts[k])]))}</div>
       <div class="card"><h3>Troop readiness</h3><p class="muted">Share of the players who entered that troop type.</p>${legend([['var(--s1)', 'T11 or higher'], ['var(--s2)', 'FC10'], ['var(--s3)', 'FC9']])}
@@ -691,10 +792,10 @@
     const max = Math.max(1, ...h.battles.flatMap(b => b.n));
     const always = h.people.filter(p => n > 1 && p.full === n);
     const list = S.setup === 'all' ? h.people : h.people.slice(0, 20);
-    return `${bar('History', 'Every battle is kept. This shows who said they can come, not who fought.', true)}
-      ${n ? `<div class="card"><h3>Players per half hour, battle by battle</h3><div class="scroll pinned"><table><thead><tr><th>Battle</th><th class="n">Coming</th>${C.SLOTS.map(i => `<th class="n">${C.clock(i)}</th>`).join('')}</tr></thead><tbody>${h.battles.slice().reverse().map(b => `<tr><td>${esc(shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / max * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+    return `${bar('History', 'Every battle is kept. This shows who said they can come, not who fought.', true)}${zoneNote()}
+      ${n ? `<div class="card"><h3>Players per half hour, battle by battle</h3><div class="scroll pinned"><table><thead><tr><th>Battle</th><th class="n">Coming</th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${h.battles.slice().reverse().map(b => `<tr><td>${esc(shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / max * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
       <div class="card"><h3>Always there</h3><p>${n < 2 ? 'This needs at least two battles.' : always.length ? `${always.length} ${always.length === 1 ? 'player' : 'players'} chose the full battle all ${n} times: ${names(always.map(p => p.m))}.` : `Nobody chose the full battle all ${n} times.`}</p></div>
-      <div class="card"><h3>Who is usually available, and when</h3><p class="muted">Darker means chosen in more of the ${n} battles. Sorted by total time.</p><div class="scroll pinned"><table><thead><tr><th>Player</th><th class="n">Coming</th><th class="n">Full battle</th>${C.SLOTS.map(i => `<th class="n">${C.clock(i)}</th>`).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b>${esc(p.m.name)}</b> <span class="muted">${esc(p.m.tag)}</span></td><td class="n">${p.coming} of ${n}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / n * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', `Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>` : '<div class="card"><p>No battle times yet.</p></div>'}`;
+      <div class="card"><h3>Who is usually available, and when</h3><p class="muted">Darker means chosen in more of the ${n} battles. Sorted by total time.</p><div class="scroll pinned"><table><thead><tr><th>Player</th><th class="n">Coming</th><th class="n">Full battle</th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b>${esc(p.m.name)}</b> <span class="muted">${esc(p.m.tag)}</span></td><td class="n">${p.coming} of ${n}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / n * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', `Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>` : '<div class="card"><p>No battle times yet.</p></div>'}`;
   });
 
   /* ---------- State Sheet ---------- */
@@ -718,7 +819,7 @@
       <label class="check"><input type="checkbox" data-okonly ${S.okOnly ? 'checked' : ''}> Only verified players</label>
       <p class="muted">Left out: ${left.no} who can't join and ${left.none} without an answer.</p></div>
       ${flex.length ? `<div class="card"><h3>Please decide: times in both halves</h3><p class="muted">These players can come in both halves, but not the whole time. The words are the ones in the state sheet's own list.</p>${open.some(m => C.flexWord(m.a.slots)) ? `<div class="row">${btn('suggest', 'Use the suggestions')}</div>` : ''}
-        ${flex.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(C.spans(m.a.slots))}</span></span><select data-flex="${m.id}" style="width:auto;max-width:100%" aria-label="Availability of ${esc(m.name)}">${options(FLEX, S.words[flexKey(m)], C.flexWord(m.a.slots) ? `Choose (suggested: ${C.flexWord(m.a.slots)})` : 'Choose')}</select></div>`).join('')}</div>` : ''}
+        ${flex.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(spansHere(m.a.slots))}</span></span><select data-flex="${m.id}" style="width:auto;max-width:100%" aria-label="Availability of ${esc(m.name)}">${options(FLEX, S.words[flexKey(m)], C.flexWord(m.a.slots) ? `Choose (suggested: ${C.flexWord(m.a.slots)})` : 'Choose')}</select></div>`).join('')}</div>` : ''}
       ${Object.keys(rows).sort().map(t => `<div class="card"><div class="row spread"><h3>${esc(t)} · ${rows[t].length} rows</h3>${btn('copy', S.copied === t ? 'Copied ✓' : 'Copy for the state sheet', `data-v="${esc(t)}"`, 'main')}</div>
         <p class="muted">Click the first empty Chief Name cell under ${esc(t)} and paste. Make sure ${rows[t].length} rows are free there, or the next alliance is overwritten.${rows[t].some(r => !r.cells[1]) ? ' <b>Some players have no Availability yet, see above.</b>' : ''}</p>
         <div class="scroll"><table><thead><tr>${['Chief Name', 'Availability', 'Infantry troops', 'Lancer Troops', 'Marks Troops', ...(groups ? ['Assignment'] : [])].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows[t].map(r => `<tr>${r.cells.map(c => `<td>${esc(c) || '<span class="muted">empty</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('') || '<div class="card"><p>No rows yet.</p></div>'}
@@ -773,7 +874,7 @@
         const now = roleIn(m.id);
         return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${known ? `#${place[group]}` : '–'}</b> <b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}</span></span><span class="row">${x.best ? '<span class="pill ok">FC10 T11 in all three</span>' : ''}<span class="pill ${SOURCES[x.source][1]}">${SOURCES[x.source][0]}</span></span></div>
           ${x.source === 'none' ? '' : `<div class="row nums"><span>Attack side <b>${pct(x.attack)}</b></span><span>Defense side <b>${pct(x.defense)}</b></span>${x.garrison === null ? '' : `<span>Garrison powers <b>${C.power(x.garrison)}</b></span>`}</div>`}
-          <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(C.spans(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
+          <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(spansHere(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
           <div><b>Troops:</b> ${m.troops ? TROOPS.map(([k, n]) => `${n} ${C.troopText(m.troops[k]) || '–'}`).join(', ') : '–'}</div>
           <div><b>Heroes:</b> ${esc(heroText(r)) || '–'}${r.other ? ` <span class="muted">“${esc(r.other)}”</span>` : ''}</div>
           ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : '<div class="muted">Not verified by a representative yet.</div>'}
@@ -792,11 +893,11 @@
   function planGroups(list, byId) {
     const { groups } = S.plan;
     const who = id => (byId.get(id) ? `<b>${esc(byId.get(id).name)}</b> <span class="muted">${esc(byId.get(id).tag)}</span>` : '<b>Removed player</b>');
-    const times = (g, k, field, now) => `<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? 'Leads from' : 'Leads until'}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), C.clock(i)]), String(now))}</select>`;
-    return `${groups.map((g, i) => {
-      const c = C.checkGroup(g, groups, byId);
+    const times = (g, k, field, now) => `<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? 'Leads from' : 'Leads until'}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), S.local ? local(S.data.battle, i, twoDays(S.data.battle)) : C.clock(i)]), String(now))}</select>`;
+    return `${zoneNote()}${groups.map((g, i) => {
+      const c = C.checkGroup(g, groups, byId, range);
       return `<div class="card"><div class="fields"><label class="f">Group<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">Troop ratio<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
-        <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(s => `<th class="n">${C.clock(s)}</th>`).join('')}</tr></thead><tbody><tr><td>Lead</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>Joiners</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
+        <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody><tr><td>Lead</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>Joiners</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
         ${c.warn.length ? `<div class="note"><b>Please look at:</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${c.warn.length - 8} more</li>` : ''}</ul></div>` : ''}
         ${c.garrison ? `<p class="muted">${c.garrison.known < c.garrison.of ? `Garrison: we know the powers of only ${c.garrison.known} of ${c.garrison.of} players here. Among those, the bonuses would come from` : 'If this group defends, the bonuses would probably come from'} <b>${esc(c.garrison.m.name)}</b>${c.garrison.isLead ? ', a lead of this group' : ', who is not a lead here'}. This uses Tech Power in place of Battle Tech Power.</p>` : ''}
         <h3>Leads</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${times(i, k, 'from', l.from)}${times(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="Take ${esc((byId.get(l.id) || {}).name)} out">✕</button></div>`).join('') || '<p class="muted">Nobody yet. Choose under Leads.</p>'}
@@ -856,29 +957,29 @@
     saveTime: () => work(async () => {
       enter(await ask('saveBattle', { date: S.data.battle, answer: S.form.answer, slots: S.form.slots.join('') }));
       S.staff = null;
-      return S.form.answer === 'yes' ? 'Saved. Thank you! You can change your times until the battle.' : 'Saved. Thank you for telling us. You can still change your answer.';
+      return S.form.answer === 'yes' ? T`Saved. Thank you! You can change your times until the battle.` : T`Saved. Thank you for telling us. You can still change your answer.`;
     }),
     mode: v => { S.mode[S.view] = v; S.pasting = false; S.msg = null; draw(); },
     saveChief: () => {
       const f = S.form;
       const power = f.power ? C.powerFrom(f.power) : null;
-      if (f.power && power === null) { S.msg = { text: 'The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.' }; draw(); return; }
+      if (f.power && power === null) { S.msg = { text: T`The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.` }; draw(); return; }
       const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
       const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from() };
       C.PIECES.forEach(p => { if (f.gear[p]) body.gear[p] = f.gear[p]; body.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });
-      if (!power && !kind && !Object.keys(body.gear).length && !C.PIECES.some(p => body.charms[p].some(x => x !== null))) { S.msg = { text: 'There is nothing to save yet.' }; draw(); return; }
-      work(async () => { enter(await ask('saveChief', { chief: body })); S.staff = null; }, 'Saved. Thank you!');
+      if (!power && !kind && !Object.keys(body.gear).length && !C.PIECES.some(p => body.charms[p].some(x => x !== null))) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
+      work(async () => { enter(await ask('saveChief', { chief: body })); S.staff = null; }, T`Saved. Thank you!`);
     },
     saveTroops: () => {
       const out = { from: from() };
       const half = [];
-      TROOPS.forEach(([k, name]) => { const v = S.form.troops[k]; out[k] = v.fc !== '' && v.t !== '' ? { fc: +v.fc, t: +v.t } : null; if ((v.fc === '') !== (v.t === '')) half.push(name); });
-      if (half.length) { S.msg = { text: `Please choose both the FC level and the tier for ${half.join(' and ')}.` }; draw(); return; }
-      if (!TROOPS.some(([k]) => out[k])) { S.msg = { text: 'There is nothing to save yet.' }; draw(); return; }
-      work(async () => { enter(await ask('saveTroops', { troops: out })); S.staff = null; }, 'Saved. Thank you!');
+      TROOPS.forEach(([k, name]) => { const v = S.form.troops[k]; out[k] = v.fc !== '' && v.t !== '' ? { fc: +v.fc, t: +v.t } : null; if ((v.fc === '') !== (v.t === '')) half.push(T(name)); });
+      if (half.length) { S.msg = { text: T`Please choose both the FC level and the tier: ${half.join(', ')}.` }; draw(); return; }
+      if (!TROOPS.some(([k]) => out[k])) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
+      work(async () => { enter(await ask('saveTroops', { troops: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
     setup: v => { S.setup = v; draw(); },
-    deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, 'Your record is deleted.'),
+    deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, T`Your record is deleted.`),
     reload: () => {
       if (S.view === 'plan' && S.plan && S.plan.dirty) {
         if (S.setup !== 'dropPlan') { S.setup = 'dropPlan'; S.msg = { text: 'Your plan has changes that are not saved. Tap Refresh again to drop them and load the newest plan.' }; draw(); return; }
@@ -892,9 +993,9 @@
     wants: v => { S.form.rally.wants = S.form.rally.wants === v ? '' : v; S.msg = null; draw(); },
     saveRally: () => {
       const { out, bad } = rallyBody();
-      if (bad) { S.msg = { text: `The value for ${bad} is not clear. Write it as the game does.` }; draw(); return; }
-      if (!out.wants && !out.joiners.length) { S.msg = { text: 'There is nothing to save yet.' }; draw(); return; }
-      work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, 'Saved. Thank you!');
+      if (bad) { S.msg = { text: T`This value is not clear: ${bad}. Write it as the game does.` }; draw(); return; }
+      if (!out.wants && !out.joiners.length) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
+      work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
     planTab: v => { S.planTab = v; S.setup = ''; S.msg = null; draw(); },
     savePlan: () => work(async () => { const out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups }); S.plan = { ...out.plan, dirty: false }; }, 'The plan is saved.'),
@@ -905,8 +1006,8 @@
     dropGroup: v => { if (S.setup !== `drop${v}`) { S.setup = `drop${v}`; draw(); return; } S.setup = ''; S.plan.groups.splice(+v, 1); changed(); },
     copyPlan: () => copy(C.planText(S.plan.groups, people().byId, shortDate(S.data.battle))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying.' }; draw(); }),
     person: (v, el) => { S.open = S.open === el.dataset.id ? '' : el.dataset.id; S.act = null; S.msg = null; draw(); },
-    staffAct: (v, el) => { S.act = v ? { id: el.dataset.id, kind: v } : null; draw(); const t = document.querySelector('[data-note]'); if (t) t.focus(); },
-    check: (v, el) => { const m = member(el.dataset.id); const note = v === 'fix' ? (S.act && S.act.note) || '' : ''; if (v === 'fix' && !note.trim()) { const t = document.querySelector('[data-note]'); if (t) t.focus(); return; } work(async () => { replace((await ask('verify', { id: m.id, result: v, note, stamp: stamp(m) })).member); S.act = null; }); },
+    staffAct: (v, el) => { S.act = v ? { id: el.dataset.id, kind: v } : null; draw(); const t = document.querySelector('[data-note]'); if (t) t.focus({ preventScroll: true }); },
+    check: (v, el) => { const m = member(el.dataset.id); const note = v === 'fix' ? (S.act && S.act.note) || '' : ''; if (v === 'fix' && !note.trim()) { const t = document.querySelector('[data-note]'); if (t) t.focus({ preventScroll: true }); return; } work(async () => { replace((await ask('verify', { id: m.id, result: v, note, stamp: stamp(m) })).member); S.act = null; }); },
     resetPin: (v, el) => work(async () => { const { pin } = await ask('resetPin', { id: el.dataset.id }); S.act = { id: el.dataset.id, kind: 'pin', pin }; }),
     remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); S.open = ''; S.act = null; }, 'Removed.'),
     setRole: (v, el) => {
@@ -922,14 +1023,30 @@
       copy(C.paste(v === '*' ? C.rosterRows(x.list) : rows[v].map(r => r.cells))).then(() => { S.copied = v; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'sheet') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying. Open the tracker outside Google Sites and try again.' }; draw(); });
     },
     setCode: v => work(async () => { S.staff.code = (await ask('setCode', { on: v === 'on' })).code; S.setup = ''; return S.staff.code ? 'The new code works now. Share it in the alliance chats.' : 'The code is off.'; }),
-    setDate: v => { const date = v === 'auto' ? '' : document.querySelector('[data-date]').value; work(async () => { const out = await ask('setSettings', { date }); S.data.battle = out.battle; S.data.settings = out.settings; S.date = out.battle; start('settings'); }, 'Saved.'); }
+    setDate: v => { const date = v === 'auto' ? '' : document.querySelector('[data-date]').value; work(async () => { const out = await ask('setSettings', { date }); S.data.battle = out.battle; S.data.settings = out.settings; S.date = out.battle; start('settings'); }, T`Saved.`); }
   };
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) acts[el.dataset.act](el.dataset.v, el); });
   document.addEventListener('submit', e => { e.preventDefault(); if (!S.busy) forms[e.target.dataset.form](); });
   document.addEventListener('paste', pasted);
+  /* A dropped picture goes to the page's upload box, wherever it lands, and never opens in place of the page */
+  ['dragover', 'drop', 'dragleave'].forEach(name => document.addEventListener(name, e => {
+    const box = document.querySelector('[data-drop]');
+    if (!box || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+    e.preventDefault();
+    box.classList.toggle('over', name === 'dragover');
+    if (name !== 'drop') return;
+    const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
+    if (files.length) readFiles(box.dataset.drop === 'door' ? files.slice(0, 1) : files, box.dataset.drop);
+  }));
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'pastespot') { el.textContent = ''; return; }
+    /* Data fields are written in capitals. The chief name stays exactly as in the game. */
+    if ('caps' in el.dataset && !e.isComposing && el.value !== el.value.toUpperCase()) {
+      const at = el.selectionStart;
+      el.value = el.value.toUpperCase();
+      el.setSelectionRange(at, at);
+    }
     if (el.dataset.bind) {
       const keys = el.dataset.bind.split('.');
       const last = keys.pop();
@@ -960,7 +1077,7 @@
       work(async () => { m.trust = (await ask('setTrust', { id: m.id, ...next })).trust; }, 'Saved. Only admins and state planners see it.');
       return;
     }
-    if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); S.touched = true; draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.choices = null; draw(); } else if (el.dataset.flex) { S.words[`${S.date}|${el.dataset.flex}`] = el.value; draw(); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, 'Saved.'); }
+    if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); S.touched = true; draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.choices = null; draw(); } else if (el.dataset.flex) { S.words[`${S.date}|${el.dataset.flex}`] = el.value; draw(); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, T`Saved.`); }
   });
   /* Chart tooltips, by mouse, touch or keyboard */
   function tip(el, x, y) {
@@ -981,29 +1098,22 @@
   let wide = window.innerWidth;
   window.addEventListener('resize', () => { if (window.innerWidth !== wide) { wide = window.innerWidth; if (S.view === 'insights') draw(); } });
 
-  /* On a phone, Google Sites can start with our top behind its own bar, and the frame can be taller than the screen.
-     Same cause and cure as in the Event Guide: keep the hidden part clear. */
-  if (window.parent !== window && 'IntersectionObserver' in window && window.matchMedia('(pointer: coarse)').matches) {
-    document.documentElement.style.setProperty('--covered', '160px');
-    const look = () => {
-      const probe = document.createElement('div');
-      probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none';
-      document.body.appendChild(probe);
-      const io = new IntersectionObserver(list => {
-        io.disconnect();
-        probe.remove();
-        const hidden = list[0].intersectionRect.top - list[0].boundingClientRect.top;
-        if (list[0].intersectionRect.height >= 200 && window.scrollY < 5) document.documentElement.style.setProperty('--site-top', `${hidden > 1 ? Math.round(hidden) + 56 : 0}px`);
-      });
-      io.observe(probe);
-    };
-    look();
-    document.addEventListener('touchend', () => setTimeout(look, 400), { passive: true });
-  }
-
   /* ---------- Start ---------- */
   let saved = '';
   try { saved = LIVE ? localStorage.getItem(KEY) || '' : ''; } catch (e) { saved = ''; }
+  /* For the header's clock and switch in guests.js */
+  function clockNow() {
+    const now = new Date();
+    const opt = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+    const utc = now.toISOString().slice(11, 16);
+    return S.local ? `${now.toLocaleString(localeHere(), opt)} (${zone()}) · ${utc} UTC` : `${now.toLocaleDateString(localeHere(), { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${utc} UTC`;
+  }
+  function useLocalTime(on) {
+    S.local = on;
+    try { localStorage.setItem(ZONE_KEY, on ? 'local' : 'utc'); } catch (e) { /* the browser blocks it */ }
+    draw();
+  }
+  window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
   draw();
   if (saved) {
     S.token = saved;

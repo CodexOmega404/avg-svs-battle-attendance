@@ -584,7 +584,7 @@
         o.done = {};
       }
       ['fc', 't', 'n'].forEach(f => {
-        if (f in o.done && o.done[f] === o[f]) return;
+        if (f in o.done && o.done[f] === o[f] && rows[o.id][f] !== '') return;
         const path = `troops.${o.k}.${o.id}.${f}`;
         if (o[f] !== null) put(path, f === 'n' ? C.countText(o[f]) : String(o[f]));
         else if (!isRead(path)) rows[o.id][f] = ''; // a training camp may have shown it
@@ -1278,7 +1278,7 @@
       S.setup = '';
       S.act = null;
       S.open = '';
-      if (leaving !== v) { S.shots = []; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
+      if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
       if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff && !S.wake) loadStaff();
@@ -1320,8 +1320,7 @@
       work(async () => {
         enter(await ask('saveTroops', { troops: out }));
         S.staff = null;
-        /* The rows get the names of saved ones, and a further screenshot of the same list still finds them */
-        S.seen = S.seen.map(o => ({ ...o, id: rowId(S.form.troops[o.k][o.id]) }));
+        S.seen = []; // a screenshot from now on is compared with what is saved
         S.form.troops = savedForm().troops;
         const kept = JSON.stringify(TROOPS.map(([k]) => C.troopsOf(S.data.me, k)));
         if (kept !== JSON.stringify(TROOPS.map(([k]) => C.troopsOf({ troops: out }, k)))) return T`Your troops are saved, but not how many. The tracker can't keep the numbers yet.`;

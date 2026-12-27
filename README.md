@@ -33,8 +33,18 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 - **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
 - **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.
 - Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). Wherever the page names one of these two tiers, its name stands with it (`tier` in `app.js`). What is copied or saved stays "FC9 T11", as in the state's sheet. Both ways can be typed or pasted.
-- Players can add how many troops they have. The numbers are optional and seen only by the player, their representative, state planners and admins. In the Roster, "Troop numbers" shows them under each troop, and a player's details list the troops of other tiers too.
+- Players can add every tier they have, with its number. The numbers are seen only by the player, their representative, state planners and admins. With one tier of a type the number is optional; with several, each needs one. In the Roster, "Troop numbers" shows the number of the tier that counts.
 - Representatives see only their own alliance, and no Assignments.
+
+### The tier that counts
+
+A player often has several tiers of one troop type. **The tier they have the most of counts, and with equal numbers the higher one** (JP, 27 December 2026). 5,000 Infantry at FC10 T11 beside 1,000,000 at FC10 T10 make an FC10 T10 player.
+
+- `mainTroop` in `core.js` works it out from what is saved, for every page: the Roster with its colors, sorting, filter and copy, the State Sheet, Insights, the suggestions and the Rally Plan. Nothing saved is rewritten for it.
+- In the Roster cell, troops above that tier stand small under it: "+5K T11 (Helios)" is somebody who is still promoting. The details list every tier with its number and mark the one that counts.
+- With one tier, or no numbers, the entered troop counts, as before. Where some tiers have a number and others don't (only possible in older records), nothing can be compared, so the troop entered as the main one counts until the player completes it.
+- A record keeps one troop of each type in `troops.inf`, `lan` and `mrk`, and the others in `troops.more`. Records from before v26 have the highest tier in front, newer ones the tier that counts (`packTroops`). That way it also shows to representatives of other alliances, who don't get the numbers. For older records these still see the highest tier.
+- Saving the same troops again keeps their places in the record, so no check is lost by it.
 
 ### First and later checks
 

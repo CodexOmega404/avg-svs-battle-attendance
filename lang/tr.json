@@ -801,5 +801,6 @@
  "{0} has to be from {1} to {2}.": "{0} için değer {1} ile {2} arasında olmalı.",
  "{0} is not valid.": "Geçersiz: {0}.",
  "The tracker is not set up yet.": "Takip aracı henüz kurulmadı.",
- "This long code can't be used. Please try again.": "Bu uzun kod kullanılamıyor. Lütfen tekrar dene."
+ "This long code can't be used. Please try again.": "Bu uzun kod kullanılamıyor. Lütfen tekrar dene.",
+ "Charms {0}": "Tılsımlar {0}"
 }

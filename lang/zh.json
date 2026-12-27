@@ -801,5 +801,6 @@
  "{0} has to be from {1} to {2}.": "{0} 必须在 {1} 到 {2} 之间。",
  "{0} is not valid.": "{0} 无效。",
  "The tracker is not set up yet.": "追踪器尚未设置好。",
- "This long code can't be used. Please try again.": "这个长代码无法使用。请重试。"
+ "This long code can't be used. Please try again.": "这个长代码无法使用。请重试。",
+ "Charms {0}": "宝石 {0}"
 }

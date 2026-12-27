@@ -24,7 +24,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 
 ## Roster
 
-One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear and the check.
+One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear with the three charm levels beside each piece, and the check.
 
 - **Assignment** changes in its cell and saves by itself. Choices are the groups of the Rally Plan, as joiner or as lead, or any own words. It is the same data as the Rally Plan, so both always agree. Own words are kept beside it (`texts`).
 - **A player's details** open in a pop-up, from the name or from the check. A note that was begun under "Ask to fix" stays until it is sent or cancelled. In the Google Site a pop-up goes by our frame and not by the screen, and a phone's keyboard covers its lower half without telling us, so what is typed in moves to the top of the pop-up (`popup.js`).

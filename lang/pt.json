@@ -801,5 +801,6 @@
  "{0} has to be from {1} to {2}.": "{0} tem que estar entre {1} e {2}.",
  "{0} is not valid.": "{0} não é válido.",
  "The tracker is not set up yet.": "A ferramenta ainda não está configurada.",
- "This long code can't be used. Please try again.": "Este código longo não pode ser usado. Tente de novo."
+ "This long code can't be used. Please try again.": "Este código longo não pode ser usado. Tente de novo.",
+ "Charms {0}": "Amuletos {0}"
 }

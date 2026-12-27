@@ -250,8 +250,13 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 .hint button { width: 28px; height: 28px; padding: 0; border-radius: 7px; border: 1px solid var(--border-strong); background: #fff; font-weight: 800; }
 .hint .yes { background: var(--teal); border-color: var(--teal); color: #fff; }
 .why { display: block; margin-top: 2px; max-width: 290px; white-space: normal; color: var(--muted); font-size: .72rem; line-height: 1.3; }
-/* The level as on the Chief Profile, with the stars side by side, so that all fits a low row */
-.gears .gi { display: inline-block; width: 38px; height: 38px; margin-inline-end: 2px; border-radius: 7px; vertical-align: middle; }
+/* The level as on the Chief Profile, with the stars side by side, so that all fits a low row. The three charm levels stand beside it and are as high as the picture. */
+.kit { display: inline-flex; gap: 3px; align-items: center; margin-inline-end: 7px; vertical-align: middle; }
+.kit:last-child { margin-inline-end: 0; }
+.gears .gi { width: 38px; height: 38px; border-radius: 7px; }
+.charms { width: 15px; font-size: 11.5px; line-height: 12.6px; font-variant-numeric: tabular-nums; }
+.charms b, .charms i { display: block; font-weight: 700; font-style: normal; }
+.charms i { font-weight: 500; color: var(--muted); }
 .gears .gi b { top: 2px; }
 .gears .gi i { bottom: 1px; left: 2px; flex-direction: row; }
 .grid .miss { display: block; max-width: 210px; white-space: normal; color: var(--gold); font-size: .72rem; line-height: 1.3; }

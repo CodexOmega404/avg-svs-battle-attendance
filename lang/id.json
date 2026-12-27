@@ -801,5 +801,6 @@
  "{0} has to be from {1} to {2}.": "{0} harus antara {1} dan {2}.",
  "{0} is not valid.": "{0} tidak valid.",
  "The tracker is not set up yet.": "Pelacak belum disiapkan.",
- "This long code can't be used. Please try again.": "Kode panjang ini tidak bisa dipakai. Coba lagi."
+ "This long code can't be used. Please try again.": "Kode panjang ini tidak bisa dipakai. Coba lagi.",
+ "Charms {0}": "Charm {0}"
 }

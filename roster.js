@@ -45,7 +45,18 @@
       const body = h && C.isEmpty(c) ? `<span class="hint">${tags(h.cell)}<button type="button" class="yes" data-act="rYes" data-id="${m.id}" aria-label="${T`Accept for ${esc(m.name)}`}">✓</button><button type="button" class="nope" data-act="rNo" data-id="${m.id}" aria-label="${T`Not for ${esc(m.name)}`}">✕</button></span><small class="why">${esc(hintText(m, h))}</small>` : tags(c) || `<span class="none">${T`Choose…`}</span>`;
       return `<td class="asg${wait.has(m.id) ? ' saving' : ''}" data-c="asg" aria-label="${T`Assignment of ${esc(m.name)}: ${esc(named(c))}`}">${body}</td>`;
     }
-    const gear = m => { const g = (m.chief && m.chief.gear) || {}; return C.PIECES.map(p => x.gearIcon(p, g[p], `${T(C.PIECE[p].name)}: ${C.gearOf(g[p]) ? x.gearLabel(g[p]) : T`empty`}`)).join(''); };
+    /* Each piece with its three charm levels beside it, one per line. A piece without a level and without charms has only its empty shape, but keeps the
+       place of the numbers, so that the pieces stand below each other. The numbers are said with the piece, so screen readers skip them here. */
+    const gear = m => {
+      const { gear: g = {}, charms = {} } = m.chief || {};
+      return C.PIECES.map(p => {
+        const v = [0, 1, 2].map(i => { const n = (charms[p] || [])[i]; return n === undefined ? null : n; });
+        const level = C.gearOf(g[p]);
+        const some = v.some(n => n !== null);
+        const name = `${T(C.PIECE[p].name)}: ${level ? x.gearLabel(g[p]) : T`empty`}${some || level ? `. ${T`Charms ${some ? v.map(n => (n === null ? T`empty` : n)).join(', ') : T`empty`}`}` : ''}`;
+        return `<span class="kit">${x.gearIcon(p, g[p], name)}<span class="charms" aria-hidden="true">${level || some ? v.map(n => (n === null ? '<i>–</i>' : `<b>${n}</b>`)).join('') : ''}</span></span>`;
+      }).join('');
+    };
     function row(m) {
       const c = m.chief || {};
       const miss = x.missing(m);

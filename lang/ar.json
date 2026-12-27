@@ -801,5 +801,6 @@
  "{0} has to be from {1} to {2}.": "يجب أن تكون قيمة {0} من {1} إلى {2}.",
  "{0} is not valid.": "{0}: قيمة غير صالحة.",
  "The tracker is not set up yet.": "لم تُجهّز الأداة بعد.",
- "This long code can't be used. Please try again.": "لا يمكن استخدام هذا الرمز الطويل. حاول مرة أخرى."
+ "This long code can't be used. Please try again.": "لا يمكن استخدام هذا الرمز الطويل. حاول مرة أخرى.",
+ "Charms {0}": "التمائم {0}"
 }

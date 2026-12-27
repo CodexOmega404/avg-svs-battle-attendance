@@ -801,5 +801,6 @@
  "{0} has to be from {1} to {2}.": "{0}は{1}から{2}までにしてください。",
  "{0} is not valid.": "{0}が正しくありません。",
  "The tracker is not set up yet.": "トラッカーはまだ設定されていません。",
- "This long code can't be used. Please try again.": "このロングコードは使えません。もう一度試してください。"
+ "This long code can't be used. Please try again.": "このロングコードは使えません。もう一度試してください。",
+ "Charms {0}": "宝石{0}"
 }

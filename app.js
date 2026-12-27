@@ -137,7 +137,7 @@
       ${seg('door', S.door, [['in', 'I have a PIN'], ['new', 'First time here']], 'Sign in or register')}
       <form data-form="${fresh ? 'register' : 'login'}" class="card" style="border:0;padding:0" novalidate>
         ${fresh ? `<p class="muted">Takes about a minute. Next time you only need your Account ID and PIN.</p>
-        <div class="row"><label class="btn">Fill in from my Chief Profile screenshot<input type="file" accept="image/*" data-files="door" hidden></label><span class="muted" id="reading">${esc(f.reading || 'Optional. It is read on your device and not sent.')}</span></div>` : ''}
+        <div class="row"><label class="btn">Fill in from my Chief Profile screenshot<input type="file" accept="image/*" data-files="door" hidden></label>${btn('paste', 'Paste a copied screenshot', 'data-v="door"')}<span class="muted" id="reading" role="status">${esc(f.reading || 'Optional. It is read on your device and not sent.')}</span></div>${pasteSpot()}` : ''}
         <div class="fields">
           ${input('id', 'Account ID', 'inputmode="numeric" autocomplete="username" maxlength="14" required', idHelp)}
           ${fresh ? `${input('name', 'In-game chief name', 'maxlength="60" autocomplete="off" required', 'Exactly as in the game. You can copy and paste it.')}
@@ -218,15 +218,17 @@
 
   /* ---------- Chief Profile and Troops ---------- */
   const modes = kind => seg('mode', S.mode[kind], [['auto', 'Auto Mode'], ['manual', 'Manual Mode']], 'How to fill this in');
+  /* For browsers and frames that don't let a button look at what was copied */
+  const pasteSpot = () => (S.pasting ? `<div class="pastebox"><div id="pastespot" contenteditable="true" role="textbox" aria-label="Paste your screenshot here"></div><p class="muted">${window.matchMedia('(pointer: coarse)').matches ? 'Tap and hold in the box, then choose <b>Paste</b>.' : 'Press <b>Ctrl+V</b>, or <b>⌘V</b> on a Mac.'} If that doesn't work here, choose the screenshot file instead.</p></div>` : '');
   const HOW = {
     chief: [['sample-profile.webp', '1. Your Chief Profile', 'Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.'], ['sample-gear.webp', '2. Each piece of gear', 'On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.']],
     troops: [['sample-camp.webp', 'Your three troop camps', 'Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected.']],
     rally: [['sample-report.webp', 'Best: a rally you called', 'Open its battle report and scroll to Stat Bonuses, so that all 12 rows show. Your side is on the left.'], ['sample-overview.webp', 'Or: your Bonus Overview', 'On your Chief Profile, tap the magnifying glass beside your power. Take one screenshot at the top, then scroll to Troops\' Attack and take two or three until Marksman Lethality.']]
   };
   function uploads(kind) {
-    return `<div class="card"><h3>Upload your screenshots</h3><p class="muted">You can choose several at once. They are read on your device and never sent. Then check the values below and save.</p>
+    return `<div class="card"><h3>Upload your screenshots</h3><p class="muted">You can choose several at once, or copy one and paste it here. They are read on your device and never sent. Then check the values below and save.</p>
       <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="Sample screen with made-up values: ${esc(t)}" loading="lazy"><b>${t}</b><span class="muted">${text}</span></figure>`).join('')}</div>
-      <div class="row"><label class="btn main">Choose screenshots<input type="file" accept="image/*" multiple data-files="${kind}" hidden></label><span class="muted" id="reading" role="status">${esc(S.reading || '')}</span></div>
+      <div class="row"><label class="btn main">Choose screenshots<input type="file" accept="image/*" multiple data-files="${kind}" hidden></label>${btn('paste', 'Paste a copied screenshot', `data-v="${kind}"`)}<span class="muted" id="reading" role="status">${esc(S.reading || '')}</span></div>${pasteSpot()}
       ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="Which piece is this?">${options(s.choices.map(p => [p, C.PIECE[p].name]), '', 'Which piece is this?')}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
   }
   const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Level ${30 - i}`])];
@@ -379,6 +381,37 @@
     }
     S.readingNow = false;
     draw();
+  }
+  const NO_PICTURE = 'No copied screenshot was found. Copy the picture itself first, then paste again.';
+  async function pasteFrom(kind) {
+    if (S.readingNow) return;
+    let items = null;
+    try { items = await navigator.clipboard.read(); } catch (e) { items = null; }
+    if (!items) {
+      S.pasting = true;
+      draw();
+      $('pastespot').focus();
+      return;
+    }
+    const files = [];
+    for (const item of items) {
+      const type = item.types.find(t => t.startsWith('image/'));
+      if (type) files.push(await item.getType(type));
+    }
+    if (files.length) { S.pasting = false; readFiles(files, kind); } else say(NO_PICTURE);
+  }
+  /* Ctrl+V anywhere on a page that takes screenshots. Pasting text into a box stays as it is. */
+  function pasted(e) {
+    const upload = document.querySelector('[data-files]');
+    const spot = e.target.closest && e.target.closest('#pastespot');
+    if (!upload || !e.clipboardData) return;
+    const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+    const typing = !spot && e.target.closest && e.target.closest('input, textarea');
+    if (typing && (!files.length || e.clipboardData.types.includes('text/plain'))) return;
+    if (!files.length && !spot) return;
+    e.preventDefault();
+    if (S.readingNow) return;
+    if (files.length) { S.pasting = false; if (spot) spot.closest('.pastebox').remove(); readFiles(files, upload.dataset.files); } else say(NO_PICTURE);
   }
   const put = (path, value) => {
     const keys = path.split('.');
@@ -746,11 +779,13 @@
   const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = { ...m, mine: S.staff.members[i].mine, trust: S.staff.members[i].trust }; };
   const changed = () => { S.plan.dirty = true; draw(); };
   const acts = {
-    door: v => { S.door = v; S.msg = null; draw(); },
+    door: v => { S.door = v; S.pasting = false; S.msg = null; draw(); },
     demo: v => work(async () => { enter(await ask('login', { id: v })); start(); }),
     leave: () => { leave(); S.msg = null; draw(); },
+    paste: v => pasteFrom(v),
     view: v => {
       const leaving = S.view;
+      S.pasting = false;
       S.view = v;
       S.msg = null;
       S.setup = '';
@@ -768,7 +803,7 @@
       S.staff = null;
       return S.form.answer === 'yes' ? 'Saved. Thank you! You can change your times until the battle.' : 'Saved. Thank you for telling us. You can still change your answer.';
     }),
-    mode: v => { S.mode[S.view] = v; S.msg = null; draw(); },
+    mode: v => { S.mode[S.view] = v; S.pasting = false; S.msg = null; draw(); },
     saveChief: () => {
       const f = S.form;
       const power = f.power ? C.powerFrom(f.power) : null;
@@ -835,8 +870,10 @@
   };
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) acts[el.dataset.act](el.dataset.v, el); });
   document.addEventListener('submit', e => { e.preventDefault(); if (!S.busy) forms[e.target.dataset.form](); });
+  document.addEventListener('paste', pasted);
   document.addEventListener('input', e => {
     const el = e.target;
+    if (el.id === 'pastespot') { el.textContent = ''; return; }
     if (el.dataset.bind) {
       const keys = el.dataset.bind.split('.');
       const last = keys.pop();

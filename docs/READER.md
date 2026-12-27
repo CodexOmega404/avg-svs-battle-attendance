@@ -14,6 +14,10 @@ How: `screens.js` finds the parts of a screen by color and place. Words are read
 
 A dropped digit still looks like a good number (41.52% instead of 411.52%). So numbers from the Bonus Overview and reports count only when two readings agree and the digits, counted by their shapes, fit.
 
+## Pasting
+
+A copied screenshot can be pasted with the Paste button or Ctrl+V. Where the browser or the frame around the page doesn't let a button look at the clipboard, the button opens a box to paste into instead.
+
 ## Limits
 
 - **English game only.**

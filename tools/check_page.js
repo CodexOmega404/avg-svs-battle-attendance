@@ -157,6 +157,15 @@ async function table(page, f, size) {
   await f.click('.rhead [data-act="savePlan"]');
   await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
   await sound(f, `${size}, roster`);
+  /* Tier and stars are on every gear picture, whole and apart from each other */
+  const levels = await f.evaluate(() => [...document.querySelectorAll('#grid .gears .gi')].map(g => {
+    const box = g.getBoundingClientRect();
+    const parts = [...g.querySelectorAll('b, i')].map(el => el.getBoundingClientRect());
+    const said = (g.getAttribute('aria-label').match(/T\d|★/g) || []).join('');
+    return { shown: g.innerText.replace(/\s/g, ''), said, fits: parts.every(r => r.height > 7 && r.left >= box.left && r.right <= box.right && r.top >= box.top - 1 && r.bottom <= box.bottom + 1) && !(parts[1] && parts[0].bottom > parts[1].top + 4) };
+  }));
+  expect(levels.some(l => /T\d★★★/.test(l.shown)) && levels.some(l => !l.shown), `${size}: the roster shows no gear levels`);
+  levels.filter(l => l.shown !== l.said || !l.fits).slice(0, 3).forEach(l => problems.push(`${size}, roster: a gear picture shows "${l.shown}" for "${l.said}"${l.fits ? '' : ', and it does not fit'}`));
   await f.evaluate(() => document.querySelectorAll('[data-pick]').forEach((b, i, all) => { if (!i || i === all.length - 1) document.querySelector(`[data-pick="${b.dataset.pick}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: i > 0 })); }));
   await f.click('[data-act="rClear"]');
   await saved();

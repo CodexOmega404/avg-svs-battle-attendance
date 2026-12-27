@@ -33,3 +33,9 @@ A copied screenshot can be pasted with the Paste button or Ctrl+V. Where the bro
 ## Sources of the level tables (`core.js`)
 
 Gear percentages come from outof.games, charm percentages from wiki.wosforge.org. One gear level and one charm level were compared with the game, and matched.
+
+## Pictures of gear and Fire Crystal levels
+
+`images/gear.webp` has six columns (Helm, Watch, Coat, Pants, Ring, Cane) and six rows: Uncommon, Rare, Epic, Mythic, a plain shape for Legendary, and the empty shape. They come from the game's Gear Guide. The page draws the T and the stars itself. In the Gear Guide of a chief who doesn't own them, a padlock covers every Legendary piece, so clean pictures are still needed: one set for Legendary to T3, one for T4, one for T5 and T6.
+
+`images/fire-crystal.webp` has FC1 to FC10 in a row.

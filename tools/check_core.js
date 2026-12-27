@@ -15,6 +15,7 @@ assert.deepStrictEqual(['1111111100', '0011111111', '1100000011', '0001111100'].
 
 /* Gear: every level is found again from its own percentage, and only with the right quality */
 C.GEAR.forEach(g => assert.strictEqual(C.gearByPercent(g.pct, g.q), g.id));
+assert.deepStrictEqual(['mythic-2-0', 'mythic-2-3'].map(id => C.gearOf(id).label), ['Mythic T2', 'Mythic T2, ★★★']);
 assert.strictEqual(new Set(C.GEAR.map(g => g.id)).size, C.GEAR.length);
 C.GEAR.forEach((g, i) => assert(!i || g.pct > C.GEAR[i - 1].pct));
 assert.strictEqual(C.gearByPercent(69.53, 'mythic'), 'mythic-1-1');

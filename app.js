@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planTab: 'leads', sort: 'kit', leadFind: '', joinShow: 'free', slotAt: '', form: {}, read: new Set(), touched: false, setup: '' };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planTab: 'leads', sort: 'kit', leadFind: '', joinShow: 'free', slotAt: '', form: {}, read: new Map(), setup: '' };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -54,7 +54,7 @@
   }
   function leave() {
     keep('');
-    Object.assign(S, { data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Set(), touched: false });
+    Object.assign(S, { data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -138,13 +138,31 @@
     K`The Account ID is the number after "ID:" on your Chief Profile.`, K`The PIN has 6 digits.`, K`This PIN is too easy to guess. Please choose another one.`,
     K`Please sign in again.`, K`Please choose your own PIN first.`, K`Something went wrong on the server. Nothing was saved.`,
     K`SvS Battle Attendance`, K`State 2931`, K`Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.`];
-  const gearLabel = id => { const g = C.gearOf(id); return `${T(MORE_WORDS.find(w => w.toLowerCase() === g.q))}${g.t ? ` T${g.t}` : ''}, ${g.star} ★`; };
+  const gearLabel = id => { const g = C.gearOf(id); return `${T(MORE_WORDS.find(w => w.toLowerCase() === g.q))}${g.t ? ` T${g.t}` : ''}${C.stars(g.star)}`; };
+  /* The game's picture of a piece at a level, from images/gear.webp: one row per look, then the plain shape for Legendary and the empty one.
+     The T and the stars are drawn on top, as in the game. The level always stands beside it in words. */
+  const LOOKS = ['uncommon', 'rare', 'epic', 'mythic', 'legendary'];
+  const gearIcon = (p, id) => {
+    const g = C.gearOf(id);
+    return `<span class="gi" data-icon="${p}" aria-hidden="true" style="--c:${['helm', 'watch', 'coat', 'pants', 'ring', 'cane'].indexOf(p)};--r:${g ? LOOKS.indexOf(g.q) : LOOKS.length}">${g && g.t ? `<b>T${g.t}</b>` : ''}${g && g.star ? `<i>${'<s>★</s>'.repeat(g.star)}</i>` : ''}</span>`;
+  };
+  /* The game's sign for a building's Fire Crystal level. "FC9" stays inside as text, for screen readers and for copying. */
+  const fcIcon = n => (n >= 1 && n <= 10 ? `<span class="fc" style="--n:${n - 1}"><span>FC${n}</span></span>` : '');
+  /* "Watch (Clock Of Fate)". The names of the Legendary looks are not checked in the game, so those stay out. */
+  const pieceName = (p, id, place) => {
+    const g = C.gearOf(id);
+    const more = [g && g.q !== 'legendary' && C.PIECE[p].names[LOOKS.indexOf(g.q)], place && T(PLACE[p])].filter(Boolean).join(', ');
+    return `${T(C.PIECE[p].name)}${more ? ` (${more})` : ''}`;
+  };
+  const PLACE = { helm: K`top left`, watch: K`top right`, coat: K`middle left`, pants: K`middle right`, ring: K`bottom left`, cane: K`bottom right` };
   const btn = (act, text, more = '', cls = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${S.busy ? 'disabled' : ''} ${more}>${text}</button>`;
   const seg = (act, now, list, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === now}">${t}</button>`).join('')}</div>`;
   const options = (list, now, none) => (none === undefined ? '' : `<option value="">${none}</option>`) + list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(now) ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
   const get = path => path.split('.').reduce((o, k) => (o ? o[k] : undefined), S.form);
-  const input = (path, label, more = '', small = '') => `<label class="f">${label}<input data-bind="${path}" value="${esc(get(path))}" class="${S.read.has(path) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
-  const select = (path, list, none, aria, cls = '') => `<select data-bind="${path}" aria-label="${esc(aria)}" class="${cls} ${S.read.has(path) ? 'read' : ''}">${options(list, get(path), none)}</select>`;
+  /* Still what the screenshot said, not changed since */
+  const isRead = path => S.read.has(path) && S.read.get(path) === get(path);
+  const input = (path, label, more = '', small = '') => `<label class="f">${label}<input data-bind="${path}" value="${esc(get(path))}" class="${isRead(path) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
+  const select = (path, list, none, aria, cls = '') => `<select data-bind="${path}" aria-label="${esc(aria)}" class="${cls} ${isRead(path) ? 'read' : ''}">${options(list, get(path), none)}</select>`;
   const message = () => (S.msg ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
   const strip = slots => `<span class="strip" role="img" aria-label="${esc((slots.includes('1') ? times(slots) : '') || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
   const checkPill = m => (m.check ? (m.check.result === 'ok' ? '<span class="pill ok">✓ Verified</span>' : '<span class="pill fix">To fix</span>') : '<span class="pill">Not checked</span>');
@@ -288,8 +306,7 @@
     S.form = savedForm();
     S.view = view || 'time';
     S.shots = [];
-    S.read = new Set();
-    S.touched = false;
+    S.read = new Map();
     S.open = '';
   }
   function savedForm() {
@@ -367,7 +384,8 @@
   /* The charms show only in the window of each piece, so six screenshots are needed */
   function pieces() {
     const done = p => S.form.gear[p] !== '' && !S.form.charms[p].includes('');
-    return `<div class="stack" id="pieces"><b>${T`Gear windows done: ${C.PIECES.filter(done).length} of 6`}</b><div class="row">${C.PIECES.map(p => `<span class="pill ${done(p) ? 'ok' : 'fix'}">${done(p) ? '✓' : '✗'} ${T(C.PIECE[p].name)}</span>`).join('')}</div></div>`;
+    const left = C.PIECES.filter(p => !done(p));
+    return `<div class="stack" id="pieces"><b>${T`Gear windows done: ${C.PIECES.filter(done).length} of 6`}</b><div class="row">${C.PIECES.map(p => `<span class="pill ${done(p) ? 'ok' : 'fix'}">${done(p) ? '✓' : '✗'} ${T(C.PIECE[p].name)}</span>`).join('')}</div>${left.length && left.length < 6 ? `<span>${T`Still to add: ${esc(left.map(p => pieceName(p, S.form.gear[p], true)).join(', '))}.`}</span>` : ''}</div>`;
   }
   function uploads(kind) {
     return `<div class="card">${englishOnly()}
@@ -393,7 +411,10 @@
     el.hidden = !el.textContent;
     el.closest('.card').classList.toggle('gaps', !el.hidden);
     if ($('pieces')) $('pieces').outerHTML = pieces();
+    $('furnaceIcon').innerHTML = furnaceIcon();
+    C.PIECES.forEach(p => { document.querySelector(`#main [data-icon="${p}"]`).outerHTML = gearIcon(p, S.form.gear[p]); });
   }
+  const furnaceIcon = () => fcIcon(+(S.form.furnace.match(/^fc(\d+)$/) || [])[1]);
   const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Lv. ${30 - i}`])];
   function chief() {
     const levels = C.GEAR.slice().reverse().map(g => [g.id, gearLabel(g.id)]);
@@ -403,9 +424,9 @@
       ${S.mode.chief === 'auto' ? uploads('chief') : ''}
       <div class="card${chiefGaps() ? ' gaps' : ''}"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>
       ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
-      <div class="fields">${input('power', T`City power`, 'data-caps placeholder="512.5M" autocomplete="off"', T`As the game shows it, such as 512.5M or 1.4B`)}<label class="f">${T`Furnace level`}${select('furnace', furnaces, T`Choose`, T`Furnace level`)}</label></div>
+      <div class="fields">${input('power', T`City power`, 'data-caps placeholder="512.5M" autocomplete="off"', T`As the game shows it, such as 512.5M or 1.4B`)}<label class="f">${T`Furnace level`}<span class="fcrow"><span id="furnaceIcon">${furnaceIcon()}</span>${select('furnace', furnaces, T`Choose`, T`Furnace level`)}</span></label></div>
       <div class="gear"><span class="hd">${T`Piece`}</span><span class="hd">${T`Gear level`}</span><span class="hd">${T`Charm ${1}`}</span><span class="hd">${T`Charm ${2}`}</span><span class="hd">${T`Charm ${3}`}</span>
-      ${C.PIECES.map(p => `<span class="nm">${T(C.PIECE[p].name)}</span>${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv')}${[0, 1, 2].map(i => select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`)).join('')}`).join('')}</div>
+      ${C.PIECES.map(p => `<span class="nm">${gearIcon(p, get(`gear.${p}`))}<span>${T(C.PIECE[p].name)}</span></span>${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv')}${[0, 1, 2].map(i => select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`)).join('')}`).join('')}</div>
       <label class="f" style="max-width:260px">${T`Set all 18 charms at once`}<select data-all-charms>${options(charm, '', T`Choose a level`)}</select></label>
       ${message()}<p id="gaps" class="note" role="status"${chiefGaps() ? '' : ' hidden'}>${esc(chiefGaps())}</p><div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div></div>`;
   }
@@ -426,7 +447,7 @@
   const TYPE_NAMES = [['all', K`Troops`], ...TROOPS];
   const POWER_NAMES = [['hero', K`Hero Power`], ['gear', K`Chief Gear Power`], ['pet', K`Pet Power`], ['tech', K`Tech Power`]];
   const chips = (act, list, on) => `<div class="chips">${list.map(h => `<button type="button" class="chip" data-act="${act}" data-v="${h}" aria-pressed="${on(h)}">${C.HEROES[h]}</button>`).join('')}</div>`;
-  const statTable = (part, types) => `<div class="stats" style="--n:${types.length}"><span></span>${types.map(([, t]) => `<b>${T(t)}</b>`).join('')}${STAT_NAMES.map(([s, name]) => `<b>${T(name)}</b>${types.map(([k, t]) => `<input data-bind="rally.${part}.${k}${s}" value="${esc(get(`rally.${part}.${k}${s}`))}" class="${S.read.has(`rally.${part}.${k}${s}`) ? 'read' : ''}" inputmode="decimal" autocomplete="off" placeholder="%" aria-label="${T(t)}, ${T(name)}, %">`).join('')}`).join('')}</div>`;
+  const statTable = (part, types) => `<div class="stats" style="--n:${types.length}"><span></span>${types.map(([, t]) => `<b>${T(t)}</b>`).join('')}${STAT_NAMES.map(([s, name]) => `<b>${T(name)}</b>${types.map(([k, t]) => `<input data-bind="rally.${part}.${k}${s}" value="${esc(get(`rally.${part}.${k}${s}`))}" class="${isRead(`rally.${part}.${k}${s}`) ? 'read' : ''}" inputmode="decimal" autocomplete="off" placeholder="%" aria-label="${T(t)}, ${T(name)}, %">`).join('')}`).join('')}</div>`;
   function rally() {
     const r = S.form.rally;
     const saved = S.data.me.rally;
@@ -462,7 +483,7 @@
   /* The form as the Sheet keeps it, or the name of the first box that isn't clear */
   function rallyBody() {
     const f = S.form.rally;
-    const out = { wants: f.wants, joiners: f.joiners, other: f.other, heroes: {}, stats: {}, report: {}, powers: {}, from: from() };
+    const out = { wants: f.wants, joiners: f.joiners, other: f.other, heroes: {}, stats: {}, report: {}, powers: {}, from: from(['rally'], S.data.me.rally) };
     let bad = '';
     ['stats', 'report'].forEach(part => Object.entries(f[part]).forEach(([k, v]) => {
       if (v === '') return;
@@ -475,7 +496,13 @@
     return { out, bad };
   }
 
-  const from = () => (!S.read.size ? 'manual' : S.touched ? 'mixed' : 'auto');
+  /* Where the filled boxes of one page come from. A box left as it was saved counts as it did then. */
+  const leaves = (v, path) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => leaves(x, `${path}.${k}`)) : [path]);
+  function from(parts, saved) {
+    const before = savedForm();
+    const ways = new Set(parts.flatMap(p => leaves(get(p), p)).filter(path => get(path)).map(path => (isRead(path) ? 'auto' : saved && get(path) === path.split('.').reduce((o, k) => (o ? o[k] : undefined), before) ? saved.from : 'manual')));
+    return ways.size === 1 ? [...ways][0] : ways.size ? 'mixed' : 'manual';
+  }
 
   /* ---------- Reading screenshots ---------- */
   let reader = null;
@@ -581,7 +608,7 @@
     const keys = path.split('.');
     const last = keys.pop();
     keys.reduce((o, k) => o[k], S.form)[last] = value;
-    S.read.add(path);
+    S.read.set(path, value);
   };
   function fillDoor(r, url) {
     if (S.form.got) URL.revokeObjectURL(S.form.got.url);
@@ -616,7 +643,7 @@
     }
     if (r.kind === 'gear') {
       if (!r.piece) return { html: `<b>${T`A piece of gear`}.</b> `, choices: r.choices, wait: r };
-      return { html: useGear(r, r.piece) };
+      return { html: useGear(r, r.piece), piece: r.piece };
     }
     if (r.kind === 'camp') {
       const name = T(TROOPS.find(([k]) => k === r.troop)[1]);
@@ -628,6 +655,7 @@
     return { html: T`<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.` };
   }
   function useGear(r, p) {
+    const again = S.shots.some(s => s.piece === p);
     if (r.gear) put(`gear.${p}`, r.gear);
     const got = r.charms.filter(n => n !== null).length;
     r.charms.forEach((n, i) => { if (n !== null) put(`charms.${p}.${i}`, String(n)); });
@@ -635,7 +663,7 @@
     const below = r.profile || {};
     if (below.power && !S.form.power) put('power', C.power(below.power));
     if ((below.fc || below.level) && !S.form.furnace) put('furnace', below.fc ? `fc${below.fc}` : `lv${below.level}`);
-    return sentences(`<b>${T(C.PIECE[p].name)}.</b>`, r.gear ? T`Read: ${esc(gearLabel(r.gear))}.` : T`The gear level is not clear.`, got ? T`Charm levels: ${r.charms.map(n => (n === null ? '–' : n)).join(', ')}.` : T`The charm levels are not clear, please choose them.`, got > 0 && got < 3 && T`Please choose the missing ones.`, S.view !== 'chief' && T`You find it under ${T`Chief Profile`}, where you can save it.`);
+    return sentences(`<b>${T`This is the ${esc(pieceName(p, r.gear))} window.`}</b>`, again && T`You added this piece before. Is another one missing?`, r.gear ? T`Read: ${esc(gearLabel(r.gear))}.` : T`The gear level is not clear.`, got ? T`Charm levels: ${r.charms.map(n => (n === null ? '–' : n)).join(', ')}.` : T`The charm levels are not clear, please choose them.`, got > 0 && got < 3 && T`Please choose the missing ones.`, S.view !== 'chief' && T`You find it under ${T`Chief Profile`}, where you can save it.`);
   }
 
   /* ---------- My Account ---------- */
@@ -684,15 +712,21 @@
         return `<section class="team"><div class="team-head"><span>${esc(t)} · ${mine.length} ${mine.length === 1 ? 'player' : 'players'}</span><span>${a.power ? `Average power ${C.power(a.power)}` : ''}</span></div>${mine.map(person).join('')}</section>`;
       }).join('') : '<div class="card"><p>Nobody matches this.</p></div>'}`;
   });
+  function missing(m) {
+    const c = m.chief;
+    const many = (n, word) => n && `${n} ${word}${n === 1 ? '' : 's'}`;
+    const known = c ? C.PIECES.flatMap(p => c.charms[p] || []).filter(n => n !== null).length : 0;
+    return (c ? [!c.power && 'City power', !c.fc && !c.level && 'Furnace level', many(C.PIECES.filter(p => !c.gear[p]).length, 'gear level'), many(18 - known, 'charm')] : ['Chief Profile']).concat(!m.troops && 'Troops').filter(Boolean).join(', ');
+  }
   function person(m) {
     const open = S.open === m.id;
     const c = m.chief || {};
     const t = m.troops;
     const when = m.shift === 'none' ? 'No answer yet' : m.a.answer === 'yes' ? `${C.SHIFTS[m.shift]} ${strip(m.a.slots)}` : C.SHIFTS[m.shift];
     return `<button type="button" class="person" data-act="person" data-id="${m.id}" aria-expanded="${open}"><b>${esc(m.name)}</b><span class="r">${checkPill(m)}</span>
-      <small>${esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ` · Represents ${esc(m.roleTag)}` : m.role === 'planner' ? ' · State planner' : ''}${c.fc ? ` · FC${c.fc}` : ''} · ${c.power ? C.power(c.power) : 'no Chief Profile yet'}${t ? ` · ${TROOPS.map(([k]) => C.troopText(t[k]) || '–').join(', ')}` : ''}</small><small class="r">${when}</small></button>${open ? detail(m) : ''}`;
+      <small>${esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ` · Represents ${esc(m.roleTag)}` : m.role === 'planner' ? ' · State planner' : ''}${c.fc ? ` · ${fcIcon(c.fc)}` : ''}${c.power ? ` · ${C.power(c.power)}` : ''}${t ? ` · ${TROOPS.map(([k]) => C.troopText(t[k]) || '–').join(', ')}` : ''}</small><small class="r">${when}</small>${missing(m) ? `<small class="miss">Missing: ${missing(m)}</small>` : ''}</button>${open ? detail(m) : ''}`;
   }
-  const SOURCE = { auto: 'read from screenshots', mixed: 'read from screenshots, then changed by hand', manual: 'typed by hand' };
+  const SOURCE = { auto: 'read from screenshots', mixed: 'partly read from screenshots, partly by hand', manual: 'typed by hand' };
   function detail(m) {
     const c = m.chief;
     const t = m.troops;
@@ -700,11 +734,11 @@
     const admin = S.data.me.role === 'admin';
     const self = m.id === S.data.me.id;
     const f = S.act && S.act.id === m.id ? S.act : {};
-    const table = c ? `<div class="scroll"><table><thead><tr><th>Gear</th><th>Level</th><th>Charms</th></tr></thead><tbody>${C.PIECES.map(p => `<tr><td>${C.PIECE[p].name}</td><td>${c.gear[p] ? esc(C.gearOf(c.gear[p]).label) : '–'}</td><td>${(c.charms[p] || []).map(n => (n === null ? '–' : n)).join(' / ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const table = c ? `<div class="scroll"><table><thead><tr><th>Gear</th><th>Level</th><th>Charms</th></tr></thead><tbody>${C.PIECES.map(p => `<tr><td>${C.PIECE[p].name}</td><td><span class="glv">${gearIcon(p, c.gear[p])}${c.gear[p] ? esc(C.gearOf(c.gear[p]).label) : '–'}</span></td><td>${(c.charms[p] || []).map(n => (n === null ? '–' : n)).join(' / ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
     return `<div class="detail"><div class="muted">Account ID ${esc(m.id)} · registered ${esc(shortDate(m.at.slice(0, 10)))}</div>
       <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? esc(times(m.a.slots)) : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
       <div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${C.troopText(t[k]) || '–'}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
-      <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? `FC${c.fc}` : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${table}
+      <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? fcIcon(c.fc) : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${table}
       ${RALLY_PAGE && m.rally ? `<div><b>Rally:</b> ${m.rally.wants === 'lead' ? 'offers to lead' : m.rally.wants === 'join' ? 'prefers to join' : 'no preference'}${m.rally.joiners.length ? ` · joiner heroes: ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}${heroText(m.rally) ? ` · lead heroes: ${esc(heroText(m.rally))}` : ''} <span class="muted">(${SOURCE[m.rally.from]})</span></div>${rallyNumbers(m.rally)}` : ''}
       ${m.check ? `<div class="note ${m.check.result === 'ok' ? 'good' : 'bad'}">${m.check.result === 'ok' ? 'Verified' : `To fix: ${esc(m.check.note)}`} · ${esc(m.check.by)}, ${esc(shortDate(m.check.at.slice(0, 10)))}</div>` : ''}
       ${!mine ? '<p class="muted">You can look at other alliances, but only their own representative can verify them.</p>' : `
@@ -900,7 +934,7 @@
         const missing = [kit.pieces < 6 && `${6 - kit.pieces} gear ${6 - kit.pieces === 1 ? 'level' : 'levels'}`, kit.levels < 18 && `${18 - kit.levels} ${kit.levels === 17 ? 'charm' : 'charms'}`, !C.troopsKnown(m) && 'troops', !(m.chief && m.chief.power) && 'city power', m.shift === 'none' && 'battle time'].filter(Boolean);
         const now = roleIn(m.id);
         return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${x.rank ? `#${x.rank}` : '–'}</b> <b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}</span></span>${x.best ? '<span class="pill ok">FC10 T11 in all three</span>' : ''}</div>
-          <div class="row nums"><span>Chief Gear <b>${kit.pieces === 6 ? pct(kit.gear) : '–'}</b></span><span>Charms <b>${kit.levels === 18 ? pct(kit.charms) : '–'}</b></span><span>City power <b>${C.power(m.chief && m.chief.power)}</b></span></div>
+          <div class="row nums"><span>Chief Gear <b>${kit.pieces === 6 ? pct(kit.gear) : '–'}</b></span><span>Charms <b>${kit.levels === 18 ? pct(kit.charms) : '–'}</b></span><span>City power <b>${C.power(m.chief && m.chief.power)}</b></span>${m.chief && m.chief.fc ? `<span>Furnace ${fcIcon(m.chief.fc)}</span>` : ''}</div>
           <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(times(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
           <div><b>Troops:</b> ${m.troops ? TROOPS.map(([k, n]) => `${n} ${C.troopText(m.troops[k]) || '–'}`).join(', ') : '–'}</div>
           ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : '<div class="muted">Not verified by a representative yet.</div>'}
@@ -993,13 +1027,13 @@
       const power = f.power ? C.powerFrom(f.power) : null;
       if (f.power && power === null) { S.msg = { text: T`The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.` }; draw(); return; }
       const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
-      const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from() };
+      const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from(['power', 'furnace', 'gear', 'charms'], S.data.me.chief) };
       C.PIECES.forEach(p => { if (f.gear[p]) body.gear[p] = f.gear[p]; body.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });
       if (!power && !kind && !Object.keys(body.gear).length && !C.PIECES.some(p => body.charms[p].some(x => x !== null))) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
       work(async () => { enter(await ask('saveChief', { chief: body })); S.staff = null; }, T`Saved. Thank you!`);
     },
     saveTroops: () => {
-      const out = { from: from() };
+      const out = { from: from(['troops'], S.data.me.troops) };
       const half = [];
       TROOPS.forEach(([k, name]) => { const v = S.form.troops[k]; out[k] = v.fc !== '' && v.t !== '' ? { fc: +v.fc, t: +v.t } : null; if ((v.fc === '') !== (v.t === '')) half.push(T(name)); });
       if (half.length) { S.msg = { text: T`Please choose both the FC level and the tier: ${half.join(', ')}.` }; draw(); return; }
@@ -1016,8 +1050,8 @@
       }
       loadStaff();
     },
-    joiner: v => { const l = S.form.rally.joiners; if (l.includes(v)) l.splice(l.indexOf(v), 1); else l.push(v); S.touched = true; draw(); },
-    leadHero: v => { const h = S.form.rally.heroes; if (h[v]) delete h[v]; else h[v] = { stars: '', widget: '' }; S.touched = true; draw(); },
+    joiner: v => { const l = S.form.rally.joiners; if (l.includes(v)) l.splice(l.indexOf(v), 1); else l.push(v); draw(); },
+    leadHero: v => { const h = S.form.rally.heroes; if (h[v]) delete h[v]; else h[v] = { stars: '', widget: '' }; draw(); },
     wants: v => { S.form.rally.wants = S.form.rally.wants === v ? '' : v; S.msg = null; draw(); },
     saveRally: () => {
       const { out, bad } = rallyBody();
@@ -1079,8 +1113,7 @@
       const keys = el.dataset.bind.split('.');
       const last = keys.pop();
       keys.reduce((o, k) => o[k], S.form)[last] = el.value;
-      if (S.read.has(el.dataset.bind)) el.classList.remove('read');
-      S.touched = true;
+      if (S.read.has(el.dataset.bind)) el.classList.toggle('read', isRead(el.dataset.bind));
       showGaps();
     } else if ('note' in el.dataset) S.act.note = el.value;
     else if ('find' in el.dataset) { S[el.dataset.find] = el.value; const at = el.selectionStart; draw(); const again = document.querySelector('[data-find]'); again.focus(); again.setSelectionRange(at, at); }
@@ -1106,7 +1139,7 @@
       work(async () => { m.trust = (await ask('setTrust', { id: m.id, ...next })).trust; }, 'Saved. Only admins and state planners see it.');
       return;
     }
-    if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); S.touched = true; draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.choices = null; draw(); } else if (el.dataset.flex) { S.words[`${S.date}|${el.dataset.flex}`] = el.value; draw(); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, T`Saved.`); }
+    if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.piece = el.value; s.choices = null; draw(); } else if (el.dataset.flex) { S.words[`${S.date}|${el.dataset.flex}`] = el.value; draw(); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, T`Saved.`); }
   });
   /* Chart tooltips, by mouse, touch or keyboard */
   function tip(el, x, y) {

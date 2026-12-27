@@ -267,5 +267,14 @@
  "<b>Not needed.</b> Please use the screens shown above.": "<b>Gerekli değil.</b> Lütfen yukarıda gösterilen ekranları kullan.",
  "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Tılsım seviyeleri bu ekranda yok. Oyunda 6 parçanın her birine dokun ve her biri için bir ekran görüntüsü ekle.",
  "Please choose the missing ones.": "Lütfen eksik olanları seç.",
- "Gear windows done: {0} of 6": "Tamamlanan ekipman pencereleri: {0}/6"
+ "Gear windows done: {0} of 6": "Tamamlanan ekipman pencereleri: {0}/6",
+ "This is the {0} window.": "Bu pencere: {0}.",
+ "You added this piece before. Is another one missing?": "Bu parçayı daha önce ekledin. Başka biri mi eksik?",
+ "Still to add: {0}.": "Eklenecekler: {0}.",
+ "top left": "sol üst",
+ "top right": "sağ üst",
+ "middle left": "sol orta",
+ "middle right": "sağ orta",
+ "bottom left": "sol alt",
+ "bottom right": "sağ alt"
 }

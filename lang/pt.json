@@ -267,5 +267,14 @@
  "<b>Not needed.</b> Please use the screens shown above.": "<b>Não é necessário.</b> Use as telas mostradas acima.",
  "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Os níveis dos amuletos não aparecem nesta tela. No jogo, toque em cada uma das 6 peças e adicione uma captura de cada.",
  "Please choose the missing ones.": "Escolha os que faltam.",
- "Gear windows done: {0} of 6": "Janelas de equipamento prontas: {0} de 6"
+ "Gear windows done: {0} of 6": "Janelas de equipamento prontas: {0} de 6",
+ "This is the {0} window.": "Esta é a janela de {0}.",
+ "You added this piece before. Is another one missing?": "Você já adicionou esta peça. Falta outra?",
+ "Still to add: {0}.": "Falta adicionar: {0}.",
+ "top left": "no alto à esquerda",
+ "top right": "no alto à direita",
+ "middle left": "no meio à esquerda",
+ "middle right": "no meio à direita",
+ "bottom left": "embaixo à esquerda",
+ "bottom right": "embaixo à direita"
 }

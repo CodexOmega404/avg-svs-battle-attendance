@@ -267,5 +267,14 @@
  "<b>Not needed.</b> Please use the screens shown above.": "<b>Tidak diperlukan.</b> Gunakan layar yang ditunjukkan di atas.",
  "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Level charm tidak ada di layar ini. Di game, ketuk masing-masing dari 6 perlengkapan dan tambahkan screenshot untuk tiap perlengkapan.",
  "Please choose the missing ones.": "Silakan pilih yang belum ada.",
- "Gear windows done: {0} of 6": "Jendela perlengkapan selesai: {0} dari 6"
+ "Gear windows done: {0} of 6": "Jendela perlengkapan selesai: {0} dari 6",
+ "This is the {0} window.": "Ini jendela {0}.",
+ "You added this piece before. Is another one missing?": "Bagian ini sudah kamu tambahkan. Apakah ada yang lain yang kurang?",
+ "Still to add: {0}.": "Masih perlu ditambahkan: {0}.",
+ "top left": "kiri atas",
+ "top right": "kanan atas",
+ "middle left": "kiri tengah",
+ "middle right": "kanan tengah",
+ "bottom left": "kiri bawah",
+ "bottom right": "kanan bawah"
 }

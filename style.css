@@ -20,6 +20,7 @@ button { cursor: pointer; }
 @media (min-width: 1000px) { .container { padding-left: 16px; padding-right: 16px; } }
 .brand { flex: 1 1 240px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .brand > * { min-width: 0; }
+@media (min-width: 600px) { .brand { flex-basis: 330px; } } /* the title stays on one line */
 .lang-btn, .guests-menu button { min-height: 40px; }
 .modal-close { min-width: 40px; min-height: 40px; }
 /* The signed-in player: beside the title where there is room, otherwise below it */

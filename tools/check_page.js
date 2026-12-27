@@ -533,6 +533,14 @@ async function live(browser, backend) {
   await press('Register');
   await f.waitForSelector('.slot');
   expect((await f.locator('#who').innerText()).includes('Snow <b>fox</b> ❄'), 'the name is not shown as typed');
+  /* The player's badge stands with the title, says whose account it is, and opens it. It never takes the keyboard's place from the tabs. */
+  const chip = f.locator('.masthead-top #who button');
+  expect(await chip.getAttribute('aria-label') === 'My Account: [AAA] Snow <b>fox</b> ❄', 'the badge does not say whose account it is');
+  await chip.click();
+  await f.waitForSelector('[data-form="account"]');
+  await f.locator('#nav [data-v="account"]').press('Enter');
+  expect(await f.evaluate(() => !!document.activeElement.closest('#nav')), 'the badge took the keyboard away from the tabs');
+  await f.click('#nav [data-v="time"]');
   /* The halves are five half hours each */
   const lit = () => f.locator('.slot').evaluateAll(l => l.map(b => (b.getAttribute('aria-pressed') === 'true' ? 1 : 0)).join(''));
   await press('First half');

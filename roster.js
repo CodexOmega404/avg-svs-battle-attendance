@@ -292,7 +292,7 @@
     }
 
     /* ---------- Changing and saving ---------- */
-    function change(list, undo) {
+    function change(list, undo, more) {
       if (S.plan.dirty) { say(T`Save the Rally Plan first.`, true); return; }
       const step = [];
       list.forEach(([id, to]) => {
@@ -308,7 +308,7 @@
       if (!undo) { past.push(step.map(([id, was, to]) => [id, was, to])); if (past.length > 50) past.shift(); }
       G.say = '';
       G.bad = false;
-      draw();
+      if (!more) draw();
       later(400);
     }
     const later = ms => { clearTimeout(timer); timer = setTimeout(send, ms); };
@@ -509,9 +509,9 @@
     /* One step for undo, although each new lead starts where the one before ends */
     function many(ids, make) {
       const before = ids.map(id => [id, cell(id)]);
-      ids.forEach((id, i) => change([[id, make(i)]], true));
+      ids.forEach((id, i) => change([[id, make(i)]], true, true)); /* the table is drawn once, after the last one */
       const step = before.map(([id, was]) => [id, was, cell(id)]).filter(([, a, b]) => C.cellKey(a) !== C.cellKey(b));
-      if (step.length) { past.push(step); draw(true); }
+      if (step.length) { past.push(step); draw(); }
     }
 
     const acts = {

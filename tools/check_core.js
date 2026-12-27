@@ -55,6 +55,22 @@ assert.strictEqual(C.lowest(x.slots, 'n').length, 6);
 const h = C.history(members, rows);
 assert.deepStrictEqual(h.battles.map(b => b.coming), [1, 4]);
 assert.strictEqual(h.people[0].full, 2);
+assert.deepStrictEqual([h.counted, h.always.length, h.battles.map(b => b.marked)], [0, 0, [0, 0]]); // no marks: nothing is said about who came
+/* What admins saw is kept apart from what players said, and "not marked" is never counted as away */
+{
+  const mark = (id, seen, d = date) => ({ id, date: d, seen, by: 'Frost' });
+  const ids = list => list.map(m => m.id).sort();
+  const one = C.history(members, rows, [mark('1', 'yes'), mark('2', 'no'), mark('5', 'yes'), mark('999', 'yes')]); // 3 and 4 nobody looked for, 999 is no member any more
+  const b = one.battles[1];
+  assert.deepStrictEqual([ids(b.kept), ids(b.gone), ids(b.extra), ids(b.open), b.marked], [['1'], ['2'], ['5'], ['3', '4'], 3]);
+  assert.deepStrictEqual([one.counted, one.always.length], [1, 0]); // one battle is not "always"
+  const p = id => one.people.find(y => y.m.id === id);
+  assert.deepStrictEqual(['1', '2', '4', '5'].map(id => [p(id).seen, p(id).marked, p(id).gone]), [[1, 1, 0], [0, 1, 1], [0, 0, 0], [1, 1, 0]]);
+  const two = C.history(members, rows, [mark('1', 'yes'), mark('5', 'yes'), mark('1', 'yes', '2026-12-05'), mark('2', 'yes', '2026-12-05'), mark('3', 'no', '2026-12-05')]);
+  assert.deepStrictEqual([two.counted, two.always.map(y => y.m.id)], [2, ['1']]);
+  assert.deepStrictEqual(ids(two.battles[0].gone), []); // not seen, but had never said they'd come
+  assert.deepStrictEqual(C.history(members, [], [mark('3', 'yes', '2026-11-07')]).battles.map(y => [y.date, y.coming, ids(y.extra)]), [['2026-11-07', 0, ['3']]]);
+}
 
 /* One Assignment: into the plan and out again, in the sheet's words */
 {

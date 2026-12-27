@@ -8,7 +8,7 @@
  *   Attendance   one row per player and battle, for reading and history
  *   Rally Plan   who leads and joins which group, for reading
  *   Log          who verified, sent back, reset or removed what
- *   _data, _plan hidden, the records the page uses. Please don't edit them by hand.
+ *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
  * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows.
  */
 var DAY = 86400000;
@@ -18,6 +18,8 @@ var SLOTS = 10; // half hours from 12:00 to 17:00 UTC
 var MAX_TRIES = 5; // wrong PINs in a row
 var LOCK_MINUTES = 15;
 var MAX_MEMBERS = 3000;
+var MAX_GUESTS = 500; // players an admin added who have not registered
+var GROUPS = ['DAZ primary', 'DAZ secondary', 'ASH GROUP 1', 'ASH GROUP 2', 'ASH GROUP 3', 'ASH GROUP 4']; // the state sheet's own list
 var SESSION_DAYS = 45;
 var TROOPS = ['inf', 'lan', 'mrk'];
 var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
@@ -119,8 +121,11 @@ var ACTIONS = {
   list: { run: list_ },
   verify: { write: true, run: verify_ },
   resetPin: { write: true, run: resetPin_ },
-  setTrust: { write: true, run: setTrust_ },
   savePlan: { write: true, run: savePlan_ },
+  assign: { write: true, run: assign_ },
+  setWord: { write: true, run: setWord_ },
+  saveGuests: { write: true, run: saveGuests_ },
+  joinGuest: { write: true, run: joinGuest_ },
   remove: { write: true, run: remove_ },
   setRole: { write: true, run: setRole_ },
   setSettings: { write: true, run: setSettings_ },
@@ -164,6 +169,7 @@ function register_(q) {
   var rec = { row: 0, m: m, s: { v: 1, fails: 0, until: 0 } };
   if (q.key) setKey_(rec, q.key); else setPin_(rec, pin);
   store_(rec);
+  adopt_(m);
   return entered_(rec);
 }
 function login_(q) {
@@ -244,7 +250,16 @@ function saveTroops_(q) {
   TROOPS.forEach(function (k) {
     var v = t[k];
     out[k] = v ? { fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier') } : null;
+    /* How many of this troop, when the player gives it */
+    if (v && filled_(v.n)) out[k].n = whole_(v.n, 0, 99999999, 'A number of troops');
   });
+  /* Troops of other tiers, with their numbers */
+  if (Array.isArray(t.more) && t.more.length) {
+    out.more = t.more.slice(0, 40).map(function (v) {
+      if (TROOPS.indexOf(v.k) < 0) throw problem_('bad', 'The other troops could not be read.');
+      return { k: v.k, fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier'), n: whole_(v.n, 0, 99999999, 'A number of troops') };
+    });
+  }
   rec.m.troops = out;
   rec.m.check = null;
   store_(rec);
@@ -335,6 +350,12 @@ function target_(staff, id) {
   if (!rec || !reaches_(staff, rec.m)) throw problem_('denied', 'This member is not in your alliance.');
   return rec;
 }
+/* How many troops somebody has is for themselves, their own representative, planners and admins */
+function uncounted_(t) {
+  var out = { from: t.from, at: t.at };
+  TROOPS.forEach(function (k) { out[k] = t[k] ? { fc: t[k].fc, t: t[k].t } : null; });
+  return out;
+}
 function list_(q) {
   var staff = staff_(q);
   var plans = staff.m.role !== 'rep';
@@ -342,14 +363,24 @@ function list_(q) {
   var members = all_().filter(function (r) { return everyone || reaches_(staff, r.m); }).map(function (r) {
     var m = open_(r);
     m.mine = !!reaches_(staff, r.m);
-    if (plans) m.trust = r.s.trust || null; // never shown to the member or to an alliance representative
+    if (!plans && !m.mine && m.troops) m.troops = uncounted_(m.troops);
     return m;
   });
   var ids = {};
   members.forEach(function (m) { ids[m.id] = true; });
   var rows = attendance_().filter(function (a) { return ids[a.id]; });
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
-  if (plans) out.plan = plan_(out.battle);
+  out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
+  var plan = plan_(out.battle);
+  out.words = {};
+  Object.keys(plan.words).forEach(function (id) { if (plans || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
+  if (plans) {
+    out.plan = plan;
+    guests_().forEach(function (g) {
+      members.push(guest_(g));
+      if (g.answer) rows.push({ date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at });
+    });
+  }
   if (staff.m.role === 'admin') out.code = code_(); // nobody else gets it from here
   return out;
 }
@@ -360,57 +391,208 @@ function planner_(q) {
   if (rec.m.role !== 'admin' && rec.m.role !== 'planner') throw problem_('denied', 'Only admins and state planners can do this.');
   return rec;
 }
-function setTrust_(q) {
-  planner_(q);
-  var rec = find_(accountId_(q.id));
-  if (!rec) throw problem_('gone', 'This member is not registered any more.');
-  var level = ['yes', 'unsure', 'no'].indexOf(q.level) < 0 ? '' : q.level;
-  var note = line_(q.note, 200);
-  rec.s.trust = level || note ? { level: level, note: note } : null;
-  storeData_(rec);
-  return { trust: rec.s.trust };
-}
 function plan_(date) {
   var sheet = sheet_('_plan');
   var at = rowOf_(sheet, date);
-  if (!at) return { date: date, rev: 0, groups: null, by: '', at: '' };
+  if (!at) return { date: date, rev: 0, groups: null, texts: {}, words: {}, by: '', at: '' };
   var r = sheet.getRange(at, 1, 1, 5).getValues()[0];
-  return { date: date, rev: Number(r[1]), groups: JSON.parse(r[2]), by: String(r[3]), at: String(r[4]) };
+  var kept = JSON.parse(r[2]);
+  /* Until version 8 there were only groups */
+  return { date: date, rev: Number(r[1]), groups: Array.isArray(kept) ? kept : kept.groups, texts: kept.texts || {}, words: kept.words || {}, by: String(r[3]), at: String(r[4]) };
+}
+function storePlan_(staff, plan, quiet) {
+  var text = JSON.stringify({ groups: plan.groups, texts: plan.texts, words: plan.words });
+  if (text.length > 48000) throw problem_('bad', 'The plan is too long for one cell of the Sheet.');
+  put_(sheet_('_plan'), [plan.date, quiet ? plan.rev : plan.rev + 1, text, cell_(staff), quiet ? plan.at : new Date().toISOString()]);
+  if (!quiet) showPlan_(plan.date, plan.groups, plan.texts);
 }
 function savePlan_(q) {
   var staff = planner_(q);
-  var date = battleDate_();
-  if (q.date !== date) throw problem_('date', 'The battle date has changed to ' + date + '. Please reload the page.');
-  var old = plan_(date);
+  var old = plan_(rightDate_(q));
   /* Two planners at once: the second one must not wipe out the first one's work */
   if (Number(q.rev) !== old.rev) throw problem_('changed', (old.by || 'Someone') + ' saved the plan in the meantime. Copy your changes, then tap Refresh to see the newest plan.');
   if (!Array.isArray(q.groups) || q.groups.length > 20) throw problem_('bad', 'The plan could not be read.');
-  var slot = function (v, d) { return filled_(v) ? whole_(v, 0, SLOTS, 'A time') : d; };
-  var groups = q.groups.map(function (g) {
+  old.groups = q.groups.map(function (g) {
     return {
-      name: line_(g.name, 40) || 'Group', ratio: line_(g.ratio, 40), inspector: filled_(g.inspector) ? accountId_(g.inspector) : '', note: line_(g.note, 300),
-      leads: (g.leads || []).slice(0, 10).map(function (l) { return { id: accountId_(l.id), from: slot(l.from, 0), to: slot(l.to, SLOTS) }; }),
-      joiners: (g.joiners || []).slice(0, 60).map(function (j) { return { id: accountId_(j.id), hero: j.hero ? hero_(j.hero) : '' }; })
+      name: line_(g.name, 40) || 'Group', ratio: line_(g.ratio, 40), inspector: filled_(g.inspector) ? playerId_(g.inspector) : '', note: line_(g.note, 300),
+      leads: (g.leads || []).slice(0, 10).map(lead_), joiners: (g.joiners || []).slice(0, 60).map(joiner_)
     };
   });
-  var text = JSON.stringify(groups);
-  if (text.length > 48000) throw problem_('bad', 'The plan is too long for one cell of the Sheet.');
-  var now = new Date().toISOString();
-  put_(sheet_('_plan'), [date, old.rev + 1, text, cell_(staff.m.name), now]);
-  showPlan_(date, groups);
-  log_(staff.m.name, 'saved the rally plan for ' + date, { id: '', tag: '', name: '' });
-  return { plan: plan_(date) };
+  storePlan_(staff.m.name, old);
+  log_(staff.m.name, 'saved the rally plan for ' + old.date, { id: '', tag: '', name: '' });
+  return { plan: plan_(old.date) };
 }
+/* A word for the Availability column that an admin chose by hand. It counts only while the player's times stay the same. The id "full" is the word
+   for everybody who comes the whole time. */
+function setWord_(q) {
+  var staff = planner_(q);
+  var plan = plan_(rightDate_(q));
+  var id = q.id === 'full' ? 'full' : playerId_(q.id);
+  var word = line_(q.word, 40);
+  if (word) plan.words[id] = { w: word, s: /^[01]{10}$/.test(q.slots) ? q.slots : '' }; else delete plan.words[id];
+  storePlan_(plan.by, plan, true);
+  if (id !== 'full') { var rec = /^g/.test(id) ? null : find_(id); if (rec) log_(staff.m.name, 'Availability: ' + (word || 'automatic'), rec.m); }
+  return { words: plan.words };
+}
+function rightDate_(q) {
+  var date = battleDate_();
+  if (q.date !== date) throw problem_('date', 'The battle date has changed to ' + date + '. Please reload the page.');
+  return date;
+}
+function lead_(l) {
+  var slot = function (v, d) { return filled_(v) ? whole_(v, 0, SLOTS, 'A time') : d; };
+  return { id: playerId_(l.id), from: slot(l.from, 0), to: slot(l.to, SLOTS) };
+}
+function joiner_(j) { return { id: playerId_(j.id), hero: j.hero ? hero_(j.hero) : '' }; }
+
+/* ---------- Assignments from the Roster, player by player ----------
+   Every change says what the page showed before. When the Sheet has something else by now, another admin was faster: that one change is left out
+   and named in `missed`, and the others are saved. cellOf_, cellKey_ and setCell_ are the same as in core.js. */
+function assign_(q) {
+  var staff = planner_(q);
+  var plan = plan_(rightDate_(q));
+  if (!Array.isArray(q.changes) || !q.changes.length || q.changes.length > 100) throw problem_('bad', 'The changes could not be read.');
+  if (!plan.groups) plan.groups = GROUPS.map(function (name) { return { name: name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }; });
+  var names = {};
+  all_().forEach(function (r) { names[r.m.id] = r.m.name; });
+  guests_().forEach(function (g) { names[g.id] = g.name; });
+  var missed = [];
+  var did = [];
+  q.changes.forEach(function (c) {
+    var id = playerId_(c.id);
+    var to = asCell_(id, c.to);
+    var there = function (x) { return plan.groups.some(function (g) { return g.name === x.g; }); };
+    if (!names[id] || cellKey_(cellOf_(plan, id)) !== cellKey_(asCell_(id, c.was)) || !to.leads.every(there) || !to.joins.every(there)) { missed.push(id); return; }
+    setCell_(plan, id, to);
+    did.push(names[id] + ' = ' + (to.leads.map(function (l) { return 'Lead ' + l.g; }).concat(to.joins.map(function (j) { return j.g; }), to.text || []).join(', ') || 'empty'));
+  });
+  if (did.length) {
+    storePlan_(staff.m.name, plan);
+    log_(staff.m.name, line_('assigned ' + did.join('; '), 1000), { id: '', tag: '', name: '' });
+  }
+  return { plan: plan_(plan.date), missed: missed };
+}
+function asCell_(id, c) {
+  c = c || {};
+  return {
+    leads: (c.leads || []).slice(0, 10).map(function (l) { var x = lead_({ id: id, from: l.from, to: l.to }); return { g: line_(l.g, 40), from: x.from, to: x.to }; }),
+    joins: (c.joins || []).slice(0, 10).map(function (j) { return { g: line_(j.g, 40), hero: j.hero ? hero_(j.hero) : '' }; }),
+    text: line_(c.text, 60)
+  };
+}
+function cellOf_(plan, id) {
+  var out = { leads: [], joins: [], text: plan.texts[id] || '' };
+  plan.groups.forEach(function (g) {
+    g.leads.forEach(function (l) { if (l.id === id) out.leads.push({ g: g.name, from: l.from, to: l.to }); });
+    g.joiners.forEach(function (j) { if (j.id === id) out.joins.push({ g: g.name, hero: j.hero || '' }); });
+  });
+  return out;
+}
+function cellKey_(c) {
+  return JSON.stringify([c.leads.map(function (l) { return [l.g, l.from, l.to]; }), c.joins.map(function (j) { return [j.g, j.hero]; }), c.text]);
+}
+function setCell_(plan, id, cell) {
+  plan.groups.forEach(function (g) {
+    g.leads = g.leads.filter(function (l) { return l.id !== id; });
+    g.joiners = g.joiners.filter(function (j) { return j.id !== id; });
+    cell.leads.forEach(function (l) { if (l.g === g.name) g.leads.push({ id: id, from: l.from, to: l.to }); });
+    cell.joins.forEach(function (j) { if (j.g === g.name) g.joiners.push({ id: id, hero: j.hero }); });
+    if (g.inspector === id && !g.joiners.some(function (j) { return j.id === id; })) g.inspector = '';
+  });
+  if (cell.text) plan.texts[id] = cell.text; else delete plan.texts[id];
+}
+
+/* ---------- Players an admin added, because they have not registered ----------
+   Their own registration replaces this row: by itself when alliance and name are the same, or when an admin says who it is.
+   What they enter themselves counts then, and only the Assignment moves over. */
+function guests_() { return rows_(sheet_('_guests')).filter(function (r) { return r[1]; }).map(function (r) { return JSON.parse(r[1]); }); }
+function guest_(g) {
+  return { id: g.id, tag: g.tag, name: g.name, rank: '', role: '', roleTag: '', at: g.at, by: g.by, word: g.word, chief: null, troops: g.troops, check: null, manual: true, mine: false };
+}
+function playerId_(v) { return /^g[1-9]\d{0,5}$/.test(String(v)) ? String(v) : accountId_(v); }
+function saveGuests_(q) {
+  var staff = planner_(q);
+  var date = rightDate_(q);
+  if (!Array.isArray(q.players) || !q.players.length || q.players.length > 250) throw problem_('bad', 'The players could not be read.');
+  var old = {};
+  var last = 0;
+  var count = 0;
+  guests_().forEach(function (g) { old[g.id] = g; count += 1; });
+  var props = PropertiesService.getScriptProperties();
+  last = Number(props.getProperty('guest') || 0); // a number is never used again, so an old Assignment can't fall to a new player
+  var made = q.players.map(function (p) {
+    if (p.id && !old[p.id]) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
+    var name = line_(p.name, 60);
+    if (!name) throw problem_('bad', 'Every player needs a chief name.');
+    var answer = ['yes', 'no', 'unsure'].indexOf(p.answer) < 0 ? '' : p.answer;
+    var slots = answer === 'yes' && /^[01]{10}$/.test(p.slots) && p.slots.indexOf('1') >= 0 ? p.slots : '0000000000';
+    if (answer === 'yes' && slots.indexOf('1') < 0) throw problem_('bad', 'Choose at least one time.');
+    var t = p.troops || {};
+    var troops = { from: 'manual' };
+    var any = false;
+    TROOPS.forEach(function (k) { troops[k] = t[k] ? { fc: whole_(t[k].fc, 0, 10, 'A Fire Crystal level'), t: whole_(t[k].t, 1, 12, 'A troop tier') } : null; any = any || !!t[k]; });
+    if (!p.id) { last += 1; count += 1; }
+    return { id: p.id || 'g' + last, tag: tag_(p.tag).toUpperCase(), name: name, date: date, answer: answer, slots: slots, word: line_(p.word, 40), troops: any ? troops : null, at: new Date().toISOString(), by: staff.m.name };
+  });
+  if (count > MAX_GUESTS) throw problem_('full', 'There is room for ' + MAX_GUESTS + ' players who have not registered.');
+  props.setProperty('guest', String(last));
+  var sheet = sheet_('_guests');
+  var fresh = made.filter(function (g) { return !old[g.id]; });
+  made.filter(function (g) { return old[g.id]; }).forEach(function (g) { put_(sheet, [g.id, JSON.stringify(g)]); });
+  if (fresh.length) { // all new rows at once: one by one, a whole alliance would take minutes
+    var at = sheet.getLastRow() + 1;
+    if (at + fresh.length > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), fresh.length + 50);
+    var range = sheet.getRange(at, 1, fresh.length, 2);
+    range.setNumberFormat('@');
+    range.setValues(fresh.map(function (g) { return [g.id, JSON.stringify(g)]; }));
+  }
+  log_(staff.m.name, made.length === 1 ? (fresh.length ? 'added by hand' : 'changed by hand') : 'added ' + fresh.length + ' players by hand', made.length === 1 ? made[0] : { id: '', tag: '', name: '' });
+  return { members: made.map(guest_), attendance: made.filter(function (g) { return g.answer; }).map(function (g) { return { date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at }; }) };
+}
+function sameName_(a, b) { return String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && String(a.name).replace(/\s+/g, ' ').trim().toLowerCase() === String(b.name).replace(/\s+/g, ' ').trim().toLowerCase(); }
+function adopt_(m) {
+  var same = guests_().filter(function (g) { return sameName_(g, m); });
+  if (same.length !== 1) return; // two rows with one name: a person decides
+  moveGuest_(same[0].id, m.id);
+  log_('The tracker', 'joined the row added by hand with', m);
+}
+function moveGuest_(from, to) {
+  var plan = plan_(battleDate_());
+  if (plan.words[from]) { delete plan.words[from]; storePlan_(plan.by, plan, true); }
+  if (plan.groups) {
+    var cell = cellOf_(plan, from);
+    var own = cellOf_(plan, to);
+    var none = !own.leads.length && !own.joins.length && !own.text;
+    var had = plan.groups.filter(function (g) { return g.inspector === from; });
+    setCell_(plan, from, { leads: [], joins: [], text: '' });
+    if (none) { setCell_(plan, to, cell); had.forEach(function (g) { g.inspector = to; }); }
+    storePlan_(plan.by, plan);
+  }
+  var at = rowOf_(sheet_('_guests'), from);
+  if (at) sheet_('_guests').deleteRow(at);
+}
+function joinGuest_(q) {
+  var staff = planner_(q);
+  var from = playerId_(q.id);
+  var rec = find_(accountId_(q.to));
+  if (!rec || !guests_().some(function (g) { return g.id === from; })) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
+  moveGuest_(from, rec.m.id);
+  log_(staff.m.name, 'joined the row added by hand with', rec.m);
+  return { plan: plan_(battleDate_()) };
+}
+
 /* The readable copy, only for the battle being planned */
-function showPlan_(date, groups) {
+function showPlan_(date, groups, texts) {
   var names = {};
   all_().forEach(function (r) { names[r.m.id] = r.m; });
+  guests_().forEach(function (g) { names[g.id] = g; });
   var rows = [];
   var add = function (g, what, id, from, to, hero) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(g.name), what, id, cell_(m.tag), cell_(m.name), clock_(from), clock_(to), hero, cell_(g.ratio)]); };
   groups.forEach(function (g) {
     g.leads.forEach(function (l) { add(g, 'Rally lead', l.id, l.from, l.to, ''); });
     g.joiners.forEach(function (j) { add(g, j.id === g.inspector ? 'Joiner, inspector' : 'Joiner', j.id, 0, SLOTS, j.hero); });
   });
+  Object.keys(texts || {}).forEach(function (id) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(texts[id]), 'Own words', id, cell_(m.tag), cell_(m.name), '', '', '', '']); });
   var sheet = sheet_('Rally Plan');
   var width = HEADS['Rally Plan'].length;
   var n = sheet.getLastRow() - 1;
@@ -460,6 +642,13 @@ function resetPin_(q) {
 }
 function remove_(q) {
   var staff = staff_(q);
+  if (/^g/.test(String(q.id))) {
+    planner_(q);
+    var gone = guests_().filter(function (g) { return g.id === q.id; })[0];
+    var row = gone ? rowOf_(sheet_('_guests'), gone.id) : 0;
+    if (row) { moveGuest_(gone.id, gone.id); log_(staff.m.name, 'removed the row added by hand of', gone); }
+    return {};
+  }
   var rec = target_(staff, q.id);
   if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot remove yourself here.');
   if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can remove a representative or an admin.');
@@ -624,6 +813,7 @@ var HEADS = {
   Members: ['Account ID', 'Alliance', 'Rank', 'Chief name', 'City power (M)', 'Furnace', 'Infantry', 'Lancer', 'Marksman', 'Coat', 'Pants', 'Helm', 'Watch', 'Ring', 'Cane', 'Coat charms', 'Pants charms', 'Helm charms', 'Watch charms', 'Ring charms', 'Cane charms', 'Check', 'Checked by', 'Role', 'Registered'],
   Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
   'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
+  _guests: ['Row', 'Player'],
   _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
   Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
 };
@@ -692,9 +882,15 @@ function store_(rec) {
 function gearText_(g) {
   if (!g) return '';
   var p = g.split('-');
-  return p[0].charAt(0).toUpperCase() + p[0].slice(1) + (p[1] !== '0' ? ' T' + p[1] : '') + ', ' + p[2] + (p[2] === '1' ? ' star' : ' stars');
+  return p[0].charAt(0).toUpperCase() + p[0].slice(1) + (p[1] !== '0' ? ' T' + p[1] : '') + (p[2] === '0' ? '' : ', ' + '★★★'.slice(0, Number(p[2])));
 }
 function erase_(rec) {
+  var plan = plan_(battleDate_());
+  if (plan.words[rec.m.id]) { delete plan.words[rec.m.id]; storePlan_(plan.by, plan, true); }
+  if (plan.groups && cellKey_(cellOf_(plan, rec.m.id)) !== cellKey_({ leads: [], joins: [], text: '' })) {
+    setCell_(plan, rec.m.id, { leads: [], joins: [], text: '' });
+    storePlan_(plan.by, plan);
+  }
   ['_data', 'Members'].forEach(function (name) {
     var at = rowOf_(sheet_(name), rec.m.id);
     if (at) sheet_(name).deleteRow(at);

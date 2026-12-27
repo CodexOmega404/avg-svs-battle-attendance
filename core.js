@@ -24,11 +24,21 @@
     return 'flex';
   }
   const SHIFTS = { full: 'Full Battle', first: 'First Half', second: 'Second Half', flex: 'Flex', unsure: 'Unsure', no: "Can't join", none: 'No answer' };
-  /* The state sheet's own words for times in both halves */
-  function flexWord(slots) {
-    const on = SLOTS.filter(i => slots[i] === '1');
-    const inRow = on[on.length - 1] - on[0] === on.length - 1;
-    return !inRow ? 'On and off' : on[0] === 0 ? 'First Half/Middle' : on[on.length - 1] === 9 ? 'Middle/Second Half' : '';
+  /* Availability in the words of the state sheet's own list, from the half hours alone. The state has not confirmed what its words mean.
+       all ten                            Full Battle (or Full time)
+       only before 15:00                  First Half
+       only from 15:00                    Second Half
+       both, with a gap                   On and off
+       both, without one                  Middle/Second Half when more is missing at the start than at the end, else First Half/Middle */
+  const WORDS = ['Full Battle', 'Full time', 'First Half', 'First Half/Middle', 'Middle/Second Half', 'Second Half', 'Last Half', 'On and off', 'Unsure'];
+  function word(a, full) {
+    const s = shift(a);
+    if (s === 'full') return full || WORDS[0];
+    if (s !== 'flex') return s === 'none' ? '' : SHIFTS[s];
+    const from = a.slots.indexOf('1');
+    const to = a.slots.lastIndexOf('1');
+    if (a.slots.slice(from, to).includes('0')) return 'On and off';
+    return from > SLOTS.length - 1 - to ? 'Middle/Second Half' : 'First Half/Middle';
   }
   /* "12:00-13:30, 15:00-17:00", or in the words that say(from, to) gives */
   function spans(slots, say = (a, b) => `${clock(a)}-${clock(b)}`) {
@@ -190,7 +200,7 @@
   const HEROES = { norah: 'Norah', jessie: 'Jessie', seoyoon: 'Seo-yoon', mia: 'Mia', renee: 'Renee', hendrik: 'Hendrik', patrick: 'Patrick', reina: 'Reina', edith: 'Edith', sonya: 'Sonya', gordon: 'Gordon', gatot: 'Gatot', bradley: 'Bradley', jeronimo: 'Jeronimo', jasser: 'Jasser', hervor: 'Hervor', blanchette: 'Blanchette' };
   const JOINER_HEROES = ['norah', 'jessie', 'seoyoon', 'mia', 'renee', 'hendrik', 'patrick', 'reina', 'jeronimo', 'jasser', 'bradley', 'hervor', 'blanchette'];
   const LEAD_HEROES = ['edith', 'mia', 'hendrik', 'sonya', 'gordon', 'gatot', 'bradley', 'norah', 'jeronimo', 'renee', 'hervor', 'blanchette'];
-  const MAX_JOINERS = 14; // 15 chiefs with the lead, when the alliance has all Rally Expansion research (wosunraveled.com)
+  const MAX_JOINERS = 14; // "the leader and 14 joiners", when the alliance has all Rally Expansion research (wosunraveled.com, whose author looked it up in the game)
   const STATS = ['Atk', 'Def', 'Let', 'Hea'];
   const TYPES = ['inf', 'lan', 'mrk'];
   /* Average attack side (Attack and Lethality) and defense side (Defense and Health) over the three troop types. Null when a value is missing. */
@@ -251,7 +261,7 @@
     g.leads.forEach(l => { const off = asSlots(i => l.from <= i && i < l.to && !comes(has(l.id), i)); if (off.includes('1')) warn.push(`${name(l.id)} leads at ${spans(off, say)} but did not choose that time.`); });
     if (g.joiners.length) {
       const over = asSlots(i => slots[i].joiners > MAX_JOINERS);
-      if (over.includes('1')) warn.push(`More than ${MAX_JOINERS} joiners at ${spans(over, say)}. A rally holds 15 chiefs at most.`);
+      if (over.includes('1')) warn.push(`More than ${MAX_JOINERS} joiners at ${spans(over, say)}. A full rally is 15 players, the lead included.`);
       const heroes = g.joiners.filter(j => j.hero);
       if (heroes.length < 4) warn.push(`${heroes.length} of 4 priority joiners have a hero.`);
       g.joiners.filter(j => has(j.id) && !SLOTS.some(i => comes(has(j.id), i))).forEach(j => warn.push(`${name(j.id)} has no battle time.`));
@@ -286,6 +296,99 @@
     if ((groups || []).some(g => g.leads.some(l => l.id === id))) return 'RALLY LEAD';
     return (groups || []).filter(g => g.joiners.some(j => j.id === id)).map(g => g.name).join(', ');
   }
+  /* ---- One player's Assignment, as the Roster shows and changes it ----
+     The groups of the plan stay the only place where it is kept, so the Roster and the Rally Plan can't differ. Words that name no group go to plan.texts.
+     backend/Code.gs has the same three functions. */
+  function cellOf(plan, id) {
+    const groups = plan.groups || [];
+    return {
+      leads: groups.flatMap(g => g.leads.filter(l => l.id === id).map(l => ({ g: g.name, from: l.from, to: l.to }))),
+      joins: groups.flatMap(g => g.joiners.filter(j => j.id === id).map(j => ({ g: g.name, hero: j.hero || '' }))),
+      text: (plan.texts || {})[id] || ''
+    };
+  }
+  const cellKey = c => JSON.stringify([c.leads.map(l => [l.g, l.from, l.to]), c.joins.map(j => [j.g, j.hero]), c.text]);
+  function setCell(plan, id, cell) {
+    plan.texts = plan.texts || {};
+    plan.groups.forEach(g => {
+      g.leads = g.leads.filter(l => l.id !== id).concat(cell.leads.filter(l => l.g === g.name).map(l => ({ id, from: l.from, to: l.to })));
+      g.joiners = g.joiners.filter(j => j.id !== id).concat(cell.joins.filter(j => j.g === g.name).map(j => ({ id, hero: j.hero })));
+      if (g.inspector === id && !g.joiners.some(j => j.id === id)) g.inspector = '';
+    });
+    if (cell.text) plan.texts[id] = cell.text; else delete plan.texts[id];
+  }
+  const EMPTY = { leads: [], joins: [], text: '' };
+  const isEmpty = c => !c.leads.length && !c.joins.length && !c.text;
+  /* A lead starts where the group's leads so far end */
+  function leadCell(plan, name) {
+    const g = plan.groups.find(x => x.name === name);
+    const used = g && g.leads.length ? Math.max(...g.leads.map(l => l.to)) : 0;
+    return { ...EMPTY, leads: [{ g: name, from: used < 10 ? used : 0, to: 10 }] };
+  }
+  const joinCell = name => ({ ...EMPTY, joins: [{ g: name, hero: '' }] });
+  /* The words of the state sheet's own list */
+  const cellText = c => (c.leads.length ? 'RALLY LEAD' : c.joins.map(j => j.g).join(', ') || c.text);
+  /* What a pasted or typed word means: a group, "Lead: group", or free text */
+  function cellFrom(plan, text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!t) return EMPTY;
+    const find = w => plan.groups.find(g => g.name.toLowerCase() === w.trim().toLowerCase());
+    const lead = t.match(/^lead\s*[:·]\s*(.+)$/i);
+    if (lead && find(lead[1])) return leadCell(plan, find(lead[1]).name);
+    return find(t) ? joinCell(find(t).name) : { ...EMPTY, text: t };
+  }
+
+  /* A draft for every empty Assignment, with the reason for each. It fills nothing that a person chose, and guesses nothing:
+     without a battle time, gear and charms (to lead) or troops (to join), a player stays empty.
+     Leads: the highest Chief Gear and charms of those free when the group has no lead. DAZ comes first, then ASH, as the groups stand.
+     Joiners: the highest troops first. The DAZ groups take their even share in their order, then the ASH groups fill up evenly. */
+  function suggestRoster(list, plan) {
+    const draft = JSON.parse(JSON.stringify({ groups: plan.groups, texts: plan.texts || {} }));
+    const out = new Map();
+    const free = m => isEmpty(cellOf(draft, m.id));
+    const open = list.filter(m => free(m) && SLOTS.some(i => comes(m, i)));
+    const kits = open.map(m => ({ m, k: kit(m) })).filter(x => x.k.pieces === 6 && x.k.levels === 18).map(x => ({ m: x.m, score: x.k.gear + x.k.charms })).sort((a, b) => b.score - a.score || byPower(a.m, b.m));
+    const runFrom = (m, i) => { let n = i; while (n < 10 && comes(m, n)) n += 1; return n - i; };
+    draft.groups.forEach(g => {
+      let i = 0;
+      while (i < 10) {
+        if (g.leads.some(l => l.from <= i && i < l.to)) { i += 1; continue; }
+        const next = Math.min(10, ...g.leads.filter(l => l.from > i).map(l => l.from));
+        const able = kits.filter(x => free(x.m) && runFrom(x.m, i) > 0);
+        /* Two hours at least, so that a group doesn't change its lead all the time */
+        const long = able.filter(x => runFrom(x.m, i) >= Math.min(4, next - i));
+        const best = (long.length ? long : able)[0];
+        if (!best) { i += 1; continue; }
+        const to = Math.min(next, i + runFrom(best.m, i));
+        const cell = { ...EMPTY, leads: [{ g: g.name, from: i, to }] };
+        setCell(draft, best.m.id, cell);
+        out.set(best.m.id, { cell, lead: true, score: best.score, rank: kits.indexOf(best) + 1, at: [i, to] });
+        i = to;
+      }
+    });
+    const count = new Map(draft.groups.map(g => [g, checkGroup(g, draft.groups, new Map(list.map(m => [m.id, m]))).slots.map(s => s.joiners)]));
+    const ranked = open.filter(troopsKnown).sort((a, b) => troopScore(b) - troopScore(a) || byPower(a, b));
+    const joiners = ranked.filter(free);
+    const old = draft.groups.flatMap(g => g.joiners.map(j => list.find(m => m.id === j.id)));
+    const share = SLOTS.map(i => Math.min(MAX_JOINERS, Math.max(4, Math.ceil([...joiners, ...old].filter(m => comes(m, i)).length / Math.max(1, draft.groups.length)))));
+    joiners.forEach(m => {
+      const mine = SLOTS.filter(i => comes(m, i));
+      const room = draft.groups.filter(g => mine.every(i => count.get(g)[i] < MAX_JOINERS));
+      const main = room.find(g => /^DAZ/i.test(g.name) && mine.every(i => count.get(g)[i] < share[i]));
+      const g = main || room.map(x => [x, sum(mine.map(i => count.get(x)[i]))]).sort((a, b) => a[1] - b[1]).map(x => x[0])[0];
+      if (!g) return;
+      const cell = joinCell(g.name);
+      setCell(draft, m.id, cell);
+      mine.forEach(i => { count.get(g)[i] += 1; });
+      out.set(m.id, { cell, lead: false, rank: ranked.indexOf(m) + 1 });
+    });
+    const left = list.filter(m => isEmpty(cellOf(draft, m.id)));
+    const why = m => (!SLOTS.some(i => comes(m, i)) ? 'time' : !troopsKnown(m) ? 'troops' : 'full');
+    const empty = { time: 0, troops: 0, full: 0 };
+    left.forEach(m => { empty[why(m)] += 1; });
+    return { cells: out, empty, noLead: draft.groups.filter(g => SLOTS.some(i => !g.leads.some(l => l.from <= i && i < l.to))).map(g => g.name) };
+  }
+
   function planText(groups, byId, date) {
     const name = id => (byId.get(id) ? byId.get(id).name : '?');
     return [`SvS rally plan, ${date} (UTC)`, ...groups.filter(g => g.leads.length || g.joiners.length).map(g => [
@@ -299,17 +402,46 @@
   const GROUPS = ['DAZ primary', 'DAZ secondary', 'ASH GROUP 1', 'ASH GROUP 2', 'ASH GROUP 3', 'ASH GROUP 4'].map(name => ({ name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }));
 
   /* ---- The state sheet: one row per player, by alliance ---- */
-  function stateRows(list, words, groups) {
-    const order = ['full', 'first', 'flex', 'second', 'unsure'];
+  function stateRows(list, say, plan) {
+    const order = ['full', 'first', 'flex', 'second', 'unsure', 'none'];
     const out = {};
-    list.filter(m => order.includes(m.shift)).forEach(m => {
-      const word = m.shift === 'full' ? words.full : m.shift === 'flex' ? (words[m.id] || '') : SHIFTS[m.shift];
+    list.filter(m => m.shift !== 'no' && say(m)).forEach(m => {
       const t = m.troops || {};
-      (out[tagOf(m)] = out[tagOf(m)] || []).push({ m, cells: [m.name, word, troopText(t.inf), troopText(t.lan), troopText(t.mrk), ...(groups ? [assignment(groups, m.id)] : [])] });
+      (out[tagOf(m)] = out[tagOf(m)] || []).push({ m, cells: [m.name, say(m), troopText(t.inf), troopText(t.lan), troopText(t.mrk), ...(plan ? [cellText(cellOf(plan, m.id))] : [])] });
     });
     Object.values(out).forEach(rows => rows.sort((a, b) => order.indexOf(a.m.shift) - order.indexOf(b.m.shift) || byPower(a.m, b.m)));
     return out;
   }
+  /* ---- Rows copied from the state sheet, for players who have not registered ----
+     A line with only an alliance starts that alliance. What can't be read stays empty and is counted, never guessed. */
+  const words = t => String(t || '').replace(/\s+/g, ' ').trim();
+  function troopFrom(text) {
+    const m = words(text).match(/^(?:FC\s*(\d{1,2}))?[\s,.-]*T\s*(\d{1,2})$/i);
+    return m && +(m[1] || 0) <= 10 && +m[2] >= 1 && +m[2] <= 12 ? { fc: +(m[1] || 0), t: +m[2] } : null;
+  }
+  const TIMES = { 'full battle': ['yes', '1111111111'], 'full time': ['yes', '1111111111'], full: ['yes', '1111111111'], 'first half': ['yes', '1111110000'], 'second half': ['yes', '0000001111'], 'last half': ['yes', '0000001111'], unsure: ['unsure', '0000000000'], "can't fight": ['no', '0000000000'], 'not available': ['no', '0000000000'] };
+  function timesFrom(text) { const t = TIMES[words(text).toLowerCase()]; return t ? { answer: t[0], slots: t[1], word: '' } : { answer: '', slots: '0000000000', word: words(text).slice(0, 40) }; }
+  function rowsFrom(text, tag) {
+    const out = { players: [], noTag: 0, unclear: 0 };
+    let now = words(tag).toUpperCase();
+    const isTag = t => /^[A-Za-z0-9]{3}$/.test(t);
+    const known = t => !t || !!TIMES[t.toLowerCase()] || !!troopFrom(t) || /half|time|off/i.test(t);
+    String(text).replace(/\r/g, '').split('\n').forEach(line => {
+      let c = line.split('\t').map(words);
+      if (!c.some(Boolean) || c.some(t => /^chief name$/i.test(t))) return;
+      if (isTag(c[0]) && !c.slice(1).some(Boolean)) { now = c[0].toUpperCase(); return; }
+      if (!c[0]) c = c.slice(1); else if (isTag(c[0]) && c[1] && !known(c[1])) { now = c[0].toUpperCase(); c = c.slice(1); }
+      const name = String(c[0] || '').replace(/^'(?=[=+\-@'\d])/, '').slice(0, 60);
+      if (!name) return;
+      const troops = Object.fromEntries(['inf', 'lan', 'mrk'].map((k, i) => [k, troopFrom(c[2 + i])]));
+      out.unclear += [2, 3, 4].filter(i => c[i] && !troopFrom(c[i])).length;
+      if (!now) out.noTag += 1;
+      out.players.push({ tag: now, name, ...timesFrom(c[1]), troops, assignment: String(c[5] || '').slice(0, 60) });
+    });
+    return out;
+  }
+  const sameName = (a, b) => String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && words(a.name).toLowerCase() === words(b.name).toLowerCase();
+
   /* The roster with every detail, in the order of the state's sample roster, with half hours instead of hours */
   function rosterRows(list) {
     const head = ['ALLIANCE', 'CHIEF NAME', 'ALLIANCE RANK', 'CHIEF POWER', 'CHIEF FURNACE', 'INFANTRY', 'LANCER', 'MARKSMAN', ...SLOTS.map(i => `UTC ${slotName(i)}`)];
@@ -329,7 +461,7 @@
     }).join('\t')).join('\n');
   }
 
-  const api = { stars, SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, flexWord, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

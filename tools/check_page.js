@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live]   ("live": only the part with the backend; needs Playwright)
+   Usage: node tools/check_page.js [folder for screenshots] [live | demo | guests | languages]   (without a part: all of them; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
 const fs = require('fs');
@@ -66,7 +66,7 @@ async function sound(f, where) {
     if (document.documentElement.scrollWidth > w) out.push(`the page is ${document.documentElement.scrollWidth - w}px too wide`);
     document.querySelectorAll('button, .pill, .tile b, .seg').forEach(b => { if (b.scrollWidth > b.clientWidth + 1 && !b.matches('.person')) out.push(`"${b.textContent.trim().slice(0, 40)}" is cut off`); });
     document.querySelectorAll('input:not([hidden]), select, textarea').forEach(i => { if (!i.labels.length && !i.getAttribute('aria-label')) out.push(`a box has no label: ${i.outerHTML.slice(0, 80)}`); });
-    document.querySelectorAll('button').forEach(b => { if (b.offsetHeight && b.offsetHeight < 40 && b.id !== 'turtle-bye') out.push(`"${b.textContent.trim()}" is only ${b.offsetHeight}px high`); });
+    document.querySelectorAll('button').forEach(b => { if (b.offsetHeight && b.offsetHeight < 40 && b.id !== 'turtle-bye' && !b.closest('.grid, .sums, .rtools .seg')) out.push(`"${b.textContent.trim()}" is only ${b.offsetHeight}px high`); });
     document.querySelectorAll('img').forEach(i => { if (i.complete && !i.naturalWidth) out.push(`picture missing: ${i.src}`); });
     if (/undefined|NaN|\[object|null/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null).{0,30}/)[0]}`);
     return out;
@@ -112,8 +112,7 @@ async function demo(browser, size) {
   await go(f, 'plan');
   await f.locator('[data-put="lead"]').first().selectOption('0');
   await f.locator('[data-put="lead"]').nth(1).selectOption('2');
-  await f.locator('[data-trust]').first().selectOption('yes');
-  await f.waitForSelector('text=Only admins and state planners see it.');
+  expect(!/trust|private note/i.test(await f.locator('main').innerText()), `${size}: trust or private notes are still in the Rally Plan`);
   await f.click('[data-act="planTab"][data-v="joiners"]');
   await sound(f, `${size}, plan joiners`);
   await picture(page, f, `${size}-plan-joiners`);
@@ -124,7 +123,21 @@ async function demo(browser, size) {
   await picture(page, f, `${size}-plan-groups`);
   await go(f, 'sheet');
   expect(await f.locator('th', { hasText: 'Assignment' }).count() > 0 && await f.locator('td', { hasText: 'RALLY LEAD' }).count() > 0, `${size}: the plan is missing in the state sheet`);
+  /* Availability fills itself in, and a word chosen by hand is kept for everyone */
+  const words = f.locator('main select[data-word]');
+  expect(!(await f.locator('main').innerText()).includes('Please decide') && await words.evaluateAll(l => l.length > 20 && l.every(s => s.options[s.selectedIndex].text !== 'empty')), `${size}: an Availability is empty in the State Sheet`);
+  const one = await words.first().getAttribute('data-word');
+  await f.selectOption(`[data-word="${one}"]`, 'On and off');
+  await f.waitForSelector('text=Saved for everyone.');
+  await f.click('[data-act="reload"]').catch(() => {});
+  await f.waitForFunction(id => { const s = document.querySelector(`[data-word="${id}"]`); return s && s.value === 'On and off' && !document.querySelector('[data-act="reload"][disabled]'); }, one);
+  await sound(f, `${size}, state sheet, a word by hand`);
+  await picture(page, f, `${size}-sheet-word`);
+  await f.selectOption(`[data-word="${one}"]`, '');
+  await f.waitForSelector('text=Back to automatic');
+  expect(await f.locator(`[data-word="${one}"]:not(.hand)`).count() === 1, `${size}: the word does not go back to automatic`);
   await go(f, 'roster');
+  await table(page, f, size);
   await f.locator('.person').nth(4).click();
   for (const v of ['', 'fix', 'pin', 'role', 'remove']) {
     if (v) await f.click(`[data-act="staffAct"][data-v="${v}"]`);
@@ -133,6 +146,160 @@ async function demo(browser, size) {
     if (v) await f.click('[data-act="staffAct"][data-v=""]');
   }
   await context.close();
+}
+
+/* The Roster as a table: keys, choices, undo, sheet copies, suggestions, players added by hand, and a whole state in it */
+async function table(page, f, size) {
+  const cell = who => f.locator('#grid tr[data-id]', { hasText: who }).locator('.asg');
+  const says = async (who, text) => { try { await f.waitForFunction(([w, t]) => { const row = [...document.querySelectorAll('#grid tr[data-id]')].find(r => r.innerText.includes(w)); return row && row.querySelector('.asg').innerText.replace(/\s+/g, ' ').includes(t); }, [who, text], { timeout: 3000 }); } catch (e) { problems.push(`${size}, roster: ${who} has "${await cell(who).innerText()}" instead of "${text}"`); } };
+  const saved = () => f.waitForSelector('#rsay:text("Saved ✓")');
+  /* The Rally Plan was changed just before and not saved, so nothing can be assigned until it is */
+  await f.click('.rhead [data-act="savePlan"]');
+  await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
+  await sound(f, `${size}, roster`);
+  await f.evaluate(() => document.querySelectorAll('[data-pick]').forEach((b, i, all) => { if (!i || i === all.length - 1) document.querySelector(`[data-pick="${b.dataset.pick}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: i > 0 })); }));
+  await f.click('[data-act="rClear"]');
+  await saved();
+  expect(await f.locator('.asg .tag').count() === 0, `${size}: emptying all Assignments leaves ${await f.locator('.asg .tag').count()}`);
+  await f.click('[data-act="rNone"]');
+  await cell('Hazel').click();
+  await f.waitForSelector('#rpick');
+  await sound(f, `${size}, roster, the choices`);
+  expect(await f.evaluate(() => { const b = document.getElementById('rpick').getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth; }), `${size}: the choices leave the screen`);
+  await picture(page, f, `${size}-roster-choices`);
+  await f.locator('[data-ro]', { hasText: 'ASH GROUP 3' }).first().click();
+  await says('Hazel', 'ASH GROUP 3');
+  await saved();
+  /* Typing, Enter, the arrow keys, Delete and Ctrl+Z */
+  await page.keyboard.type('garr');
+  await page.keyboard.type('ison');
+  await page.keyboard.press('Enter');
+  await says('Hazel', 'garrison');
+  await page.keyboard.press('ArrowUp');
+  const at = () => f.evaluate(() => document.activeElement.closest('tr').innerText.split('\n')[0].trim());
+  const first = await at();
+  await page.keyboard.press('ArrowDown');
+  expect(first === 'Hazel', `${size}: Enter and the up arrow end at ${first}`);
+  const second = await at();
+  await page.keyboard.press('ArrowUp');
+  expect(first !== second && await at() === first, `${size}: the arrow keys go from ${first} to ${second} to ${await at()}`);
+  await page.keyboard.press('Delete');
+  await says('Hazel', 'Choose…');
+  await page.keyboard.press('Control+z');
+  await says('Hazel', 'garrison');
+  /* Copied from the state's sheet into the cells, and the whole table back out */
+  await f.evaluate(() => { const data = new DataTransfer(); data.setData('text/plain', 'DAZ primary\r\nASH GROUP 1\r\n'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  await says('Hazel', 'DAZ primary');
+  await says(second, 'ASH GROUP 1');
+  await saved();
+  const out = await f.evaluate(() => { let text = ''; const old = document.execCommand; document.execCommand = () => { text = document.activeElement.value; return true; }; document.querySelector('[data-act="rCopy"]').click(); document.execCommand = old; return text; });
+  const lines = out.split('\n').map(l => l.split('\t'));
+  expect(lines[0].join('|') === 'Alliance|Chief Name|Availability|Infantry troops|Lancer Troops|Marks Troops|Assignment' && lines[1].join('') === 'AAA' && lines.some(l => l[1] === 'Hazel' && /^(FC\d+ )?T\d+$/.test(l[3]) && l[6] === 'DAZ primary'), `${size}: the copy for Google Sheets starts with ${out.slice(0, 200)}`);
+  /* Several at once, then undone in one step */
+  for (const who of ['Rook', 'Cinder']) await f.locator('#grid tr[data-id]', { hasText: who }).locator('[data-pick]').check();
+  await f.click('[data-act="rMany"]');
+  await f.locator('[data-ro]', { hasText: 'ASH GROUP 2' }).first().click();
+  await says('Rook', 'ASH GROUP 2');
+  await says('Cinder', 'ASH GROUP 2');
+  await f.click('[data-act="rUndo"]');
+  await says('Rook', 'Choose…');
+  await says('Cinder', 'Choose…');
+  await f.click('[data-act="rNone"]');
+  /* Sorting and filters */
+  await f.click('[data-act="rSort"][data-v="name"]');
+  const names = await f.locator('#grid .person b').allInnerTexts();
+  expect(names.slice(0, 12).join() === names.slice(0, 12).sort((a, b) => a.localeCompare(b)).join(), `${size}: sorted by name it starts ${names.slice(0, 5)}`);
+  await f.selectOption('[data-rf="av"]', 'Full Battle');
+  expect(await f.locator('#grid td.av:not(.full)').count() === 0 && await f.locator('#grid td.av').count() > 3, `${size}: the filter for Full Battle shows others`);
+  await f.click('[data-act="rAll"]');
+  /* Suggestions never touch what is chosen, and are saved only when accepted */
+  await f.click('[data-act="rSuggest"]');
+  await says('Hazel', 'DAZ primary');
+  expect(await f.locator('.hint').count() > 10 && !await f.locator('#grid tr', { hasText: 'Hazel' }).locator('.hint').count(), `${size}: the suggestions are missing or replace a choice`);
+  await sound(f, `${size}, roster, suggestions`);
+  await picture(page, f, `${size}-roster-suggestions`);
+  await f.click('[data-act="rYesAll"]');
+  await saved();
+  expect(await f.locator('.hint').count() === 0 && await f.locator('.asg .tag').count() > 10, `${size}: the accepted suggestions are not there`);
+  /* A player added by hand, one with a mistake first */
+  await f.click('[data-act="rAdd"]');
+  await f.fill('[data-rg="name"]', 'Pebble');
+  await f.fill('[data-rg="tag"]', 'aaa');
+  await f.fill('[data-rg="inf"]', 'FC99');
+  await f.selectOption('[data-rg="av"]', 'first');
+  await f.click('[data-act="rAddOne"]');
+  await f.waitForSelector('text=please write it like FC9 T11');
+  await f.fill('[data-rg="inf"]', 'fc9 t12');
+  await sound(f, `${size}, roster, add a player`);
+  await f.click('[data-act="rAddOne"]');
+  await f.locator('#grid tr[data-id]', { hasText: 'Pebble' }).waitFor();
+  expect(/Not registered[\s\S]*First Half[\s\S]*T12\s+Exalted[\s\S]*Added by hand/.test(await f.locator('#grid tr[data-id]', { hasText: 'Pebble' }).innerText()), `${size}: the added player reads ${await f.locator('#grid tr[data-id]', { hasText: 'Pebble' }).innerText()}`);
+  /* A whole state from the sheet */
+  await f.click('[data-act="rAddMode"][data-v="rows"]');
+  await f.fill('[data-radd="text"]', ['EEE', ...Array.from({ length: 150 }, (_, i) => `\tSheet ${i}\t${['Full Battle', 'First Half/Middle', 'Second Half'][i % 3]}\tFC9 T11\tFC8 T10\tT10\t${i % 2 ? 'ASH GROUP 4' : ''}`), 'AAA', '\tPebble\tFull Battle'].join('\n'));
+  await f.waitForSelector('text=150 new players');
+  await sound(f, `${size}, roster, rows from the sheet`);
+  await picture(page, f, `${size}-roster-add`);
+  await f.click('[data-act="rAddRows"]');
+  await f.locator('#grid tr[data-id]', { hasText: 'Sheet 149' }).waitFor({ state: 'attached' });
+  await saved();
+  await f.click('[data-act="rTag"][data-v="EEE"]');
+  await says('Sheet 149', 'ASH GROUP 4');
+  await f.click('[data-act="rTag"][data-v=""]');
+  const ms = await f.evaluate(() => { const td = [...document.querySelectorAll('#grid .asg')][30]; const from = performance.now(); td.focus({ preventScroll: true }); td.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); document.body.offsetHeight; return performance.now() - from; });
+  expect(ms < 700, `${size}: with ${await f.locator('#grid .person').count()} players one change takes ${Math.round(ms)} ms`);
+  await sound(f, `${size}, roster, 199 players`);
+  await picture(page, f, `${size}-roster`);
+  /* The added row opens, is joined with a registered player, and goes */
+  await f.locator('.person', { hasText: 'Pebble' }).click();
+  await sound(f, `${size}, roster, an added player`);
+  await f.selectOption('[data-rjoin]', { label: '[AAA] Snowfox' });
+  await f.click('[data-act="rJoin"]');
+  await f.waitForSelector('#rsay:text("Joined.")');
+  expect(!await f.locator('.person', { hasText: 'Pebble' }).count(), `${size}: the joined row is still there`);
+}
+
+/* Another admin is faster, the connection fails for a moment, and a backend from before the Roster table */
+async function twoAdmins(o, backend) {
+  const { page, context, f } = o;
+  const cell = () => f.locator('#grid tr[data-id]', { hasText: 'Ember' }).locator('.asg');
+  const pick = async text => { await cell().click(); await f.locator('[data-ro]', { hasText: text }).first().click(); };
+  const other = backend.call({ action: 'login', id: '123456789', pin: '482913' });
+  const to = g => ({ leads: [], joins: [{ g, hero: '' }], text: '' });
+  const now = () => backend.call({ action: 'list', token: other.token }).plan.groups.filter(g => g.joiners.some(j => j.id === '987654321')).map(g => g.name).join();
+  await pick('ASH GROUP 1');
+  await f.waitForSelector('#rsay:text("Saved ✓")');
+  expect(now() === 'ASH GROUP 1', `the Sheet has ${now()} after the first choice`);
+  backend.call({ action: 'assign', token: other.token, date: other.battle, changes: [{ id: '987654321', was: to('ASH GROUP 1'), to: to('DAZ secondary') }] });
+  await pick('ASH GROUP 4');
+  await f.waitForSelector('text=Someone else changed this first');
+  expect(now() === 'DAZ secondary' && /DAZ secondary/.test(await cell().innerText()), `two admins: the Sheet has ${now()}, the page ${await cell().innerText()}`);
+  await picture(page, f, 'live-roster-conflict');
+  let old = false;
+  let down = true;
+  const route = async r => {
+    if (down && /"assign"/.test(r.request().postData() || '')) return r.abort();
+    if (!old) return r.continue();
+    const res = await r.fetch();
+    return r.fulfill({ response: res, body: (await res.text()).replace('"assigns":true,', '') });
+  };
+  const where = url => url.href.startsWith(backendUrl);
+  await context.route(where, route);
+  await pick('DAZ primary');
+  await f.waitForSelector('text=Not saved yet', { timeout: 25000 });
+  expect(/DAZ primary/.test(await cell().innerText()) && await f.evaluate(() => window.Tracker.unsaved()), 'a change that is not saved got lost');
+  down = false;
+  await f.click('[data-act="rAgain"]');
+  await f.waitForSelector('#rsay:text("Saved ✓")');
+  expect(now() === 'DAZ primary', `the Sheet has ${now()} after trying again`);
+  old = true;
+  await f.click('[data-act="reload"]');
+  await f.waitForSelector('text=still runs an older version');
+  expect(!await f.locator('.asg, [data-act="rSuggest"], [data-act="rAdd"]').count(), 'an older backend is offered what it cannot save');
+  await sound(f, 'live, roster with an older backend');
+  await context.unroute(where, route);
+  await f.click('[data-act="reload"]');
+  await f.waitForSelector('.asg');
 }
 
 /* Every member page in every language */
@@ -476,9 +643,11 @@ async function live(browser, backend) {
   await h.locator('.person', { hasText: 'Snow' }).click();
   expect((await h.locator('.detail').innerText()).includes('Legendary T6, ★★★'), 'the gear is missing in the details');
   expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 576; }), 'the gear pictures are missing in the roster');
-  const line = await h.locator('.person', { hasText: 'Snow' }).innerText();
-  expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line), `the roster line reads ${line}`);
-  expect(/Missing: Chief Profile, Troops$/.test(await h.locator('.person', { hasText: 'Ember' }).innerText()), 'the roster does not say that nothing was entered');
+  const row = who => h.locator('#grid tr[data-id]', { hasText: who });
+  const line = await row('Snow').innerText();
+  expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);
+  expect(/Infantry\s+FC9\s+T10, Lancer\s+FC8\s+T9/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
+  expect(/Missing: Chief Profile, Troops$/.test((await row('Ember').innerText()).trim()), 'the roster does not say that nothing was entered');
   await picture(b.page, h, 'live-roster');
   await h.locator('.detail [data-act="check"]').click();
   await h.waitForSelector('.pill.ok');
@@ -489,7 +658,7 @@ async function live(browser, backend) {
   expect(await h.locator('[data-sure]').count() === 1, 'a role was given without the confirmation');
   await h.locator('[data-sure]').check();
   await h.locator('.btn', { hasText: 'Save the role' }).click();
-  await h.waitForFunction(() => /Represents BBB/.test(document.body.innerText));
+  await h.waitForFunction(() => /Representative/.test(document.querySelector('#grid').innerText));
   await h.click('[data-v="pin"]');
   await h.locator('.btn', { hasText: 'Reset the PIN' }).click();
   const pin = (await h.locator('.pin').innerText()).trim();
@@ -576,6 +745,7 @@ async function live(browser, backend) {
   await go(h, 'account');
   expect(!await h.locator('input[type="password"]').count(), 'a PIN box is on the Account page before anybody asked for it');
   await go(h, 'roster');
+  await twoAdmins(b, backend);
   await reloads(b);
   await b.context.close();
 
@@ -659,10 +829,10 @@ async function reloads(o) {
   const service = await fake.serve(backend, 0);
   backendUrl = `http://localhost:${service.address().port}/`;
   const browser = await chromium.launch();
-  const only = process.argv[3]; // "live" runs just the part with the backend
-  await Promise.all([...(only ? [] : Object.keys(SIZES)).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message}`))), live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
-  if (!only) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
-  if (!only) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
+  const part = name => !process.argv[3] || process.argv[3] === name;
+  await Promise.all([...(part('demo') ? Object.keys(SIZES) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
+  if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
+  if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
   await browser.close();
   server.close();
   service.close();

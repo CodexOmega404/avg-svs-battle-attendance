@@ -89,7 +89,8 @@ async function visit(browser, name, options) {
   await click('[data-act="demo"][data-v="900000001"]');
   for (const v of ['roster', 'insights', 'history', 'sheet', 'plan', 'settings']) { await click(`#nav [data-v="${v}"]`); await tracker.waitForFunction(() => !/Loading/.test(document.getElementById('main').innerText)); await reach(v); }
   await click('#nav [data-v="roster"]');
-  await click('.person:last-child');
+  await click('#grid tr:last-child .person');
+  await click('#grid .asg');
   await click('#btn-guests');
   await context.close();
 }

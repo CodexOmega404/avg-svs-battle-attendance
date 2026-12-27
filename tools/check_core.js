@@ -11,7 +11,10 @@ assert.strictEqual(C.shift(null), 'none');
 assert.strictEqual(C.slotName(0), '12:00-12:30');
 assert.strictEqual(C.slotName(9), '16:30-17:00');
 assert.strictEqual(C.spans('1110001111'), '12:00-13:30, 15:00-17:00');
-assert.deepStrictEqual(['1111111100', '0011111111', '1100000011', '0001111100'].map(C.flexWord), ['First Half/Middle', 'Middle/Second Half', 'On and off', '']);
+assert.deepStrictEqual(['1111111111', '1000010000', '0000001001', '1111111100', '1111111000', '0011111111', '0001111100', '0111111110', '1100000011', '1111011111'].map(t => C.word(yes(t))), ['Full Battle', 'First Half', 'Second Half', 'First Half/Middle', 'First Half/Middle', 'Middle/Second Half', 'Middle/Second Half', 'First Half/Middle', 'On and off', 'On and off']);
+assert.deepStrictEqual([C.word(yes('1111111111'), 'Full time'), C.word({ answer: 'unsure', slots: '0000000000' }), C.word(null)], ['Full time', 'Unsure', '']);
+/* Every combination of half hours has a word from the sheet's own list */
+for (let n = 1; n < 1024; n += 1) assert(C.WORDS.includes(C.word(yes(n.toString(2).padStart(10, '0')))));
 
 /* Gear: every level is found again from its own percentage, and only with the right quality */
 C.GEAR.forEach(g => assert.strictEqual(C.gearByPercent(g.pct, g.q), g.id));
@@ -48,6 +51,44 @@ const h = C.history(members, rows);
 assert.deepStrictEqual(h.battles.map(b => b.coming), [1, 4]);
 assert.strictEqual(h.people[0].full, 2);
 
+/* One Assignment: into the plan and out again, in the sheet's words */
+{
+  const plan = { groups: JSON.parse(JSON.stringify(C.GROUPS)), texts: {} };
+  const put = (id, text) => C.setCell(plan, id, C.cellFrom(plan, text));
+  put('1', 'daz PRIMARY'); put('2', 'ASH GROUP 2'); put('3', 'garrison'); C.setCell(plan, '4', C.leadCell(plan, 'DAZ primary'));
+  assert.deepStrictEqual([plan.groups[0].joiners.map(j => j.id), plan.groups[3].joiners.map(j => j.id), plan.texts, plan.groups[0].leads.map(l => l.id)], [['1'], ['2'], { 3: 'garrison' }, ['4']]);
+  assert.strictEqual(C.cellText(C.cellOf(plan, '2')), 'ASH GROUP 2');
+  ['1', '3', '4'].forEach(id => C.setCell(plan, id, C.EMPTY));
+  assert(C.isEmpty(C.cellOf(plan, '1')) && C.isEmpty(C.cellOf(plan, '3')) && C.isEmpty(C.cellOf(plan, '4')) && !plan.groups[0].joiners.length);
+}
+/* Suggestions fill only empty cells, only at times the player gave, and leave out who doesn't follow or has data missing */
+{
+  const kit = { gear: Object.fromEntries(C.PIECES.map(p => [p, 'mythic-2-0'])), charms: Object.fromEntries(C.PIECES.map(p => [p, [5, 5, 5]])) };
+  const made = (id, slots, more = {}) => ({ id, name: `S${id}`, tag: 'AAA', chief: { power: 500, fc: 9, ...kit }, troops: { inf: { fc: 9, t: 11 }, lan: { fc: 9, t: 11 }, mrk: { fc: 9, t: 10 } }, a: slots ? yes(slots) : null, shift: C.shift(slots ? yes(slots) : null), ...more });
+  const all = Array.from({ length: 60 }, (_, i) => made(String(100 + i), i % 3 ? '1111111111' : '1111110000'));
+  all.push(made('1', '0000000000'), made('2', null), made('3', '1111111111', { troops: null, chief: null }), made('4', '1111111111'));
+  const plan = { groups: JSON.parse(JSON.stringify(C.GROUPS)), texts: {} };
+  C.setCell(plan, '4', C.cellFrom(plan, 'garrison'));
+  const out = C.suggestRoster(all, plan);
+  assert(out.cells.size > 40 && !['1', '2', '3', '4'].some(id => out.cells.has(id)), 'who is suggested');
+  assert.deepStrictEqual([out.empty.time, out.empty.troops], [2, 1]);
+  assert.strictEqual(C.cellText(C.cellOf(plan, '4')), 'garrison');
+  out.cells.forEach((h, id) => C.setCell(plan, id, h.cell));
+  const by = new Map(all.map(p => [p.id, p]));
+  plan.groups.forEach(gr => {
+    gr.leads.forEach(l => { for (let i = l.from; i < l.to; i += 1) assert.strictEqual(by.get(l.id).a.slots[i], '1', 'a lead at a time they did not give'); });
+    C.SLOTS.forEach(i => assert(gr.joiners.filter(j => by.get(j.id).a.slots[i] === '1').length <= 14, 'more than 14 joiners'));
+  });
+}
+/* Rows pasted from the state sheet */
+{
+  const got = C.rowsFrom("\tChief Name\tAvailability\tInfantry troops\r\nAAA\r\n\t'007\tFull time\tFC10 T11\tfc9t10\tT10\tDAZ primary\r\n\tPebble\tFirst Half/Middle\tFC9\t\t\r\nBBB\tAcorn\tSecond Half\r\n\t\t\r\n", '');
+  assert.deepStrictEqual(got.players.map(p => [p.tag, p.name, p.answer, p.slots, p.word, p.assignment]), [['AAA', '007', 'yes', '1111111111', '', 'DAZ primary'], ['AAA', 'Pebble', '', '0000000000', 'First Half/Middle', ''], ['BBB', 'Acorn', 'yes', '0000001111', '', '']]);
+  assert.deepStrictEqual(got.players[0].troops, { inf: { fc: 10, t: 11 }, lan: { fc: 9, t: 10 }, mrk: { fc: 0, t: 10 } });
+  assert.deepStrictEqual([got.unclear, got.noTag, C.rowsFrom('Pebble\tUnsure', '').noTag, C.rowsFrom('Pebble\tUnsure', 'ccc').players[0].tag], [1, 0, 1, 'CCC']);
+  assert.deepStrictEqual(['FC11 T11', 'T13', 'T0', 'x'].map(C.troopFrom), [null, null, null, null]);
+}
+
 /* Rally leads: each kind of source has its own order, and a report comes first */
 const same = (types, v) => Object.fromEntries(types.flatMap(t => C.STATS.map(s => [t + s, v])));
 const T3 = ['inf', 'lan', 'mrk'];
@@ -79,7 +120,7 @@ const ids = C.suggestJoiners(empty, [empty, { leads: [], joiners: [{ id: '519' }
 assert.strictEqual(ids.length, 14);
 assert(!ids.includes('519') && ids[0] === '518');
 
-const out = C.stateRows(x.list, { full: 'Full Battle', 4: 'Middle/Second Half' });
+const out = C.stateRows(x.list, m => C.word(m.a));
 assert.deepStrictEqual(out.AAA.map(r => r.cells), [['=Ember', 'Full Battle', 'FC10 T11', 'FC9 T10', ''], ['Rook', 'First Half', 'FC10 T10', 'FC9 T10', '']]);
 assert.deepStrictEqual(out.BBB.map(r => r.cells[1]), ['Middle/Second Half', 'Second Half', 'Unsure']);
 assert.strictEqual(C.paste([['=Ember', 700, '007', 'a\tb']]), "'=Ember\t700\t'007\ta b");

@@ -43,14 +43,13 @@
     const gear = m => { const g = (m.chief && m.chief.gear) || {}; return C.PIECES.map(p => x.gearIcon(p, g[p], C.gearOf(g[p]) ? `${C.PIECE[p].name}: ${C.gearOf(g[p]).label}` : `${C.PIECE[p].name}: empty`)).join(''); };
     function row(m) {
       const c = m.chief || {};
-      const open = S.open === m.id;
       const miss = x.missing(m);
       const free = m.a && m.a.answer === 'yes';
       return `<tr data-id="${m.id}" class="${G.picked.has(m.id) ? 'on' : ''}" ${G.picked.has(m.id) ? 'aria-selected="true"' : ''}>
-        <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="Select ${esc(m.name)}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-expanded="${open}"><b>${esc(m.name)}</b><small>${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? 'Not registered' : esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ' · Representative' : m.role === 'planner' ? ' · State planner' : ''}</small></button></span></th>
+        <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="Select ${esc(m.name)}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b>${esc(m.name)}</b><small>${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? 'Not registered' : esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ' · Representative' : m.role === 'planner' ? ' · State planner' : ''}</small></button></span></th>
         <td class="av ${m.shift}" data-c="av"><span>${esc(x.word(m) || C.SHIFTS[m.shift])}${x.byHand(m) ? ' <i title="Chosen by an admin">✎</i>' : ''}</span>${free ? x.strip(m.a.slots) : ''}</td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
         <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
-        <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check">${x.checkPill(m)}${miss ? `<small class="miss">Missing: ${miss}</small>` : ''}</td></tr>${open ? `<tr class="more"><td colspan="${plans() ? 10 : 9}">${x.detail(m)}</td></tr>` : ''}`;
+        <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check"><button type="button" class="look" data-act="person" data-id="${m.id}" aria-haspopup="dialog">${x.checkPill(m)}<span class="sr"> Open ${esc(m.name)}.</span>${S.notes[m.id] ? '<small class="miss">✎ Your note is not sent yet</small>' : ''}${miss ? `<small class="miss">Missing: ${miss}</small>` : ''}</button></td></tr>`;
     }
 
     /* ---------- Sorting and filters ---------- */
@@ -85,8 +84,8 @@
         ['power', 'Power', ''], ['fc', 'Furnace', pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', 'Other']]), 'All')],
         ['gear', 'Chief Gear', pick('gear', [['all', 'Gear and charms complete'], ['part', 'Something missing']], 'All')], ['check', 'Check', pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, v[0]]), 'All')]];
       const arrow = k => (G.sort === k ? (G.down ? ' ▲' : ' ▼') : '');
-      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${t}${arrow(k)}</button></th>`).join('')}</tr>
-        <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : ''}">${f}</td>`).join('')}</tr></thead>`;
+      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : k === 'gear' ? 'wide' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${t}${arrow(k)}</button></th>`).join('')}</tr>
+        <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : k === 'gear' ? 'wide' : ''}">${f}</td>`).join('')}</tr></thead>`;
     }
     function body(list) {
       if (!list.length) return `<tbody><tr><td colspan="10"><p class="stay" style="padding:18px">Nobody matches the filters. ${btn('rAll', 'Show everyone', '', 'link')}</p></td></tr></tbody>`;
@@ -149,7 +148,7 @@
       const list = shown();
       const dates = x.dates();
       return `<div class="card rhead"><div class="row spread"><h2>Roster</h2><div class="row"><select data-set="date" aria-label="Battle" style="width:auto">${options(dates.map(d => [d, x.shortDate(d) + (d === S.data.battle ? ' (next)' : '')]), S.date)}</select>${btn('reload', S.busy ? 'Loading…' : 'Refresh')}</div></div>
-        <p class="muted">${plans() ? 'Click an Assignment to change it. It saves by itself. Tap a name for the details and to verify.' : 'Tap a name for the details and to verify.'}</p>${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>The Rally Plan has changes that are not saved.</b> Save them first, then assign here. <div class="row" style="margin-top:8px">${btn('savePlan', 'Save the plan', '', 'main')}</div></div>` : ''}${planning() && !plans() ? '<div class="note"><b>Assignments can\'t be changed here yet.</b> The Google Sheet still runs an older version of the tracker\'s script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".</div>' : ''}</div>
+        <p class="muted">${plans() ? 'Click an Assignment to change it. It saves by itself. Tap a name or a check for the details and to verify.' : 'Tap a name or a check for the details and to verify.'}</p>${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>The Rally Plan has changes that are not saved.</b> Save them first, then assign here. <div class="row" style="margin-top:8px">${btn('savePlan', 'Save the plan', '', 'main')}</div></div>` : ''}${planning() && !plans() ? '<div class="note"><b>Assignments can\'t be changed here yet.</b> The Google Sheet still runs an older version of the tracker\'s script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".</div>' : ''}</div>
         <div id="radd">${adding()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
         <div class="grid" id="grid"><table>${heads(all)}${body(list)}</table></div></div>`;
     }
@@ -161,21 +160,18 @@
       if (!only) {
         if (!G.add) document.getElementById('radd').innerHTML = '';
         document.getElementById('rsums').innerHTML = sums();
-        /* Somebody typing in an opened row must not lose their place: the rows wait until they leave the box */
         const now = document.activeElement;
         const inside = now && now.closest && now.closest('#grid tbody');
-        if (inside && now.closest('.detail') && now.matches('input, select, textarea')) { G.late = true; return; }
         const grid = document.getElementById('grid');
         const [top, left] = [grid.scrollTop, grid.scrollLeft];
         document.querySelector('#grid tbody').outerHTML = body(list);
         document.querySelectorAll('#grid thead [data-rf]').forEach(el => el.classList.toggle('set', !!G.f[el.dataset.rf]));
-        aim(inside && !G.edit && !now.closest('.detail') && !now.matches('button, input'));
+        aim(inside && !G.edit && !now.matches('button, input'));
         grid.scrollTop = top;
         grid.scrollLeft = left;
       }
     }
     document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('#grid tbody tr[data-id] > [data-c]')) G.at = { id: e.target.parentNode.dataset.id, c: e.target.dataset.c }; });
-    document.addEventListener('focusout', () => { if (G.late) { G.late = false; setTimeout(draw, 0); } });
     const say = (text, bad = false) => { G.say = text; G.bad = bad; draw(true); };
 
     /* ---------- Players who have not registered ----------
@@ -246,6 +242,19 @@
       G.sending = false;
       after(made, ok);
       x.draw();
+    }
+    /* Where the keyboard was when a player was opened, and back there afterwards. A filter may have taken the row away meanwhile: then the one in its place. */
+    let left = null;
+    function from(el) {
+      const now = document.activeElement;
+      left = { id: el.dataset.id, c: el.closest('[data-c]').dataset.c, i: shown().findIndex(m => m.id === el.dataset.id), cell: !!now && now.matches('#grid tbody [data-c]') };
+    }
+    function back() {
+      const rows = left ? shown().map(m => m.id) : [];
+      const id = rows.includes(left && left.id) ? left.id : rows[Math.min(left ? left.i : 0, rows.length - 1)];
+      if (!id) return;
+      if (left.cell) { G.at = { id, c: left.c }; aim(true); return; }
+      document.querySelector(`#grid tr[data-id="${id}"] [data-c="${left.c}"] [data-act="person"]`).focus({ preventScroll: true });
     }
     /* A row added by hand, opened */
     function card(m) {
@@ -327,6 +336,7 @@
     function edit(id, first, many) {
       if (!plans()) return;
       close();
+      if (G.touch && !first) { choose(many ? [...G.picked] : [id], many); return; }
       const from = many ? document.querySelector('[data-act="rMany"]') : document.querySelector(`#grid tr[data-id="${id}"] .asg`);
       if (!from) return;
       G.edit = { id, many, on: 0 };
@@ -352,6 +362,30 @@
         e.stopPropagation();
       });
       function list() { el.querySelector('ul').innerHTML = choices(field.value).map((o, i) => `<li role="option" id="ro${i}" data-ro="${i}" aria-selected="${i === G.edit.on}">${o.html}</li>`).join(''); field.setAttribute('aria-activedescendant', `ro${G.edit.on}`); const li = el.querySelector('[aria-selected="true"]'); const ul = el.querySelector('ul'); if (li) { if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop; else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight; } }
+    }
+    /* On a touch screen the list would open a keyboard that covers it. There it is a pop-up with big buttons, and the keyboard comes only for own words. */
+    function choose(ids, all, own) {
+      const cells = ids.map(cell);
+      const now = cells.every(c => C.cellKey(c) === C.cellKey(cells[0])) ? cells[0] : null;
+      const one = !all && S.staff.members.find(m => m.id === ids[0]);
+      const pickOf = (act, v, html, on) => `<button type="button" data-act="${act}" data-v="${esc(v)}" aria-pressed="${!!on}">${html}</button>`;
+      G.ids = { ids, all };
+      window.Popup.show({
+        id: 'assign', close: () => { window.Popup.hide(); after(); }, outside: () => !(own && document.getElementById('rown').value.trim()),
+        head: `<h2 id="popup-title">${one ? esc(one.name) : `${ids.length} players`}</h2><span class="muted">Assignment${now ? ` now: ${esc(named(now))}` : ''}</span>`,
+        body: `<div class="picks"><h3>Joiner in</h3><div>${S.plan.groups.map(g => pickOf('rJoiner', g.name, tag(g.name), now && now.joins.some(j => j.g === g.name))).join('')}</div>
+          <h3>Rally lead of</h3><div>${S.plan.groups.map(g => pickOf('rLead', g.name, `<span class="tag ${side(g.name)} lead">⚑ ${esc(g.name)}</span>`, now && now.leads.some(l => l.g === g.name))).join('')}${pickOf('rWords', 'RALLY LEAD', '<span class="tag own">⚑ No group yet</span>', now && now.text === 'RALLY LEAD')}</div>
+          <h3>Or</h3>${own ? `<form data-form="rOwn"><label class="f">Your own words<input id="rown" maxlength="60" autocomplete="off" value="${esc(now ? now.text : '')}"></label><button class="btn main">Save</button></form>` : ''}<div>${own ? '' : pickOf('rOwn', '', now && now.text && now.text !== 'RALLY LEAD' ? `<span class="tag own">${esc(now.text)}</span>` : 'Type your own', now && now.text && now.text !== 'RALLY LEAD')}${pickOf('rEmpty', '', 'Empty', now && C.isEmpty(now))}</div></div>`
+      });
+      if (own) document.getElementById('rown').focus({ preventScroll: true });
+    }
+    function after() { const p = G.ids; G.ids = null; if (!p) return; if (p.all) { const b = document.querySelector('[data-act="rMany"]'); if (b) b.focus({ preventScroll: true }); } else { G.at = { id: p.ids[0], c: 'asg' }; aim(true); } }
+    function chosen(make, el) {
+      const p = G.ids;
+      if (!p) return;
+      window.Popup.hide();
+      if (el && el.getAttribute('aria-pressed') === 'true') { /* it is that already, with its times */ } else if (p.all) many(p.ids, make); else change([[p.ids[0], make()]]);
+      after();
     }
     function close(back) { const el = document.getElementById('rpick'); if (el) el.remove(); const was = G.edit; G.edit = null; if (back && was && !was.many) { G.at = { id: was.id, c: 'asg' }; aim(true); } }
     function take(i, move) {
@@ -395,7 +429,7 @@
       const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === 'z' && !typing && plans()) { undo(); e.preventDefault(); return; }
-      if (!inGrid || typing || e.target.closest('.detail')) return;
+      if (!inGrid || typing) return;
       const td = e.target.closest('[data-c]');
       if (td) G.at = { id: td.parentNode.dataset.id, c: td.dataset.c };
       if (!G.at) return;
@@ -403,7 +437,7 @@
       if (step && !ctrl) { if (e.shiftKey && step[0]) pick(G.at.id, true); go(...step); if (e.shiftKey && step[0]) { pick(G.at.id, true); draw(); } aim(true); e.preventDefault(); return; }
       if (ctrl) return;
       if (e.target.matches('button, input')) return;
-      if (e.key === ' ') { pick(G.at.id, !G.picked.has(G.at.id)); draw(); aim(true); e.preventDefault(); } else if (e.key === 'Enter' || e.key === 'F2') { if (G.at.c === 'name') { document.querySelector(`#grid tr[data-id="${G.at.id}"] .person`).click(); } else if (G.at.c === 'asg') edit(G.at.id); else go(1, 0), aim(true); e.preventDefault(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && G.at.c === 'asg') { change([[G.at.id, C.EMPTY]]); aim(true); e.preventDefault(); } else if (e.key.length === 1 && !e.altKey && G.at.c === 'asg' && plans()) { edit(G.at.id, e.key); e.preventDefault(); }
+      if (e.key === ' ') { pick(G.at.id, !G.picked.has(G.at.id)); draw(); aim(true); e.preventDefault(); } else if (e.key === 'Enter' || e.key === 'F2') { if (G.at.c === 'name' || G.at.c === 'check') { document.querySelector(`#grid tr[data-id="${G.at.id}"] [data-c="${G.at.c}"] [data-act="person"]`).click(); } else if (G.at.c === 'asg') edit(G.at.id); else go(1, 0), aim(true); e.preventDefault(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && G.at.c === 'asg') { change([[G.at.id, C.EMPTY]]); aim(true); e.preventDefault(); } else if (e.key.length === 1 && !e.altKey && G.at.c === 'asg' && plans()) { edit(G.at.id, e.key); e.preventDefault(); }
     }
     const here = () => { const el = document.activeElement; return S.view === 'roster' && S.staff && el && el.closest && el.closest('#grid tbody [data-c]') && !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? { id: el.closest('tr').dataset.id, c: el.closest('[data-c]').dataset.c } : null; };
     function onCopy(e) {
@@ -474,6 +508,11 @@
       rSure: (v, el) => { G.sure = el.dataset.id; x.draw(); },
       rDrop: (v, el) => away(() => x.ask('remove', { id: el.dataset.id }), el.dataset.id, 'Removed.'),
       rJoin: (v, el) => { const to = document.querySelector('[data-rjoin]').value; if (!to) { G.note = 'Choose the player first.'; x.draw(); return; } away(() => x.ask('joinGuest', { id: el.dataset.id, to }), el.dataset.id, 'Joined.'); },
+      rJoiner: (v, el) => chosen(() => C.joinCell(v), el),
+      rLead: (v, el) => chosen(() => C.leadCell(S.plan, v), el),
+      rWords: (v, el) => chosen(() => ({ ...C.EMPTY, text: v }), el),
+      rEmpty: (v, el) => chosen(() => C.EMPTY, el),
+      rOwn: () => choose(G.ids.ids, G.ids.all, true),
       rSort: v => { if (G.sort === v) { if (G.down) { G.sort = ''; G.down = false; } else G.down = true; } else { G.sort = v; G.down = false; } x.draw(); },
       rTag: v => { G.f.tag = v; draw(); },
       rGroup: v => { G.f.asg = G.f.asg === v ? '' : v; x.draw(); },
@@ -501,7 +540,9 @@
     document.addEventListener('keydown', key);
     document.addEventListener('copy', onCopy);
     document.addEventListener('paste', onPaste);
+    document.addEventListener('keydown', () => { G.touch = false; }, true);
     document.addEventListener('pointerdown', e => {
+      G.touch = e.pointerType !== 'mouse';
       const li = e.target.closest && e.target.closest('[data-ro]');
       if (li) { e.preventDefault(); return; }
       if (G.edit && !(e.target.closest && e.target.closest('#rpick'))) close();
@@ -537,7 +578,8 @@
       if (d.rf && d.rf !== 'name') { G.f[d.rf] = e.target.value; draw(); } else if ('rcount' in d) { G.counts = e.target.checked; draw(); } else if ('rby' in d) { G.by = e.target.checked; draw(); }
     });
     document.addEventListener('toggle', e => { if (e.target.dataset && 'sums' in e.target.dataset) G.sums = e.target.open; }, true);
-    return { page, acts, aim, card, busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))), again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)), forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; S.open = ''; close(); } };
+    return { page, acts, aim, card, from, back, person: id => people().find(m => m.id === id), busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))), again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)), forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
+      own: () => { const text = document.getElementById('rown').value.trim(); if (text) chosen(() => C.cellFrom(S.plan, text)); } };
   }
   root.Roster = { create };
 }(self));

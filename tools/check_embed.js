@@ -90,9 +90,31 @@ async function visit(browser, name, options) {
   for (const v of ['roster', 'insights', 'history', 'sheet', 'plan', 'settings']) { await click(`#nav [data-v="${v}"]`); await tracker.waitForFunction(() => !/Loading/.test(document.getElementById('main').innerText)); await reach(v); }
   await click('#nav [data-v="roster"]');
   await click('#grid tr:last-child .person');
+  await popup(tracker, name);
+  await click('#popup [data-act="staffAct"][data-v="fix"]');
+  await click('#popup .modal-close');
+  await click('#grid tr:last-child .look');
+  await click('#popup .modal-close');
   await click('#grid .asg');
   await click('#btn-guests');
   await context.close();
+}
+
+/* A player's details: the button to close is on screen, and so is the last button once scrolled to, above the covered strip */
+async function popup(tracker, name, top = 0) {
+  await tracker.waitForTimeout(500);
+  const bad = await tracker.evaluate(t => {
+    const covered = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--covered') || 0);
+    const body = document.querySelector('#popup .modal-body-scroll');
+    const y = window.scrollY;
+    body.scrollTop = body.scrollHeight;
+    const x = document.querySelector('#popup .modal-close').getBoundingClientRect();
+    const last = [...document.querySelectorAll('#popup .detail button')].pop().getBoundingClientRect();
+    const out = [x.top < t && 'its close button is out of reach', last.bottom > window.innerHeight - covered + 1 && 'its last button stays behind the bar', last.top < x.bottom && 'its last button is behind the heading', body.scrollWidth > body.clientWidth && 'it is too wide', window.scrollY !== y && 'the page moved'].filter(Boolean);
+    body.scrollTop = 0;
+    return out;
+  }, top);
+  bad.forEach(b => problems.push(`${name}, the pop-up: ${b}`));
 }
 
 async function stuck(browser) {
@@ -106,7 +128,19 @@ async function stuck(browser) {
   if (Math.abs(await top('h1') - title) > 2) problems.push(`${name}: the title is at ${await top('h1')}px instead of ${title}px`);
   if (await top('#lang-modal .modal-card') < 56) problems.push(`${name}: the language window is behind the bar`);
   await tracker.evaluate(() => document.querySelector('#lang-close-btn').click());
+  /* The pop-up with a player's details keeps clear of the bar too, and moves when the site does */
+  await tracker.evaluate(() => document.querySelector('[data-act="demo"][data-v="900000001"]').click());
+  await tracker.waitForSelector('#nav [data-v="roster"]', { state: 'attached' });
+  await tracker.evaluate(() => document.querySelector('#nav [data-v="roster"]').click());
+  await tracker.waitForSelector('#grid .person', { state: 'attached' });
+  await tracker.evaluate(() => document.querySelector('#grid .person').click());
+  await page.waitForTimeout(700);
+  if (await top('#popup .modal-close') < 56) problems.push(`${name}: the pop-up is behind the bar`);
+  await popup(tracker, name);
   await move(0);
+  const down = await top('#popup .modal-card');
+  if (down < 56 || down > 76) problems.push(`${name}: the pop-up is at ${down}px after the site moved back`);
+  await tracker.evaluate(() => document.querySelector('#popup .modal-close').click());
   if (Math.abs(await top('h1') - title) > 2) problems.push(`${name}: the title does not come back`);
   await context.close();
 }

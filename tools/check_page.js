@@ -148,7 +148,142 @@ async function demo(browser, size) {
     if (!v || v === 'role') await picture(page, f, `${size}-person${v}`);
     if (v) await f.click('[data-act="staffAct"][data-v=""]');
   }
+  await f.click('#popup .modal-close');
+  await popup(page, f, size);
+  if (SIZES[size].hasTouch) await touched(page, f, size);
   await context.close();
+}
+
+/* The pop-up with a player's details: from the name and from the check, whole on the screen, and closed in every way without losing a note */
+async function popup(page, f, size) {
+  const row = who => f.locator('#grid tr[data-id]', { hasText: who });
+  const gone = how => f.waitForSelector('#popup', { state: 'detached', timeout: 3000 }).catch(() => problems.push(`${size}: the pop-up stays open after ${how}`));
+  const focus = () => f.evaluate(() => { const e = document.activeElement; return `${e.className} ${e.closest('tr') ? e.closest('tr').dataset.id : ''}`; });
+  const inside = () => f.evaluate(() => {
+    const [card, x, body] = ['.modal-card', '.modal-close', '.modal-body-scroll'].map(q => document.querySelector(`#popup ${q}`));
+    const fits = r => r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight;
+    body.scrollTop = body.scrollHeight;
+    const all = body.querySelectorAll('button');
+    const ok = fits(card.getBoundingClientRect()) && fits(x.getBoundingClientRect()) && fits(all[all.length - 1].getBoundingClientRect()) && body.scrollWidth <= body.clientWidth;
+    body.scrollTop = 0;
+    return ok;
+  });
+  const checks = { 'Not checked': '.look .pill:not(.ok):not(.fix)', Verified: '.look .pill.ok' };
+  for (const [what, q] of Object.entries(checks)) {
+    const b = f.locator(`#grid tr[data-id] ${q}`).first();
+    const id = await b.evaluate(e => e.closest('tr').dataset.id);
+    const name = await b.evaluate(e => e.closest('tr').querySelector('.person b').innerText);
+    await b.click();
+    expect(await f.locator('#popup-title').innerText() === name, `${size}: "${what}" does not open ${name}`);
+    expect(await inside(), `${size}: the pop-up from "${what}" does not fit`);
+    await page.keyboard.press('Escape');
+    await gone('Escape');
+    expect(await focus() === `look ${id}`, `${size}: after Escape the keyboard is at "${await focus()}"`);
+  }
+  /* Nothing behind it can be reached or scrolled */
+  await f.locator('.person').nth(4).click();
+  const y = await f.evaluate(() => window.scrollY);
+  await page.mouse.move(150, 300);
+  for (let i = 0; i < 6; i += 1) if (!SIZES[size].isMobile) await page.mouse.wheel(0, 900);
+  expect(await f.evaluate(() => window.scrollY) === y, `${size}: the page behind the pop-up scrolls`);
+  let out = false;
+  for (let i = 0; i < 14; i += 1) { await page.keyboard.press(i < 9 ? 'Tab' : 'Shift+Tab'); out = out || !await f.evaluate(() => document.getElementById('popup').contains(document.activeElement)); }
+  expect(!out, `${size}: Tab leaves the pop-up`);
+  /* A note that was begun is still there after a tap beside the pop-up, and the row says so */
+  const id = await f.locator('#popup [data-act="staffAct"][data-v="fix"]').getAttribute('data-id');
+  const own = f.locator(`#grid tr[data-id="${id}"]`);
+  await f.click('#popup [data-act="staffAct"][data-v="fix"]');
+  await f.fill('[data-note]', 'Your lancers are T10');
+  const beside = await f.evaluate(() => { const c = document.querySelector('#popup .modal-card').getBoundingClientRect(); return [Math.round(c.left / 2), Math.round(c.top + 40)]; });
+  await f.locator('#popup').click({ position: { x: beside[0], y: beside[1] } });
+  await gone('a tap beside it');
+  expect(/not sent yet/.test(await own.innerText()) && await f.evaluate(() => window.Tracker.unsaved()), `${size}: the row does not say that a note is waiting`);
+  await own.locator('.look').click();
+  expect(await f.inputValue('[data-note]') === 'Your lancers are T10', `${size}: the note is lost`);
+  await picture(page, f, `${size}-popup-note`);
+  await f.click('#popup [data-act="check"][data-v="fix"]');
+  await f.waitForSelector('#popup .pill.fix');
+  await f.click('#popup .modal-close');
+  await gone('its button');
+  expect(/To fix/.test(await own.innerText()) && !/not sent/.test(await own.innerText()) && !await f.evaluate(() => window.Tracker.unsaved()), `${size}: after sending, the row reads ${await own.innerText()}`);
+  /* A new PIN shows once: a tap beside it does not take it away */
+  await own.locator('.look').click();
+  await f.click('#popup [data-act="staffAct"][data-v="pin"]');
+  await f.click('#popup [data-act="resetPin"]');
+  await f.waitForSelector('#popup .pin');
+  await f.locator('#popup').click({ position: { x: beside[0], y: beside[1] } });
+  expect(await f.locator('#popup .pin').count() === 1, `${size}: a tap beside the pop-up loses the new PIN`);
+  await f.click('#popup .modal-close');
+  /* Verified while the filter shows only those not checked: the row goes, and the keyboard is at the next one */
+  await f.selectOption('[data-rf="check"]', 'todo');
+  const first = f.locator('#grid tr[data-id]').first();
+  const was = await first.getAttribute('data-id');
+  await first.locator('.look').click();
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  expect(await first.getAttribute('data-id') !== was && await focus() === `look ${await first.getAttribute('data-id')}`, `${size}: after verifying, the keyboard is at "${await focus()}"`);
+  await f.click('[data-act="rAll"]');
+  /* With the keys alone */
+  await f.locator('#grid tr[data-id] [data-c="power"]').first().click();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await f.waitForSelector('#popup');
+  await page.keyboard.press('Escape');
+  await gone('Escape');
+  expect(await f.evaluate(() => document.activeElement.matches('td[data-c="check"]')), `${size}: the keyboard does not come back to the cell`);
+}
+
+/* A tap on an Assignment opens a pop-up, with no keyboard until somebody wants to write own words. Then the box is in the upper half: the keyboard covers the lower one. */
+async function touched(page, f, size) {
+  const cell = who => f.locator('#grid tr[data-id]', { hasText: who }).locator('.asg');
+  const gone = () => f.waitForSelector('#popup', { state: 'detached', timeout: 3000 }).catch(() => problems.push(`${size}: the choices stay open`));
+  const typing = () => f.evaluate(() => document.activeElement.matches('input, textarea'));
+  const last = await f.locator('#grid tr[data-id]').last().locator('.person b').innerText();
+  for (const who of ['Hazel', last]) {
+    await cell(who).tap();
+    await f.waitForSelector('#popup .picks');
+    expect(!await typing() && !await f.locator('#rpick').count(), `${size}: a tap on an Assignment opens the keyboard`);
+    expect(await f.evaluate(() => [...document.querySelectorAll('#popup .picks button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1) && document.querySelector('#popup .modal-card').getBoundingClientRect().bottom <= window.innerHeight), `${size}: the choices do not fit`);
+    await picture(page, f, `${size}-assign-${who === last ? 'last' : 'first'}`);
+    await f.locator('#popup [data-act="rLead"]', { hasText: 'ASH GROUP 2' }).tap();
+    await gone();
+    await f.waitForFunction(w => /LEAD ASH GROUP 2/.test([...document.querySelectorAll('#grid tr[data-id]')].find(r => r.innerText.includes(w)).innerText), who);
+  }
+  const before = await cell('Hazel').innerText();
+  await cell('Hazel').tap();
+  const on = f.locator('#popup [aria-pressed="true"]');
+  expect(await on.count() === 1 && /ASH GROUP 2/.test(await on.innerText()), `${size}: the choice now is not marked`);
+  await on.tap();
+  await gone();
+  expect(await cell('Hazel').innerText() === before, `${size}: choosing the same again changes "${before}" to "${await cell('Hazel').innerText()}"`);
+  await cell('Hazel').tap();
+  await f.locator('#popup [data-act="rOwn"]').tap();
+  expect(await typing() && await f.evaluate(() => document.querySelector('#popup form').getBoundingClientRect().bottom < window.innerHeight * 0.45), `${size}: the box for own words would be behind the keyboard`);
+  await picture(page, f, `${size}-assign-own`);
+  await page.keyboard.type('garrison');
+  await f.locator('#popup form button').tap();
+  await gone();
+  expect(/garrison/.test(await cell('Hazel').innerText()), `${size}: own words are not taken`);
+  await cell('Hazel').tap();
+  await f.locator('#popup [data-act="rEmpty"]').tap();
+  await gone();
+  expect(/Choose/.test(await cell('Hazel').innerText()), `${size}: Empty does not empty`);
+  /* Several at once */
+  for (const who of ['Hazel', last]) await f.locator('#grid tr[data-id]', { hasText: who }).locator('[data-pick]').check();
+  await f.locator('[data-act="rMany"]').tap();
+  expect(await f.locator('#popup-title').innerText() === '2 players', `${size}: "Assign…" does not open for 2 players`);
+  await f.locator('#popup [data-act="rJoiner"]', { hasText: 'DAZ secondary' }).tap();
+  await gone();
+  expect(/DAZ secondary/.test(await cell('Hazel').innerText()) && /DAZ secondary/.test(await cell(last).innerText()), `${size}: several players are not assigned at once`);
+  await f.click('[data-act="rNone"]');
+  /* A note in a player's details, the same way */
+  await f.locator('#grid tr[data-id]', { hasText: 'Hazel' }).locator('.person').tap();
+  await f.locator('#popup [data-act="staffAct"][data-v="fix"]').tap();
+  expect(await typing() && await f.evaluate(() => document.querySelector('#popup [data-note]').getBoundingClientRect().bottom < window.innerHeight * 0.45), `${size}: the note would be behind the keyboard`);
+  await f.locator('#popup [data-act="staffAct"][data-v=""]').tap();
+  await f.click('#popup .modal-close');
+  await f.waitForSelector('#rsay:text("Saved ✓")');
 }
 
 /* The Roster as a table: keys, choices, undo, sheet copies, suggestions, players added by hand, and a whole state in it */
@@ -160,6 +295,28 @@ async function table(page, f, size) {
   await f.click('.rhead [data-act="savePlan"]');
   await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
   await sound(f, `${size}, roster`);
+  /* On a phone, Chief Gear is wider than what shows beside the names: while 100 pixels of it show, its heading and its filter do too */
+  if (size !== 'computer') {
+    const hidden = await f.evaluate(() => {
+      const grid = document.querySelector('#grid');
+      const names = grid.querySelector('thead .nm').getBoundingClientRect().right;
+      const cells = [...grid.querySelectorAll('thead tr')].map(tr => tr.children[[...grid.querySelector('thead tr').children].findIndex(th => /Chief Gear/.test(th.innerText))]);
+      const was = grid.scrollLeft;
+      const bad = [];
+      for (let left = 0; left <= grid.scrollWidth - grid.clientWidth; left += 10) {
+        grid.scrollLeft = left;
+        for (const c of cells) {
+          const words = document.createRange();
+          words.selectNodeContents(c.firstElementChild);
+          const from = (c.querySelector('select') || words).getBoundingClientRect().left;
+          if (c.getBoundingClientRect().right - names >= 100 && from < names - 1) bad.push(`${c.tagName} at ${left}`);
+        }
+      }
+      grid.scrollLeft = was;
+      return bad;
+    });
+    expect(!hidden.length, `${size}, roster: the names cover the heading or the filter of Chief Gear: ${hidden.slice(0, 3).join(', ')}`);
+  }
   /* Tier and stars are on every gear picture, whole and apart from each other */
   const levels = await f.evaluate(() => [...document.querySelectorAll('#grid .gears .gi')].map(g => {
     const box = g.getBoundingClientRect();
@@ -639,7 +796,7 @@ async function live(browser, backend) {
   /* The picture follows the level */
   const icon = async () => f.locator('[data-icon="coat"]').evaluate(el => `${getComputedStyle(el).getPropertyValue('--r')}|${el.textContent}`);
   const kept = await value('gear.coat');
-  for (const [id, want] of [['', '5|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-6-3', '4|T6★★★']]) {
+  for (const [id, want] of [['', '7|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-0-0', '4|'], ['legendary-3-3', '4|T3★★★'], ['legendary-4-0', '5|T4'], ['legendary-5-1', '6|T5★'], ['legendary-6-3', '6|T6★★★']]) {
     await box('gear.coat').selectOption(id);
     expect(await icon() === want, `the picture for ${id || 'no level'} is ${await icon()}`);
   }
@@ -785,7 +942,7 @@ async function live(browser, backend) {
   expect(await h.locator('.person').count() === 2, 'the admin does not see both players');
   await h.locator('.person', { hasText: 'Snow' }).click();
   expect((await h.locator('.detail').innerText()).includes('Legendary T6, ★★★'), 'the gear is missing in the details');
-  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 576; }), 'the gear pictures are missing in the roster');
+  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear-looks.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 768; }), 'the gear pictures are missing in the roster');
   const row = who => h.locator('#grid tr[data-id]', { hasText: who });
   const line = await row('Snow').innerText();
   expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);
@@ -793,7 +950,8 @@ async function live(browser, backend) {
   expect(/Missing: Chief Profile, Troops$/.test((await row('Ember').innerText()).trim()), 'the roster does not say that nothing was entered');
   await picture(b.page, h, 'live-roster');
   await h.locator('.detail [data-act="check"]').click();
-  await h.waitForSelector('.pill.ok');
+  await h.waitForSelector('#popup .pill.ok');
+  await h.click('#popup .modal-close');
   await h.locator('.person', { hasText: 'Ember' }).click();
   await h.click('[data-v="role"]');
   await h.locator('[data-role]').selectOption('rep');
@@ -805,6 +963,7 @@ async function live(browser, backend) {
   await h.click('[data-v="pin"]');
   await h.locator('.btn', { hasText: 'Reset the PIN' }).click();
   const pin = (await h.locator('.pin').innerText()).trim();
+  await h.click('#popup .modal-close');
   await go(h, 'plan');
   await h.locator('[data-put="lead"]').first().selectOption('0');
   await h.locator('[data-act="savePlan"]').click();

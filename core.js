@@ -3,6 +3,9 @@
 (function (root) {
   'use strict';
   const two = n => String(n).padStart(2, '0');
+  /* What checkGroup says to a person comes in the page's language (i18n.js), and in English where there is no page. Everything else in here is English:
+     the words of the state's sheet, and what is saved, compared or copied. */
+  const T = (strings, ...parts) => (root && root.I18N ? root.I18N.T(strings, ...parts) : String.raw({ raw: strings }, ...parts));
   const SLOTS = Array.from({ length: 10 }, (_, i) => i); // half hours, 12:00 to 17:00 UTC
   const START = 12;
   const clock = i => `${two(START + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`;
@@ -339,28 +342,28 @@
   /* What a group looks like in each half hour, and what a person should look at again */
   function checkGroup(g, groups, byId, say = (a, b) => `${clock(a)}-${clock(b)}`) {
     const has = id => byId.get(id);
-    const name = id => (has(id) ? has(id).name : 'A removed player');
+    const name = id => (has(id) ? has(id).name : T`A removed player`);
     const slots = SLOTS.map(i => ({ i, leads: g.leads.filter(l => l.from <= i && i < l.to), joiners: g.joiners.filter(j => comes(has(j.id), i)).length }));
     const asSlots = test => SLOTS.map(i => (test(i) ? '1' : '0')).join('');
     const warn = [];
     const gap = asSlots(i => !slots[i].leads.length);
-    if (g.leads.length && gap.includes('1')) warn.push(`No lead at ${spans(gap, say)}.`);
+    if (g.leads.length && gap.includes('1')) warn.push(T`No lead at ${spans(gap, say)}.`);
     const twice = asSlots(i => slots[i].leads.length > 1);
-    if (twice.includes('1')) warn.push(`More than one lead at ${spans(twice, say)}.`);
-    g.leads.forEach(l => { const off = asSlots(i => l.from <= i && i < l.to && !comes(has(l.id), i)); if (off.includes('1')) warn.push(`${name(l.id)} leads at ${spans(off, say)} but did not choose that time.`); });
+    if (twice.includes('1')) warn.push(T`More than one lead at ${spans(twice, say)}.`);
+    g.leads.forEach(l => { const off = asSlots(i => l.from <= i && i < l.to && !comes(has(l.id), i)); if (off.includes('1')) warn.push(T`${name(l.id)} leads at ${spans(off, say)} but did not choose that time.`); });
     if (g.joiners.length) {
       const over = asSlots(i => slots[i].joiners > MAX_JOINERS);
-      if (over.includes('1')) warn.push(`More than ${MAX_JOINERS} joiners at ${spans(over, say)}. A full rally is 15 players, the lead included.`);
+      if (over.includes('1')) warn.push(T`More than ${MAX_JOINERS} joiners at ${spans(over, say)}. A full rally is 15 players, the lead included.`);
       const heroes = g.joiners.filter(j => j.hero);
-      if (heroes.length < 4) warn.push(`${heroes.length} of 4 priority joiners have a hero.`);
-      g.joiners.filter(j => has(j.id) && !SLOTS.some(i => comes(has(j.id), i))).forEach(j => warn.push(`${name(j.id)} has no battle time.`));
+      if (heroes.length < 4) warn.push(T`${heroes.length} of 4 priority joiners have a hero.`);
+      g.joiners.filter(j => has(j.id) && !SLOTS.some(i => comes(has(j.id), i))).forEach(j => warn.push(T`${name(j.id)} has no battle time.`));
     }
     [...new Set([...g.leads, ...g.joiners].map(x => x.id))].forEach(id => {
       const other = groups.filter(o => o !== g && o.joiners.some(j => j.id === id));
-      if (other.length && g.joiners.some(j => j.id === id)) warn.push(`${name(id)} is also a joiner in ${other.map(o => o.name).join(' and ')}.`);
-      if (g.leads.some(l => l.id === id) && g.joiners.some(j => j.id === id)) warn.push(`${name(id)} is lead and joiner in this group.`);
+      if (other.length && g.joiners.some(j => j.id === id)) warn.push(T`${name(id)} is also a joiner in ${other.map(o => o.name).join(', ')}.`);
+      if (g.leads.some(l => l.id === id) && g.joiners.some(j => j.id === id)) warn.push(T`${name(id)} is lead and joiner in this group.`);
     });
-    groups.filter(o => o !== g).forEach(o => g.leads.forEach(l => o.leads.filter(k => k.id === l.id && k.from < l.to && l.from < k.to).forEach(k => warn.push(`${name(l.id)} also leads ${o.name} at ${say(Math.max(k.from, l.from), Math.min(k.to, l.to))}.`))));
+    groups.filter(o => o !== g).forEach(o => g.leads.forEach(l => o.leads.filter(k => k.id === l.id && k.from < l.to && l.from < k.to).forEach(k => warn.push(T`${name(l.id)} also leads ${o.name} at ${say(Math.max(k.from, l.from), Math.min(k.to, l.to))}.`))));
     /* Only when everybody's powers are known can the garrison's bonus source be foreseen */
     const team = [...new Set([...g.leads, ...g.joiners].map(x => x.id))].map(has).filter(Boolean).map(lead);
     const known = team.filter(x => x.garrison !== null);

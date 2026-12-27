@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages] [phone | small | computer]
-   (without a part: all of them; the size is for the demo alone, which on a slow computer needs one at a time; needs Playwright)
+   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin [phone | small | computer [languages, such as ar,tr]]]
+   (without a part: all of them; the size is for the demo and the admin pages, which on a slow computer need one at a time; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
 const fs = require('fs');
@@ -80,7 +80,7 @@ async function sound(f, where) {
     const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
     const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []);
     if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
-    if (/undefined|NaN|\[object|null|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null|=>).{0,30}/)[0]}`);
+    if (/undefined|NaN|\[object|\bnull\b|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|\bnull\b|=>).{0,30}/)[0]}`);
     return out;
   });
   checks += 1;
@@ -648,6 +648,50 @@ async function language(browser, size, lang) {
     await f.click('[data-act="mode"][data-v="manual"]');
     await looks(`${v}-manual`);
   }
+  await context.close();
+}
+/* Every admin page in every language, and everything copied there still the same as in English */
+let copiedInEnglish = null;
+async function admin(browser, size, lang) {
+  const { context, page, f } = await open(browser, size, false, lang);
+  const where = `${size}, ${lang}`;
+  const looks = async name => { await sound(f, `${where}, ${name}`); await picture(page, f, `admin-${size}-${lang}-${name}`); };
+  const copies = {};
+  await f.evaluate(() => { document.execCommand = () => { window.copiedText = document.activeElement.value; return true; }; });
+  const copy = async (name, target) => { await f.evaluate(() => { window.copiedText = null; }); await target.click(); await f.waitForFunction(() => window.copiedText !== null); copies[name] = await f.evaluate(() => window.copiedText); };
+  await f.click('[data-act="door"][data-v="new"]');
+  await f.click('[data-act="demo"][data-v="900000001"]');
+  await f.waitForSelector('.slot');
+  for (const v of ['roster', 'insights', 'history', 'sheet', 'plan', 'settings']) {
+    await go(f, v);
+    await looks(v);
+    if (v === 'sheet') { await copy('state sheet', f.locator('[data-act="copy"]').first()); await copy('whole roster', f.locator('[data-act="copy"][data-v="*"]')); }
+    if (v === 'plan') {
+      for (const t of ['joiners', 'groups']) { await f.click(`[data-act="planTab"][data-v="${t}"]`); await looks(`plan-${t}`); }
+      await copy('plan', f.locator('[data-act="copyPlan"]'));
+    }
+    if (v === 'history' && await f.locator('[data-act="cTab"]').count()) { await f.locator('[data-act="cTab"]').last().click(); await looks('mark'); }
+  }
+  await go(f, 'roster');
+  await copy('roster', f.locator('[data-act="rCopy"]'));
+  await f.locator('#grid tr[data-id] .asg').first().click();
+  await f.waitForSelector('#rpick');
+  await looks('roster-choices');
+  await page.keyboard.press('Escape');
+  await f.locator('[data-act="rSuggest"]').first().click();
+  await f.waitForSelector('.hint');
+  await looks('roster-suggested');
+  await f.locator('[data-act="rNoAll"]').first().click();
+  await f.locator('[data-act="rAdd"]').first().click();
+  await looks('roster-add');
+  await f.locator('.person').nth(4).click();
+  for (const v of ['', 'fix', 'pin', 'role', 'remove']) {
+    if (v) await f.click(`[data-act="staffAct"][data-v="${v}"]`);
+    await looks(`player${v}`);
+    if (v) await f.click('[data-act="staffAct"][data-v=""]');
+  }
+  if (lang === 'en') copiedInEnglish = copies;
+  else Object.keys(copies).forEach(k => expect(copies[k] && copies[k] === copiedInEnglish[k], `${where}: what is copied for ${k} differs from the English one`));
   await context.close();
 }
 /* The language window on a first visit, a change halfway through a form, and mascots that stay off the form */
@@ -1561,6 +1605,11 @@ async function came(browser) {
   if (part('came')) await came(browser).catch(e => problems.push(`came: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
   if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
   if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
+  if (part('admin')) for (const size of ['phone', 'small', 'computer'].filter(z => !process.argv[4] || process.argv[4] === z)) {
+    await admin(browser, size, 'en').catch(e => problems.push(`${size}, en: stopped, ${e.message}`));
+    const rest = LANGS.filter(l => l !== 'en' && (!process.argv[5] || process.argv[5].split(',').includes(l)));
+    for (let i = 0; i < rest.length; i += 4) await Promise.all(rest.slice(i, i + 4).map(l => admin(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
+  }
   await browser.close();
   server.close();
   service.close();

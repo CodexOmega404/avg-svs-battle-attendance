@@ -45,8 +45,8 @@
     el = document.createElement('div');
     el.id = 'popup';
     el.className = 'modal-backdrop';
-    el.lang = 'en';
-    el.dir = 'ltr';
+    el.lang = html.lang;
+    el.dir = html.dir || 'ltr';
     el.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="popup-title" tabindex="-1"><div class="modal-head"><div class="popup-head"></div><button type="button" class="modal-close" aria-label="${label}">✕</button></div><div class="modal-body-scroll"><div></div></div></div>`;
     html.style.setProperty('--bar', `${window.innerWidth - html.clientWidth}px`);
     html.classList.add('popup-open');
@@ -66,7 +66,7 @@
   /* Opens it, or draws it anew in the same place. `what` = { id, head, body, close(), outside() } */
   function show(what) {
     const fresh = !el || on.id !== what.id;
-    if (!el) open('Close');
+    if (!el) open(root.I18N.T`Close`);
     on = what;
     const at = fresh ? 0 : pane().scrollTop;
     el.querySelector('.popup-head').innerHTML = what.head;

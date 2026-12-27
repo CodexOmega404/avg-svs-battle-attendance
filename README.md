@@ -11,7 +11,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | File | What it does |
 |---|---|
 | `index.html`, `style.css`, `app.js` | The page |
-| `i18n.js`, `lang/` | 12 languages for the member pages. The key of each text is its English text. No native speaker has checked them |
+| `i18n.js`, `lang/` | 12 languages for all pages, the admin pages included. The key of each text is its English text. Texts with a number hold their forms, split by a bar (`P` in `i18n.js`). No native speaker has checked them. In English in every language: what is stored, copied or exported, the Assignment names, player names, Helios and Exalted. The state sheet's own words stand small beside their translation |
 | `shared.js`, `shared.css`, `guests.js` | Header, language window, turtle and mascots, copied from the Event Guide by `tools/sync_from_guide.js`. Edit only `guests.js` |
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
@@ -130,9 +130,9 @@ The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17
 ```
 node tools/check_core.js
 node tools/check_backend.js
-node tools/check_languages.js
+node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
-node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages]
+node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin]
 ```
 
 The last two need Playwright. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.

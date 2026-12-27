@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Gib an, wie viele du von jeder T-Stufe hast, oder entferne die, die du nicht brauchst: {0}.",
  "Counts": "Zählt",
  "FC level and tier": "FC-Stufe und T-Stufe",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "Im Kader zählt die T-Stufe mit den meisten Truppen. Bei gleicher Anzahl zählt die höhere.",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}: Bei einer T-Stufe fehlt die Anzahl, also lassen sie sich nicht vergleichen. Wie bisher zählt die markierte.",
  "Troops {0}, saved on {1}.": "Truppen: {0}, gespeichert am {1}.",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Anteil der Spieler, die diesen Truppentyp eingetragen haben. Es zählt jeweils die T-Stufe mit den meisten Truppen."
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Anteil der Spieler, die diesen Truppentyp eingetragen haben. Es zählt jeweils die T-Stufe mit den meisten Truppen.",
+ "Change": "Ändern",
+ "Not entered yet.": "Noch nicht eingetragen.",
+ "My profile": "Mein Profil",
+ "The three numbers are the charm levels of the piece.": "Die drei Zahlen sind die Talisman-Stufen des Teils.",
+ "Still missing: {0}.": "Es fehlt noch: {0}.",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "Es zählt die T-Stufe mit den meisten Truppen. Bei gleicher Anzahl zählt die höhere.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "Bei einer T-Stufe fehlt die Anzahl, daher lassen sie sich nicht vergleichen. Wie bisher zählt die markierte."
 }

@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "أضف عدد قواتك من كل مستوى T، أو أزل المستوى الذي لا تحتاجه: {0}.",
  "Counts": "يُحتسب",
  "FC level and tier": "مستوى FC ومستوى T",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "في القائمة يُحتسب مستوى T الذي يضم أكبر عدد من القوات. وعند التساوي يُؤخذ الأعلى.",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}: هناك مستوى T بلا عدد، لذا لا يمكن المقارنة. يُحتسب المستوى المحدد كما كان من قبل.",
  "Troops {0}, saved on {1}.": "القوات: {0}، حُفظت في {1}.",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "نسبة اللاعبين الذين أدخلوا هذا النوع من القوات. يُحتسب كل لاعب بمستوى T الذي لديه منه العدد الأكبر."
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "نسبة اللاعبين الذين أدخلوا هذا النوع من القوات. يُحتسب كل لاعب بمستوى T الذي لديه منه العدد الأكبر.",
+ "Change": "تغيير",
+ "Not entered yet.": "لم يُدخل بعد.",
+ "My profile": "ملفي",
+ "The three numbers are the charm levels of the piece.": "الأرقام الثلاثة هي مستويات تمائم القطعة.",
+ "Still missing: {0}.": "ما زال ناقصًا: {0}.",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "يُحتسب مستوى T الذي فيه أكبر عدد من القوات. وعند تساوي الأعداد يُحتسب الأعلى.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "يوجد مستوى T بلا عدد، لذا لا يمكن المقارنة. يُحتسب المستوى المحدد كما في السابق."
 }

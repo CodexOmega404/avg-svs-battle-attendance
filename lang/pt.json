@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Informe quantas você tem de cada nível T ou remova o que não precisar: {0}.",
  "Counts": "Conta",
  "FC level and tier": "Nível FC e nível T",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "Na lista conta o nível T com mais tropas. Se as quantidades forem iguais, o mais alto.",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}: um nível T está sem quantidade, então não dá para comparar. Conta o que está marcado, como antes.",
  "Troops {0}, saved on {1}.": "Tropas: {0}, salvo em {1}.",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Parte dos jogadores que informaram esse tipo de tropa. Cada um conta com o nível T que mais tem."
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Parte dos jogadores que informaram esse tipo de tropa. Cada um conta com o nível T que mais tem.",
+ "Change": "Alterar",
+ "Not entered yet.": "Ainda não preenchido.",
+ "My profile": "Meu perfil",
+ "The three numbers are the charm levels of the piece.": "Os três números são os níveis dos amuletos da peça.",
+ "Still missing: {0}.": "Ainda falta: {0}.",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "Conta o nível T com mais tropas. Com quantidades iguais, o mais alto.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "um nível T está sem número, então não dá para comparar. Conta o marcado, como antes."
 }

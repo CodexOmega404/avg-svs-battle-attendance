@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Tambahkan jumlah tiap tier, atau hapus tier yang tidak kamu perlukan: {0}.",
  "Counts": "Dihitung",
  "FC level and tier": "Level FC dan tier",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "Di daftar pemain, yang dihitung adalah tier dengan pasukan terbanyak. Kalau jumlahnya sama, tier yang lebih tinggi.",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}: ada tier tanpa jumlah, jadi tidak bisa dibandingkan. Yang ditandai tetap dihitung, seperti sebelumnya.",
  "Troops {0}, saved on {1}.": "Pasukan: {0}, disimpan pada {1}.",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Bagian dari pemain yang mengisi jenis pasukan itu. Setiap pemain dihitung dengan tier yang paling banyak dimilikinya."
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Bagian dari pemain yang mengisi jenis pasukan itu. Setiap pemain dihitung dengan tier yang paling banyak dimilikinya.",
+ "Change": "Ubah",
+ "Not entered yet.": "Belum diisi.",
+ "My profile": "Profilku",
+ "The three numbers are the charm levels of the piece.": "Ketiga angka itu adalah level charm pada perlengkapan tersebut.",
+ "Still missing: {0}.": "Masih kurang: {0}.",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "Tier dengan pasukan terbanyak yang dihitung. Jika jumlahnya sama, tier yang lebih tinggi.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "ada tier tanpa jumlah, jadi tidak bisa dibandingkan. Seperti sebelumnya, tier yang ditandai yang dihitung."
 }

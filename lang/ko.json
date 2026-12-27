@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "티어마다 병력 수를 입력하거나 필요 없는 티어를 삭제하세요: {0}.",
  "Counts": "기준",
  "FC level and tier": "FC 레벨과 티어",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "명단에서는 병력이 가장 많은 티어가 기준입니다. 수가 같으면 더 높은 티어입니다.",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}: 병력 수가 없는 티어가 있어 비교할 수 없습니다. 이전처럼 표시된 티어가 기준입니다.",
  "Troops {0}, saved on {1}.": "병력: {0}, {1}에 저장.",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "그 병종을 입력한 플레이어 중 비율입니다. 각 플레이어는 가장 많이 보유한 티어로 계산합니다."
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "그 병종을 입력한 플레이어 중 비율입니다. 각 플레이어는 가장 많이 보유한 티어로 계산합니다.",
+ "Change": "변경",
+ "Not entered yet.": "아직 입력하지 않았습니다.",
+ "My profile": "내 프로필",
+ "The three numbers are the charm levels of the piece.": "세 숫자는 해당 장비의 보석 레벨입니다.",
+ "Still missing: {0}.": "아직 빠진 항목: {0}.",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "가장 많이 보유한 티어가 기준입니다. 수가 같으면 더 높은 티어가 기준입니다.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "병력 수가 없는 티어가 있어 비교할 수 없습니다. 이전처럼 표시된 티어가 기준입니다."
 }

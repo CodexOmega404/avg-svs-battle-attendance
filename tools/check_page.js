@@ -988,6 +988,8 @@ async function live(browser, backend) {
   expect(await chip.getAttribute('aria-label') === 'My Account: [AAA] Snow <b>fox</b> ❄', 'the badge does not say whose account it is');
   await chip.click();
   await f.waitForSelector('[data-form="account"]');
+  const own = () => f.locator('#profile').innerText();
+  expect((await own()).split('Not entered yet.').length === 3 && await f.locator('#profile .btn').count() === 2 && !await f.locator('#profile .gi, #profile table').count(), `a new player's profile reads ${await own()}`);
   await f.locator('#nav [data-v="account"]').press('Enter');
   expect(await f.evaluate(() => !!document.activeElement.closest('#nav')), 'the badge took the keyboard away from the tabs');
   await f.click('#nav [data-v="time"]');
@@ -1202,6 +1204,20 @@ async function live(browser, backend) {
   await done('Saved. Thank you!');
   only(await troop('mrk'), '8 11 1,400,000', 'the number after saving');
   await tiers(page, f, backend, { cell, press, done });
+  /* My profile on the Account page: what is saved, not what stands unsaved in the forms, with what is still missing */
+  await cell('inf', 'n').fill('7');
+  await f.click('#who button');
+  await f.waitForSelector('#profile .kits');
+  const mine = (await own()).replace(/\s+/g, ' ');
+  expect(/City power: 1\.4B Furnace level: FC8/.test(mine) && mine.includes('Coat Legendary T6, ★★★ 0 0 0') && mine.includes('Ring – 0 0 0') && mine.includes('Mythic T2, ★★★ 0 0 –') && mine.includes('Still missing: Gear levels: 1 of 6, Charms: 1 of 18.'), `my profile reads ${mine}`);
+  expect(mine.includes('Infantry FC8 T11 (Helios) 5,000 FC8 T10 Counts 1,000,001') && mine.includes('Marksman FC8 T11 (Helios) Counts 640,000 FC8 T10 640,000'), `my troops read ${mine}`);
+  expect(await f.locator('#profile .ch i.gap').count() === 1 && await f.locator('#profile .kits li').count() === 6, 'a missing charm is not marked in my profile');
+  expect(await f.locator('[data-form="account"], [data-act="setup"][data-v="pin"], [data-act="setup"][data-v="delete"], [data-act="leave"]').count() === 4, 'something of the Account page is gone');
+  await sound(f, 'live, my profile');
+  await picture(page, f, 'live-profile');
+  await f.click('#profile [data-act="view"][data-v="troops"]');
+  await f.waitForSelector('[data-army="inf"] .trow');
+  await cell('inf', 'n').fill('5,000');
   /* Coming back on the same phone keeps the player signed in, with everything there */
   await page.reload();
   const g = page.frames()[1];
@@ -1246,7 +1262,7 @@ async function live(browser, backend) {
   const row = who => h.locator('#grid tr[data-id]', { hasText: who });
   const line = await row('Snow').innerText();
   expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);
-  expect(/Infantry\s+FC9\s+T10\s+–\s+Lancer\s+FC8\s+T9\s+–\s+Marksman\s+not entered/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
+  expect(/Infantry\s+FC9\s+T10\s+–\s+Lancer\s+FC8\s+T9\s+–\s+Marksman\s+Not entered yet/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
   expect(/Missing: Chief Profile, Troops$/.test((await row('Ember').innerText()).trim()), 'the roster does not say that nothing was entered');
   await picture(b.page, h, 'live-roster');
   await h.locator('.detail [data-act="check"]').click();

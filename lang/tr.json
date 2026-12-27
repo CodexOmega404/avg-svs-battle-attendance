@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Her kademeden kaç birliğin olduğunu ekle ya da gerekmeyen kademeyi kaldır: {0}.",
  "Counts": "Sayılan",
  "FC level and tier": "FC seviyesi ve kademe",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "Kadroda en çok birliğin olduğu kademe sayılır. Sayılar eşitse yüksek olan geçerlidir.",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}: bir kademenin sayısı yok, bu yüzden kademeler karşılaştırılamıyor. Önceki gibi işaretli olan sayılır.",
  "Troops {0}, saved on {1}.": "Birlikler: {0}, kayıt tarihi {1}.",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Bu birlik türünü giren oyuncuların payı. Her oyuncu en çok sahip olduğu kademeyle sayılır."
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "Bu birlik türünü giren oyuncuların payı. Her oyuncu en çok sahip olduğu kademeyle sayılır.",
+ "Change": "Değiştir",
+ "Not entered yet.": "Henüz girilmedi.",
+ "My profile": "Profilim",
+ "The three numbers are the charm levels of the piece.": "Üç sayı, parçanın tılsım seviyeleridir.",
+ "Still missing: {0}.": "Hâlâ eksik: {0}.",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "En çok birliğin olduğu kademe sayılır. Sayılar eşitse yüksek olan geçerlidir.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "bir kademenin sayısı yok, bu yüzden karşılaştırılamıyor. Önceki gibi işaretli olan sayılır."
 }

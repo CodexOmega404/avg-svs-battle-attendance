@@ -812,8 +812,13 @@
  "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "ティアごとの兵士の数を入力するか、不要なティアを削除してください：{0}。",
  "Counts": "基準",
  "FC level and tier": "FCレベルとティア",
- "The tier with the most troops counts in the Roster. With equal numbers, the higher one.": "名簿では、数がいちばん多いティアを基準にします。数が同じときは高いほうです。",
- "{0}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "{0}：数のないティアがあるため、比べられません。これまでどおり、印のあるティアが基準です。",
  "Troops {0}, saved on {1}.": "兵士：{0}、{1}に保存。",
- "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "その兵種を入力したプレイヤーのうちの割合です。それぞれ、いちばん多く持っているティアで数えます。"
+ "Share of the players who entered that troop type. Each counts with the tier they have the most of.": "その兵種を入力したプレイヤーのうちの割合です。それぞれ、いちばん多く持っているティアで数えます。",
+ "Change": "変更",
+ "Not entered yet.": "まだ入力されていません。",
+ "My profile": "マイプロフィール",
+ "The three numbers are the charm levels of the piece.": "3つの数字は、その装備の宝石レベルです。",
+ "Still missing: {0}.": "まだ足りない項目：{0}。",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "いちばん多く持っているティアが基準になります。数が同じときは、高いほうのティアです。",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "数が入っていないティアがあるため比較できません。これまでどおり、印の付いたティアが基準です。"
 }

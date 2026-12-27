@@ -267,5 +267,14 @@
  "<b>Not needed.</b> Please use the screens shown above.": "<b>غير مطلوب.</b> استخدم الشاشات المعروضة أعلاه.",
  "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "مستويات التمائم ليست في هذه الشاشة. في اللعبة، اضغط على كل قطعة من القطع الست وأضف لقطة لكل منها.",
  "Please choose the missing ones.": "اختر الناقص منها بنفسك.",
- "Gear windows done: {0} of 6": "نوافذ العتاد المكتملة: {0} من 6"
+ "Gear windows done: {0} of 6": "نوافذ العتاد المكتملة: {0} من 6",
+ "This is the {0} window.": "هذه نافذة {0}.",
+ "You added this piece before. Is another one missing?": "أضفت هذه القطعة من قبل. هل تنقص قطعة أخرى؟",
+ "Still to add: {0}.": "لم تُضَف بعد: {0}.",
+ "top left": "أعلى اليسار",
+ "top right": "أعلى اليمين",
+ "middle left": "وسط اليسار",
+ "middle right": "وسط اليمين",
+ "bottom left": "أسفل اليسار",
+ "bottom right": "أسفل اليمين"
 }

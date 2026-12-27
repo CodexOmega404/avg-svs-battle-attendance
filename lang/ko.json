@@ -267,5 +267,14 @@
  "<b>Not needed.</b> Please use the screens shown above.": "<b>필요하지 않습니다.</b> 위에 표시된 화면을 사용하세요.",
  "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "이 화면에는 보석 레벨이 없습니다. 게임에서 장비 6개를 하나씩 눌러 각각 스크린샷을 추가하세요.",
  "Please choose the missing ones.": "빠진 것은 직접 선택하세요.",
- "Gear windows done: {0} of 6": "완료한 장비 창: 6개 중 {0}개"
+ "Gear windows done: {0} of 6": "완료한 장비 창: 6개 중 {0}개",
+ "This is the {0} window.": "{0} 창입니다.",
+ "You added this piece before. Is another one missing?": "이 장비는 이미 추가했습니다. 다른 장비가 빠지지 않았나요?",
+ "Still to add: {0}.": "아직 추가할 것: {0}.",
+ "top left": "왼쪽 위",
+ "top right": "오른쪽 위",
+ "middle left": "왼쪽 가운데",
+ "middle right": "오른쪽 가운데",
+ "bottom left": "왼쪽 아래",
+ "bottom right": "오른쪽 아래"
 }

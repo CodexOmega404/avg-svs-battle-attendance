@@ -398,6 +398,25 @@ async function live(browser, backend) {
   await box('gear.ring').selectOption('');
   expect((await f.locator('#gaps').innerText()).startsWith('Still empty: Gear levels: 1 of 6, Charms: 1 of 18.'), `the gaps read ${await f.locator('#gaps').innerText()}`);
   expect(await box('gear.ring').evaluate(el => getComputedStyle(el).borderTopStyle) === 'dashed' && await box('gear.coat').evaluate(el => getComputedStyle(el).borderTopStyle) === 'solid', 'the empty boxes are not marked');
+  /* The sample was the Helm once more, and the page says which piece it is and what is left */
+  const text = await f.locator('main').innerText();
+  expect(text.includes("This is the Helm (Pioneer's Helm, top left) window.") || text.includes("This is the Helm (Pioneer's Helm) window."), 'the page does not name the piece in the picture');
+  expect(text.includes('You added this piece before.'), 'the page does not say that a piece came twice');
+  expect(text.includes('Still to add: Ring (bottom left), Cane (Key of Wisdom, bottom right).'), `the pieces left read ${(text.match(/Still to add.*/) || [])[0]}`);
+  /* The picture follows the level */
+  const icon = async () => f.locator('[data-icon="coat"]').evaluate(el => `${getComputedStyle(el).getPropertyValue('--r')}|${el.textContent}`);
+  const kept = await value('gear.coat');
+  for (const [id, want] of [['', '5|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-6-3', '4|T6★★★']]) {
+    await box('gear.coat').selectOption(id);
+    expect(await icon() === want, `the picture for ${id || 'no level'} is ${await icon()}`);
+  }
+  await box('gear.coat').selectOption(kept);
+  const crystal = async () => f.locator('#furnaceIcon').evaluate(el => (el.firstChild ? `${el.firstChild.style.getPropertyValue('--n')}|${el.textContent}` : ''));
+  const furnace = await value('furnace');
+  for (const [id, want] of [['fc1', '0|FC1'], ['fc10', '9|FC10'], ['lv30', ''], ['', ''], [furnace, '7|FC8']]) {
+    await box('furnace').selectOption(id);
+    expect(await crystal() === want, `the Fire Crystal sign for ${id || 'no level'} is ${await crystal()}`);
+  }
   await picture(page, f, 'live-gaps');
   await box('power').fill('lots');
   await press('Save my Chief Profile');
@@ -426,6 +445,17 @@ async function live(browser, backend) {
   expect(await g.locator('.slot[aria-pressed="true"]').count() === 9, 'the saved times are not there after coming back');
   await go(g, 'chief');
   expect(await g.locator('[data-bind="power"]').inputValue() === '1.4B' && await g.locator('[data-bind="gear.coat"]').inputValue() === 'legendary-6-3', 'the Chief Profile is not there after coming back');
+  /* Where the values come from is told for each page by its own boxes: a gear picture says nothing about troops typed by hand */
+  const from = part => backend.box.all_().find(x => x.m.id === '123456789').m[part].from;
+  expect(from('chief') === 'mixed' && from('troops') === 'mixed', `the sources are ${from('chief')} and ${from('troops')}`);
+  await g.setInputFiles('[data-files="chief"]', sample('gear'));
+  await g.waitForFunction(() => /Screenshots read: 1/.test(document.body.innerText));
+  expect(await g.locator('[data-bind="gear.ring"] option').allInnerTexts().then(l => l.some(t => /^mythic t2$/i.test(t)) && l.some(t => /^mythic t2, ★★★$/i.test(t)) && !l.some(t => /\d ★|, $/.test(t))), 'the stars are not shown as in the game');
+  await go(g, 'troops');
+  for (const [k, v] of [['inf.fc', '9'], ['inf.t', '10'], ['lan.fc', '8'], ['lan.t', '9']]) await g.locator(`[data-bind="troops.${k}"]`).selectOption(v);
+  await g.locator('[data-act="saveTroops"]').click();
+  await g.waitForFunction(() => /Saved\. Thank you/.test(document.body.innerText));
+  expect(from('troops') === 'manual', `troops typed by hand are saved as ${from('troops')}`);
   await context.close();
 
   /* The player becomes the admin, and another one registers */
@@ -443,7 +473,12 @@ async function live(browser, backend) {
   await go(h, 'roster');
   expect(await h.locator('.person').count() === 2, 'the admin does not see both players');
   await h.locator('.person', { hasText: 'Snow' }).click();
-  expect((await h.locator('.detail').innerText()).includes('Legendary T6, 3 stars'), 'the gear is missing in the details');
+  expect((await h.locator('.detail').innerText()).includes('Legendary T6, ★★★'), 'the gear is missing in the details');
+  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 576; }), 'the gear pictures are missing in the roster');
+  const line = await h.locator('.person', { hasText: 'Snow' }).innerText();
+  expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line), `the roster line reads ${line}`);
+  expect(/Missing: Chief Profile, Troops$/.test(await h.locator('.person', { hasText: 'Ember' }).innerText()), 'the roster does not say that nothing was entered');
+  await picture(b.page, h, 'live-roster');
   await h.locator('.detail [data-act="check"]').click();
   await h.waitForSelector('.pill.ok');
   await h.locator('.person', { hasText: 'Ember' }).click();

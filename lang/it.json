@@ -267,5 +267,14 @@
  "<b>Not needed.</b> Please use the screens shown above.": "<b>Non serve.</b> Usa le schermate mostrate sopra.",
  "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "I livelli dei talismani non sono in questa schermata. Nel gioco, tocca ognuno dei 6 pezzi e aggiungi uno screenshot di ciascuno.",
  "Please choose the missing ones.": "Scegli quelli mancanti.",
- "Gear windows done: {0} of 6": "Finestre equipaggiamento completate: {0} su 6"
+ "Gear windows done: {0} of 6": "Finestre equipaggiamento completate: {0} su 6",
+ "This is the {0} window.": "Questa è la finestra di {0}.",
+ "You added this piece before. Is another one missing?": "Hai già aggiunto questo pezzo. Ne manca un altro?",
+ "Still to add: {0}.": "Ancora da aggiungere: {0}.",
+ "top left": "in alto a sinistra",
+ "top right": "in alto a destra",
+ "middle left": "al centro a sinistra",
+ "middle right": "al centro a destra",
+ "bottom left": "in basso a sinistra",
+ "bottom right": "in basso a destra"
 }

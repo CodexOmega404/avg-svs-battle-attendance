@@ -60,7 +60,9 @@
     ['legendary', 4, 161.5, 170, 178.5, 187], ['legendary', 5, 195.5, 204, 212.5, 221], ['legendary', 6, 229.5, 238, 246.5, 255]
   ];
   const upper = t => t[0].toUpperCase() + t.slice(1);
-  const GEAR = LADDER.flatMap(([q, t, ...list]) => list.map((pct, star) => ({ id: `${q}-${t}-${star}`, q, t, star, pct, label: `${upper(q)}${t ? ` T${t}` : ''}, ${star} ${star === 1 ? 'star' : 'stars'}` })));
+  /* As the game shows it: a level without stars has no more than its name */
+  const stars = n => (n ? `, ${'★'.repeat(n)}` : '');
+  const GEAR = LADDER.flatMap(([q, t, ...list]) => list.map((pct, star) => ({ id: `${q}-${t}-${star}`, q, t, star, pct, label: `${upper(q)}${t ? ` T${t}` : ''}${stars(star)}` })));
   const gearOf = id => GEAR.find(g => g.id === id) || null;
   /* The level behind a percentage, which has to fit the quality's name when that is known. Steps between two stars count as the star already reached. */
   function gearByPercent(pct, quality) {
@@ -327,7 +329,7 @@
     }).join('\t')).join('\n');
   }
 
-  const api = { SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, flexWord, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { stars, SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, flexWord, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

@@ -32,7 +32,7 @@
     const named = c => c.leads.map(l => `Lead: ${l.g}`).concat(c.joins.map(j => j.g), c.text || []).join(', ') || 'empty';
     const troop = (m, k) => { const v = m.troops && m.troops[k]; return `<td class="tr ${k}${v && v.t >= 11 ? ` f${v.fc >= 10 ? 10 : v.fc}` : ''}" data-c="${k}">${v ? `<span class="troop">${x.fcIcon(v.fc)} <span>T${v.t}${x.TIER[v.t] ? `<small>${x.TIER[v.t]}</small>` : ''}</span></span>${G.counts && v.n !== undefined ? `<small class="num">${C.countShort(v.n)}</small>` : ''}` : '<span class="none">–</span>'}</td>`; };
     function hintText(m, h) {
-      if (h.lead) return `Gear and charms ${x.pct(h.score)}, #${h.rank} of those free, and there from UTC ${C.clock(h.at[0])} to ${C.clock(h.at[1])}`;
+      if (h.lead) return `Gear and charms ${x.pct(h.score)}, #${h.rank} of those free, and there at UTC ${x.utcSpan(h.at[0], h.at[1])}`;
       return `#${h.rank} by troops of those free, and ${h.cell.joins[0].g} has room at all their times`;
     }
     function assigned(m) {
@@ -48,8 +48,8 @@
       const free = m.a && m.a.answer === 'yes';
       return `<tr data-id="${m.id}" class="${G.picked.has(m.id) ? 'on' : ''}" ${G.picked.has(m.id) ? 'aria-selected="true"' : ''}>
         <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="Select ${esc(m.name)}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b>${esc(m.name)}</b><small>${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? 'Not registered' : esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ' · Representative' : m.role === 'planner' ? ' · State planner' : ''}</small></button></span></th>
-        <td class="av ${m.shift}" data-c="av"><span>${esc(x.word(m) || C.SHIFTS[m.shift])}${x.byHand(m) ? ' <i title="Chosen by an admin">✎</i>' : ''}</span>${free ? x.strip(m.a.slots) : ''}</td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
-        <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
+        <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${esc(x.word(m) || C.SHIFTS[m.shift])}${x.byHand(m) ? ' <i title="Chosen by an admin">✎</i>' : ''}</span></td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
+        <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td class="mid" data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
         <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check"><button type="button" class="look" data-act="person" data-id="${m.id}" aria-haspopup="dialog">${x.checkPill(m)}<span class="sr"> Open ${esc(m.name)}.</span>${S.notes[m.id] ? '<small class="miss">✎ Your note is not sent yet</small>' : ''}${miss ? `<small class="miss">Missing: ${miss}</small>` : ''}</button></td></tr>`;
     }
 
@@ -85,7 +85,7 @@
         ['power', 'Power', ''], ['fc', 'Furnace', pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', 'Other']]), 'All')],
         ['gear', 'Chief Gear', pick('gear', [['all', 'Gear and charms complete'], ['part', 'Something missing']], 'All')], ['check', 'Check', pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, v[0]]), 'All')]];
       const arrow = k => (G.sort === k ? (G.down ? ' ▲' : ' ▼') : '');
-      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : k === 'gear' ? 'wide' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${t}${arrow(k)}</button></th>`).join('')}</tr>
+      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : k === 'gear' ? 'wide' : k === 'fc' ? 'mid' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${t}${arrow(k)}</button></th>`).join('')}</tr>
         <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : k === 'gear' ? 'wide' : ''}">${f}</td>`).join('')}</tr></thead>`;
     }
     function body(list) {
@@ -113,7 +113,7 @@
       const comes = (m, i) => m.a && m.a.answer === 'yes' && m.a.slots[i] === '1';
       const lost = all.filter(m => C.isEmpty(cell(m.id)) && C.SLOTS.some(i => comes(m, i)));
       /* Said once for each stretch of time, so that a real gap stands out */
-      const gaps = slots => { const none = slots.map(y => (y.leads.length ? '0' : '1')).join(''); return !none.includes('0') ? 'no lead yet' : none.includes('1') ? `no lead ${C.spans(none).replace(/^/, 'UTC ')}` : ''; };
+      const gaps = slots => { const none = slots.map(y => (y.leads.length ? '0' : '1')).join(''); return !none.includes('0') ? 'no lead yet' : none.includes('1') ? `no lead UTC ${C.spans(none, x.utcSpan)}` : ''; };
       const shade = n => `background:rgba(15,118,110,${(Math.min(1, n / 14) * 0.42).toFixed(2)})`;
       return `<details class="card sums" ${G.sums ? 'open' : ''} data-sums><summary>Players per group: ${all.filter(m => !C.isEmpty(cell(m.id))).length} assigned, ${lost.length} available without an assignment</summary>
         <div class="scroll pinned"><table class="cover"><thead><tr><th>Group</th><th>Leads</th><th class="n">Joiners</th>${C.SLOTS.map(x.hourHead).join('')}</tr></thead><tbody>${groups.map(g => {

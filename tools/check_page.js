@@ -157,6 +157,25 @@ async function table(page, f, size) {
   await f.click('.rhead [data-act="savePlan"]');
   await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
   await sound(f, `${size}, roster`);
+  /* However far the table is scrolled, the heading and the filter of Chief Gear stand beside the names, not under them */
+  const hidden = await f.evaluate(() => {
+    const grid = document.querySelector('#grid');
+    const was = grid.scrollLeft;
+    const cells = [...grid.querySelectorAll('thead .wide')];
+    const bad = cells.length === 2 ? [] : ['no Chief Gear column'];
+    const names = grid.querySelector('thead .nm').getBoundingClientRect().right;
+    for (let left = 0; left <= grid.scrollWidth - grid.clientWidth; left += 20) {
+      grid.scrollLeft = left;
+      for (const c of cells) {
+        const cell = c.getBoundingClientRect();
+        const box = c.firstElementChild.getBoundingClientRect();
+        if (cell.right - names > box.width + 12 && box.left < names - 1) bad.push(`${c.tagName} at ${left}`);
+      }
+    }
+    grid.scrollLeft = was;
+    return bad;
+  });
+  expect(!hidden.length, `${size}, roster: the names cover the heading or the filter of Chief Gear: ${hidden.slice(0, 3).join(', ')}`);
   /* Tier and stars are on every gear picture, whole and apart from each other */
   const levels = await f.evaluate(() => [...document.querySelectorAll('#grid .gears .gi')].map(g => {
     const box = g.getBoundingClientRect();
@@ -636,7 +655,7 @@ async function live(browser, backend) {
   /* The picture follows the level */
   const icon = async () => f.locator('[data-icon="coat"]').evaluate(el => `${getComputedStyle(el).getPropertyValue('--r')}|${el.textContent}`);
   const kept = await value('gear.coat');
-  for (const [id, want] of [['', '5|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-6-3', '4|T6★★★']]) {
+  for (const [id, want] of [['', '7|'], ['uncommon-0-1', '0|★'], ['epic-1-2', '2|T1★★'], ['mythic-2-0', '3|T2'], ['legendary-0-0', '4|'], ['legendary-3-3', '4|T3★★★'], ['legendary-4-0', '5|T4'], ['legendary-5-1', '6|T5★'], ['legendary-6-3', '6|T6★★★']]) {
     await box('gear.coat').selectOption(id);
     expect(await icon() === want, `the picture for ${id || 'no level'} is ${await icon()}`);
   }
@@ -782,7 +801,7 @@ async function live(browser, backend) {
   expect(await h.locator('.person').count() === 2, 'the admin does not see both players');
   await h.locator('.person', { hasText: 'Snow' }).click();
   expect((await h.locator('.detail').innerText()).includes('Legendary T6, ★★★'), 'the gear is missing in the details');
-  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 576; }), 'the gear pictures are missing in the roster');
+  expect(await h.locator('.detail [data-icon]').count() === 6 && await h.evaluate(async () => { const i = new Image(); i.src = 'images/gear-looks.webp'; await i.decode(); return i.naturalWidth === 576 && i.naturalHeight === 768; }), 'the gear pictures are missing in the roster');
   const row = who => h.locator('#grid tr[data-id]', { hasText: who });
   const line = await row('Snow').innerText();
   expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);

@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "Dikeluarkan dari formulir karena game tidak menampilkannya lagi: {0}.",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "Kamp hanya menampilkan satu tier. Jika kamu punya tier lain, tambahkan di bawah atau pakai daftar semua pasukan.",
  "The same tier is there twice. Please correct or remove one: {0}.": "Tier yang sama tercantum dua kali. Perbaiki atau hapus salah satu: {0}.",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Tambahkan jumlah tiap tier, atau hapus tier yang tidak kamu perlukan: {0}."
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Tambahkan jumlah tiap tier, atau hapus tier yang tidak kamu perlukan: {0}.",
+ "Change": "Ubah",
+ "Not entered yet.": "Belum diisi.",
+ "My profile": "Profilku",
+ "The three numbers are the charm levels of the piece.": "Ketiga angka itu adalah level charm pada perlengkapan tersebut.",
+ "Still missing: {0}.": "Masih kurang: {0}.",
+ "Counts": "Dihitung",
+ "FC level and tier": "Level FC dan tier",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "Tier dengan pasukan terbanyak yang dihitung. Jika jumlahnya sama, tier yang lebih tinggi.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "ada tier tanpa jumlah, jadi tidak bisa dibandingkan. Seperti sebelumnya, tier yang ditandai yang dihitung."
 }

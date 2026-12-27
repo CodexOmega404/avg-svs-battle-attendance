@@ -10,7 +10,7 @@
   const RANKS = ['R5', 'R4', 'R3', 'R2', 'R1'];
   const FLEX = ['First Half/Middle', 'Middle/Second Half', 'On and off', 'First Half', 'Second Half', 'Unsure'];
 
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto' }, form: {}, read: new Set(), touched: false, setup: '' };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planTab: 'leads', sort: 'attack', leadShow: 'offers', joinShow: 'free', slotAt: '', hero: '', form: {}, read: new Set(), touched: false, setup: '' };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -50,7 +50,7 @@
   }
   function leave() {
     keep('');
-    Object.assign(S, { data: null, staff: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Set(), touched: false });
+    Object.assign(S, { data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Set(), touched: false });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -104,16 +104,18 @@
   const checkPill = m => (m.check ? (m.check.result === 'ok' ? '<span class="pill ok">✓ Verified</span>' : '<span class="pill fix">To fix</span>') : '<span class="pill">Not checked</span>');
   const answerFor = date => S.data.battles.find(b => b.date === date);
 
+  const planner = () => !!S.data && ['admin', 'planner'].includes(S.data.me.role);
+
   /* ---------- The whole page ---------- */
   function draw() {
     const d = S.data;
     $('headRight').innerHTML = d ? `<span>[${esc(d.me.tag)}] ${esc(d.me.name)}</span>` : '';
     const staff = d && !d.me.mustChange && d.me.role;
-    const tabs = [['time', 'Battle Time'], ['chief', 'Chief Profile'], ['troops', 'Troops'], ['account', 'Account']];
-    const more = staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet']].concat(d.me.role === 'admin' ? [['settings', 'Settings']] : []) : [];
+    const tabs = [['time', 'Battle Time'], ['chief', 'Chief Profile'], ['troops', 'Troops'], ['rally', 'Rally'], ['account', 'Account']];
+    const more = staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet']].concat(planner() ? [['plan', 'Rally Plan']] : [], d.me.role === 'admin' ? [['settings', 'Settings']] : []) : [];
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = d && !d.me.mustChange ? tabs.map(tab).join('') + (more.length ? `<hr>${more.map(tab).join('')}` : '') : '';
-    const page = !d ? door : d.me.mustChange ? newPin : { time, chief, troops, account, roster, insights, history, sheet, settings }[S.view];
+    const page = !d ? door : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + page();
     /* Redrawing must not take the keyboard's place on the page */
@@ -187,7 +189,8 @@
       power: c.power ? C.power(c.power) : '', furnace: c.fc ? `fc${c.fc}` : c.level ? `lv${c.level}` : '',
       gear: Object.fromEntries(C.PIECES.map(p => [p, c.gear[p] || ''])),
       charms: Object.fromEntries(C.PIECES.map(p => [p, [0, 1, 2].map(i => { const n = (c.charms[p] || [])[i]; return n === null || n === undefined ? '' : String(n); })])),
-      troops: Object.fromEntries(TROOPS.map(([k]) => [k, { fc: t[k] ? String(t[k].fc) : '', t: t[k] ? String(t[k].t) : '' }]))
+      troops: Object.fromEntries(TROOPS.map(([k]) => [k, { fc: t[k] ? String(t[k].fc) : '', t: t[k] ? String(t[k].t) : '' }])),
+      rally: rallyForm(me.rally)
     };
   }
 
@@ -201,7 +204,7 @@
     const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `<button type="button" class="slot" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${C.slotName(i)}</span><span class="tick"></span><small>${esc(local(battle, i, true))}</small></button>`).join('')}</div></div>`;
     const now = saved ? (saved.answer === 'yes' ? C.spans(saved.slots) + ' UTC' : C.SHIFTS[saved.answer]) : '';
     const changed = f.answer !== (saved ? saved.answer : '') || (f.answer === 'yes' && on !== saved.slots);
-    const todo = [!me.chief && 'Chief Profile', !me.troops && 'Troops'].filter(Boolean);
+    const todo = [!me.chief && 'Chief Profile', !me.troops && 'Troops', !me.rally && 'Rally'].filter(Boolean);
     return `<div class="card"><div><div class="eyebrow">${esc(longDate(battle))}</div><h2>When can you fight?</h2></div>
       <p class="muted">Castle battle, 12:00 to 17:00 UTC. ${esc(countdown(battle))} Tap every half hour you can be online. Your own time is below each one.</p>
       ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${esc(me.check.by)} asks you to fix something:</b> ${esc(me.check.note)}</div>` : ''}
@@ -210,14 +213,15 @@
       <div class="row"><span class="muted">Or:</span>${btn('answer', "I can't join", `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', "I'm not sure yet", `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
       ${message()}
       <div class="row">${btn('saveTime', S.busy ? 'Saving…' : saved ? 'Save my changes' : 'Save my times', changed && f.answer && (f.answer !== 'yes' || on.includes('1')) ? '' : 'disabled', 'main')}<span class="muted">${now ? `Saved: ${esc(now)}` : 'Not saved yet.'}</span></div></div>
-      ${saved && todo.length ? `<div class="card"><h3>You are done. Want to help the planners more?</h3><p class="muted">Optional: your gear, charms and troops help them build stronger rallies. You can add them later.</p><div class="row">${todo.includes('Chief Profile') ? btn('view', 'Add my Chief Profile', 'data-v="chief"') : ''}${todo.includes('Troops') ? btn('view', 'Add my troops', 'data-v="troops"') : ''}</div></div>` : ''}`;
+      ${saved && todo.length ? `<div class="card"><h3>You are done. Want to help the planners more?</h3><p class="muted">Optional: your gear, charms and troops help them build stronger rallies. You can add them later.</p><div class="row">${todo.includes('Chief Profile') ? btn('view', 'Add my Chief Profile', 'data-v="chief"') : ''}${todo.includes('Troops') ? btn('view', 'Add my troops', 'data-v="troops"') : ''}${todo.includes('Rally') ? btn('view', 'Rally: heroes and leading', 'data-v="rally"') : ''}</div></div>` : ''}`;
   }
 
   /* ---------- Chief Profile and Troops ---------- */
   const modes = kind => seg('mode', S.mode[kind], [['auto', 'Auto Mode'], ['manual', 'Manual Mode']], 'How to fill this in');
   const HOW = {
     chief: [['sample-profile.webp', '1. Your Chief Profile', 'Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.'], ['sample-gear.webp', '2. Each piece of gear', 'On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.']],
-    troops: [['sample-camp.webp', 'Your three troop camps', 'Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected.']]
+    troops: [['sample-camp.webp', 'Your three troop camps', 'Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected.']],
+    rally: [['sample-report.webp', 'Best: a rally you called', 'Open its battle report and scroll to Stat Bonuses, so that all 12 rows show. Your side is on the left.'], ['sample-overview.webp', 'Or: your Bonus Overview', 'On your Chief Profile, tap the magnifying glass beside your power. Take one screenshot at the top, then scroll to Troops\' Attack and take two or three until Marksman Lethality.']]
   };
   function uploads(kind) {
     return `<div class="card"><h3>Upload your screenshots</h3><p class="muted">You can choose several at once. They are read on your device and never sent. Then check the values below and save.</p>
@@ -252,6 +256,60 @@
       ${TROOPS.map(([k, t]) => `<div class="trow"><span>${t}</span>${select(`troops.${k}.fc`, fcs, 'FC level', `${t} Fire Crystal level`)}${select(`troops.${k}.t`, tiers, 'Tier', `${t} tier`)}</div>`).join('')}
       ${message()}<div class="row">${btn('saveTroops', S.busy ? 'Saving…' : 'Save my troops', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}. ${checkText()}` : 'Not saved yet.'}</span></div></div>`;
   }
+  /* ---------- Rally: joiner heroes for everyone, more for those who can lead ---------- */
+  const STAT_NAMES = [['Atk', 'Attack'], ['Def', 'Defense'], ['Let', 'Lethality'], ['Hea', 'Health']];
+  const TYPE_NAMES = [['all', 'Troops'], ...TROOPS];
+  const POWER_NAMES = [['hero', 'Hero Power'], ['gear', 'Chief Gear Power'], ['pet', 'Pet Power'], ['tech', 'Tech Power']];
+  const chips = (act, list, on) => `<div class="chips">${list.map(h => `<button type="button" class="chip" data-act="${act}" data-v="${h}" aria-pressed="${on(h)}">${C.HEROES[h]}</button>`).join('')}</div>`;
+  const statTable = (part, types) => `<div class="stats" style="--n:${types.length}"><span></span>${types.map(([, t]) => `<b>${t}</b>`).join('')}${STAT_NAMES.map(([s, name]) => `<b>${name}</b>${types.map(([k, t]) => `<input data-bind="rally.${part}.${k}${s}" value="${esc(get(`rally.${part}.${k}${s}`))}" class="${S.read.has(`rally.${part}.${k}${s}`) ? 'read' : ''}" inputmode="decimal" autocomplete="off" placeholder="%" aria-label="${t} ${name}, percent">`).join('')}`).join('')}</div>`;
+  function rally() {
+    const r = S.form.rally;
+    const saved = S.data.me.rally;
+    const leads = r.wants === 'lead';
+    const filled = o => Object.values(o).filter(v => v !== '').length;
+    return `<div class="card"><h2>Rally</h2><p class="muted">Optional. It helps the planners put strong rallies together.</p>
+      <h3>Heroes for joining a rally</h3><p class="muted">Tap the heroes whose first skill you have at level 5. When you join, only the first skill of your first hero can count.</p>${chips('joiner', C.JOINER_HEROES, h => r.joiners.includes(h))}
+      <h3>Can you lead rallies?</h3>${seg('wants', r.wants, [['lead', 'Yes, I can lead'], ['join', 'I prefer to join']], 'Can you lead rallies?')}
+      ${leads ? '<p class="muted">Then please add what you can below. The more there is, the fairer the comparison. The state planners make the choice.</p>' : ''}
+      ${leads ? '' : `${message()}${saveRow()}`}</div>
+      ${leads ? `<div class="card"><h3>Your bonuses</h3>${modes('rally')}</div>${S.mode.rally === 'auto' ? uploads('rally') : ''}
+      <div class="card">${S.read.size ? '<p class="muted">Green boxes were read from your screenshots. Please compare them with the game.</p>' : ''}
+        <details ${filled(r.report) || S.mode.rally === 'manual' ? 'open' : ''}><summary>From a battle report: Stat Bonuses (${filled(r.report)} of 12)</summary><p class="muted">Best: a recent rally <b>you called</b>. Use the numbers on your side, on the left. Temporary buffs may be included.</p>${statTable('report', TROOPS)}</details>
+        <details ${filled(r.stats) || S.mode.rally === 'manual' ? 'open' : ''}><summary>From your Bonus Overview (${filled(r.stats)} of 16)</summary><p class="muted">Used when you have no report.</p>${statTable('stats', TYPE_NAMES)}
+        <h3 style="margin-top:12px">Powers</h3><p class="muted">In a garrison, the game uses the bonuses of the chief with the highest total. These help to foresee who that is.</p><div class="fields">${POWER_NAMES.map(([k, t]) => input(`rally.powers.${k}`, t, 'autocomplete="off" placeholder="60.9M"')).join('')}</div></details></div>
+      <div class="card"><h3>Your heroes for leading</h3><p class="muted">Tap the ones you can use, then add their stars and Widget level.</p>${chips('leadHero', C.LEAD_HEROES, h => h in r.heroes)}
+        ${Object.keys(r.heroes).map(h => `<div class="trow"><span>${C.HEROES[h]}</span>${select(`rally.heroes.${h}.stars`, [5, 4, 3, 2, 1, 0].map(n => [String(n), `${n} ${n === 1 ? 'star' : 'stars'}`]), 'Stars', `${C.HEROES[h]} stars`)}${select(`rally.heroes.${h}.widget`, Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? 'No Widget' : `Widget ${10 - i}`]), 'Widget', `${C.HEROES[h]} Widget level`)}</div>`).join('')}
+        ${input('rally.other', 'Other heroes, or anything the planners should know', 'maxlength="120" autocomplete="off"')}
+        ${message()}${saveRow()}</div>` : ''}`;
+    function saveRow() { return `<div class="row">${btn('saveRally', S.busy ? 'Saving…' : 'Save', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.` : 'Not saved yet.'}</span></div>`; }
+  }
+  function rallyForm(r) {
+    const o = r || {};
+    const text = v => (v === undefined || v === null ? '' : String(v));
+    const both = (types, from) => Object.fromEntries(types.flatMap(([t]) => STAT_NAMES.map(([s]) => [t + s, text((from || {})[t + s])])));
+    return {
+      wants: o.wants || '', joiners: (o.joiners || []).slice(), other: o.other || '', deploy: text((o.stats || {}).deploy),
+      heroes: Object.fromEntries(Object.entries(o.heroes || {}).filter(([h]) => C.HEROES[h]).map(([h, v]) => [h, { stars: text(v.stars), widget: text(v.widget) }])),
+      stats: both(TYPE_NAMES, o.stats), report: both(TROOPS, o.report),
+      powers: Object.fromEntries(POWER_NAMES.map(([k]) => [k, (o.powers || {})[k] ? C.power(o.powers[k]) : '']))
+    };
+  }
+  /* The form as the Sheet keeps it, or the name of the first box that isn't clear */
+  function rallyBody() {
+    const f = S.form.rally;
+    const out = { wants: f.wants, joiners: f.joiners, other: f.other, heroes: {}, stats: {}, report: {}, powers: {}, from: from() };
+    let bad = '';
+    ['stats', 'report'].forEach(part => Object.entries(f[part]).forEach(([k, v]) => {
+      if (v === '') return;
+      const t = v.replace(/[%+\s]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.');
+      if (/^\d{1,5}(\.\d{1,2})?$/.test(t)) out[part][k] = +t; else bad = bad || `${TYPE_NAMES.find(([x]) => x === k.slice(0, 3))[1]} ${STAT_NAMES.find(([x]) => x === k.slice(3))[1]}`;
+    }));
+    POWER_NAMES.forEach(([k, t]) => { if (f.powers[k] === '') return; const v = C.powerFrom(f.powers[k]); if (v === null) bad = bad || t; else out.powers[k] = v; });
+    if (f.deploy) out.stats.deploy = +f.deploy;
+    Object.entries(f.heroes).forEach(([h, v]) => { out.heroes[h] = { stars: v.stars === '' ? null : +v.stars, widget: v.widget === '' ? null : +v.widget }; });
+    return { out, bad };
+  }
+
   const from = () => (!S.read.size ? 'manual' : S.touched ? 'mixed' : 'auto');
 
   /* ---------- Reading screenshots ---------- */
@@ -336,6 +394,14 @@
   /* Puts what one screenshot shows into the form, and says so */
   function take(r) {
     const { me } = S.data;
+    if (r.kind === 'power') return { html: '<b>The Power list.</b> Not needed. Please use the Bonus Overview behind it, which shows the same powers and more.' };
+    if (r.kind === 'bonus' || r.kind === 'report') {
+      const report = r.kind === 'report';
+      Object.entries(report ? r.report : r.stats).forEach(([k, v]) => { if (k === 'deploy') S.form.rally.deploy = String(v); else put(`rally.${report ? 'report' : 'stats'}.${k}`, v.toFixed(report ? 1 : 2)); });
+      Object.entries(r.powers || {}).forEach(([k, v]) => put(`rally.powers.${k}`, C.power(v)));
+      const n = Object.keys(report ? r.report : r.stats).length + Object.keys(r.powers || {}).length;
+      return { html: `<b>${report ? 'Battle report.' : 'Bonus Overview.'}</b> ${n} ${n === 1 ? 'value' : 'values'} read.${r.unclear ? ` ${r.unclear} not clear, please type ${r.unclear === 1 ? 'it' : 'them'}.` : ''}${report ? ' <b>Only use this if you called this rally.</b>' : ''}${S.view === 'rally' ? '' : ' It is under Rally, where you can save it.'}` };
+    }
     if (r.kind === 'profile') {
       if (r.id && r.id !== me.id) return { html: `<b>Not used.</b> This Chief Profile has Account ID ${esc(r.id)}, but you are signed in as ${esc(me.id)}.` };
       const got = [];
@@ -381,6 +447,7 @@
   const loadStaff = () => work(async () => {
     const out = await ask('list', {});
     S.staff = { members: out.members, attendance: out.attendance };
+    if (out.plan && !(S.plan && S.plan.dirty)) S.plan = { ...out.plan, groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), dirty: false };
     S.data.battle = out.battle;
     S.data.settings = out.settings;
     if (!dates().includes(S.date)) S.date = out.battle;
@@ -396,8 +463,8 @@
     return `<div class="card"><div class="row spread"><h2>${title}</h2>${btn('reload', S.busy ? 'Loading…' : 'Refresh')}</div>${text ? `<p class="muted">${text}</p>` : ''}
       <div class="fields">${noDate ? '' : `<label class="f">Battle<select data-set="date">${options(dates().map(d => [d, shortDate(d) + (d === S.data.battle ? ' (next)' : '')]), S.date)}</select></label>`}${tags.length > 1 ? `<label class="f">Alliance<select data-set="tag">${options(tags, S.tag, 'All alliances')}</select></label>` : ''}</div>${message()}</div>`;
   }
-  const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : ''].join('|');
-  const SHOW = { all: ['Everyone', () => true], todo: ['Not checked', m => !m.check && (m.chief || m.troops)], ok: ['Verified', m => m.check && m.check.result === 'ok'], fix: ['To fix', m => m.check && m.check.result === 'fix'], none: ['No answer', m => m.shift === 'none'] };
+  const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
+  const SHOW = { all: ['Everyone', () => true], todo: ['Not checked', m => !m.check && (m.chief || m.troops || m.rally)], ok: ['Verified', m => m.check && m.check.result === 'ok'], fix: ['To fix', m => m.check && m.check.result === 'fix'], none: ['No answer', m => m.shift === 'none'] };
   const roster = needStaff(() => {
     const x = C.insights(scope(), S.staff.attendance, S.date);
     const word = S.find.trim().toLowerCase();
@@ -417,7 +484,7 @@
     const t = m.troops;
     const when = m.shift === 'none' ? 'No answer yet' : m.a.answer === 'yes' ? `${C.SHIFTS[m.shift]} ${strip(m.a.slots)}` : C.SHIFTS[m.shift];
     return `<button type="button" class="person" data-act="person" data-id="${m.id}" aria-expanded="${open}"><b>${esc(m.name)}</b><span class="r">${checkPill(m)}</span>
-      <small>${esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ` · Represents ${esc(m.roleTag)}` : ''}${c.fc ? ` · FC${c.fc}` : ''} · ${c.power ? C.power(c.power) : 'no Chief Profile yet'}${t ? ` · ${TROOPS.map(([k]) => C.troopText(t[k]) || '–').join(', ')}` : ''}</small><small class="r">${when}</small></button>${open ? detail(m) : ''}`;
+      <small>${esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ` · Represents ${esc(m.roleTag)}` : m.role === 'planner' ? ' · State planner' : ''}${c.fc ? ` · FC${c.fc}` : ''} · ${c.power ? C.power(c.power) : 'no Chief Profile yet'}${t ? ` · ${TROOPS.map(([k]) => C.troopText(t[k]) || '–').join(', ')}` : ''}</small><small class="r">${when}</small></button>${open ? detail(m) : ''}`;
   }
   const SOURCE = { auto: 'read from screenshots', mixed: 'read from screenshots, then changed by hand', manual: 'typed by hand' };
   function detail(m) {
@@ -432,15 +499,21 @@
       <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? `${esc(C.spans(m.a.slots))} UTC` : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
       <div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${C.troopText(t[k]) || '–'}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
       <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? `FC${c.fc}` : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${table}
+      ${m.rally ? `<div><b>Rally:</b> ${m.rally.wants === 'lead' ? 'offers to lead' : m.rally.wants === 'join' ? 'prefers to join' : 'no preference'}${m.rally.joiners.length ? ` · joiner heroes: ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}${heroText(m.rally) ? ` · lead heroes: ${esc(heroText(m.rally))}` : ''} <span class="muted">(${SOURCE[m.rally.from]})</span></div>${rallyNumbers(m.rally)}` : ''}
       ${m.check ? `<div class="note ${m.check.result === 'ok' ? 'good' : 'bad'}">${m.check.result === 'ok' ? 'Verified' : `To fix: ${esc(m.check.note)}`} · ${esc(m.check.by)}, ${esc(shortDate(m.check.at.slice(0, 10)))}</div>` : ''}
       ${!mine ? '<p class="muted">You can look at other alliances, but only their own representative can verify them.</p>' : `
       ${f.kind === 'fix' ? `<label class="f">What should they fix?<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', 'Send', `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
         : f.kind === 'pin' ? (f.pin ? `<div class="note good">New PIN for ${esc(m.name)}: <div class="pin">${esc(f.pin)}</div>Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.</div>` : `<div class="note"><b>Check first that you are talking to the real player.</b> Ask them in the game, not outside it. Their old PIN stops working.</div><div class="row">${btn('resetPin', 'Reset the PIN', `data-id="${m.id}"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`)
         : f.kind === 'remove' ? `<div class="note bad">This deletes ${esc(m.name)}'s details and all their battle times for good.</div><div class="row">${btn('remove', 'Remove this player', `data-id="${m.id}"`, 'danger')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
         : f.kind === 'role' ? `<div class="note"><b>Ask ${esc(m.name)} in the game first whether they registered here themselves.</b> The tracker cannot prove who registered an Account ID.</div>
-          <div class="fields"><label class="f">Role<select data-role>${options([['', 'Member'], ['rep', 'Alliance representative'], ['admin', 'Admin, sees everything']], m.role)}</select></label><label class="f">Represents<input data-roletag maxlength="3" value="${esc(m.roleTag || m.tag)}"></label></div>
+          <div class="fields"><label class="f">Role<select data-role>${options([['', 'Member'], ['rep', 'Alliance representative'], ['planner', 'State planner: sees all, plans rallies'], ['admin', 'Admin, can do everything']], m.role)}</select></label><label class="f">Represents<input data-roletag maxlength="3" value="${esc(m.roleTag || m.tag)}"></label></div>
           <label class="check"><input type="checkbox" data-sure> I confirmed it with them in the game</label><div class="row">${btn('setRole', 'Save the role', `data-id="${m.id}"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
-        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', 'Take back', `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', '✓ Verify', `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', 'Ask to fix', `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', 'Reset PIN', `data-id="${m.id}" data-v="pin"`) + btn('staffAct', 'Remove', `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', 'Change role', `data-id="${m.id}" data-v="role"`) : ''}</div>`}`}</div>`;
+        : `<div class="row">${m.chief || m.troops || m.rally ? (m.check && m.check.result === 'ok' ? btn('check', 'Take back', `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', '✓ Verify', `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', 'Ask to fix', `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', 'Reset PIN', `data-id="${m.id}" data-v="pin"`) + btn('staffAct', 'Remove', `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', 'Change role', `data-id="${m.id}" data-v="role"`) : ''}</div>`}`}</div>`;
+  }
+
+  function rallyNumbers(r) {
+    const part = (title, types, v) => (Object.keys(v || {}).some(k => k !== 'deploy') ? `<div class="scroll"><table><thead><tr><th>${title}</th>${types.map(([, t]) => `<th class="n">${t}</th>`).join('')}</tr></thead><tbody>${STAT_NAMES.map(([s, name]) => `<tr><td>${name}</td>${types.map(([t]) => `<td class="n">${v[t + s] === undefined ? '–' : `${v[t + s]}%`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '');
+    return part('Battle report', TROOPS, r.report) + part('Bonus Overview', TYPE_NAMES, r.stats);
   }
 
   /* ---------- Insights ---------- */
@@ -553,14 +626,16 @@
     const list = S.okOnly ? x.list.filter(m => m.check && m.check.result === 'ok') : x.list;
     const words = { full: S.words.full };
     list.forEach(m => { words[m.id] = S.words[flexKey(m)] || ''; });
-    return { x, list, rows: C.stateRows(list, words) };
+    /* The plan belongs to the next battle only */
+    const groups = planner() && S.plan && S.date === S.data.battle && S.plan.groups.some(g => g.leads.length || g.joiners.length) ? S.plan.groups : null;
+    return { x, list, groups, rows: C.stateRows(list, words, groups) };
   }
   const sheet = needStaff(() => {
-    const { list, rows } = stateRows();
+    const { list, rows, groups } = stateRows();
     const flex = list.filter(m => m.shift === 'flex');
     const open = flex.filter(m => !S.words[flexKey(m)]);
     const left = { no: list.filter(m => m.shift === 'no').length, none: list.filter(m => m.shift === 'none').length };
-    return `${bar('State Sheet', 'Rows in the order of the state sheet, from Chief Name to Marks Troops. Assignment stays yours to fill in.')}
+    return `${bar('State Sheet', 'Rows in the order of the state sheet, from Chief Name to Marks Troops. ' + (groups ? 'Assignment comes from your Rally Plan.' : 'Assignment stays yours to fill in.'))}
       <div class="card"><div class="row spread"><span><b>All five hours are written as</b></span>${seg('full', S.words.full, [['Full Battle', 'Full Battle'], ['Full time', 'Full time']], 'Word for the full battle')}</div>
       <label class="check"><input type="checkbox" data-okonly ${S.okOnly ? 'checked' : ''}> Only verified players</label>
       <p class="muted">Left out: ${left.no} who can't join and ${left.none} without an answer.</p></div>
@@ -568,7 +643,7 @@
         ${flex.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(C.spans(m.a.slots))}</span></span><select data-flex="${m.id}" style="width:auto;max-width:100%" aria-label="Availability of ${esc(m.name)}">${options(FLEX, S.words[flexKey(m)], C.flexWord(m.a.slots) ? `Choose (suggested: ${C.flexWord(m.a.slots)})` : 'Choose')}</select></div>`).join('')}</div>` : ''}
       ${Object.keys(rows).sort().map(t => `<div class="card"><div class="row spread"><h3>${esc(t)} · ${rows[t].length} rows</h3>${btn('copy', S.copied === t ? 'Copied ✓' : 'Copy for the state sheet', `data-v="${esc(t)}"`, 'main')}</div>
         <p class="muted">Click the first empty Chief Name cell under ${esc(t)} and paste. Make sure ${rows[t].length} rows are free there, or the next alliance is overwritten.${rows[t].some(r => !r.cells[1]) ? ' <b>Some players have no Availability yet, see above.</b>' : ''}</p>
-        <div class="scroll"><table><thead><tr>${['Chief Name', 'Availability', 'Infantry troops', 'Lancer Troops', 'Marks Troops'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows[t].map(r => `<tr>${r.cells.map(c => `<td>${esc(c) || '<span class="muted">empty</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('') || '<div class="card"><p>No rows yet.</p></div>'}
+        <div class="scroll"><table><thead><tr>${['Chief Name', 'Availability', 'Infantry troops', 'Lancer Troops', 'Marks Troops', ...(groups ? ['Assignment'] : [])].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows[t].map(r => `<tr>${r.cells.map(c => `<td>${esc(c) || '<span class="muted">empty</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('') || '<div class="card"><p>No rows yet.</p></div>'}
       <div class="card"><div class="row spread"><h3>The whole roster</h3>${btn('copy', S.copied === '*' ? 'Copied ✓' : 'Copy the roster', 'data-v="*"')}</div><p class="muted">Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.</p></div>`;
   });
   /* Works inside Google Sites too, where the newer way of copying is often blocked */
@@ -586,6 +661,74 @@
     return ok ? Promise.resolve() : navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('copy'));
   }
 
+  /* ---------- Rally Plan: a shortlist and a board. A person makes every choice. ---------- */
+  const SORTS = { attack: 'Attack side: Attack and Lethality', defense: 'Defense side: Defense and Health', garrison: 'Garrison powers' };
+  const SOURCES = { report: ['Battle report', 'ok'], overview: ['Bonus Overview only', ''], none: ['No bonuses yet', 'fix'] };
+  const TRUST = [['', 'Not rated'], ['yes', 'Follows instructions'], ['unsure', 'Not sure'], ['no', 'Does not follow']];
+  const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
+  const pct = v => `${Math.round(v).toLocaleString('en-US')}%`;
+  const heroText = r => Object.entries((r && r.heroes) || {}).map(([h, v]) => `${C.HEROES[h] || h}${v.stars !== null && v.stars !== undefined ? ` ${v.stars}★` : ''}${v.widget ? ` W${v.widget}` : ''}`).join(', ');
+  const roleIn = id => { const a = C.assignment(S.plan.groups, id); return a === 'RALLY LEAD' ? `Leads ${S.plan.groups.filter(g => g.leads.some(l => l.id === id)).map(g => g.name).join(', ')}` : a; };
+  const plan = needStaff(() => {
+    if (!S.plan) return '<div class="card"><p>The plan could not be loaded. Tap Refresh in the Roster.</p></div>';
+    const { list, byId } = people();
+    const body = { leads: planLeads, joiners: planJoiners, groups: planGroups }[S.planTab](list, byId);
+    return `<div class="card"><div class="row spread"><h2>Rally Plan</h2>${btn('reload', S.busy ? 'Loading…' : 'Refresh')}</div><p class="muted">For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.</p>
+      ${seg('planTab', S.planTab, [['leads', 'Leads'], ['joiners', 'Joiners'], ['groups', 'Groups']], 'Part of the plan')}${message()}
+      ${S.plan.dirty ? `<div class="note"><b>Not saved yet.</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? 'Saving…' : 'Save the plan', '', 'main')}</div></div>` : S.plan.rev ? `<p class="muted">Saved by ${esc(S.plan.by)}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.</p>` : ''}</div>${body}`;
+  });
+  const toGroup = (kind, m) => `<select data-put="${kind}" data-id="${m.id}" aria-label="Put ${esc(m.name)} in a group">${options(S.plan.groups.map((g, i) => [String(i), g.name]), '', kind === 'lead' ? 'Make lead of…' : 'Add to…')}</select>`;
+  function planLeads(list) {
+    const all = C.leads(S.leadShow === 'offers' ? list.filter(m => m.rally && m.rally.wants === 'lead') : list.filter(m => C.lead(m).source !== 'none' || C.lead(m).best), S.sort);
+    const place = {};
+    return `<div class="card"><div class="fields"><label class="f">Order by<select data-set="sort">${options(Object.entries(SORTS), S.sort)}</select></label><label class="f">Show<select data-set="leadShow">${options([['offers', 'Players who offered to lead'], ['all', 'Also strong players who did not']], S.leadShow)}</select></label></div>
+      <p class="muted">${S.sort === 'garrison' ? 'Hero, Hero Gear, Chief Gear, Chief Charm and Pet Power, plus Tech Power. The game counts only Battle Tech, which we cannot see, so this is an estimate.' : 'Players with a battle report come first, because it shows the final bonuses. Reports and Bonus Overviews are on different scales, so each kind has its own ranking.'} The numbers narrow the list. They do not know heroes, timing or trust.</p></div>
+      ${all.length ? all.map(x => {
+        const { m } = x;
+        const group = S.sort === 'garrison' ? 'g' : x.source;
+        const known = S.sort === 'garrison' ? x.garrison !== null : x.source !== 'none';
+        const title = place[group] === undefined && group !== 'g' ? `<h3>${{ report: 'Compared by battle report', overview: 'Compared by Bonus Overview', none: 'Not comparable yet' }[group]}</h3>` : '';
+        place[group] = place[group] || 0;
+        if (known) place[group] = (place[group] || 0) + 1;
+        const r = m.rally || {};
+        const missing = [x.source === 'none' && 'bonuses', !m.troops && 'troops', !Object.keys(r.heroes || {}).length && 'lead heroes', m.shift === 'none' && 'battle time', x.garrison === null && 'powers'].filter(Boolean);
+        const now = roleIn(m.id);
+        return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${known ? `#${place[group]}` : '–'}</b> <b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}</span></span><span class="row">${x.best ? '<span class="pill ok">FC10 T11 in all three</span>' : ''}<span class="pill ${SOURCES[x.source][1]}">${SOURCES[x.source][0]}</span></span></div>
+          ${x.source === 'none' ? '' : `<div class="row nums"><span>Attack side <b>${pct(x.attack)}</b></span><span>Defense side <b>${pct(x.defense)}</b></span>${x.garrison === null ? '' : `<span>Garrison powers <b>${C.power(x.garrison)}</b></span>`}</div>`}
+          <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(C.spans(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
+          <div><b>Troops:</b> ${m.troops ? TROOPS.map(([k, n]) => `${n} ${C.troopText(m.troops[k]) || '–'}`).join(', ') : '–'}</div>
+          <div><b>Heroes:</b> ${esc(heroText(r)) || '–'}${r.other ? ` <span class="muted">“${esc(r.other)}”</span>` : ''}</div>
+          ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : '<div class="muted">Not verified by a representative yet.</div>'}
+          <div class="fields"><label class="f">Trust, private<select data-trust="${m.id}">${options(TRUST, (m.trust || {}).level)}</select></label><label class="f">Private note<input data-trustnote="${m.id}" maxlength="200" value="${esc((m.trust || {}).note)}" autocomplete="off"></label><label class="f">${now ? esc(now) : 'Not in the plan'}${toGroup('lead', m)}</label></div></div>`;
+      }).join('') : '<div class="card"><p>Nobody has offered to lead yet. Members do this under Rally.</p></div>'}`;
+  }
+  function planJoiners(list) {
+    const slot = S.slotAt === '' ? null : +S.slotAt;
+    const rest = list.filter(m => m.a && m.a.answer === 'yes' && (slot === null || m.a.slots[slot] === '1') && (!S.hero || ((m.rally || {}).joiners || []).includes(S.hero)) && (S.joinShow === 'all' || !roleIn(m.id))).sort((a, b) => C.troopScore(b) - C.troopScore(a));
+    const few = S.setup === 'all' ? rest : rest.slice(0, 40);
+    return `<div class="card"><div class="fields"><label class="f">Available at<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), C.slotName(i)]), S.slotAt, 'Any time')}</select></label><label class="f">With this hero<select data-set="hero">${options(C.JOINER_HEROES.map(h => [h, C.HEROES[h]]), S.hero, 'Any hero')}</select></label><label class="f">Show<select data-set="joinShow">${options([['free', 'Not in a group yet'], ['all', 'Everyone']], S.joinShow)}</select></label></div>
+      <p class="muted">${rest.length} ${rest.length === 1 ? 'player' : 'players'}, strongest troops first: tier, then Fire Crystal level. Joiners fight with their own troops.</p></div>
+      <section class="team">${few.map(m => `<div class="join"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}${m.rally && m.rally.wants === 'lead' ? ' · offered to lead' : ''}</span><br><small class="muted">${m.troops ? TROOPS.map(([k]) => C.troopText(m.troops[k]) || '–').join(', ') : 'No troops entered'}${((m.rally || {}).joiners || []).length ? ` · ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}</small><br><small class="muted">${C.SHIFTS[m.shift]} ${strip(m.a.slots)}</small></span>${roleIn(m.id) ? `<span class="pill">${esc(roleIn(m.id))}</span>` : toGroup('joiner', m)}</div>`).join('') || '<p style="padding:14px">Nobody matches this.</p>'}</section>
+      ${rest.length > few.length ? `<div class="row">${btn('setup', `Show all ${rest.length}`, 'data-v="all"')}</div>` : ''}`;
+  }
+  function planGroups(list, byId) {
+    const { groups } = S.plan;
+    const who = id => (byId.get(id) ? `<b>${esc(byId.get(id).name)}</b> <span class="muted">${esc(byId.get(id).tag)}</span>` : '<b>Removed player</b>');
+    const times = (g, k, field, now) => `<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? 'Leads from' : 'Leads until'}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), C.clock(i)]), String(now))}</select>`;
+    return `${groups.map((g, i) => {
+      const c = C.checkGroup(g, groups, byId);
+      return `<div class="card"><div class="fields"><label class="f">Group<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">Troop ratio<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
+        <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(s => `<th class="n">${C.clock(s)}</th>`).join('')}</tr></thead><tbody><tr><td>Lead</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>Joiners</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
+        ${c.warn.length ? `<div class="note"><b>Please look at:</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${c.warn.length - 8} more</li>` : ''}</ul></div>` : ''}
+        ${c.garrison ? `<p class="muted">${c.garrison.known < c.garrison.of ? `Garrison: we know the powers of only ${c.garrison.known} of ${c.garrison.of} players here. Among those, the bonuses would come from` : 'If this group defends, the bonuses would probably come from'} <b>${esc(c.garrison.m.name)}</b>${c.garrison.isLead ? ', a lead of this group' : ', who is not a lead here'}. This uses Tech Power in place of Battle Tech Power.</p>` : ''}
+        <h3>Leads</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${times(i, k, 'from', l.from)}${times(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="Take ${esc((byId.get(l.id) || {}).name)} out">✕</button></div>`).join('') || '<p class="muted">Nobody yet. Choose under Leads.</p>'}
+        <h3>Joiners (${g.joiners.length})</h3>${g.joiners.map((j, k) => { const m = byId.get(j.id); const own = (((m || {}).rally || {}).joiners || []); return `<div class="lead"><span>${who(j.id)}<br><small class="muted">${m && m.troops ? TROOPS.map(([t]) => C.troopText(m.troops[t]) || '–').join(', ') : ''} ${m && m.a && m.a.answer === 'yes' ? strip(m.a.slots) : '· no battle time'}</small></span><select data-g="${i}" data-joiner="${k}" data-f="hero" aria-label="Priority joiner's first hero">${options([...own.map(h => [h, `${C.HEROES[h] || h} ✓`]), ...C.JOINER_HEROES.filter(h => !own.includes(h)).map(h => [h, C.HEROES[h]])], j.hero, 'No fixed hero')}</select><button type="button" class="btn x" data-act="inspector" data-v="${i}" data-id="${j.id}" aria-pressed="${g.inspector === j.id}">Inspector</button><button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${j.id}" data-kind="joiners" aria-label="Take ${esc((m || {}).name)} out">✕</button></div>`; }).join('') || '<p class="muted">Nobody yet. Choose under Joiners, or start from a suggestion.</p>'}
+        <div class="row">${btn('fill', 'Suggest joiners', `data-v="${i}"`)}${btn('dropGroup', S.setup === `drop${i}` ? 'Tap again to remove the group' : 'Remove the group', `data-v="${i}"`, 'link')}</div>
+        <label class="f">Note, such as pets and hero changes<input data-g="${i}" data-f="note" maxlength="300" value="${esc(g.note)}"></label></div>`;
+    }).join('')}
+      <div class="card"><div class="row">${btn('addGroup', 'Add a group')}${btn('copyPlan', S.copied === 'plan' ? 'Copied ✓' : 'Copy the plan as text')}</div><p class="muted">"Suggest joiners" adds the free players with the strongest troops until 14 are there in each half hour. It fills only this group and changes nobody else. The groups' names start from the December plan.</p></div>`;
+  }
+
   /* ---------- Settings ---------- */
   const settings = needStaff(() => {
     const s = S.data.settings;
@@ -595,12 +738,13 @@
       <div class="row">${btn('setDate', 'Save the date')}${s.date ? btn('setDate', 'Back to every 28 days', 'data-v="auto"', 'link') : ''}</div>
       <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> Close registration. Registered players can still sign in.</label>
       <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> Representatives may look at every alliance. They can still verify only their own.</label></div>
-      <div class="card"><h3>Representatives and admins</h3><p class="muted">To add one, open the player in the Roster and tap Change role. They have to register first.</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${m.role === 'admin' ? 'Admin' : `Represents ${esc(m.roleTag)}`}</span></div>`).join('')}</div>`;
+      <div class="card"><h3>Representatives, state planners and admins</h3><p class="muted">To add one, open the player in the Roster and tap Change role. They have to register first.</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : `Represents ${esc(m.roleTag)}`}</span></div>`).join('')}</div>`;
   });
 
   /* ---------- What the buttons do ---------- */
   const member = id => S.staff.members.find(m => m.id === id);
-  const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = { ...m, mine: true }; };
+  const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = { ...m, mine: S.staff.members[i].mine, trust: S.staff.members[i].trust }; };
+  const changed = () => { S.plan.dirty = true; draw(); };
   const acts = {
     door: v => { S.door = v; S.msg = null; draw(); },
     demo: v => work(async () => { enter(await ask('login', { id: v })); start(); }),
@@ -614,7 +758,7 @@
       if (leaving !== v) { S.shots = []; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = ''; }
       draw();
       window.scrollTo(0, 0);
-      if (['roster', 'insights', 'history', 'sheet', 'settings'].includes(v) && !S.staff) loadStaff();
+      if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff) loadStaff();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
     quick: v => { S.form.slots = v.split(''); S.form.answer = v.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -645,7 +789,31 @@
     },
     setup: v => { S.setup = v; draw(); },
     deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, 'Your record is deleted.'),
-    reload: () => loadStaff(),
+    reload: () => {
+      if (S.view === 'plan' && S.plan && S.plan.dirty) {
+        if (S.setup !== 'dropPlan') { S.setup = 'dropPlan'; S.msg = { text: 'Your plan has changes that are not saved. Tap Refresh again to drop them and load the newest plan.' }; draw(); return; }
+        S.plan.dirty = false;
+        S.setup = '';
+      }
+      loadStaff();
+    },
+    joiner: v => { const l = S.form.rally.joiners; if (l.includes(v)) l.splice(l.indexOf(v), 1); else l.push(v); S.touched = true; draw(); },
+    leadHero: v => { const h = S.form.rally.heroes; if (h[v]) delete h[v]; else h[v] = { stars: '', widget: '' }; S.touched = true; draw(); },
+    wants: v => { S.form.rally.wants = S.form.rally.wants === v ? '' : v; S.msg = null; draw(); },
+    saveRally: () => {
+      const { out, bad } = rallyBody();
+      if (bad) { S.msg = { text: `The value for ${bad} is not clear. Write it as the game does.` }; draw(); return; }
+      if (!out.wants && !out.joiners.length) { S.msg = { text: 'There is nothing to save yet.' }; draw(); return; }
+      work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, 'Saved. Thank you!');
+    },
+    planTab: v => { S.planTab = v; S.setup = ''; S.msg = null; draw(); },
+    savePlan: () => work(async () => { const out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups }); S.plan = { ...out.plan, dirty: false }; }, 'The plan is saved.'),
+    drop: (v, el) => { const g = S.plan.groups[+v]; g[el.dataset.kind] = g[el.dataset.kind].filter(x => x.id !== el.dataset.id); if (g.inspector === el.dataset.id && !g.joiners.some(j => j.id === g.inspector)) g.inspector = ''; changed(); },
+    inspector: (v, el) => { const g = S.plan.groups[+v]; g.inspector = g.inspector === el.dataset.id ? '' : el.dataset.id; changed(); },
+    fill: v => { const g = S.plan.groups[+v]; const ids = C.suggestJoiners(g, S.plan.groups, people().list); if (!ids.length) { S.msg = { text: 'There are no free players with troops and a battle time that would still fit in.' }; draw(); return; } ids.forEach(id => g.joiners.push({ id, hero: '' })); S.msg = { good: true, text: `${ids.length} joiners suggested for ${g.name}. Please look through them, then save.` }; changed(); },
+    addGroup: () => { S.plan.groups.push({ name: `Group ${S.plan.groups.length + 1}`, ratio: '', inspector: '', note: '', leads: [], joiners: [] }); changed(); },
+    dropGroup: v => { if (S.setup !== `drop${v}`) { S.setup = `drop${v}`; draw(); return; } S.setup = ''; S.plan.groups.splice(+v, 1); changed(); },
+    copyPlan: () => copy(C.planText(S.plan.groups, people().byId, shortDate(S.data.battle))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying.' }; draw(); }),
     person: (v, el) => { S.open = S.open === el.dataset.id ? '' : el.dataset.id; S.act = null; S.msg = null; draw(); },
     staffAct: (v, el) => { S.act = v ? { id: el.dataset.id, kind: v } : null; draw(); const t = document.querySelector('[data-note]'); if (t) t.focus(); },
     check: (v, el) => { const m = member(el.dataset.id); const note = v === 'fix' ? (S.act && S.act.note) || '' : ''; if (v === 'fix' && !note.trim()) { const t = document.querySelector('[data-note]'); if (t) t.focus(); return; } work(async () => { replace((await ask('verify', { id: m.id, result: v, note, stamp: stamp(m) })).member); S.act = null; }); },
@@ -680,6 +848,25 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
+    const d = el.dataset;
+    if (d.put && el.value !== '') {
+      const g = S.plan.groups[+el.value];
+      if (d.put === 'lead') { if (!g.leads.some(l => l.id === d.id)) { const used = g.leads.length ? Math.max(...g.leads.map(l => l.to)) : 0; g.leads.push({ id: d.id, from: used < 10 ? used : 0, to: 10 }); } } else if (!g.joiners.some(j => j.id === d.id)) g.joiners.push({ id: d.id, hero: '' });
+      changed();
+      return;
+    }
+    if (d.g !== undefined && d.f) {
+      const g = S.plan.groups[+d.g];
+      if (d.lead !== undefined) { const l = g.leads[+d.lead]; l[d.f] = +el.value; if (l.to <= l.from) l[d.f === 'from' ? 'to' : 'from'] = d.f === 'from' ? l.from + 1 : l.to - 1; } else if (d.joiner !== undefined) g.joiners[+d.joiner].hero = el.value; else g[d.f] = el.value;
+      changed();
+      return;
+    }
+    if (d.trust || d.trustnote) {
+      const m = member(d.trust || d.trustnote);
+      const next = { level: (m.trust || {}).level || '', note: (m.trust || {}).note || '', [d.trust ? 'level' : 'note']: el.value };
+      work(async () => { m.trust = (await ask('setTrust', { id: m.id, ...next })).trust; }, 'Saved. Only admins and state planners see it.');
+      return;
+    }
     if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); S.touched = true; draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.choices = null; draw(); } else if (el.dataset.flex) { S.words[`${S.date}|${el.dataset.flex}`] = el.value; draw(); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, 'Saved.'); }
   });
   /* Chart tooltips, by mouse, touch or keyboard */

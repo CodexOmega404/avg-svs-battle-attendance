@@ -6,9 +6,10 @@
  * Tabs it keeps:
  *   Members      one row per player, for reading
  *   Attendance   one row per player and battle, for reading and history
+ *   Rally Plan   who leads and joins which group, for reading
  *   Log          who verified, sent back, reset or removed what
- *   _data        hidden, the records the page uses. Please don't edit it by hand.
- * Changing a cell in Members or Attendance does not change what the page shows.
+ *   _data, _plan hidden, the records the page uses. Please don't edit them by hand.
+ * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows.
  */
 var DAY = 86400000;
 var BATTLE_DAY = Date.UTC(2027, 0, 2); // one SvS battle day; the next ones follow every 28 days
@@ -20,6 +21,7 @@ var MAX_MEMBERS = 3000;
 var SESSION_DAYS = 45;
 var TROOPS = ['inf', 'lan', 'mrk'];
 var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
+var STATS = ['Atk', 'Def', 'Let', 'Hea'];
 var GEAR = /^(uncommon-0-[01]|rare-0-[0-3]|epic-[01]-[0-3]|mythic-[0-2]-[0-3]|legendary-[0-6]-[0-3])$/;
 
 /* ---------- The Sheet's own menu ---------- */
@@ -60,7 +62,7 @@ function doPost(e) {
   var out;
   try {
     var text = e && e.postData ? e.postData.contents : '';
-    if (!text || text.length > 20000) throw problem_('bad', 'The request could not be read.');
+    if (!text || text.length > 60000) throw problem_('bad', 'The request could not be read.');
     var q = JSON.parse(text);
     var action = Object.prototype.hasOwnProperty.call(ACTIONS, q.action) ? ACTIONS[q.action] : null;
     if (!action) throw problem_('bad', 'Unknown request.');
@@ -96,11 +98,14 @@ var ACTIONS = {
   saveChief: { write: true, run: saveChief_ },
   saveTroops: { write: true, run: saveTroops_ },
   saveBattle: { write: true, run: saveBattle_ },
+  saveRally: { write: true, run: saveRally_ },
   changePin: { write: true, run: changePin_ },
   deleteMe: { write: true, run: deleteMe_ },
   list: { run: list_ },
   verify: { write: true, run: verify_ },
   resetPin: { write: true, run: resetPin_ },
+  setTrust: { write: true, run: setTrust_ },
+  savePlan: { write: true, run: savePlan_ },
   remove: { write: true, run: remove_ },
   setRole: { write: true, run: setRole_ },
   setSettings: { write: true, run: setSettings_ }
@@ -194,6 +199,35 @@ function saveTroops_(q) {
   store_(rec);
   return mine_(rec);
 }
+/* What helps to choose rally leads and joiners. Everything is optional. */
+function saveRally_(q) {
+  var rec = session_(q);
+  var r = q.rally || {};
+  var out = { wants: ['lead', 'join'].indexOf(r.wants) < 0 ? '' : r.wants, joiners: [], heroes: {}, stats: {}, powers: {}, report: {}, other: line_(r.other, 120), from: source_(r.from), at: new Date().toISOString() };
+  out.joiners = (Array.isArray(r.joiners) ? r.joiners : []).slice(0, 40).map(hero_);
+  Object.keys(r.heroes || {}).slice(0, 40).forEach(function (h) {
+    var v = r.heroes[h] || {};
+    out.heroes[hero_(h)] = { stars: filled_(v.stars) ? whole_(v.stars, 0, 5, 'Hero stars') : null, widget: filled_(v.widget) ? whole_(v.widget, 0, 10, 'Widget level') : null };
+  });
+  ['all', 'inf', 'lan', 'mrk'].forEach(function (t) {
+    STATS.forEach(function (s) {
+      var k = t + s;
+      if (r.stats && filled_(r.stats[k])) out.stats[k] = number_(r.stats[k], 0, 20000, 'A bonus');
+      if (t !== 'all' && r.report && filled_(r.report[k])) out.report[k] = number_(r.report[k], 0, 20000, 'A bonus');
+    });
+  });
+  ['hero', 'gear', 'pet', 'tech'].forEach(function (k) { if (r.powers && filled_(r.powers[k])) out.powers[k] = number_(r.powers[k], 0, 20000, 'A power'); });
+  if (r.stats && filled_(r.stats.deploy)) out.stats.deploy = whole_(r.stats.deploy, 1, 5000000, 'Deployment Capacity');
+  rec.m.rally = out;
+  rec.m.check = null;
+  store_(rec);
+  return mine_(rec);
+}
+function hero_(v) {
+  if (!/^[a-z]{2,20}$/.test(String(v))) throw problem_('bad', 'A hero is not valid.');
+  return String(v);
+}
+function line_(v, max) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
 function saveBattle_(q) {
   var rec = session_(q);
   var date = battleDate_();
@@ -232,7 +266,7 @@ function deleteMe_(q) {
 /* ---------- Representatives and admins ---------- */
 function staff_(q) {
   var rec = session_(q);
-  if (rec.m.role !== 'admin' && rec.m.role !== 'rep') throw problem_('denied', 'Only alliance representatives and admins can do this.');
+  if (['admin', 'planner', 'rep'].indexOf(rec.m.role) < 0) throw problem_('denied', 'Only alliance representatives and admins can do this.');
   return rec;
 }
 function admin_(q) {
@@ -251,17 +285,90 @@ function target_(staff, id) {
 }
 function list_(q) {
   var staff = staff_(q);
-  var everyone = settings_().seeAll;
+  var plans = staff.m.role !== 'rep';
+  var everyone = plans || settings_().seeAll;
   var members = all_().filter(function (r) { return everyone || reaches_(staff, r.m); }).map(function (r) {
     var m = open_(r);
     m.mine = !!reaches_(staff, r.m);
+    if (plans) m.trust = r.s.trust || null; // never shown to the member or to an alliance representative
     return m;
   });
   var ids = {};
   members.forEach(function (m) { ids[m.id] = true; });
   var rows = attendance_().filter(function (a) { return ids[a.id]; });
-  return { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
+  var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
+  if (plans) out.plan = plan_(out.battle);
+  return out;
 }
+
+/* ---------- Rally plan: admins and state planners ---------- */
+function planner_(q) {
+  var rec = session_(q);
+  if (rec.m.role !== 'admin' && rec.m.role !== 'planner') throw problem_('denied', 'Only admins and state planners can do this.');
+  return rec;
+}
+function setTrust_(q) {
+  planner_(q);
+  var rec = find_(accountId_(q.id));
+  if (!rec) throw problem_('gone', 'This member is not registered any more.');
+  var level = ['yes', 'unsure', 'no'].indexOf(q.level) < 0 ? '' : q.level;
+  var note = line_(q.note, 200);
+  rec.s.trust = level || note ? { level: level, note: note } : null;
+  storeData_(rec);
+  return { trust: rec.s.trust };
+}
+function plan_(date) {
+  var sheet = sheet_('_plan');
+  var at = rowOf_(sheet, date);
+  if (!at) return { date: date, rev: 0, groups: null, by: '', at: '' };
+  var r = sheet.getRange(at, 1, 1, 5).getValues()[0];
+  return { date: date, rev: Number(r[1]), groups: JSON.parse(r[2]), by: String(r[3]), at: String(r[4]) };
+}
+function savePlan_(q) {
+  var staff = planner_(q);
+  var date = battleDate_();
+  if (q.date !== date) throw problem_('date', 'The battle date has changed to ' + date + '. Please reload the page.');
+  var old = plan_(date);
+  /* Two planners at once: the second one must not wipe out the first one's work */
+  if (Number(q.rev) !== old.rev) throw problem_('changed', (old.by || 'Someone') + ' saved the plan in the meantime. Copy your changes, then tap Refresh to see the newest plan.');
+  if (!Array.isArray(q.groups) || q.groups.length > 20) throw problem_('bad', 'The plan could not be read.');
+  var slot = function (v, d) { return filled_(v) ? whole_(v, 0, SLOTS, 'A time') : d; };
+  var groups = q.groups.map(function (g) {
+    return {
+      name: line_(g.name, 40) || 'Group', ratio: line_(g.ratio, 40), inspector: filled_(g.inspector) ? accountId_(g.inspector) : '', note: line_(g.note, 300),
+      leads: (g.leads || []).slice(0, 10).map(function (l) { return { id: accountId_(l.id), from: slot(l.from, 0), to: slot(l.to, SLOTS) }; }),
+      joiners: (g.joiners || []).slice(0, 60).map(function (j) { return { id: accountId_(j.id), hero: j.hero ? hero_(j.hero) : '' }; })
+    };
+  });
+  var text = JSON.stringify(groups);
+  if (text.length > 48000) throw problem_('bad', 'The plan is too long for one cell of the Sheet.');
+  var now = new Date().toISOString();
+  put_(sheet_('_plan'), [date, old.rev + 1, text, cell_(staff.m.name), now]);
+  showPlan_(date, groups);
+  log_(staff.m.name, 'saved the rally plan for ' + date, { id: '', tag: '', name: '' });
+  return { plan: plan_(date) };
+}
+/* The readable copy, only for the battle being planned */
+function showPlan_(date, groups) {
+  var names = {};
+  all_().forEach(function (r) { names[r.m.id] = r.m; });
+  var rows = [];
+  var add = function (g, what, id, from, to, hero) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(g.name), what, id, cell_(m.tag), cell_(m.name), clock_(from), clock_(to), hero, cell_(g.ratio)]); };
+  groups.forEach(function (g) {
+    g.leads.forEach(function (l) { add(g, 'Rally lead', l.id, l.from, l.to, ''); });
+    g.joiners.forEach(function (j) { add(g, j.id === g.inspector ? 'Joiner, inspector' : 'Joiner', j.id, 0, SLOTS, j.hero); });
+  });
+  var sheet = sheet_('Rally Plan');
+  var width = HEADS['Rally Plan'].length;
+  var n = sheet.getLastRow() - 1;
+  if (n > 0) sheet.getRange(2, 1, n, width).clearContent();
+  if (!rows.length) return;
+  if (rows.length + 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), rows.length);
+  var range = sheet.getRange(2, 1, rows.length, width);
+  range.setNumberFormat('@');
+  range.setValues(rows);
+}
+function clock_(i) { var h = 12 + Math.floor(i / 2); return h + ':' + (i % 2 ? '30' : '00'); }
 function verify_(q) {
   var staff = staff_(q);
   var rec = target_(staff, q.id);
@@ -277,7 +384,7 @@ function verify_(q) {
   return { member: open_(rec) };
 }
 function stamp_(m) {
-  return [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : ''].join('|');
+  return [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
 }
 function resetPin_(q) {
   var staff = staff_(q);
@@ -306,11 +413,11 @@ function setRole_(q) {
   var staff = admin_(q);
   var rec = target_(staff, q.id);
   if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot change your own role.');
-  if (['', 'rep', 'admin'].indexOf(q.role) < 0) throw problem_('bad', 'Unknown role.');
+  if (['', 'rep', 'planner', 'admin'].indexOf(q.role) < 0) throw problem_('bad', 'Unknown role.');
   rec.m.role = q.role;
   rec.m.roleTag = q.role === 'rep' ? tag_(q.roleTag || rec.m.tag) : '';
   store_(rec);
-  log_(staff.m.name, q.role ? 'made ' + (q.role === 'rep' ? 'representative of ' + rec.m.roleTag : 'admin') : 'took the role from', rec.m);
+  log_(staff.m.name, q.role ? 'made ' + (q.role === 'rep' ? 'representative of ' + rec.m.roleTag : q.role === 'planner' ? 'state planner' : 'admin') : 'took the role from', rec.m);
   return { member: open_(rec) };
 }
 function setSettings_(q) {
@@ -440,6 +547,8 @@ var HEADS = {
   _data: ['Account ID', 'Member', 'Sign-in'],
   Members: ['Account ID', 'Alliance', 'Rank', 'Chief name', 'City power (M)', 'Furnace', 'Infantry', 'Lancer', 'Marksman', 'Coat', 'Pants', 'Helm', 'Watch', 'Ring', 'Cane', 'Coat charms', 'Pants charms', 'Helm charms', 'Watch charms', 'Ring charms', 'Cane charms', 'Check', 'Checked by', 'Role', 'Registered'],
   Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
+  'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
+  _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
   Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
 };
 var book = null;
@@ -455,7 +564,7 @@ function book_() {
       s.getRange(1, 1, s.getMaxRows(), HEADS[name].length).setNumberFormat('@');
       s.getRange(1, 1, 1, HEADS[name].length).setValues([HEADS[name]]).setFontWeight('bold');
       s.setFrozenRows(1);
-      if (name === '_data') s.hideSheet();
+      if (name.charAt(0) === '_') s.hideSheet();
     });
   }
   return book;
@@ -501,7 +610,7 @@ function store_(rec) {
   TROOPS.forEach(function (k) { row.push(t[k] ? (t[k].fc ? 'FC' + t[k].fc + ' ' : '') + 'T' + t[k].t : ''); });
   PIECES.forEach(function (p) { row.push(gearText_(c.gear[p])); });
   PIECES.forEach(function (p) { row.push((c.charms[p] || []).map(function (n) { return n === null ? '?' : n; }).join(' / ')); });
-  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : '', m.at);
+  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : '', m.at);
   put_(sheet_('Members'), row);
 }
 function gearText_(g) {

@@ -47,6 +47,29 @@ const h = C.history(members, rows);
 assert.deepStrictEqual(h.battles.map(b => b.coming), [1, 4]);
 assert.strictEqual(h.people[0].full, 2);
 
+/* Rally leads: each kind of source has its own order, and a report comes first */
+const same = (types, v) => Object.fromEntries(types.flatMap(t => C.STATS.map(s => [t + s, v])));
+const T3 = ['inf', 'lan', 'mrk'];
+const with_ = (id, rally) => ({ ...person(id, `P${id}`, 'AAA', 500, 10, 11), rally: { wants: 'lead', joiners: [], ...rally }, a: { ...yes('1111111111') } });
+const cand = [with_('11', { stats: same(['all', ...T3], 9000) }), with_('12', { report: same(T3, 2000), powers: { hero: 60, gear: 20, pet: 20, tech: 30 } }), with_('13', { report: { ...same(T3, 2500), infAtk: undefined } }), with_('14', { report: same(T3, 2100) })];
+assert.deepStrictEqual(C.leads(cand, 'attack').map(l => [l.m.id, l.source, l.attack]), [['14', 'report', 2100], ['12', 'report', 2000], ['11', 'overview', 18000], ['13', 'none', null]]);
+assert.deepStrictEqual(C.leads(cand, 'garrison').map(l => l.garrison), [130, null, null, null]);
+const byId = new Map([...cand, ...x.list].map(m => [m.id, m]));
+const g = { name: 'G1', ratio: '60/40/0', inspector: '1', note: '', leads: [{ id: '12', from: 0, to: 4 }, { id: '4', from: 4, to: 9 }], joiners: [{ id: '1', hero: 'norah' }] };
+const g2 = { name: 'G2', leads: [{ id: '12', from: 3, to: 6 }], joiners: [{ id: '1', hero: '' }] };
+const c = C.checkGroup(g, [g, g2], byId);
+assert.deepStrictEqual(c.slots.map(s => s.joiners), Array(10).fill(1));
+['No lead at 16:30-17:00.', '007 leads at 14:00-14:30 but did not choose that time.', '=Ember is also a joiner in G2.', 'P12 also leads G2 at 13:30-14:00.', '1 of 4 priority joiners have a hero.', '=Ember has not said they have Norah with the first skill at level 5.'].forEach(w => assert(c.warn.includes(w), `${w} is missing in ${c.warn}`));
+assert.strictEqual(c.garrison.m.id, '12');
+assert.deepStrictEqual([C.assignment([g], '12'), C.assignment([g], '1'), C.assignment([g], '2')], ['RALLY LEAD', 'G1', '']);
+assert(C.planText([g], byId, 'x').includes('- Leads: P12 12:00-14:00 > 007 14:00-16:30'));
+/* Suggestions stop at 14 per half hour, take the best troops first, and leave out anyone in another group */
+const many = Array.from({ length: 30 }, (_, i) => ({ ...person(`5${i}`, `N${i}`, 'AAA', 500 + i, 9, i < 20 ? 11 : 10), a: yes(i % 2 ? '1111110000' : '1111111111') }));
+const empty = { name: 'E', leads: [], joiners: [] };
+const ids = C.suggestJoiners(empty, [empty, { leads: [], joiners: [{ id: '519' }] }], many);
+assert.strictEqual(ids.length, 14);
+assert(!ids.includes('519') && ids[0] === '518');
+
 const out = C.stateRows(x.list, { full: 'Full Battle', 4: 'Middle/Second Half' });
 assert.deepStrictEqual(out.AAA.map(r => r.cells), [['=Ember', 'Full Battle', 'FC10 T11', 'FC9 T10', ''], ['Rook', 'First Half', 'FC10 T10', 'FC9 T10', '']]);
 assert.deepStrictEqual(out.BBB.map(r => r.cells[1]), ['Middle/Second Half', 'Second Half', 'Unsure']);

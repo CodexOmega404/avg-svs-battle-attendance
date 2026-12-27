@@ -8,7 +8,7 @@ const test = (name, run) => { run(create()); n += 1; console.log(`ok  ${name}`);
 const PIN = '481516';
 const join = (b, id, tag = 'AVG', more = {}) => b.call({ action: 'register', id, tag, rank: 'R3', name: `Player ${id}`, pin: PIN, ...more });
 const code = (r, c) => assert.strictEqual(r.code, c, JSON.stringify(r).slice(0, 200));
-const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : ''].join('|');
+const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
 
 test('register, sign in, and only the right PIN works', b => {
   const r = join(b, '100000001');
@@ -148,5 +148,43 @@ test('closed registration, a moved battle, and broken requests', b => {
   code(b.call({ action: 'constructor' }), 'bad');
   assert.strictEqual(JSON.parse(b.box.doPost({}).text).ok, false);
   assert.strictEqual(JSON.parse(b.box.doPost({ postData: { contents: '{' } }).text).code, 'error');
+});
+test('rally details are checked, and the plan and the private notes stay with the planners', b => {
+  const boss = join(b, '100000001');
+  const m = join(b, '100000002');
+  const rep = join(b, '100000003');
+  const planner = join(b, '100000004', 'BLS');
+  b.admin('100000001');
+  b.call({ action: 'setRole', token: boss.token, id: '100000003', role: 'rep', roleTag: 'AVG' });
+  assert(b.call({ action: 'setRole', token: boss.token, id: '100000004', role: 'planner' }).ok);
+  const rally = { wants: 'lead', joiners: ['norah'], heroes: { edith: { stars: 5, widget: 10 } }, stats: { allAtk: 411.52, deploy: 138600 }, report: { infAtk: 2449.5, allAtk: 5 }, powers: { hero: 60.9 }, other: '=x', from: 'auto' };
+  const r = b.call({ action: 'saveRally', token: m.token, rally }).me.rally;
+  assert.deepStrictEqual([r.stats, r.report, r.powers, r.heroes.edith.stars], [{ allAtk: 411.52, deploy: 138600 }, { infAtk: 2449.5 }, { hero: 60.9 }, 5]);
+  code(b.call({ action: 'saveRally', token: m.token, rally: { joiners: ['<b>'] } }), 'bad');
+  code(b.call({ action: 'saveRally', token: m.token, rally: { stats: { allAtk: 'x' } } }), 'bad');
+  /* Private notes */
+  code(b.call({ action: 'setTrust', token: rep.token, id: '100000002', level: 'no', note: 'n' }), 'denied');
+  assert(b.call({ action: 'setTrust', token: planner.token, id: '100000002', level: 'no', note: 'private words' }).ok);
+  assert(!JSON.stringify(b.call({ action: 'me', token: m.token })).includes('private words'));
+  assert(!JSON.stringify(b.call({ action: 'list', token: rep.token })).includes('private words'));
+  assert(JSON.stringify(b.call({ action: 'list', token: planner.token })).includes('private words'));
+  assert(!JSON.stringify(b.sheets.Members.rows).includes('private words'));
+  /* A planner sees everyone and changes nobody */
+  assert.strictEqual(b.call({ action: 'list', token: planner.token }).members.length, 4);
+  for (const q of [{ action: 'resetPin' }, { action: 'remove' }, { action: 'verify', result: 'clear', stamp: '' }]) code(b.call({ ...q, token: planner.token, id: '100000002' }), 'denied');
+  for (const q of [{ action: 'setRole', id: '100000004', role: 'admin' }, { action: 'setSettings', closed: true }]) code(b.call({ ...q, token: planner.token }), 'denied');
+  /* The plan */
+  const groups = [{ name: '=DAZ', ratio: '60/40/0', inspector: '100000002', leads: [{ id: '100000001', from: 0, to: 4 }], joiners: [{ id: '100000002', hero: 'norah' }] }];
+  const q = { action: 'savePlan', date: boss.battle, groups };
+  code(b.call({ ...q, token: rep.token, rev: 0 }), 'denied');
+  assert.strictEqual(b.call({ ...q, token: planner.token, rev: 0 }).plan.rev, 1);
+  code(b.call({ ...q, token: boss.token, rev: 0 }), 'changed');
+  assert.strictEqual(b.call({ ...q, token: boss.token, rev: 1 }).plan.rev, 2);
+  assert.deepStrictEqual(b.call({ action: 'list', token: planner.token }).plan.groups[0].leads, [{ id: '100000001', from: 0, to: 4 }]);
+  assert.strictEqual(b.call({ action: 'list', token: rep.token }).plan, undefined);
+  assert.deepStrictEqual(b.sheets['Rally Plan'].rows[1].slice(1, 9), ['=DAZ', 'Rally lead', '100000001', 'AVG', 'Player 100000001', '12:00', '14:00', '']);
+  assert.strictEqual(b.sheets['Rally Plan'].rows.length, 3);
+  b.call({ ...q, groups: [], token: boss.token, rev: 2 });
+  assert.strictEqual(b.sheets['Rally Plan'].rows.length, 1);
 });
 console.log(`${n} checks passed`);

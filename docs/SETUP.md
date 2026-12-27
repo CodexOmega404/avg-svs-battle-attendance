@@ -20,7 +20,7 @@ Open [sheets.new](https://sheets.new) in the Google account that should own the 
 2. Google asks for permission, because this code will write to your Sheet. It also warns that the app isn't verified. That is normal for a script you added yourself: **Advanced > Go to … (unsafe) > Allow**.
 3. If nothing happens after that, choose **1. Set up** again. "Ready" means it worked.
 
-The tabs `Members`, `Attendance` and `Log` are for reading. The page keeps its own records in the hidden tab `_data`, so changing a cell by hand changes nothing on the page.
+The tabs `Members`, `Attendance`, `Rally Plan` and `Log` are for reading. The page keeps its own records in the hidden tabs `_data` and `_plan`, so changing a cell by hand changes nothing on the page.
 
 ## 4. Put it online
 
@@ -47,11 +47,13 @@ This file is public, and so is the address. The Sheet's own link must never go i
 2. In the Sheet: **SvS Tracker > 2. Make someone an admin**, and enter your Account ID.
 3. Reload the page. Roster, Insights, History, State Sheet and Settings appear.
 
-## 7. Choose the alliance representatives
+## 7. Choose the representatives and state planners
 
 They register first. Then open them in the **Roster**, tap **Change role**, and ask them in the game whether they really registered. The tracker can't prove who typed an Account ID.
 
 A representative sees and verifies only the alliance you give them. In **Settings** you can let all representatives look at every alliance.
+
+A **state planner** sees every alliance and the Rally Plan, but can't verify, remove or reset anyone. Private notes about trust are visible only to planners and admins.
 
 ## Later
 

@@ -5,7 +5,7 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 | Screen | What is read |
 |---|---|
 | Chief Profile | Account ID, name, tag, city power, Furnace level, and the level of each Mythic gear piece |
-| A tapped gear piece, window at the left or right | The piece, its level, its three charm levels. Below a window that stands high also city power and Furnace level |
+| A tapped gear piece, window at the left or right | The piece, its level, its three charm levels. Below a window that stands high also city power and Furnace level, but not on a picture with bars at its sides |
 | Bonus Overview | Tech, Chief Gear, Hero and Pet Power, Deployment Capacity, and the 16 Attack, Defense, Lethality and Health totals |
 | Battle report, Stat Bonuses | The 12 bonuses on the player's own side, the left one |
 | Troops Preview, All tab (avatar, then Troops) | Every troop in the list: type, tier from its name, FC level, and how many |
@@ -13,7 +13,9 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 
 The Bonus Overview and battle reports belong to the old Rally page, which is switched off.
 
-How: `screens.js` finds the parts of a screen by color and place. Words are read by [Tesseract](https://github.com/naptha/tesseract.js) (`vendor/tesseract`), power and Furnace numbers by the shapes of the game's own digits (`poll-reader.js`, `data/poll-digits.json`). Gear and charm levels are compared with the percentages on the same screen, and charm levels that don't add up to the total are dropped. Where two readings of a charm differ, the total decides, if only one choice fits it. Without a readable total, a charm level counts when the text reader and the digit shapes agree.
+How: `screens.js` finds the parts of a screen by color and place. Words are read by [Tesseract](https://github.com/naptha/tesseract.js) (`vendor/tesseract`), power and Furnace numbers by the shapes of the game's own digits (`poll-reader.js`, `data/poll-digits.json`). Gear and charm levels are compared with the percentages on the same screen, and charm levels that don't add up to the total are dropped. Where two readings of a charm differ, the total decides, if only one choice fits it. Without a readable total, a charm level counts when the text reader and the digit shapes agree. The thin 1 of levels 10 to 18 can get lost, so when nothing fits, 2 may also stand for 12, again only if one choice fits the total.
+
+The window of a Legendary piece has a third row, Troops Deployment Capacity. It moves the rows above it up, and is also a row of the Bonus Overview, so the headings Gear Stats and Charm Stats are looked for first. The distance between the two headings gives the size, also where the picture has bars at its sides, as on a tablet.
 
 A dropped digit still looks like a good number (41.52% instead of 411.52%). So numbers from the Bonus Overview and reports count only when two readings agree and the digits, counted by their shapes, fit.
 
@@ -26,7 +28,7 @@ A copied screenshot can be pasted with the Paste button or Ctrl+V. Where the bro
 ## Limits
 
 - **English game only.**
-- Built and tested with one player's screenshots, whole and also made smaller and compressed. Other phones are untested.
+- Built and tested with one player's screenshots, whole and also made smaller and compressed, and with Legendary windows of the lower tiers from one tablet. Other devices and the higher Legendary tiers are untested with real pictures.
 - Gear that isn't Mythic is not read from the Chief Profile. The tapped piece gives it.
 - In the camps, the tier of troops below T10 is not read. In Troops Preview it comes from the English name: Rookie, Trained, Senior, Veteran, Hardy, Heroic, Brave, Elite, Supreme, Apex (T1 to T10, from player guides), Helios (T11), Exalted (T12). Only Helios and Apex were seen in a real screenshot.
 - A troop in the list without a Fire Crystal badge counts as "No FC". That is untested with a real screenshot.

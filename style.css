@@ -191,7 +191,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .rbar > span { flex: 1 1 300px; }
 #rsay { font-size: .84rem; font-weight: 700; color: #115E56; }
 #rsay.bad { color: var(--red); }
-.grid { scroll-padding: 78px 0 0 192px; overflow: auto; max-height: max(420px, 82vh); border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; container-type: inline-size; overscroll-behavior: contain; --nm: 190px; }
+.grid { scroll-padding: 78px 0 0 192px; overflow: auto; max-height: max(420px, 82vh); border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; container-type: inline-size; overscroll-behavior-x: contain; --nm: 190px; } /* sideways only: up and down goes on to the page when the table's end is reached */
 .grid table { border-collapse: separate; border-spacing: 0; font-size: .82rem; }
 .grid th, .grid td { padding: 3px 8px; height: 40px; border-bottom: 1px solid var(--border); border-inline-end: 1px solid #EEE7DA; vertical-align: middle; }
 .grid thead th, .grid thead td { position: sticky; z-index: 2; background: #F1EADC; }
@@ -245,8 +245,13 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .hint button { width: 28px; height: 28px; padding: 0; border-radius: 7px; border: 1px solid var(--border-strong); background: #fff; font-weight: 800; }
 .hint .yes { background: var(--teal); border-color: var(--teal); color: #fff; }
 .why { display: block; margin-top: 2px; max-width: 290px; white-space: normal; color: var(--muted); font-size: .72rem; line-height: 1.3; }
-/* The level as on the Chief Profile, with the stars side by side, so that all fits a low row */
-.gears .gi { display: inline-block; width: 38px; height: 38px; margin-inline-end: 2px; border-radius: 7px; vertical-align: middle; }
+/* The level as on the Chief Profile, with the stars side by side, so that all fits a low row. The three charm levels stand beside it and are as high as the picture. */
+.kit { display: inline-flex; gap: 3px; align-items: center; margin-inline-end: 7px; vertical-align: middle; }
+.kit:last-child { margin-inline-end: 0; }
+.gears .gi { width: 38px; height: 38px; border-radius: 7px; }
+.charms { width: 15px; font-size: 11.5px; line-height: 12.6px; font-variant-numeric: tabular-nums; }
+.charms b, .charms i { display: block; font-weight: 700; font-style: normal; }
+.charms i { font-weight: 500; color: var(--muted); }
 .gears .gi b { top: 2px; }
 .gears .gi i { bottom: 1px; left: 2px; flex-direction: row; }
 .grid .miss { display: block; max-width: 210px; white-space: normal; color: var(--gold); font-size: .72rem; line-height: 1.3; }

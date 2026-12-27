@@ -64,7 +64,7 @@
       const miss = x.missing(m);
       const free = m.a && m.a.answer === 'yes';
       return `<tr data-id="${m.id}" class="${G.picked.has(m.id) ? 'on' : ''}" ${G.picked.has(m.id) ? 'aria-selected="true"' : ''}>
-        <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="${T`Select ${esc(m.name)}`}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b><bdi>${esc(m.name)}</bdi></b><small>${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? T`Not registered` : esc(m.rank)}${m.role === 'admin' ? ` · ${T`Admin`}` : m.role === 'rep' ? ` · ${T`Representative`}` : m.role === 'planner' ? ` · ${T`State planner`}` : ''}</small></button></span></th>
+        <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="${T`Select ${esc(m.name)}`}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b><bdi>${esc(m.name)}</bdi></b><small>${m.own === undefined ? '' : `<i class="by-hand" role="img" ${['title', 'aria-label'].map(a => `${a}="${T`Corrected by an admin. Registered as ${esc(C.apart(m.own))}`}"`).join(' ')}></i>`}${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? T`Not registered` : esc(m.rank)}${m.role === 'admin' ? ` · ${T`Admin`}` : m.role === 'rep' ? ` · ${T`Representative`}` : m.role === 'planner' ? ` · ${T`State planner`}` : ''}</small></button></span></th>
         <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${x.sheetWord(avail(m), x.byHand(m) ? ` <i title="${T`Chosen by an admin`}">✎</i>` : '')}</span></td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
         <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td class="mid" data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
         <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check"><button type="button" class="look" data-act="person" data-id="${m.id}" aria-haspopup="dialog">${x.checkPill(m)}<span class="sr"> ${T`Open ${esc(m.name)}.`}</span>${S.notes[m.id] ? `<small class="miss">✎ ${T`Your note is not sent yet`}</small>` : ''}${miss ? `<small class="miss">${T`Missing: ${miss}`}</small>` : ''}</button></td></tr>`;
@@ -75,7 +75,7 @@
     /* ---------- Sorting and filters ---------- */
     const order = ['full', 'first', 'flex', 'second', 'unsure', 'no', 'none'];
     const by = {
-      name: (a, b) => a.name.localeCompare(b.name), av: (a, b) => order.indexOf(a.shift) - order.indexOf(b.shift),
+      name: C.byName, av: (a, b) => order.indexOf(a.shift) - order.indexOf(b.shift),
       ...Object.fromEntries(TROOPS.map(([k]) => [k, (a, b) => level(C.mainTroop(b, k)) - level(C.mainTroop(a, k))])),
       asg: (a, b) => (C.isEmpty(cell(a.id)) - C.isEmpty(cell(b.id))) || inOrder(cell(a.id)).localeCompare(inOrder(cell(b.id))),
       power: () => 0, fc: (a, b) => ((b.chief && b.chief.fc) || 0) - ((a.chief && a.chief.fc) || 0),
@@ -202,7 +202,7 @@
     const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(C.mainTroop(m, k))) : ''])) });
     /* G.form is the form under "Add players", G.card the one of an added player who is open in the pop-up. Both can be there at once. */
     const field = (f, k, label, more) => `<label class="f">${label}<input data-rg="${k}" value="${esc(f[k])}" autocomplete="off" ${more}></label>`;
-    const boxes = f => `<div class="fields">${field(f, 'name', T`Chief Name`, 'maxlength="60"')}${field(f, 'tag', T`Alliance tag`, 'data-caps maxlength="3"')}<label class="f">${T`Availability`}<select data-rg="av">${options((f.av === 'keep' ? [...ANSWERS, ['keep', K`As it is now`]] : ANSWERS).map(([v, t]) => [v, T(t)]), f.av)}</select></label>${TROOPS.map(([k, t]) => field(f, k, T(t), 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
+    const boxes = f => `<div class="fields">${field(f, 'name', T`Chief Name`, 'dir="auto" maxlength="60"')}${field(f, 'tag', T`Alliance tag`, 'data-caps maxlength="3"')}<label class="f">${T`Availability`}<select data-rg="av">${options((f.av === 'keep' ? [...ANSWERS, ['keep', K`As it is now`]] : ANSWERS).map(([v, t]) => [v, T(t)]), f.av)}</select></label>${TROOPS.map(([k, t]) => field(f, k, T(t), 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
     const note = text => (text ? `<div class="note bad" role="alert">${esc(text)}</div>` : '');
     /* What a form or a pasted row becomes. Throws a sentence for the admin. */
     function player(f, m) {
@@ -215,7 +215,8 @@
       const when = f.av === 'keep' ? { answer: m.a.answer, slots: m.a.slots, word: '' } : { ...C.timesFrom(WORD[f.av]), word: m && !f.av ? m.word : '' };
       return { ...(m ? { id: m.id } : {}), name, tag: tagOk, ...when, troops };
     }
-    const twin = p => S.staff.members.find(m => C.sameName(m, p));
+    /* By the name in the Roster or by the registered one: the state's sheet can have either */
+    const twin = p => S.staff.members.find(m => C.sameName(m, p) || C.sameName({ tag: m.tag, name: C.ownName(m) }, p));
     function pasted() {
       const got = C.rowsFrom(G.add.text, G.add.tag);
       const seen = [];
@@ -280,12 +281,12 @@
     }
     /* A row added by hand, opened */
     function card(m) {
-      if (!plans()) return `<div class="detail"><p class="muted">${T`Added by hand by ${esc(m.by)}. Not registered.`}</p></div>`;
+      if (!plans()) return `<div class="detail"><p class="muted">${T`Added by hand by ${`<bdi>${esc(m.by)}</bdi>`}. Not registered.`}</p></div>`;
       if (!G.card || G.card.id !== m.id) { G.card = guestForm(m); G.oops = ''; }
-      const real = S.staff.members.filter(y => !y.manual).sort((a, b) => (b.tag.toUpperCase() === m.tag.toUpperCase()) - (a.tag.toUpperCase() === m.tag.toUpperCase()) || a.tag.localeCompare(b.tag) || a.name.localeCompare(b.name));
-      return `<div class="detail"><p class="muted">${T`Added by hand by ${esc(m.by)}, ${esc(x.shortDate(m.at.slice(0, 10)))}. This player has not registered.`}${m.word ? ` ${T`Availability in the sheet: “${esc(m.word)}”.`}` : ''}</p>${boxes(G.card)}${note(G.oops)}
-        <div class="row">${btn('rSave', T`Save`, `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`, 'main')}${G.sure === m.id ? btn('rDrop', T`Yes, remove ${esc(m.name)}`, `data-id="${m.id}"`, 'danger') : btn('rSure', T`Remove`, `data-id="${m.id}"`, 'danger')}</div>
-        <div class="fields"><label class="f">${T`Registered under another name? This is`}<select data-rjoin>${options(real.map(y => [y.id, `[${y.tag}] ${y.name}`]), '', T`Choose a player`)}</select></label></div><p class="muted">${T`Their own details count then. The Assignment moves over if theirs is still empty, and this row goes away.`}</p><div class="row">${btn('rJoin', T`Join them`, `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`)}</div></div>`;
+      const real = S.staff.members.filter(y => !y.manual).sort((a, b) => (b.tag.toUpperCase() === m.tag.toUpperCase()) - (a.tag.toUpperCase() === m.tag.toUpperCase()) || a.tag.localeCompare(b.tag) || C.byName(a, b));
+      return `<div class="detail"><p class="muted">${T`Added by hand by ${`<bdi>${esc(m.by)}</bdi>`}, ${esc(x.shortDate(m.at.slice(0, 10)))}. This player has not registered.`}${m.word ? ` ${T`Availability in the sheet: “${esc(m.word)}”.`}` : ''}</p>${boxes(G.card)}${note(G.oops)}
+        <div class="row">${btn('rSave', T`Save`, `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`, 'main')}${G.sure === m.id ? btn('rDrop', T`Yes, remove ${`<bdi>${esc(m.name)}</bdi>`}`, `data-id="${m.id}"`, 'danger') : btn('rSure', T`Remove`, `data-id="${m.id}"`, 'danger')}</div>
+        <div class="fields"><label class="f">${T`Registered under another name? This is`}<select data-rjoin>${options(real.map(y => [y.id, `[${y.tag}] ${C.apart(y.name)}`]), '', T`Choose a player`)}</select></label></div><p class="muted">${T`Their own details count then. The Assignment moves over if theirs is still empty, and this row goes away.`}</p><div class="row">${btn('rJoin', T`Join them`, `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`)}</div></div>`;
     }
     async function away(job, id, said) {
       if (wait.size) { G.oops = T`An Assignment is still being saved. Please try again in a moment.`; x.draw(); return; }
@@ -326,7 +327,7 @@
           if (out.missed.includes(b.id) || C.cellKey(w.to) === C.cellKey(b.to)) wait.delete(b.id); else w.was = b.to;
         });
         S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false };
-        const lost = out.missed.map(id => { const m = S.staff.members.find(y => y.id === id); return T`${m ? m.name : id} has ${named(cell(id))} now`; });
+        const lost = out.missed.map(id => { const m = S.staff.members.find(y => y.id === id); return T`${m ? C.apart(m.name) : id} has ${named(cell(id))} now`; });
         wait.forEach((w, id) => C.setCell(S.plan, id, w.to));
         G.bad = !!lost.length;
         G.say = lost.length ? T`Someone else changed this first, so yours was not saved: ${lost.join('; ')}.` : wait.size ? '' : T`Saved ✓`;
@@ -521,8 +522,8 @@
       rAddMode: v => { G.add.mode = v; G.note = ''; redraw(); },
       rAddOne: () => {
         let p;
-        try { p = player(G.form); if (twin(p)) throw new Error(T`${`[${p.tag}] ${p.name}`} is already in the Roster.`); } catch (e) { G.note = e.message; redraw(); return; }
-        save([p], (made, ok) => { if (ok) { G.form = { ...guestForm(), tag: p.tag }; say(T`${p.name} added.`); } });
+        try { p = player(G.form); if (twin(p)) throw new Error(T`${`[${p.tag}] ${C.apart(p.name)}`} is already in the Roster.`); } catch (e) { G.note = e.message; redraw(); return; }
+        save([p], (made, ok) => { if (ok) { G.form = { ...guestForm(), tag: p.tag }; say(T`${C.apart(p.name)} added.`); } });
       },
       rAddRows: () => {
         const p = pasted();

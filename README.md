@@ -58,6 +58,30 @@ A player often has several tiers of one troop type. **For each type, the highest
 
 The Account page, which the name badge in the header opens, shows players what is saved about them: city power, Furnace, the six pieces with their charm levels, all troops with the tier that counts, and what is still missing (`profile` in `app.js`). It is for looking only; "Change" leads to Chief Profile and Troops. The table of troops is the one from the Roster's pop-up (`army`).
 
+### Chief names
+
+A name is kept letter by letter as the player typed or pasted it, with every sign the game allows: `༺Frost_Fox༻`, `『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』`, Arabic, Korean, emoji. Only what nobody can see is taken out: line breaks, the marks that turn the writing direction, and halves of characters (`name_` in `Code.gs`).
+
+- **Rare signs:** many devices have no letters for signs such as ꫀ, ༺ or ꧁. `index.html` offers fonts for them (`--rare` in `style.css`), and a browser fetches one only when such a sign shows.
+- **Finding and sorting** go by plain letters: "deer" finds `『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』` (`simple` in `core.js`).
+- **Among other words** a name stands in `<bdi>`, or in `apart(name)` where only text fits. Otherwise a name from right to left, or one that starts with ༺, disturbs the words around it.
+- The screenshot reader often misreads decorated names. The player checks and corrects them.
+
+**An admin can correct a name for the Roster**, in the player's details or under **Settings > Corrected chief names**. There is also the log: what changed, when, and who did it.
+
+| Where | Name |
+|---|---|
+| Roster, State Sheet, Rally Plan, Insights, History, and every copy | The corrected one. The Roster marks it with ✎, and the details show the registered one below it |
+| The player's own profile and header, the check, the tab `Members` | The registered one |
+
+- The player's record keeps both: `name`, and `fixed` with the corrected name and the registered name it was made for (`named` in `core.js`, `shownName_` in `Code.gs`).
+- A correction never undoes a check.
+- **When the player saves another name themselves**, that one counts and the correction ends. The log says so. Their alliance or rank can change without ending it.
+- An admin can take a correction back at any time.
+- **Two admins at once**, or a player who was faster: a correction made from an old view is refused, and the page shows the name as it is now.
+- The tab `Name corrections` in the Sheet keeps every step, and the page shows the newest 300. A removed player's rows go too.
+- With an older script in the Sheet the page says that names can't be corrected yet.
+
 ### First and later checks
 
 The Sheet remembers what was verified last (`verified` in a player's record), so after a change only the new part needs a check.
@@ -93,6 +117,8 @@ The word comes from the half hours a player saved, in the words of the state she
 An admin can choose another word. It is saved for everyone, marked with ✎, and ends when the player changes their times.
 
 ## Times
+
+Dates read "Jan 2, 2027" in English, and as usual in each other language.
 
 Where the game's time and the player's own stand together, each has its own line:
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Checks backend/Code.gs with stand-ins for Google's services. All players are made up. */
 const assert = require('assert');
+const C = require('../core.js');
 const { create } = require('./fake_backend.js');
 
 let n = 0;
@@ -635,5 +636,150 @@ test('a whole state marked in pieces, with room for more rows than a new tab has
   for (let i = 0; i < 400; i += 100) assert.deepStrictEqual(mark('boss', ids.slice(i, i + 100).map(g => [g, '', 'yes'])).missed, []);
   assert.strictEqual(b.sheets['Who came'].rows.length, 401);
   code(mark('boss', ids.slice(0, 201).map(g => [g, 'yes', ''])), 'bad');
+});
+/* Chief names as players have them in the game: rare letters, letters of two places, right to left, pictures, signs that a Sheet could take for something else */
+const FANCY = ['༺Frost_Fox༻', '『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』', 'Frost Fox®', '꧁F O X꧂', 'ملك الثلج', 'שלום 7', '눈사람', '冰雪女王', 'さくら', '𝓣𝓮𝓭𝓭𝔂🐻', '👨‍👩‍👧‍👦 ❤️', '🇵🇭 Fox', 'çılgın_ayı', 'ĐẶNG', 'S  p  a  c  e', '=SUM(1)', '+Ann', "'quote'", '-1', '@me', '12:30', '007', '<b>"&\\', '{0}|{1}', '$& $1', '🐻'.repeat(30)];
+test('every kind of chief name is kept letter by letter, in the record and in every tab', b => {
+  join(b, '900000'); b.admin('900000');
+  const boss = b.call({ action: 'login', id: '900000', pin: PIN }).token;
+  const list = () => b.call({ action: 'list', token: boss });
+  const { battle: date } = list();
+  FANCY.forEach((name, i) => {
+    const id = String(100000 + i);
+    const r = join(b, id, 'AVG', { name });
+    assert.strictEqual(r.me.name, name);
+    assert.ok(b.call({ action: 'saveBattle', token: r.token, date, answer: 'yes', slots: '1111111111' }).ok);
+    b.call({ action: 'assign', token: boss, date, changes: [{ id, was: { leads: [], joins: [], text: '' }, to: { leads: [], joins: [], text: 'x' } }] });
+  });
+  assert.deepStrictEqual(list().members.slice(1).map(m => m.name), FANCY);
+  [['Members', 3], ['Attendance', 4], ['Rally Plan', 5]].forEach(([tab, at]) => assert.deepStrictEqual(b.sheets[tab].rows.slice(1).map(r => r[at]).filter(n => n !== 'Player 900000'), FANCY, tab));
+  assert.deepStrictEqual(b.box.errors, []);
+  /* Players added by hand, and the same name typed in another way still finds them */
+  const add = name => b.call({ action: 'saveGuests', token: boss, date, players: [{ tag: 'BBB', name, answer: '', slots: '', troops: {} }] }).members[0];
+  FANCY.forEach(name => assert.strictEqual(add(name).name, name));
+  assert.strictEqual(add(`${'x'.repeat(59)}🐻`).name, 'x'.repeat(59)); // never half an emoji
+  const left = () => list().members.filter(m => m.manual).length;
+  const before = left();
+  assert.ok(join(b, '200001', 'bbb', { name: ' ༺frost_fox༻\u200e ' }).ok);
+  assert.ok(join(b, '200002', 'BBB', { name: 'c\u0327ılgın_ayı' }).ok);
+  assert.strictEqual(left(), before - 2);
+});
+test('a name loses only what nobody can see: line breaks, marks that turn the writing, halves of letters', b => {
+  assert.strictEqual(join(b, '100001', 'AVG', { name: '\u2068\u202e༺Fox༻\u2069\u202c\n\u0085\ufeff' }).me.name, '༺Fox༻');
+  assert.strictEqual(join(b, '100002', 'AVG', { name: 'A\ud83d B\u200dC\udc3b' }).me.name, 'A B\u200dC');
+  ['\u202e\u2069', ' \n ', ''].forEach((name, i) => code(join(b, `10001${i}`, 'AVG', { name }), 'bad'));
+  /* One registered with the script before keeps the name and the check when they save again without a change */
+  const { t, id } = { t: join(b, '100005').token, id: '100005' };
+  const row = b.sheets._data.rows.find(r => r[0] === id);
+  row[1] = JSON.stringify({ ...JSON.parse(row[1]), name: 'Old\u2069 name', check: { result: 'ok', note: '', by: 'x', at: '2026-12-01T00:00:00Z' } });
+  const { me } = b.call({ action: 'saveAccount', token: t, tag: 'AVG', rank: 'R3', name: 'Old\u2069 name' });
+  assert.deepStrictEqual([me.name, me.check.result], ['Old\u2069 name', 'ok']);
+});
+/* An admin, a representative, a planner and Fox, who registered in a hurry */
+function named(b) {
+  ['100001', '100002', '100003'].forEach(id => join(b, id));
+  b.admin('100001');
+  const t = { boss: b.call({ action: 'login', id: '100001', pin: PIN }).token };
+  b.call({ action: 'setRole', token: t.boss, id: '100002', role: 'rep', roleTag: 'AVG' });
+  b.call({ action: 'setRole', token: t.boss, id: '100003', role: 'planner' });
+  t.rep = b.call({ action: 'login', id: '100002', pin: PIN }).token;
+  t.planner = b.call({ action: 'login', id: '100003', pin: PIN }).token;
+  t.fox = join(b, '100009', 'AVG', { name: 'Frost Fox®' }).token;
+  const list = who => b.call({ action: 'list', token: t[who] });
+  const fox = (who = 'boss') => C.named(list(who).members.find(m => m.id === '100009'));
+  const fix = (name, more = {}) => { const m = fox(); return b.call({ action: 'fixName', token: t.boss, id: '100009', own: C.ownName(m), was: m.name, name, ...more }); };
+  const save = (name, tag = 'AVG') => b.call({ action: 'saveAccount', token: t.fox, tag, rank: 'R3', name });
+  return { t, list, fox, fix, save, date: list('boss').battle, log: () => list('boss').names.map(n => [n.what, n.before, n.after, n.own, n.by]) };
+}
+const FOX = '༺Frost_Fox༻';
+test('an admin corrects a name for the Roster, and the profile and the check stay', b => {
+  const { t, list, fox, fix, date, log } = named(b);
+  b.call({ action: 'saveTroops', token: t.fox, troops: { inf: { fc: 9, t: 11 } } });
+  assert.ok(b.call({ action: 'verify', token: t.rep, id: '100009', result: 'ok', stamp: stamp(fox()) }).ok);
+  const r = fix(`\u2068${FOX}\u2069 `);
+  assert.ok(r.ok);
+  assert.deepStrictEqual([r.member.name, r.member.fixed.name, r.member.fixed.of, r.member.fixed.by, r.names.length], ['Frost Fox®', FOX, 'Frost Fox®', 'Player 100001', 1]);
+  ['boss', 'rep', 'planner'].forEach(who => assert.deepStrictEqual([fox(who).name, fox(who).own, fox(who).check.result], [FOX, 'Frost Fox®', 'ok'], who));
+  const { me } = b.call({ action: 'me', token: t.fox });
+  assert.deepStrictEqual([me.name, me.fixed, me.check.result], ['Frost Fox®', undefined, 'ok']);
+  assert.deepStrictEqual(log(), [['corrected', 'Frost Fox®', FOX, 'Frost Fox®', 'Player 100001']]);
+  assert.ok(['rep', 'planner'].every(who => list(who).names === undefined));
+  assert.deepStrictEqual(b.sheets['Name corrections'].rows[1].slice(1), ['corrected', '100009', 'AVG', 'Frost Fox®', 'Frost Fox®', FOX, 'Player 100001']);
+  assert.ok(b.sheets.Log.rows.some(l => l[2] === `corrected the name for the Roster to ${FOX}`));
+  /* The tabs for reading: Members as registered, the others as the Roster */
+  b.call({ action: 'saveBattle', token: t.fox, date, answer: 'yes', slots: '1111111111' });
+  const rows = tab => JSON.stringify(b.sheets[tab].rows);
+  assert.ok(rows('Members').includes('Frost Fox®') && !rows('Members').includes(FOX) && rows('Attendance').includes(FOX));
+  b.call({ action: 'assign', token: t.planner, date, changes: [{ id: '100009', was: { leads: [], joins: [], text: '' }, to: { leads: [], joins: [], text: 'x' } }] });
+  assert.ok(rows('Rally Plan').includes(FOX));
+  assert.ok(fix('Fox 2').ok && rows('Rally Plan').includes('Fox 2'));
+  b.clock.now = Date.parse(`${date}T13:00:00Z`);
+  b.call({ action: 'mark', token: t.boss, date, marks: [{ id: '100009', was: '', to: 'yes' }] });
+  assert.ok(rows('Who came').includes('Fox 2'));
+  /* Verified again, asked to fix and taken back while the name is corrected: the check is about the registered one */
+  assert.ok(b.call({ action: 'verify', token: t.rep, id: '100009', result: 'fix', note: 'x', stamp: stamp({ ...fox(), name: 'Frost Fox®' }) }).ok);
+  assert.ok(b.call({ action: 'verify', token: t.rep, id: '100009', result: 'ok', stamp: stamp({ ...fox(), name: 'Frost Fox®' }) }).ok);
+  b.call({ action: 'saveTroops', token: t.fox, troops: { inf: { fc: 9, t: 10 } } });
+  assert.deepStrictEqual(C.sinceVerified(fox()).fresh.map(f => f.k), ['troop']);
+});
+test('a correction ends when the player saves another name, and can be taken back', b => {
+  const { t, fox, fix, save, log } = named(b);
+  fix(FOX);
+  save('Frost Fox®', 'BBB'); // another alliance, the same name
+  assert.strictEqual(fox().name, FOX);
+  assert.strictEqual(save('Fox').me.name, 'Fox');
+  assert.deepStrictEqual([fox().name, fox().own, fox().fixed], ['Fox', undefined, undefined]);
+  save('Frost Fox®');
+  assert.strictEqual(fox().name, 'Frost Fox®'); // it does not come back
+  assert.deepStrictEqual(log()[0], ['ended', FOX, 'Fox', 'Fox', 'The player']);
+  fix(FOX);
+  save(FOX); // they did it themselves
+  assert.deepStrictEqual([fox().name, fox().own], [FOX, undefined]);
+  fix('Foxy'); fix('Foxglove');
+  assert.ok(fix('').ok);
+  assert.deepStrictEqual([fox().name, fox().fixed], [FOX, undefined]);
+  fix('Foxy');
+  assert.ok(fix(FOX).ok); // typing the registered name is the same
+  assert.strictEqual(fox().fixed, undefined);
+  assert.deepStrictEqual(log().slice(0, 6).map(l => l.slice(0, 3)), [['taken back', 'Foxy', FOX], ['corrected', FOX, 'Foxy'], ['taken back', 'Foxglove', FOX], ['corrected', 'Foxy', 'Foxglove'], ['corrected', FOX, 'Foxy'], ['ended', FOX, FOX]]);
+  const n = log().length;
+  assert.ok(fix('').ok && log().length === n); // nothing to take back
+  assert.ok(b.call({ action: 'deleteMe', token: t.fox }).ok);
+  assert.deepStrictEqual([log(), b.sheets['Name corrections'].rows.length], [[], 1]);
+});
+test('only admins correct names, never over what somebody else has just changed', b => {
+  const { t, fox, fix, save } = named(b);
+  const q = { action: 'fixName', id: '100009', own: 'Frost Fox®', was: 'Frost Fox®', name: FOX };
+  ['rep', 'planner', 'fox'].forEach(who => code(b.call({ ...q, token: t[who] }), 'denied'));
+  code(b.call(q), 'signin');
+  code(b.call({ ...q, token: t.boss, id: '100777' }), 'denied');
+  code(b.call({ ...q, token: t.boss, id: 'g1' }), 'bad');
+  fix('Foxy');
+  code(b.call({ ...q, token: t.boss }), 'changed'); // another admin was faster
+  save('Fox');
+  code(b.call({ ...q, token: t.boss, was: 'Foxy' }), 'changed'); // the player was faster
+  [' ', '\u202e', 'x'.repeat(61)].forEach(name => code(fix(name), 'bad'));
+  assert.strictEqual(fox().name, 'Fox');
+  FANCY.forEach(name => { assert.ok(fix(name).ok, name); assert.strictEqual(fox().name, name); });
+});
+test('a Sheet from the version before gets the tab for names and loses nothing, and that version keeps the corrections', b => {
+  const { t, fox, fix } = named(b);
+  delete b.sheets['Name corrections'];
+  const keep = () => JSON.stringify([Object.entries(b.sheets).filter(([k]) => !['Name corrections', 'Log', '_data'].includes(k)).map(([k, s]) => [k, s.rows]), b.props]);
+  const before = keep();
+  b.box.book = null;
+  assert.strictEqual(fox().name, 'Frost Fox®');
+  fix(FOX);
+  assert.strictEqual(keep(), before);
+  /* A script that knows no corrections: the player changes their name, and the correction made for the old one does not count for the new one */
+  const row = b.sheets._data.rows.find(r => r[0] === '100009');
+  row[1] = JSON.stringify({ ...JSON.parse(row[1]), name: 'Fox' });
+  assert.deepStrictEqual([fox().name, fox().own], ['Fox', undefined]);
+  assert.strictEqual(b.call({ action: 'saveAccount', token: t.fox, tag: 'AVG', rank: 'R3', name: 'Fox B' }).me.name, 'Fox B');
+  assert.strictEqual(fox().name, 'Fox B');
+});
+test('the page and the Sheet agree on which names are the same', b => {
+  const all = [...FANCY, ' ༺FROST_FOX༻\u200e', 'c\u0327ılgın_ayı', 'S p a c e', 'Fox', 'ısa'];
+  all.forEach(x => all.forEach(y => assert.strictEqual(C.sameName({ tag: 'AVG', name: x }, { tag: 'avg', name: y }), b.box.sameName_({ tag: 'AVG', name: x }, { tag: 'avg', name: y }), `${x} ${y}`)));
 });
 console.log(`${n} checks passed`);

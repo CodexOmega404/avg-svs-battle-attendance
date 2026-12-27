@@ -9,7 +9,7 @@
   let words = {};
   let code = 'en';
   let spoken = 'en'; // the language that `words` holds: another one than `code` while that one is still loading
-  const LOCALES = { en: 'en-GB', zh: 'zh-CN', pt: 'pt-BR', ar: 'ar-u-nu-latn-ca-gregory' };
+  const LOCALES = { en: 'en-US', zh: 'zh-CN', pt: 'pt-BR', ar: 'ar-u-nu-latn-ca-gregory' };
   const KINDS = ['zero', 'one', 'two', 'few', 'many', 'other'];
   const loaded = {};
   const fill = (text, parts) => text.replace(/\{(\d)\}/g, (all, i) => parts[i]);

@@ -8,8 +8,10 @@
  *   Attendance   one row per player and battle, for reading and history
  *   Who came     one row per player and battle that an admin marked as seen or not seen in the game
  *   Rally Plan   who leads and joins which group, for reading
+ *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
  *   Log          who verified, sent back, reset or removed what
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
+ * Members holds the name each player registered. Attendance, Who came and Rally Plan hold the name that the Roster shows when the row is written.
  * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
  */
 var DAY = 86400000;
@@ -129,6 +131,7 @@ var ACTIONS = {
   saveGuests: { write: true, run: saveGuests_ },
   joinGuest: { write: true, run: joinGuest_ },
   mark: { write: true, run: mark_ },
+  fixName: { write: true, run: fixName_ },
   remove: { write: true, run: remove_ },
   setRole: { write: true, run: setRole_ },
   setSettings: { write: true, run: setSettings_ },
@@ -209,6 +212,7 @@ function mine_(rec) {
   var id = rec.m.id;
   var battles = attendance_().filter(function (a) { return a.id === id; });
   var me = open_(rec);
+  delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
   return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_() };
 }
@@ -223,8 +227,48 @@ function open_(rec) {
 function saveAccount_(q) {
   var rec = session_(q);
   var who = account_(q);
-  update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
+  if (who.name === name_(rec.m.name)) who.name = rec.m.name; // registered before invisible characters were taken out: nothing has changed
+  var ended = rec.m.fixed;
+  if (ended && ended.of === who.name) ended = null;
+  update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; if (ended) delete m.fixed; }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
+  if (ended) noteName_('ended', rec.m, ended.name, who.name, 'The player');
   return mine_(rec);
+}
+
+/* ---------- Chief names corrected by an admin ----------
+   m.name stays what the player registered: their profile shows it, and a check is about it, so a correction never undoes a check.
+   m.fixed = { name, of, by, at } is what the Roster and everything planned from it shows instead. It counts only for the registered name it was made for (`of`):
+   when the player saves another name, that one counts and the correction ends. Every step stands in the tab Name corrections. */
+function shownName_(m) { return m.fixed && m.fixed.of === m.name ? m.fixed.name : m.name; }
+function fixName_(q) {
+  var staff = admin_(q);
+  var rec = target_(staff, q.id);
+  var m = rec.m;
+  var was = shownName_(m);
+  /* The player or another admin may have changed it after this admin opened it */
+  if (q.own !== m.name || q.was !== was) throw problem_('changed', 'This name has changed in the meantime. Please look again before you correct it.');
+  var to = q.name ? name_(q.name) : m.name; // an empty name takes the correction back
+  if (!to || to.length > 60) throw problem_('bad', 'Please enter the Chief Name.');
+  if (to !== was) {
+    var by = shownName_(staff.m);
+    if (to === m.name) delete m.fixed; else m.fixed = { name: to, of: m.name, by: by, at: new Date().toISOString() };
+    storeData_(rec);
+    noteName_(m.fixed ? 'corrected' : 'taken back', m, was, to, by);
+    log_(staff.m.name, m.fixed ? 'corrected the name for the Roster to ' + to : 'took back the corrected name ' + was, m);
+    var plan = plan_(battleDate_());
+    if (plan.groups) showPlan_(plan.date, plan.groups, plan.texts);
+  }
+  return { member: open_(rec), names: nameLog_() };
+}
+function noteName_(what, m, before, after, by) {
+  var sheet = sheet_('Name corrections');
+  writeRows_(sheet, sheet.getLastRow() + 1, [[new Date().toISOString(), what, m.id, cell_(m.tag), cell_(m.name), cell_(before), cell_(after), cell_(by)]]);
+}
+/* The newest 300 for the page. The tab keeps them all. */
+function nameLog_() {
+  return rows_(sheet_('Name corrections')).filter(function (r) { return r[0]; }).slice(-300).reverse().map(function (r) {
+    return { at: String(r[0]), what: String(r[1]), id: String(r[2]), tag: String(r[3]), own: String(r[4]), before: String(r[5]), after: String(r[6]), by: String(r[7]) };
+  });
 }
 
 /* ---------- What was verified, and what is new since ----------
@@ -334,7 +378,13 @@ function hero_(v) {
   if (!/^[a-z]{2,20}$/.test(String(v))) throw problem_('bad', 'A hero is not valid.');
   return String(v);
 }
-function line_(v, max) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max); }
+function line_(v, max) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, ''); } // never half an emoji
+/* A chief's name with every letter and sign it has in the game. Only what nobody can see and what disturbs the text around it goes: line breaks, the marks that
+   turn the writing direction (some chat apps copy them along), and halves of characters. */
+function name_(v) {
+  return String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (c) { return c.length > 1 ? c : ''; }).trim();
+}
 function saveBattle_(q) {
   var rec = session_(q);
   var date = battleDate_();
@@ -344,7 +394,7 @@ function saveBattle_(q) {
   if (!answer || !/^[01]{10}$/.test(slots)) throw problem_('bad', 'Please choose your times again.');
   if (answer === 'yes' && slots.indexOf('1') < 0) throw problem_('bad', 'Choose at least one time.');
   if (answer !== 'yes') slots = '0000000000';
-  var row = [date + '|' + rec.m.id, date, rec.m.id, cell_(rec.m.tag), cell_(rec.m.name), answer];
+  var row = [date + '|' + rec.m.id, date, rec.m.id, cell_(rec.m.tag), cell_(shownName_(rec.m)), answer];
   for (var i = 0; i < SLOTS; i += 1) row.push(slots.charAt(i) === '1');
   row.push(new Date().toISOString());
   put_(sheet_('Attendance'), row);
@@ -425,7 +475,10 @@ function list_(q) {
       if (g.answer) rows.push({ date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at });
     });
   }
-  if (staff.m.role === 'admin') out.code = code_(); // nobody else gets it from here
+  if (staff.m.role === 'admin') {
+    out.code = code_(); // nobody else gets it from here
+    out.names = nameLog_(); // its presence tells the page that this backend can correct names
+  }
   return out;
 }
 
@@ -498,7 +551,7 @@ function assign_(q) {
   if (!Array.isArray(q.changes) || !q.changes.length || q.changes.length > 100) throw problem_('bad', 'The changes could not be read.');
   if (!plan.groups) plan.groups = GROUPS.map(function (name) { return { name: name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }; });
   var names = {};
-  all_().forEach(function (r) { names[r.m.id] = r.m.name; });
+  all_().forEach(function (r) { names[r.m.id] = shownName_(r.m); });
   guests_().forEach(function (g) { names[g.id] = g.name; });
   var missed = [];
   var did = [];
@@ -566,7 +619,7 @@ function saveGuests_(q) {
   last = Number(props.getProperty('guest') || 0); // a number is never used again, so an old Assignment can't fall to a new player
   var made = q.players.map(function (p) {
     if (p.id && !old[p.id]) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
-    var name = line_(p.name, 60);
+    var name = line_(name_(p.name), 60);
     if (!name) throw problem_('bad', 'Every player needs a chief name.');
     var answer = ['yes', 'no', 'unsure'].indexOf(p.answer) < 0 ? '' : p.answer;
     var slots = answer === 'yes' && /^[01]{10}$/.test(p.slots) && p.slots.indexOf('1') >= 0 ? p.slots : '0000000000';
@@ -593,7 +646,9 @@ function saveGuests_(q) {
   log_(staff.m.name, made.length === 1 ? (fresh.length ? 'added by hand' : 'changed by hand') : 'added ' + fresh.length + ' players by hand', made.length === 1 ? made[0] : { id: '', tag: '', name: '' });
   return { members: made.map(guest_), attendance: made.filter(function (g) { return g.answer; }).map(function (g) { return { date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at }; }) };
 }
-function sameName_(a, b) { return String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && String(a.name).replace(/\s+/g, ' ').trim().toLowerCase() === String(b.name).replace(/\s+/g, ' ').trim().toLowerCase(); }
+/* Capitals, spaces, invisible characters and the two ways to write é make no difference. core.js has the same. */
+function bare_(name) { return String(name || '').normalize('NFC').replace(/[\u200b-\u200f\u2060\ufe0e\ufe0f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function sameName_(a, b) { return String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && bare_(a.name) === bare_(b.name); }
 function adopt_(m) {
   var same = guests_().filter(function (g) { return sameName_(g, m); });
   if (same.length !== 1) return; // two rows with one name: a person decides
@@ -637,7 +692,7 @@ function mark_(q) {
   if (Date.now() < Date.parse(date + 'T00:00:00Z') + BATTLE_START_HOUR * 3600000) throw problem_('early', 'Marking opens when the battle starts, at UTC ' + BATTLE_START_HOUR + ':00.');
   if (!Array.isArray(q.marks) || !q.marks.length || q.marks.length > 200) throw problem_('bad', 'The marks could not be read.');
   var known = {};
-  all_().forEach(function (r) { known[r.m.id] = r.m; });
+  all_().forEach(function (r) { r.m.name = shownName_(r.m); known[r.m.id] = r.m; });
   guests_().forEach(function (g) { known[g.id] = g; });
   var sheet = sheet_('Who came');
   var rows = rows_(sheet);
@@ -699,7 +754,7 @@ function moveSeen_(from, to) {
   for (var i = rows.length - 1; i >= 0; i -= 1) {
     var r = rows[i];
     if (String(r[2]) !== from) continue;
-    if (rec && markOf_(r[5]) && !own[day(r)]) put_(sheet, [day(r) + '|' + to, day(r), to, cell_(rec.m.tag), cell_(rec.m.name), r[5], cell_(r[6]), r[7]]);
+    if (rec && markOf_(r[5]) && !own[day(r)]) put_(sheet, [day(r) + '|' + to, day(r), to, cell_(rec.m.tag), cell_(shownName_(rec.m)), r[5], cell_(r[6]), r[7]]);
     sheet.deleteRow(i + 2);
   }
 }
@@ -707,7 +762,7 @@ function moveSeen_(from, to) {
 /* The readable copy, only for the battle being planned */
 function showPlan_(date, groups, texts) {
   var names = {};
-  all_().forEach(function (r) { names[r.m.id] = r.m; });
+  all_().forEach(function (r) { r.m.name = shownName_(r.m); names[r.m.id] = r.m; });
   guests_().forEach(function (g) { names[g.id] = g; });
   var rows = [];
   var add = function (g, what, id, from, to, hero) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(g.name), what, id, cell_(m.tag), cell_(m.name), clock_(from), clock_(to), hero, cell_(g.ratio)]); };
@@ -858,7 +913,7 @@ function tag_(v) {
   return t;
 }
 function account_(q) {
-  var name = String(q.name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  var name = name_(q.name);
   if (!name || name.length > 60) throw problem_('bad', 'Please enter your in-game chief name.');
   if (!/^R[1-5]$/.test(q.rank)) throw problem_('bad', 'Please choose your alliance rank, R1 to R5.');
   return { tag: tag_(q.tag), rank: q.rank, name: name };
@@ -950,6 +1005,7 @@ var HEADS = {
   Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
   'Who came': ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Seen in the game', 'Marked by', 'Marked'],
   'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
+  'Name corrections': ['When', 'What', 'Account ID', 'Alliance', 'Registered name', 'Roster before', 'Roster after', 'Who'],
   _guests: ['Row', 'Player'],
   _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
   Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
@@ -1032,7 +1088,7 @@ function erase_(rec) {
     var at = rowOf_(sheet_(name), rec.m.id);
     if (at) sheet_(name).deleteRow(at);
   });
-  ['Attendance', 'Who came'].forEach(function (name) {
+  ['Attendance', 'Who came', 'Name corrections'].forEach(function (name) {
     var sheet = sheet_(name);
     var rows = rows_(sheet);
     for (var i = rows.length - 1; i >= 0; i -= 1) if (String(rows[i][2]) === rec.m.id) sheet.deleteRow(i + 2);

@@ -4,7 +4,9 @@
   --teal: #0F766E; --teal-soft: #E6F4F1; --teal-border: #99D5CC;
   --red: #991B1B; --red-soft: #FEE2E2; --red-border: #FCA5A5;
   --gold: #92400E; --gold-soft: #FDF2E4; --gold-border: #E8C597;
-  --serif: 'Fraunces', Georgia, serif; --sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* The last ones are for signs in chief names that many devices have no letters for, such as ꫀ, ༺ or ꧁. index.html loads them, and a browser fetches one only when such a sign shows. */
+  --rare: 'Noto Sans Tai Viet', 'Noto Sans Javanese', 'Noto Serif Tibetan', 'Noto Sans Balinese', 'Noto Sans Syloti Nagri', 'Noto Sans Tagalog', 'Noto Sans Bamum';
+  --serif: 'Fraunces', Georgia, serif, var(--rare); --sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif, var(--rare);
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --other: #a8a29e;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -214,6 +216,12 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 .grid .nm input[type=checkbox] { width: 18px; height: 18px; }
 .person { flex: 1; min-width: 0; padding: 2px 0; border: 0; background: none; text-align: start; line-height: 1.25; }
 .person b, .person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* a long name takes a second line */
+.by-hand { font-style: normal; } .by-hand::before { content: '✎ '; } /* not a text, so that it is never copied with the row */
+.fixed { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.fixed > div:first-child { flex: 1 1 230px; min-width: 0; }
+.fixed .when { margin: 2px 0 0; }
+#names h4 { margin: 0; font-size: 1rem; }
 .person small { color: var(--muted); font-weight: 500; font-size: .72rem; }
 .person:hover b { text-decoration: underline; }
 .grid tbody tr[data-id]:hover > *, .grid tbody tr.on > .nm { background-color: #FBF6EA; }

@@ -208,4 +208,17 @@ assert.deepStrictEqual(C.addSeen(C.addSeen([], page1), page2), [see('inf', 11, 1
 assert.strictEqual(C.addSeen(C.addSeen([], page1), page1).length, 4);
 /* Two rows of one screenshot are two troops, even when neither tier was read */
 assert.strictEqual(C.addSeen([], [see('inf', null, 9, 5), see('inf', null, 9, 5)]).length, 2);
+/* A name that an admin corrected for the Roster: every page and copy shows it, a check is still about the registered one, and it counts only for the name it was made for */
+const fox = C.named({ id: '900000009', tag: 'AAA', rank: 'R3', name: 'Frost Fox®', fixed: { name: '༺Frost_Fox༻', of: 'Frost Fox®', by: 'x', at: 'y' }, chief: null, troops: { inf: T10 }, shift: 'full' });
+assert.deepStrictEqual([fox.name, fox.own, C.ownName(fox), C.snapshot(fox, { by: 'x', at: 'y' }).name], ['༺Frost_Fox༻', 'Frost Fox®', 'Frost Fox®', 'Frost Fox®']);
+assert.strictEqual(C.named({ name: 'Fox', fixed: { name: 'X', of: 'Frost Fox®' } }).name, 'Fox');
+assert.deepStrictEqual([C.stateRows([fox], () => 'x').AAA[0].cells[0], C.rosterRows([fox])[1][1], C.paste([[fox.name]])], ['༺Frost_Fox༻', '༺Frost_Fox༻', '༺Frost_Fox༻']);
+/* Found by plain letters, by the name itself and by the registered one */
+const found = (name, ...words) => words.every(w => C.finds({ id: '1', tag: 'AAA', name }, w));
+assert.ok(['frost', 'FROST FOX', '༺Frost', '®'].every(w => C.finds(fox, w)));
+assert.ok(found('『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』', 'snowy', 'Snowy Deer', 'ᴅꫀ') && found('𝓣𝓮𝓭𝓭𝔂', 'teddy') && found('🅣🅔🅓🅓🅨', 'teddy') && found('ᗷᗴᗩᖇ', 'bear') && found('ĐẶNG', 'dang') && found('çılgın_ayı', 'cilgin') && found('ملك الثلج', 'ملك') && found('눈사람', '사람') && found('🐻', '🐻'));
+assert.ok(!found('눈사람', 'teddy') && !found('🐻', 'x'));
+assert.deepStrictEqual(['꧁Zed꧂', 'Bob', '༺Frost_Fox༻', '『ᴀɴɴ』'].map(name => ({ name })).sort(C.byName).map(m => m.name), ['『ᴀɴɴ』', 'Bob', '༺Frost_Fox༻', '꧁Zed꧂']);
+/* Pasted from the state's sheet: letter by letter, and never half an emoji */
+assert.deepStrictEqual(C.rowsFrom(`AAA\n\t༺Frost_Fox༻\tFull Battle\n\t${'x'.repeat(59)}🐻\n\tملك الثلج\tUnsure`, '').players.map(p => p.name), ['༺Frost_Fox༻', 'x'.repeat(59), 'ملك الثلج']);
 console.log('Passed.');

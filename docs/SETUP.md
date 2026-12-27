@@ -20,7 +20,7 @@ Open [sheets.new](https://sheets.new) in the Google account that should own the 
 2. Google asks for permission, because this code will write to your Sheet. It also warns that the app isn't verified. That is normal for a script you added yourself: **Advanced > Go to … (unsafe) > Allow**.
 3. If nothing happens after that, choose **1. Set up** again. "Ready" means it worked.
 
-The tabs `Members`, `Attendance`, `Rally Plan` and `Log` are for reading. The page keeps its own records in the hidden tabs `_data` and `_plan`, so changing a cell by hand changes nothing on the page. The tab `Who came` holds whom the admins saw in the battle. Change that on the page too, under **History > Mark who came**.
+The tabs `Members`, `Attendance`, `Rally Plan` and `Log` are for reading. The page keeps its own records in the hidden tabs `_data` and `_plan`, so changing a cell by hand changes nothing on the page. `Members` has the names as the players registered them. The tab `Name corrections` is the log of the names that admins corrected for the Roster. The tab `Who came` holds whom the admins saw in the battle. Change that on the page too, under **History > Mark who came**.
 
 ## 4. Put it online
 
@@ -57,7 +57,7 @@ A **state planner** sees every alliance and the Rally Plan, but can't verify, re
 
 ## Later
 
-- **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address. New tabs appear in the Sheet by themselves, and nothing that is there changes. The page works with an older script meanwhile, and says in the Roster or in History when it needs the new one.
+- **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address. New tabs appear in the Sheet by themselves, and nothing that is there changes. The page works with an older script meanwhile, and says in the Roster, in History or in Settings when it needs the new one.
 - **Back to the version before:** **Deploy > Manage deployments > Edit (pencil) > Version**, choose the earlier number, then **Deploy**. The address stays the same, and so does everything in the Sheet.
 - **Someone lost their PIN:** Roster, open the player, **Reset PIN**. This works for a lost long code too. If you lost your own, another admin can do it, or you: in the Sheet, **SvS Tracker > 3. Reset a sign-in**.
 - **Registration code:** Settings, **Turn it on**. The tracker makes the code. Share it in the alliance chats only, and make a new one if it gets out. It is only asked when someone registers, never to sign in.

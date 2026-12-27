@@ -775,7 +775,7 @@ async function guests(browser) {
     await clocks(o.f, `${size}, UTC, time`);
     await o.f.click('[data-time-mode="local"]');
     expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your Time: Sat 8:00 PM - 8:30 PM Game Time: UTC 12:00 - 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
-    expect((await o.f.locator('.daybreak').allInnerTexts()).join('|') === 'Saturday, 2 January 2027|Sunday, 3 January 2027', `the days are ${await o.f.locator('.daybreak').allInnerTexts()}`);
+    expect((await o.f.locator('.daybreak').allInnerTexts()).join('|') === 'Saturday, January 2, 2027|Sunday, January 3, 2027', `the days are ${await o.f.locator('.daybreak').allInnerTexts()}`);
     expect(await o.f.evaluate(() => document.querySelectorAll('.daybreak')[1].nextElementSibling.dataset.v) === '8', 'the new day does not start at midnight');
     expect(/^Your Time: .*\(GMT\+8\)\s+Game Time: UTC \d\d:\d\d$/.test((await o.f.locator('#header-date-pill').innerText()).trim()), 'the clock lost UTC');
     expect((await o.f.locator('.battle').innerText()).replace(/\s+/g, ' ').trim() === 'Castle battle: Your Time: Sat 8:00 PM - Sun 1:00 AM Game Time: UTC 12:00 - 17:00', `the battle reads ${await o.f.locator('.battle').innerText()}`);
@@ -1487,7 +1487,7 @@ async function came(browser) {
   await says('.bt', 'The battle has not started.');
   expect(!await f.locator('.bts, [data-act="cGo"]').count(), 'came: numbers or marking before the battle');
   await f.click('[data-act="cTab"][data-v="mark"]');
-  await says('.note', 'Marking opens when the battle of 2 Jan 2027 starts:');
+  await says('.note', 'Marking opens when the battle of Jan 2, 2027 starts:');
   await says('.note', 'Game Time: UTC 12:00');
   await says('.note', 'Your Time: Sat 8:00 PM');
   expect(await f.locator('.cm button:not([disabled])').count() === 0, 'came: a player can be marked before the battle');

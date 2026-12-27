@@ -127,6 +127,24 @@
   const countShort = n => (n >= 1e6 ? `${(Math.floor(n / 1e4) / 100).toFixed(2)}M` : n >= 1e3 ? `${Math.floor(n / 1e3)}K` : String(n));
 
   /* ---- Names ---- */
+  /* A chief's name has two sides. `name` is what the player registered, and only they change it. An admin can correct it for the Roster: the Sheet keeps that
+     beside it, in `fixed` = { name, of, by, at }, where `of` is the registered name it was made for. So when the player saves another name themselves, that one
+     counts again. `named` gives a player the corrected name as `name`, for every page and every copy, and keeps the registered one in `own`. */
+  const named = m => (m.fixed && m.fixed.of === m.name ? { ...m, own: m.name, name: m.fixed.name } : m);
+  const ownName = m => (m.own === undefined ? m.name : m.own);
+  /* Never half of a character that takes two places, such as an emoji */
+  const short = (text, n) => String(text).slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+  /* A name inside a sentence of plain text, kept apart from the words around it: ༺ and ༻ would change places in Arabic, and so would the words after an Arabic name.
+     Where there is HTML, <bdi> does the same. Never in what is copied or saved. */
+  const apart = name => `\u2068${name}\u2069`;
+  /* For finding and sorting: 『ᴅꫀꫀʀ』 becomes "deer". Letters that only look like Latin ones, as the makers of fancy names use them. Styles such as 𝓣 or Ⓣ are taken
+     apart by NFKD in `plain`. Cyrillic and Greek letters are left alone, because there are real names in them. */
+  const LOOKS = {};
+  [['abcdefghijklmnoprstuvwyz', 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ'], ['abcdefghklmnoqrstuvy', 'ꪖ᥇ᥴᦔꫀᠻᧁꫝᛕꪶꪑꪀꪮꪇ᥅ᦓꪻꪊꪜꪗ'], ['abcdefghjlmnpqrsuvwx', 'ᗩᗷᑕᗪᗴᖴᘜᕼᒍᒪᗰᑎᑭᑫᖇᔕᑌᐯᗯ᙭'], ['abcdeghijklmprstvwyz', 'ᎪᏴᏟᎠᎬᏀᎻᎥᎫᏦᏞᎷᏢᏒᏚᎢᏙᎳᎩᏃ'], ['oldiq', 'øłđıǫ']]
+    .forEach(([to, from]) => [...from].forEach((c, i) => { LOOKS[c] = to[i]; }));
+  for (let i = 0; i < 26; i += 1) [0x1F150, 0x1F170, 0x1F1E6].forEach(at => { LOOKS[String.fromCodePoint(at + i)] = String.fromCharCode(97 + i); }); // 🅣, 🆃 and the letters of flags
+  const simple = name => plain(Array.from(String(name || ''), c => LOOKS[c] || LOOKS[c.toLowerCase()] || c).join(''));
+  const byName = (a, b) => (simple(a.name) || a.name).localeCompare(simple(b.name) || b.name) || a.name.localeCompare(b.name);
   function plain(name) { return String(name || '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
   function likeness(a, b) {
     const s = plain(a);
@@ -347,7 +365,7 @@
     }).sort((a, b) => b.known - a.known || (a.known ? b.score - a.score : 0) || byPower(a.m, b.m));
     return all.map((x, i) => ({ ...x, rank: x.known ? all.findIndex(o => o.score === x.score) + 1 : 0 }));
   }
-  const finds = (m, text) => { const word = text.trim().toLowerCase(); return !word || m.name.toLowerCase().includes(word) || (plain(word) && plain(m.name).includes(plain(word))) || m.id.includes(word) || m.tag.toLowerCase() === word; };
+  const finds = (m, text) => { const word = text.trim().toLowerCase(); const fits = n => n.toLowerCase().includes(word) || (!!simple(word) && simple(n).includes(simple(word))); return !word || fits(m.name) || fits(ownName(m)) || m.id.includes(word) || m.tag.toLowerCase() === word; };
   /* Joiners fight at their own troop tier and Fire Crystal level. The tier counts first. */
   function troopScore(m) { return sum(TYPES.map(k => { const v = mainTroop(m, k); return v ? v.t * 11 + v.fc : 0; })); }
   const comes = (m, i) => !!(m && m.a && m.a.answer === 'yes' && m.a.slots[i] === '1');
@@ -535,16 +553,18 @@
       if (!c.some(Boolean) || c.some(t => /^chief name$/i.test(t))) return;
       if (isTag(c[0]) && !c.slice(1).some(Boolean)) { now = c[0].toUpperCase(); return; }
       if (!c[0]) c = c.slice(1); else if (isTag(c[0]) && c[1] && !known(c[1])) { now = c[0].toUpperCase(); c = c.slice(1); }
-      const name = String(c[0] || '').replace(/^'(?=[=+\-@'\d])/, '').slice(0, 60);
+      const name = String(c[0] || '').replace(/^'(?=[=+\-@'\d])/, '');
       if (!name) return;
       const troops = Object.fromEntries(['inf', 'lan', 'mrk'].map((k, i) => [k, troopFrom(c[2 + i])]));
       out.unclear += [2, 3, 4].filter(i => c[i] && !troopFrom(c[i])).length;
       if (!now) out.noTag += 1;
-      out.players.push({ tag: now, name, ...timesFrom(c[1]), troops, assignment: String(c[5] || '').slice(0, 60) });
+      out.players.push({ tag: now, name: short(name, 60), ...timesFrom(c[1]), troops, assignment: String(c[5] || '').slice(0, 60) });
     });
     return out;
   }
-  const sameName = (a, b) => String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && words(a.name).toLowerCase() === words(b.name).toLowerCase();
+  /* The same alliance and name. Capitals, spaces, invisible characters and the two ways to write é make no difference. backend/Code.gs has the same. */
+  const bare = t => words(String(t || '').normalize('NFC').replace(/[\u200b-\u200f\u2060\ufe0e\ufe0f]/g, '')).toLowerCase();
+  const sameName = (a, b) => String(a.tag).toUpperCase() === String(b.tag).toUpperCase() && bare(a.name) === bare(b.name);
 
   /* The roster with every detail, in the order of the state's sample roster, with half hours instead of hours */
   function rosterRows(list) {
@@ -570,11 +590,12 @@
   function snapshot(m, check) {
     const { chief: c, troops: t } = m;
     return JSON.parse(JSON.stringify({
-      by: check.by, at: check.at, tag: m.tag, rank: m.rank, name: m.name, rally: m.rally ? { at: m.rally.at } : null,
+      by: check.by, at: check.at, tag: m.tag, rank: m.rank, name: ownName(m), rally: m.rally ? { at: m.rally.at } : null,
       chief: c ? { power: c.power, fc: c.fc, level: c.level, gear: c.gear, charms: c.charms } : null, troops: t ? { inf: t.inf, lan: t.lan, mrk: t.mrk, more: t.more } : null
     }));
   }
-  /* Everything a check is about, one by one. Not the battle time, and not how the values were entered. */
+  /* Everything a check is about, one by one. Not the battle time, and not how the values were entered.
+     The name is the registered one: an admin's correction changes nothing that the player entered, so it never undoes a check. */
   function facts(m) {
     const c = m.chief || {};
     const t = m.troops || {};
@@ -582,7 +603,7 @@
     const charms = c.charms || {};
     const troop = v => (v ? [v.fc, v.t, nul(v.n)] : null);
     return [
-      { k: 'tag', label: 'Alliance', v: m.tag }, { k: 'rank', label: 'Rank', v: m.rank }, { k: 'name', label: 'Chief name', v: m.name },
+      { k: 'tag', label: 'Alliance', v: m.tag }, { k: 'rank', label: 'Rank', v: m.rank }, { k: 'name', label: 'Chief name', v: ownName(m) },
       { k: 'power', label: 'City power', v: nul(c.power) }, { k: 'furnace', label: 'Furnace', v: nul(c.fc) || nul(c.level) ? [nul(c.fc), nul(c.level)] : null },
       ...['inf', 'lan', 'mrk'].map((k, i) => ({ k: 'troop', of: k, label: ['Infantry', 'Lancer', 'Marksman'][i], v: troop(t[k]) })),
       { k: 'more', label: 'Other troops', v: (t.more || []).length ? t.more.map(v => [v.k, ...troop(v)].join(' ')).sort() : null },
@@ -633,7 +654,7 @@
     if (result === 'fix') m.asked = { note, by, at }; else delete m.asked;
   }
 
-  const api = { TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

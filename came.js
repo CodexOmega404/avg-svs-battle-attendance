@@ -11,7 +11,7 @@
   const FEW = 6; // battles that show at once
   const players = n => P(n)`{0} player|{0} players`;
   /* What another admin marked: under a player's name, and when that admin was faster */
-  const marked = s => (s.seen === 'yes' ? T`seen, says ${s.by}` : T`not seen, says ${s.by}`);
+  const marked = s => (s.seen === 'yes' ? T`seen, says ${C.apart(s.by)}` : T`not seen, says ${C.apart(s.by)}`);
 
   function create(x) {
     const { S, esc, btn, options } = x;
@@ -44,7 +44,7 @@
 
     /* ---------- The list to mark ---------- */
     const said = m => (m.a && m.a.answer) || '';
-    const people = d => C.insights(x.scope(), S.staff.attendance, d).list.sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || SAID.findIndex(s => s[0] === said(a)) - SAID.findIndex(s => s[0] === said(b)) || a.name.localeCompare(b.name));
+    const people = d => C.insights(x.scope(), S.staff.attendance, d).list.sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || SAID.findIndex(s => s[0] === said(a)) - SAID.findIndex(s => s[0] === said(b)) || C.byName(a, b));
     /* Who shows stays the same while somebody marks: a row that left the list at once would put the next one under the finger */
     function shown(d) {
       const key = [d, S.tag, G.find, G.show].join('|');
@@ -161,7 +161,7 @@
         batch.forEach(b => { const w = wait.get(`${b.date}|${b.id}`); if (!w) return; if (out.missed.includes(b.id) || w.to === b.to) drop(b); else w.was = b.to; });
         if (S.staff && able()) out.seen.forEach(s => { if (!batch.some(b => b.id === s.id) && now(date, s.id) !== s.seen) news.set(s.id, Date.now()); });
         if (S.staff && able()) S.staff.seen = S.staff.seen.filter(s => s.date !== date).concat(out.seen);
-        const lost = S.staff ? out.missed.map(id => { const m = S.staff.members.find(y => y.id === id); const s = out.seen.find(y => y.id === id); const who = m ? m.name : id; return !s ? T`${who} is not marked, or was removed` : s.seen === 'yes' ? T`${who} is seen, says ${s.by}` : T`${who} is not seen, says ${s.by}`; }) : [];
+        const lost = S.staff ? out.missed.map(id => { const m = S.staff.members.find(y => y.id === id); const s = out.seen.find(y => y.id === id); const who = m ? C.apart(m.name) : id; return !s ? T`${who} is not marked, or was removed` : s.seen === 'yes' ? T`${who} is seen, says ${C.apart(s.by)}` : T`${who} is not seen, says ${C.apart(s.by)}`; }) : [];
         G.bad = !!lost.length;
         G.say = lost.length ? T`Another admin was faster, so yours was not saved: ${lost.join('; ')}.` : wait.size ? '' : T`Saved ✓`;
       } catch (e) {
@@ -211,7 +211,7 @@
         ${admin() && !able() ? reason() : ''}
         ${n ? `<div class="card"><h3>${T`Who came, battle by battle`}</h3>${some ? `<p class="muted">${T`Tap a number for the names.`}</p>` : ''}${(G.more ? down : down.slice(0, FEW)).map(battle).join('')}${down.length > FEW && !G.more ? `<div class="row">${btn('cMore', T`Show all ${down.length} battles`)}</div>` : ''}</div>
         ${always(h, n)}
-        <div class="card"><h3>${T`Player by player`}</h3><p class="muted">${some ? `${T`Seen: in how many of the battles where an admin marked this player.`} ` : ''}${T`Said yes, full battle and the hours are only what players chose. Darker means chosen in more of the ${n} battles.`}</p>${x.clockNote()}<div class="scroll pinned"><table><thead><tr><th>${T`Player`}</th>${some ? `<th class="n">${T`Seen`}</th><th class="n">${T`Said yes, not seen`}</th>` : ''}<th class="n">${T`Said yes`}</th><th class="n">${T`Full battle`}</th>${C.SLOTS.map(x.hourHead).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b>${esc(p.m.name)}</b> <span class="muted">${esc(p.m.tag)}</span></td>${some ? `<td class="n">${p.marked ? `<b>${T`${p.seen} of ${p.marked}`}</b>` : `<span class="muted">${T`not marked`}</span>`}</td><td class="n">${p.marked ? p.gone : '–'}</td>` : ''}<td class="n">${T`${p.coming} of ${n}`}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" ${shade(v / n)}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', T`Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>
+        <div class="card"><h3>${T`Player by player`}</h3><p class="muted">${some ? `${T`Seen: in how many of the battles where an admin marked this player.`} ` : ''}${T`Said yes, full battle and the hours are only what players chose. Darker means chosen in more of the ${n} battles.`}</p>${x.clockNote()}<div class="scroll pinned"><table><thead><tr><th>${T`Player`}</th>${some ? `<th class="n">${T`Seen`}</th><th class="n">${T`Said yes, not seen`}</th>` : ''}<th class="n">${T`Said yes`}</th><th class="n">${T`Full battle`}</th>${C.SLOTS.map(x.hourHead).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b><bdi>${esc(p.m.name)}</bdi></b> <span class="muted">${esc(p.m.tag)}</span></td>${some ? `<td class="n">${p.marked ? `<b>${T`${p.seen} of ${p.marked}`}</b>` : `<span class="muted">${T`not marked`}</span>`}</td><td class="n">${p.marked ? p.gone : '–'}</td>` : ''}<td class="n">${T`${p.coming} of ${n}`}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" ${shade(v / n)}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', T`Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>
         <div class="card"><h3>${T`Said they'd come, per half hour`}</h3><p class="muted">${T`Only what players chose, battle by battle.`}</p><div class="scroll pinned"><table><thead><tr><th>${T`Battle`}</th><th class="n">${T`Said yes`}</th>${C.SLOTS.map(x.hourHead).join('')}</tr></thead><tbody>${down.map(b => `<tr><td>${esc(x.shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" ${shade(v / max)}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>` : `<div class="card"><p>${T`No battle times yet.`}</p></div>`}`;
     }
 

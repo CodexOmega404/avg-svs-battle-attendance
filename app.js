@@ -63,7 +63,7 @@
     table.forget();
     came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { wake: null, data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, notes: {}, read: new Map() });
+    Object.assign(S, { wake: null, data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -71,9 +71,10 @@
     S.date = S.date || out.battle;
   }
   /* Runs something that talks to the Sheet, with the buttons off meanwhile and the outcome as a message */
-  async function work(job, good) {
+  async function work(job, good, about = '') {
     if (S.busy) return false;
     S.busy = true;
+    S.about = about; // the part of the page that the message belongs to
     S.msg = null;
     draw();
     let ok = true;
@@ -99,6 +100,13 @@
   /* ---------- Dates ---------- */
   const longDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  /* A moment in the past, such as when somebody saved something, by both clocks: Game Time: UTC 13:05, Dec 27, 2026 */
+  const past = iso => {
+    const at = new Date(iso);
+    const opt = { year: 'numeric', month: 'short', day: 'numeric' };
+    const one = (clock, day) => `<bdi>${esc(clock)}</bdi>, <bdi>${esc(day)}</bdi>`;
+    return listed(lines(one(`UTC ${iso.slice(11, 16)}`, shortDate(iso.slice(0, 10))), one(at.toLocaleString(locale(), { hour: 'numeric', minute: '2-digit' }), at.toLocaleDateString(locale(), opt))));
+  };
   const moment = (d, i) => new Date(Date.parse(`${d}T12:00:00Z`) + i * 18e5);
   /* The header's switch: UTC, the game's time, or the visitor's own. What is saved, exported or copied stays in UTC. */
   const ZONE_KEY = 'svs_tracker_time';
@@ -257,7 +265,7 @@
       id: m.id, close: () => acts.shut(),
       /* A new PIN shows only once, so a tap beside the pop-up must not lose it */
       outside: () => !(S.act && S.act.pin),
-      head: `<h2 id="popup-title"><bdi>${esc(m.name)}</bdi></h2><div class="row"><span class="muted">${[esc(m.tag), esc(m.rank), role].filter(Boolean).join(' · ')}</span>${checkPill(m)}</div>`,
+      head: `<h2 id="popup-title"><bdi>${esc(m.name)}</bdi></h2><div class="row"><span class="muted">${[esc(m.tag), esc(m.rank), role].filter(Boolean).join(' · ')}</span>${checkPill(m)}</div>${m.own === undefined ? '' : `<div class="muted">✎ ${registered(m)}</div>`}`,
       body: detail(m)
     });
   }
@@ -321,7 +329,7 @@
           ${long ? input('key', T`Your long code`, 'inputmode="numeric" autocomplete="off" maxlength="24" required', T`16 digits`)
     : input('id', T`Account ID`, 'inputmode="numeric" autocomplete="username" maxlength="14" required')}
           ${long ? '' : findId()}
-          ${fresh ? `${input('name', T`In-game chief name`, 'maxlength="60" autocomplete="off" required', T`Exactly as in the game. You can copy and paste it.`)}
+          ${fresh ? `${input('name', T`In-game chief name`, 'dir="auto" maxlength="60" autocomplete="off" required', T`Exactly as in the game. You can copy and paste it.`)}
           ${input('tag', T`Alliance tag`, 'data-caps maxlength="3" autocomplete="off" autocapitalize="characters" required', T`The 3 letters before your name, such as ABC.`)}
           <label class="f">${T`Alliance rank`}${select('rank', RANKS, T`Choose`, T`Alliance rank`)}</label>` : ''}
           ${fresh && S.needCode ? input('code', T`Registration code`, 'data-caps maxlength="12" autocomplete="off" autocapitalize="characters"', T`You find it in your alliance chat.`) : ''}
@@ -335,6 +343,7 @@
       </form></div>`;
   }
   const forms = {
+    fixName: () => { const f = S.view === 'settings' ? S.fix : S.act; if (f) saveName(member(f.id), f.name || ' '); else document.querySelector('[data-fixwho]').focus(); },
     rOwn: () => table.own(),
     login: () => work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }),
     register: () => {
@@ -442,7 +451,7 @@
   function unsaved() {
     const f = S.form;
     if (S.wake) return false;
-    if (S.busy || table.busy() || came.busy() || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || Object.values(S.notes).some(Boolean)) return true;
+    if (S.busy || table.busy() || came.busy() || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || [S.act, S.fix].some(f => f && f.name !== undefined && S.staff && member(f.id) && f.name !== member(f.id).name) || Object.values(S.notes).some(Boolean)) return true;
     if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
     const plain = o => JSON.stringify(o).toUpperCase();
     return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
@@ -464,7 +473,7 @@
     return `<div class="card"><div><div class="eyebrow">${esc(S.local ? dateHere(0) : longDate(battle))}</div><h2>${T`When can you fight?`}</h2></div>
       <div class="battle">${T`Castle battle: ${when(ALL)}`}</div>
       <p class="muted">${esc(countdown(battle))} ${T`Tap every half hour you can be online.`}</p>
-      ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${T`${esc(me.check.by)} asks you to fix something:`}</b> ${esc(me.check.note)}</div>` : ''}
+      ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${T`${`<bdi>${esc(me.check.by)}</bdi>`} asks you to fix something:`}</b> ${esc(me.check.note)}</div>` : ''}
       <div class="row">${btn('quick', T`Full battle`, 'data-v="1111111111"')}${btn('quick', T`First half`, `data-v="${C.HALVES.first}"`)}${btn('quick', T`Second half`, `data-v="${C.HALVES.second}"`)}${last && last.slots !== on ? btn('quick', T`Same as last battle`, `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', T`Clear`, 'data-v="0000000000"', 'link') : ''}</div>
       ${half(T`First half`, C.SLOTS.filter(i => i < C.FIRST_HALF))}${half(T`Second half`, C.SLOTS.filter(i => i >= C.FIRST_HALF))}
       <div class="row"><span class="muted">${T`Or:`}</span>${btn('answer', T`I can't join`, `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', T`I'm not sure yet`, `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
@@ -930,7 +939,7 @@
     const { me } = S.data;
     const role = me.role === 'admin' ? T`You are an admin.` : me.role === 'rep' ? T`You represent ${esc(me.roleTag)}.` : me.role === 'planner' ? T`You are a state planner.` : '';
     return `<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
-      <div class="fields">${input('name', T`In-game chief name`, 'maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
+      <div class="fields">${input('name', T`In-game chief name`, 'dir="auto" maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
       ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
       ${profile()}
       ${S.setup === 'pin' ? `<form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>` : `<div class="card"><h3>${T`Change how I sign in`}</h3><div class="row">${btn('setup', T`Change how I sign in`, 'data-v="pin"')}</div></div>`}
@@ -942,7 +951,7 @@
   async function getStaff() {
     await came.idle();
     const out = await ask('list', {});
-    S.staff = { members: out.members, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, words: out.words || {}, seen: out.seen || null };
+    S.staff = { members: out.members.map(C.named), names: out.names || null, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, words: out.words || {}, seen: out.seen || null };
     if (out.plan && !(S.plan && S.plan.dirty)) S.plan = { ...out.plan, groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), dirty: false };
     if (S.plan) { S.plan.texts = S.plan.texts || {}; table.again(); }
     S.data.battle = out.battle;
@@ -960,7 +969,7 @@
     return `<div class="card"><div class="row spread"><h2>${title}</h2>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div>${text ? `<p class="muted">${text}</p>` : ''}
       <div class="fields">${noDate ? '' : `<label class="f">${T`Battle`}<select data-set="date">${options(dates().map(d => [d, d === S.data.battle ? T`${shortDate(d)} (next)` : shortDate(d)]), S.date)}</select></label>`}${tags.length > 1 ? `<label class="f">${T`Alliance`}<select data-set="tag">${options(tags, S.tag, T`All alliances`)}</select></label>` : ''}</div>${message()}</div>`;
   }
-  const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
+  const stamp = m => [m.tag, m.rank, C.ownName(m), m.chief ? m.chief.at : '', m.troops ? m.troops.at : '', m.rally ? m.rally.at : ''].join('|');
   function missing(m) {
     if (m.manual) return '';
     const c = m.chief;
@@ -993,8 +1002,8 @@
     return `<bdi>${esc(v)}</bdi>`;
   }
   const factName = f => (f.k === 'charms' ? T`${T(C.PIECE[f.of].name)}: charms` : T(f.label));
-  const by = c => `${esc(c.by)}, ${esc(shortDate(c.at.slice(0, 10)))}`;
-  const askedNote = m => (m.asked && !m.check ? `<div class="note bad"><b>${T`${esc(m.asked.by)} had asked them to fix:`}</b> <bdi>${esc(m.asked.note)}</bdi><br>${T`They saved again since. Look at this too.`}</div>` : '');
+  const by = c => `<bdi>${esc(c.by)}</bdi>, ${esc(shortDate(c.at.slice(0, 10)))}`;
+  const askedNote = m => (m.asked && !m.check ? `<div class="note bad"><b>${T`${`<bdi>${esc(m.asked.by)}</bdi>`} had asked them to fix:`}</b> <bdi>${esc(m.asked.note)}</bdi><br>${T`They saved again since. Look at this too.`}</div>` : '');
   /* Verified once, and something is new since: the new beside the old, and the rest folded away */
   function changes(m) {
     const { fresh, rest } = C.sinceVerified(m);
@@ -1028,12 +1037,14 @@
     return `<div class="detail">${again ? `${id}${again.top}${verdict}` : `${id}${first}${hours}${what}${verdict}`}
       ${message(true)}${!mine ? `<p class="muted">${T`You can look at other alliances, but only their own representative can verify them.`}</p>` : `
       ${f.kind === 'fix' ? `<label class="f">${T`What should they fix?`}<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', T`Send`, `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : f.kind === 'pin' ? (f.pin ? `<div class="note good">${T`New PIN for ${esc(m.name)}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old PIN stops working.`}</div><div class="row">${btn('resetPin', T`Reset the PIN`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
+        : f.kind === 'pin' ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old PIN stops working.`}</div><div class="row">${btn('resetPin', T`Reset the PIN`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
+        : f.kind === 'name' ? (S.staff.names ? `<form data-form="fixName" class="stack" novalidate>${newName(f.name)}<p class="muted">${registered(m)} ${T`Their own profile keeps it, and they can change it there.`}</p>
+          <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${m.own === undefined ? '' : btn('nameBack', T`Use the registered name again`, `data-id="${m.id}"`)}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div></form>` : `${noNames()}<div class="row">${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
         : f.kind === 'remove' ? `<div class="note bad">${T`This deletes the details of ${`<b><bdi>${esc(m.name)}</bdi></b>`} and all their battle times for good.`}</div><div class="row">${btn('remove', T`Remove this player`, `data-id="${m.id}"`, 'danger')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : f.kind === 'role' ? `<div class="note"><b>${T`Ask ${esc(m.name)} in the game first whether they registered here themselves.`}</b> ${T`The tracker cannot prove who registered an Account ID.`}</div>
+        : f.kind === 'role' ? `<div class="note"><b>${T`Ask ${`<bdi>${esc(m.name)}</bdi>`} in the game first whether they registered here themselves.`}</b> ${T`The tracker cannot prove who registered an Account ID.`}</div>
           <div class="fields"><label class="f">${T`Role`}<select data-role>${options([['', T`Member`], ['rep', T`Alliance representative`], ['planner', T`State planner: sees all, plans rallies`], ['admin', T`Admin, can do everything`]], m.role)}</select></label><label class="f">${T`Represents`}<input data-roletag maxlength="3" value="${esc(m.roleTag || m.tag)}"></label></div>
           <label class="check"><input type="checkbox" data-sure> ${T`I confirmed it with them in the game`}</label><div class="row">${btn('setRole', T`Save the role`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', T`Reset PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
+        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', T`Reset PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${admin ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
   }
 
   /* The Roster itself is in roster.js */
@@ -1206,7 +1217,7 @@
     const body = { leads: planLeads, joiners: planJoiners, groups: planGroups }[S.planTab](list, byId);
     return `<div class="card"><div class="row spread"><h2>${T`Rally Plan`}</h2>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div><p class="muted">${T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`}</p>
       ${seg('planTab', S.planTab, [['leads', T`Leads`], ['joiners', T`Joiners`], ['groups', T`Groups`]], T`Part of the plan`)}${message()}
-      ${S.plan.dirty ? `<div class="note"><b>${T`Not saved yet.`}</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main')}</div></div>` : S.plan.rev ? `<p class="muted">${T`Saved by ${esc(S.plan.by)}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>${body}`;
+      ${S.plan.dirty ? `<div class="note"><b>${T`Not saved yet.`}</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main')}</div></div>` : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>${body}`;
   });
   const toGroup = (kind, m) => `<select data-put="${kind}" data-id="${m.id}" aria-label="${T`Put ${esc(m.name)} in a group`}">${options(S.plan.groups.map((g, i) => [String(i), g.name]), '', kind === 'lead' ? T`Make lead of…` : T`Add to…`)}</select>`;
   const free = (m, slot) => slot === null || !!(m.a && m.a.answer === 'yes' && m.a.slots[slot] === '1');
@@ -1246,10 +1257,11 @@
   }
   function planGroups(list, byId) {
     const { groups } = S.plan;
+    const inText = new Map([...byId].map(([id, m]) => [id, { ...m, name: C.apart(m.name) }]));
     const who = id => (byId.get(id) ? `<b><bdi>${esc(byId.get(id).name)}</bdi></b> <span class="muted">${esc(byId.get(id).tag)}</span>` : `<b>${T`Removed player`}</b>`);
     const pick = (g, k, field, now) => `<label class="f">${field === 'from' ? (S.local ? T`From, your time` : T`From, UTC`) : S.local ? T`Until, your time` : T`Until, UTC`}<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? T`Leads from` : T`Leads until`}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), at(i)]), String(now))}</select></label>`;
     return `${clockNote()}${groups.map((g, i) => {
-      const c = C.checkGroup(g, groups, byId, (a, b) => (S.local ? T`${ownSpan(a, b)}, your time` : `UTC ${utcSpan(a, b)}`));
+      const c = C.checkGroup(g, groups, inText, (a, b) => (S.local ? T`${ownSpan(a, b)}, your time` : `UTC ${utcSpan(a, b)}`));
       return `<div class="card"><div class="fields"><label class="f">${T`Group`}<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">${T`Troop ratio`}<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
         <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody><tr><td>${T`Lead`}</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>${T`Joiners`}</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
         ${c.warn.length ? `<div class="note"><b>${T`Please look at:`}</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${T`${c.warn.length - 8} more`}</li>` : ''}</ul></div>` : ''}
@@ -1262,23 +1274,61 @@
       <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}<p class="muted">${T`"Suggest joiners" adds the free players with the strongest troops until 14 are there in each half hour. It fills only this group and changes nobody else. The groups' names start from the December plan.`}</p></div>`;
   }
 
+  /* ---------- Chief names that an admin corrected for the Roster ----------
+     The profile keeps the registered name (core.js, named). Code.gs is pasted by hand, so it can be older than the page and not know this yet. */
+  const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>`;
+  const registered = m => T`Registered as ${`<b><bdi>${esc(C.ownName(m))}</bdi></b>`}.`;
+  const newName = value => `<label class="f">${T`Name in the Roster`}<input data-newname dir="auto" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(value)}"><small>${T`Exactly as in the game. You can copy and paste it.`}</small></label>`;
+  const WHAT = { corrected: K`Corrected`, 'taken back': K`Taken back`, ended: K`The player changed their own name` };
+  function corrections() {
+    const head = `<h3>${T`Corrected chief names`}</h3><p class="muted">${T`The Roster, the State Sheet and the Rally Plan show the corrected name, and so does what you copy from them. The player's own profile keeps the name they registered. When they save another name there, that one counts and the correction ends.`}</p>${S.about === 'names' ? message() : ''}`;
+    if (!S.staff.names) return `<div class="card" id="names">${head}${noNames()}</div>`;
+    const real = S.staff.members.filter(m => !m.manual).sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b));
+    const now = real.filter(m => m.own !== undefined);
+    const f = S.fix && real.find(m => m.id === S.fix.id);
+    return `<div class="card" id="names">${head}
+      <form data-form="fixName" class="stack" novalidate><label class="f" style="max-width:420px">${T`Player`}<select data-fixwho>${options(real.map(m => [m.id, `[${m.tag}] ${C.apart(m.name)}`]), f ? f.id : '', T`Choose a player`)}</select></label>
+      ${f ? `<div style="max-width:420px">${newName(S.fix.name)}</div><p class="muted">${registered(f)}</p><div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('fixOff', T`Cancel`)}</div>` : ''}</form>
+      <h4>${T`Corrected now`} (${now.length})</h4>${now.map(m => `<div class="fixed"><div><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span><div class="muted">${registered(m)}</div><div class="muted">${T`Corrected by ${`<bdi>${esc(m.fixed.by)}</bdi>`}`}${past(m.fixed.at)}</div></div><div class="row">${btn('fixAgain', T`Change`, `data-id="${m.id}"`)}${btn('nameBack', T`Take back`, `data-id="${m.id}"`)}</div></div>`).join('') || `<p class="muted">${T`None. Every player shows with the name they registered.`}</p>`}
+      <details class="kept" ${S.namesOpen ? 'open' : ''} data-namelog><summary><span>${T`Log of all corrections`} (${S.staff.names.length})</span></summary>${S.staff.names.map(n => `<div class="fixed"><div><b>${WHAT[n.what] ? T(WHAT[n.what]) : esc(n.what)}</b> <span class="muted">${esc(n.tag)} · ${esc(n.id)}</span><div>${T`Before: ${`<bdi>${esc(n.before)}</bdi>`}`}</div><div>${T`After: ${`<b><bdi>${esc(n.after)}</bdi></b>`}`}</div><div class="muted">${n.what === 'ended' ? T`By the player` : T`By ${`<bdi>${esc(n.by)}</bdi>`}`}${past(n.at)}</div></div></div>`).join('') || `<p class="muted">${T`Nothing yet.`}</p>`}</details></div>`;
+  }
+  /* An empty name takes the correction back */
+  function saveName(m, name) {
+    const to = name.trim();
+    S.about = 'names';
+    if (name && !to) { S.msg = { text: T`Please enter the Chief Name.` }; draw(); return; }
+    if (to === m.name) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
+    work(async () => {
+      let out;
+      try { out = await ask('fixName', { id: m.id, own: C.ownName(m), was: m.name, name: to }); } catch (e) { if (e.code === 'changed') await getStaff().catch(() => {}); throw e; }
+      replace(out.member);
+      S.staff.names = out.names;
+      S.act = null;
+      S.fix = null;
+      const is = member(m.id);
+      const twin = S.staff.members.some(y => y.manual && C.sameName(y, is));
+      return `${is.own === undefined ? T`The registered name shows again: ${C.apart(is.name)}` : T`Saved. The Roster now shows ${C.apart(is.name)}`}${twin ? `. ${T`A row added by hand has the same name. Open that row in the Roster and choose who it is, so that the player is not there twice.`}` : ''}`;
+    }, '', 'names');
+  }
+
   /* ---------- Settings ---------- */
   const settings = needStaff(() => {
     const s = S.data.settings;
     const team = S.staff.members.filter(m => m.role);
-    return `<div class="card"><h2>${T`Settings`}</h2>${message()}
+    return `<div class="card"><h2>${T`Settings`}</h2>${S.about === 'names' ? '' : message()}
       <label class="f" style="max-width:280px">${T`Next battle`}<input type="date" data-date value="${esc(S.data.battle)}"><small>${T`SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.`}</small></label>
       <div class="row">${btn('setDate', T`Save the date`)}${s.date ? btn('setDate', T`Back to every 28 days`, 'data-v="auto"', 'link') : ''}</div>
       <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> ${T`Close registration. Registered players can still sign in.`}</label>
       <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Representatives may look at every alliance. They can still verify only their own.`}</label></div>
       <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
       <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>
+      ${corrections()}
       <div class="card"><h3>${T`Representatives, state planners and admins`}</h3><p class="muted">${T`To add one, open the player in the Roster and tap Change role. They have to register first.`}</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${roleText(m)}</span></div>`).join('')}</div>`;
   });
 
   /* ---------- What the buttons do ---------- */
   const member = id => S.staff.members.find(m => m.id === id);
-  const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = { ...m, mine: S.staff.members[i].mine }; };
+  const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = C.named({ ...m, mine: S.staff.members[i].mine }); };
   const changed = () => { S.plan.dirty = true; draw(); };
   const acts = {
     ...table.acts,
@@ -1304,6 +1354,7 @@
       S.msg = null;
       S.setup = '';
       S.act = null;
+      S.fix = null;
       S.open = '';
       if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
@@ -1385,8 +1436,11 @@
     copyPlan: () => copy(C.planText(S.plan.groups, people().byId, english(() => shortDate(S.data.battle)))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); }),
     /* A note that was begun and not sent is still there when the player is opened again */
     person: (v, el) => { const { id } = el.dataset; table.from(el); S.open = id; S.act = S.notes[id] ? { id, kind: 'fix', note: S.notes[id] } : null; S.msg = null; drawChief(); },
+    nameBack: (v, el) => saveName(member(el.dataset.id), ''),
+    fixAgain: (v, el) => { S.fix = { id: el.dataset.id, name: member(el.dataset.id).name }; S.msg = null; draw(); const t = document.querySelector('[data-newname]'); t.focus({ preventScroll: true }); show(t); },
+    fixOff: () => { S.fix = null; S.msg = null; draw(); },
     shut: () => { S.open = ''; S.act = null; S.msg = null; draw(); },
-    staffAct: (v, el) => { const { id } = el.dataset; if (!v) delete S.notes[id]; S.act = v ? { id, kind: v } : null; S.msg = null; draw(); const t = document.querySelector('[data-note]'); if (t) { t.focus({ preventScroll: true }); show(t.closest('.f').nextElementSibling); show(t); } },
+    staffAct: (v, el) => { const { id } = el.dataset; if (!v) delete S.notes[id]; S.act = v ? { id, kind: v, ...(v === 'name' ? { name: member(id).name } : {}) } : null; S.msg = null; draw(); const t = document.querySelector('[data-note], #popup [data-newname]'); if (t) { t.focus({ preventScroll: true }); show(t.closest('.f').parentNode.querySelector('.f ~ .row')); show(t); } },
     check: (v, el) => { const m = member(el.dataset.id); const note = v === 'fix' ? (S.act && S.act.note) || '' : ''; if (v === 'fix' && !note.trim()) { const t = document.querySelector('[data-note]'); if (t) t.focus({ preventScroll: true }); return; } work(async () => {
       /* When the player was faster, their new details come with the message that says so */
       try { replace((await ask('verify', { id: m.id, result: v, note, stamp: stamp(m) })).member); } catch (e) { if (e.code === 'changed') await getStaff().catch(() => {}); throw e; }
@@ -1449,7 +1503,8 @@
         if (last === 'fc') el.closest('.trow').querySelector('[data-fc]').innerHTML = fcIcon(+el.value);
         troopNotes(keys[1]);
       }
-    } else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
+    } else if ('newname' in el.dataset) (S.view === 'settings' ? S.fix : S.act).name = el.value;
+    else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
     else if ('find' in el.dataset) { S[el.dataset.find] = el.value; const at = el.selectionStart; draw(); const again = document.querySelector('[data-find]'); again.focus(); again.setSelectionRange(at, at); }
   });
   document.addEventListener('change', e => {
@@ -1467,8 +1522,10 @@
       changed();
       return;
     }
+    if ('fixwho' in el.dataset) { S.fix = el.value ? { id: el.value, name: member(el.value).name } : null; S.msg = null; draw(); return; }
     if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.piece = el.value; s.choices = null; draw(); } else if (el.dataset.word) { const m = S.staff.members.find(y => y.id === el.dataset.word); const a = S.staff.attendance.find(y => y.id === m.id && y.date === S.data.battle); saveWord(m.id, el.value, a ? a.slots : '0000000000'); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, T`Saved.`); }
   });
+  document.addEventListener('toggle', e => { if (e.target.dataset && 'namelog' in e.target.dataset) S.namesOpen = e.target.open; }, true);
   /* Chart tooltips, by mouse, touch or keyboard */
   function tip(el, x, y) {
     const t = $('tip');

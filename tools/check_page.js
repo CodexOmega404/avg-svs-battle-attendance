@@ -937,6 +937,7 @@ async function live(browser, backend) {
   await done('Screenshots read: 1');
   only(await value('troops.inf.fc'), '8', 'sample camp, FC');
   only(await value('troops.inf.t'), '11', 'sample camp, tier');
+  expect(await value('troops.inf.n') === '1,000,000', `the number under the chosen troop is ${await value('troops.inf.n')}`);
   /* One screenshot of Troops Preview gives all three types, with their numbers */
   await f.setInputFiles('[data-files="troops"]', sample('troops'));
   await f.waitForFunction(() => document.querySelectorAll('.shot').length === 2 && !document.querySelector('.shots').textContent.includes('…'));
@@ -945,6 +946,10 @@ async function live(browser, backend) {
   only(await troop('inf'), '8 11 1,264,853', 'sample list, Infantry');
   only(await troop('lan'), '9 10 431,275', 'sample list, Lancer');
   only(await troop('mrk'), '8 11 1,153,682', 'sample list, Marksman');
+  /* The camp's number doesn't take the place of the one in the list */
+  await f.setInputFiles('[data-files="troops"]', sample('camp'));
+  await f.waitForFunction(() => document.querySelectorAll('.shot').length === 3 && !document.querySelector('.shots').textContent.includes('…'));
+  only(await troop('inf'), '8 11 1,264,853', 'the list, then the camp');
   /* The same list on a tablet, between two blurred bars, has to give the same */
   const whole = [await troop('inf'), await troop('lan'), await troop('mrk')];
   for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }

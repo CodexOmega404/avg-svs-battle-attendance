@@ -52,13 +52,13 @@ async function open(browser, size, live, lang = 'en', first = false) {
   await f.waitForFunction(code => document.documentElement.lang === code && document.getElementById('main').lang === code, lang);
   return { context, page, f };
 }
-/* Nothing wider than the screen, no text cut off in a button, everything labelled */
 /* A time without its clock could be taken for the reader's own. Only the labels under the charts are bare: the line above them says it. */
 async function clocks(f, where) {
   const bare = await f.evaluate(() => [...document.querySelectorAll('main *')].filter(el => !el.closest('svg') && !el.matches('.x') && [...el.childNodes].some(n => n.nodeType === 3 && /\d:\d\d/.test(n.data))
     && !/UTC|GMT|your time/i.test((el.closest('label') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
   expect(!bare.length, `${where}: a time without its clock: ${bare.slice(0, 3).join(' | ')}`);
 }
+/* Nothing wider than the screen, no text cut off in a button, everything labelled, and no T11 or T12 without its name */
 async function sound(f, where) {
   const bad = await f.evaluate(() => {
     const out = [];
@@ -68,6 +68,9 @@ async function sound(f, where) {
     document.querySelectorAll('input:not([hidden]), select, textarea').forEach(i => { if (!i.labels.length && !i.getAttribute('aria-label')) out.push(`a box has no label: ${i.outerHTML.slice(0, 80)}`); });
     document.querySelectorAll('button').forEach(b => { if (b.offsetHeight && b.offsetHeight < 40 && b.id !== 'turtle-bye' && !b.closest('.grid, .sums, .rtools .seg')) out.push(`"${b.textContent.trim()}" is only ${b.offsetHeight}px high`); });
     document.querySelectorAll('img').forEach(i => { if (i.complete && !i.naturalWidth) out.push(`picture missing: ${i.src}`); });
+    const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
+    const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []);
+    if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
     if (/undefined|NaN|\[object|null/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null).{0,30}/)[0]}`);
     return out;
   });

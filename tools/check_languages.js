@@ -35,7 +35,7 @@ if (process.argv.includes('--list')) { console.log(JSON.stringify(keys, null, 1)
 
 const problems = [];
 const marks = t => (t.match(/\{\d\}|<\/?b>/g) || []).sort().join(' ');
-const NAMES = /FC10 T11|512\.5M|1\.4B|Ctrl\+V|PNG|JPEG|Google Sheet|"ID:"|T11/g; // these stay as they are everywhere
+const NAMES = /FC10 T11 \(Helios\)|512\.5M|1\.4B|Ctrl\+V|PNG|JPEG|Google Sheet|"ID:"|T11 \(Helios\)/g; // these stay as they are everywhere
 CODES.forEach(code => {
   const words = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', `${code}.json`), 'utf8'));
   keys.forEach(k => {

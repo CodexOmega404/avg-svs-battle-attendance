@@ -92,6 +92,8 @@ assert.strictEqual(h.people[0].full, 2);
   assert.deepStrictEqual(got.players[0].troops, { inf: { fc: 10, t: 11 }, lan: { fc: 9, t: 10 }, mrk: { fc: 0, t: 10 } });
   assert.deepStrictEqual([got.unclear, got.noTag, C.rowsFrom('Pebble\tUnsure', '').noTag, C.rowsFrom('Pebble\tUnsure', 'ccc').players[0].tag], [1, 0, 1, 'CCC']);
   assert.deepStrictEqual(['FC11 T11', 'T13', 'T0', 'x'].map(C.troopFrom), [null, null, null, null]);
+  assert.deepStrictEqual(['FC9 T11 (Helios)', 'fc10 t12 (EXALTED)', 'T11 Helios'].map(C.troopFrom), [{ fc: 9, t: 11 }, { fc: 10, t: 12 }, { fc: 0, t: 11 }]);
+  assert.deepStrictEqual(['FC9 T12 (Helios)', 'T10 (Helios)', 'Helios'].map(C.troopFrom), [null, null, null]);
 }
 
 /* Rally leads: each kind of source has its own order, and a report comes first */

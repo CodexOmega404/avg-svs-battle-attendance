@@ -80,7 +80,7 @@
       const cols = [
         ['name', 'Chief Name', `<input data-rf="name" class="${G.f.name ? 'set' : ''}" value="${esc(G.f.name || '')}" placeholder="Find" aria-label="Find a player by name, ID or alliance" autocomplete="off">`],
         ['av', 'Availability', pick('av', [...[...new Set(all.map(m => x.word(m) || C.SHIFTS[m.shift]))].sort((a, b) => a.localeCompare(b)), ...C.SLOTS.map(i => [String(i), `At ${x.inOne(i)}`])], 'All')],
-        ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k), ['-', 'Empty']], 'All')]),
+        ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k).map(v => [v, x.withName(v)]), ['-', 'Empty']], 'All')]),
         ...(plans() ? [['asg', 'Assignment', pick('asg', [['-', 'Empty'], ['*', 'Assigned'], ['lead', 'Rally leads'], ...S.plan.groups.map(g => g.name), ['text', 'Own words']], 'All')]] : []),
         ['power', 'Power', ''], ['fc', 'Furnace', pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', 'Other']]), 'All')],
         ['gear', 'Chief Gear', pick('gear', [['all', 'Gear and charms complete'], ['part', 'Something missing']], 'All')], ['check', 'Check', pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, v[0]]), 'All')]];
@@ -182,9 +182,9 @@
        An admin adds them one by one, or pastes their rows from the state's sheet. Their own registration replaces the row (Code.gs, adopt_). */
     const ANSWERS = [['', 'No answer yet'], ['full', 'Full Battle'], ['first', 'First Half'], ['second', 'Second Half'], ['unsure', 'Unsure'], ['no', "Can't fight"]];
     const WORD = { '': '', full: 'full battle', first: 'first half', second: 'second half', unsure: 'unsure', no: "can't fight" };
-    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? C.troopText(m.troops && m.troops[k]) : ''])) });
+    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(m.troops && m.troops[k])) : ''])) });
     const field = (k, label, more) => `<label class="f">${label}<input data-rg="${k}" value="${esc(G.form[k])}" autocomplete="off" ${more}></label>`;
-    const boxes = () => `<div class="fields">${field('name', 'Chief Name', 'maxlength="60"')}${field('tag', 'Alliance tag', 'data-caps maxlength="3"')}<label class="f">Availability<select data-rg="av">${options(G.form.av === 'keep' ? [...ANSWERS, ['keep', 'As it is now']] : ANSWERS, G.form.av)}</select></label>${TROOPS.map(([k, t]) => field(k, t, 'data-caps maxlength="9" placeholder="FC9 T11"')).join('')}</div>`;
+    const boxes = () => `<div class="fields">${field('name', 'Chief Name', 'maxlength="60"')}${field('tag', 'Alliance tag', 'data-caps maxlength="3"')}<label class="f">Availability<select data-rg="av">${options(G.form.av === 'keep' ? [...ANSWERS, ['keep', 'As it is now']] : ANSWERS, G.form.av)}</select></label>${TROOPS.map(([k, t]) => field(k, t, 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
     const note = () => (G.note ? `<div class="note bad" role="alert">${esc(G.note)}</div>` : '');
     /* What a form or a pasted row becomes. Throws a sentence for the admin. */
     function player(f, m) {
@@ -193,7 +193,7 @@
       if (!name) throw new Error('Please enter the Chief Name.');
       if (!/^[A-Z0-9]{3}$/.test(tagOk)) throw new Error('The alliance tag has 3 letters or numbers.');
       const troops = {};
-      TROOPS.forEach(([k, t]) => { troops[k] = f[k].trim() ? C.troopFrom(f[k]) : null; if (f[k].trim() && !troops[k]) throw new Error(`${t}: please write it like FC9 T11, or T10 without Fire Crystals.`); });
+      TROOPS.forEach(([k, t]) => { troops[k] = f[k].trim() ? C.troopFrom(f[k]) : null; if (f[k].trim() && !troops[k]) throw new Error(`${t}: please write it like FC9 T11 (Helios), or T10 without Fire Crystals.`); });
       const when = f.av === 'keep' ? { answer: m.a.answer, slots: m.a.slots, word: '' } : { ...C.timesFrom(WORD[f.av]), word: m && !f.av ? m.word : '' };
       return { ...(m ? { id: m.id } : {}), name, tag: tagOk, ...when, troops };
     }

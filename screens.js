@@ -389,6 +389,23 @@
   /* ---- Troops Preview: every troop with its Fire Crystal level and number ---- */
   const TIERS = { rookie: 1, trained: 2, senior: 3, veteran: 4, hardy: 5, heroic: 6, brave: 7, elite: 8, supreme: 9, apex: 10, helios: 11, exalted: 12 };
   const TYPES = { infantry: 'inf', lancer: 'lan', marksman: 'mrk' };
+  /* "3.6M/3.8M" under Total Troops: the second number is the sum of the All tab's list, rounded (so on both accounts seen so far). It tells when a part of a
+     long list is still missing. { n, step } with the step of its last digit, or null when two readings differ. */
+  async function inAll(img, y, ocr, s) {
+    const seen = [];
+    for (const k of [3, 4.5, 6]) {
+      const text = (await ocr(clean(img, { x: 80 * s, y: y + 24 * s, w: 215 * s, h: 32 * s }, k / s, white(img.data)), { mode: 'line', chars: '0123456789.KM/' })).text.replace(/\s/g, '');
+      const m = text.match(/^(\d{1,3}(?:\.\d)?)([KM]?)\/(\d{1,3})(\.\d)?([KM]?)$/);
+      if (!m) continue;
+      const unit = { K: 1e3, M: 1e6 };
+      const n = Math.round(+(m[3] + (m[4] || '')) * (unit[m[5]] || 1));
+      /* Those at home are never more than all */
+      if (+m[1] * (unit[m[2]] || 1) > n) continue;
+      if (seen.includes(n)) return { n, step: (unit[m[5]] || 1) / (m[4] ? 10 : 1) };
+      seen.push(n);
+    }
+    return null;
+  }
   async function readPreview(img, lines, ocr, s, ref) {
     const d = img.data;
     const mid = l => (l.y0 + l.y1) / 2;
@@ -397,7 +414,8 @@
     const head = lines.find(l => /Total\s+Troops|March\s+Queue|Injured/i.test(l.text));
     const top = head ? mid(head) - 133 * s : wild ? mid(wild) - 38 * s : 0;
     const light = x => { let n = 0; for (let k = -40; k <= 40; k += 4) { const i = (Math.round(top) * img.width + Math.round((x + k) * s)) * 4; if (d[i] > 200) n += 1; } return n > 15; };
-    const out = { kind: 'troops', tab: !top ? null : light(455) ? 'city' : light(750) ? 'wild' : light(170) ? 'all' : null, list: [], cut: false };
+    const out = { kind: 'troops', tab: !top ? null : light(455) ? 'city' : light(750) ? 'wild' : light(170) ? 'all' : null, list: [], cut: false, lost: 0, total: null };
+    if (head) out.total = await inAll(img, mid(head), ocr, s);
     /* The badge stands out over the edge of the portrait. Where only the list's pale blue shows, there is no Fire Crystal level. */
     const bare = (x, y) => { let n = 0; for (let k = -8; k <= 8; k += 1) { const i = (Math.round(y + k * s) * img.width + Math.round(x)) * 4; if (d[i] > 170 && d[i] < 225 && d[i + 2] > 235) n += 1; } return n > 15; };
     const level = async (x, y) => {
@@ -418,7 +436,7 @@
     };
     const cells = new Map();
     const at = (y, c) => `${Math.round((y - first) / (161 * s))} ${c}`;
-    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 260 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), x: l.x0, text: l.text })).sort((a, b) => a.y - b.y);
+    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 230 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), x: l.x0, text: l.text })).sort((a, b) => a.y - b.y);
     if (!names.length) return out;
     const first = names[0].y;
     /* Names that don't start where they should mean that the badges and numbers are elsewhere too */
@@ -428,15 +446,18 @@
     const tier = m => (m && TIERS[m[1].toLowerCase()]) || null;
     /* The text reader sometimes skips a card, so every other place in the grid is looked at once more, on its own */
     const last = Math.max(...names.map(n => n.y));
-    for (let y = first - Math.floor((first - top - 280 * s) / (161 * s)) * 161 * s; y <= last + 170 * s && y + 60 * s < img.height; y += 161 * s) for (const c of [0, 1]) {
+    for (let y = first - Math.floor((first - top - 230 * s) / (161 * s)) * 161 * s; y <= last + 170 * s && y + 60 * s < img.height; y += 161 * s) for (const c of [0, 1]) {
       if (cells.has(at(y, c)) || !place(y, c)) continue;
       const text = await alone(y, c);
       if (NAME.test(text)) cells.set(at(y, c), { y, c, name: text });
+      /* There is a card, but its name can't be read. The type alone is enough for a row that the player completes. Below the last name it is a card at the list's edge. */
+      else if (/Infantry|Lancer|Marksman/i.test(text)) cells.set(at(y, c), { y, c, name: text });
+      else if (y > last + 80 * s) out.cut = true; else out.lost += 1;
     }
     for (const { y, c, name } of [...cells.values()].sort((a, b) => Math.round((a.y - b.y) / (161 * s)) || a.c - b.c)) {
       /* Cut off at the edge of the picture */
       if (y + 60 * s > img.height) { out.cut = true; continue; }
-      const m = name.match(NAME);
+      const m = name.match(NAME) || [null, '', name.match(/Infantry|Lancer|Marksman/i)[0]];
       const x = c ? 604 : 196;
       const line = lines.find(o => /\d/.test(o.text) && Math.abs(mid(o) - y - 38 * s) < 12 * s && side(o) === c);
       const n = !aligned ? null : await sureNumber(img, line, { x: (x - 4) * s, y: y + 20 * s, w: 270 * s, h: 38 * s }, i => clamp((190 - d[i]) / 90), /^\d{1,3}(,\d{3})*$/, ocr, s);

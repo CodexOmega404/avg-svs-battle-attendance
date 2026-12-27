@@ -43,6 +43,9 @@
     });
     /* A few with the highest troops */
     members.forEach((m, i) => { if (m.chief && m.chief.fc === 10 && i % 2 === 0) m.troops = { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 11 }, mrk: { fc: 10, t: rnd() < 0.8 ? 11 : 10 }, from: 'auto', at: now }; });
+    /* Two who are still promoting: a few of the highest tier beside many of the one below */
+    const army = (n, more) => ({ inf: { fc: 10, t: 11, n: 5000 }, lan: { fc: 10, t: 10, n: 846300 }, mrk: { fc: 10, t: 11, n: 412000 }, more: [{ k: 'inf', fc: 10, t: 10, n }, { k: 'mrk', fc: 10, t: 10, n: 951400 }, ...more], from: 'auto', at: now });
+    members.filter(m => m.chief && !m.check).slice(-2).forEach((m, i) => { m.troops = army(1000000 + i * 64000, i ? [] : [{ k: 'lan', fc: 10, t: 9, n: 61250 }, { k: 'inf', fc: 10, t: 9, n: 38400 }]); });
     /* Some changed their details after they were verified. One of them had been asked to. */
     const ago = new Date(Date.now() - 6 * day).toISOString();
     members.filter((m, i) => i > 3 && m.chief && !m.check).slice(0, 5).forEach((m, i) => {

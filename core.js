@@ -97,6 +97,7 @@
   }
 
   /* ---- Power ---- */
+  const TROOP_TYPES = ['inf', 'lan', 'mrk'];
   const cut = (n, d) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d);
   /* 612.4 becomes "612.4M" and 1400 "1.4B", as the game writes it */
   function power(m) {
@@ -145,6 +146,66 @@
 
   const troopText = v => (v ? `${v.fc ? `FC${v.fc} ` : ''}T${v.t}` : '');
 
+  /* ---- All troops of a player ----
+     A record keeps one troop of each type in troops.inf, lan and mrk, and those of other tiers in troops.more. Which of them stands where says nothing:
+     records from before 27 December 2026 have the highest tier in front, newer ones the tier that counts. */
+  /* Every troop of one type, the highest tier first */
+  function troopsOf(m, k) {
+    const t = m.troops || {};
+    return [t[k], ...(t.more || []).filter(v => v.k === k)].filter(Boolean).map(v => ({ fc: v.fc, t: v.t, ...(v.n === undefined || v.n === null ? {} : { n: v.n }) })).sort((a, b) => b.t - a.t || b.fc - a.fc);
+  }
+  /* The one that counts, for every page: the tier the player has the most of, and the higher one when two are equal (JP, 27 December 2026: 5,000
+     Helios beside a million T10 make a T10 player). Without a number for each tier nothing can be compared, so the troop in front counts, as it did before. */
+  const most = list => list.reduce((a, b) => (b.n > a.n ? b : a));
+  const counted = list => list.length < 2 || list.every(v => v.n !== undefined);
+  function mainTroop(m, k) {
+    const list = troopsOf(m, k);
+    if (!list.length) return null;
+    if (counted(list)) return most(list);
+    const first = m.troops[k];
+    return first ? list.find(v => v.t === first.t && v.fc === first.fc) : list[0];
+  }
+  /* Troops above the tier that counts: somebody who is still promoting */
+  function higherTroops(m, k) {
+    const main = mainTroop(m, k);
+    return main ? troopsOf(m, k).filter(v => v.t > main.t && v.n) : [];
+  }
+  /* A player's troops as they are saved, from { inf: [{ fc, t, n }], lan, mrk }. The tier that counts stands in front, so it is also what somebody sees who may
+     not see the numbers. Troops that are the same as in one of `before` keep their places from there: otherwise a check would be lost without any change. */
+  function packTroops(all, before) {
+    const out = {};
+    const more = [];
+    const key = list => JSON.stringify(list.map(v => [v.t, v.fc, v.n]));
+    TROOP_TYPES.forEach(k => {
+      const list = troopsOf({ troops: { more: (all[k] || []).map(v => ({ ...v, k })) } }, k);
+      const old = before.find(t => t && t[k] && key(troopsOf({ troops: t }, k)) === key(list));
+      const first = !list.length ? null : old ? list.find(v => v.t === old[k].t && v.fc === old[k].fc) : counted(list) ? most(list) : list[0];
+      out[k] = first;
+      more.push(...list.filter(v => v !== first).map(v => ({ k, ...v })));
+    });
+    return more.length ? { ...out, more } : out;
+  }
+  /* What several screenshots of one long list show together. `seen` is what the earlier ones gave, `list` comes from the new one: a troop that is in both
+     counts once, with the newer number. Two rows of the same screenshot are always two troops. */
+  function addSeen(seen, list) {
+    const like = (a, b) => a === b || a === null || b === null;
+    const out = seen.map(v => ({ ...v }));
+    const free = new Set(out);
+    const twin = [
+      (a, b) => a.t !== null && a.t === b.t && a.fc === b.fc,
+      (a, b) => a.t !== null && a.t === b.t && like(a.fc, b.fc),
+      (a, b) => (a.t === null || b.t === null) && a.n !== null && a.n === b.n && like(a.fc, b.fc) // the tier wasn't read in one of them
+    ];
+    const rest = twin.reduce((left, same) => left.filter(v => {
+      const old = [...free].find(o => o.k === v.k && same(o, v));
+      if (!old) return true;
+      free.delete(old);
+      Object.assign(old, { fc: v.fc ?? old.fc, t: v.t ?? old.t, n: v.n ?? old.n });
+      return false;
+    }), list);
+    return out.concat(rest.map(v => ({ ...v })));
+  }
+
   /* ---- Insights ---- */
   const sum = list => list.reduce((a, b) => a + b, 0);
   const mean = list => (list.length ? sum(list) / list.length : null);
@@ -161,8 +222,8 @@
       const powers = who.map(m => m.chief && m.chief.power).filter(Boolean);
       return { i, who, n: who.length, power: sum(powers), noPower: who.length - powers.length, tags: tags.map(t => who.filter(m => tagOf(m) === t).length), missing: list.filter(m => !there(i)(m) && m.chief && m.chief.power).slice(0, 5) };
     });
-    const troops = ['inf', 'lan', 'mrk'].map(k => {
-      const known = list.map(m => m.troops && m.troops[k]).filter(Boolean);
+    const troops = TROOP_TYPES.map(k => {
+      const known = list.map(m => mainTroop(m, k)).filter(Boolean);
       return { k, known: known.length, t11: known.filter(v => v.t >= 11).length, fc10: known.filter(v => v.fc === 10).length, fc9: known.filter(v => v.fc === 9).length };
     });
     const furnaces = m => m.chief && m.chief.fc;
@@ -230,7 +291,7 @@
   const LEAD_HEROES = ['edith', 'mia', 'hendrik', 'sonya', 'gordon', 'gatot', 'bradley', 'norah', 'jeronimo', 'renee', 'hervor', 'blanchette'];
   const MAX_JOINERS = 14; // "the leader and 14 joiners", when the alliance has all Rally Expansion research (wosunraveled.com, whose author looked it up in the game)
   const STATS = ['Atk', 'Def', 'Let', 'Hea'];
-  const TYPES = ['inf', 'lan', 'mrk'];
+  const TYPES = TROOP_TYPES;
   /* Average attack side (Attack and Lethality) and defense side (Defense and Health) over the three troop types. Null when a value is missing. */
   function sides(values, withAll) {
     const v = values || {};
@@ -240,6 +301,7 @@
     const defense = side(['Def', 'Hea']);
     return attack === null || defense === null ? null : { attack, defense };
   }
+  const topTroops = m => TYPES.every(k => { const v = mainTroop(m, k); return !!v && v.fc === 10 && v.t >= 11; });
   /* A battle report shows the final bonuses, so it counts before the Bonus Overview. The two are on different scales and never compared with each other. */
   function lead(m) {
     const r = m.rally || {};
@@ -247,8 +309,7 @@
     const overview = sides(r.stats, true);
     const p = r.powers || {};
     const all = ['hero', 'gear', 'pet', 'tech'].map(k => p[k]);
-    const t = m.troops || {};
-    return { m, source: report ? 'report' : overview ? 'overview' : 'none', ...(report || overview || { attack: null, defense: null }), garrison: all.some(n => n === undefined || n === null) ? null : sum(all), best: TYPES.every(k => t[k] && t[k].fc === 10 && t[k].t >= 11), offers: r.wants === 'lead' };
+    return { m, source: report ? 'report' : overview ? 'overview' : 'none', ...(report || overview || { attack: null, defense: null }), garrison: all.some(n => n === undefined || n === null) ? null : sum(all), best: topTroops(m), offers: r.wants === 'lead' };
   }
   function leads(list, sort) {
     const order = ['report', 'overview', 'none'];
@@ -261,19 +322,19 @@
     const levels = PIECES.flatMap(p => charms[p] || []).filter(n => n !== null && n !== undefined);
     return { pieces: have.length, levels: levels.length, gear: sum(have.map(g => g.pct)) / 3, charms: sum(levels.map(n => CHARM[n])) / 3 };
   }
-  const troopsKnown = m => TYPES.every(k => m.troops && m.troops[k]);
+  const troopsKnown = m => TYPES.every(k => mainTroop(m, k));
   /* Everybody, with a rank only where all that the order needs is known. The others follow, by city power. */
   function candidates(list, by) {
     const all = list.map(m => {
       const k = kit(m);
       const known = { kit: k.pieces === 6 && k.levels === 18, troops: troopsKnown(m), power: !!(m.chief && m.chief.power) }[by];
-      return { m, kit: k, known, best: TYPES.every(t => m.troops && m.troops[t] && m.troops[t].fc === 10 && m.troops[t].t >= 11), score: { kit: k.gear + k.charms, troops: troopScore(m), power: (m.chief && m.chief.power) || 0 }[by] };
+      return { m, kit: k, known, best: topTroops(m), score: { kit: k.gear + k.charms, troops: troopScore(m), power: (m.chief && m.chief.power) || 0 }[by] };
     }).sort((a, b) => b.known - a.known || (a.known ? b.score - a.score : 0) || byPower(a.m, b.m));
     return all.map((x, i) => ({ ...x, rank: x.known ? all.findIndex(o => o.score === x.score) + 1 : 0 }));
   }
   const finds = (m, text) => { const word = text.trim().toLowerCase(); return !word || m.name.toLowerCase().includes(word) || (plain(word) && plain(m.name).includes(plain(word))) || m.id.includes(word) || m.tag.toLowerCase() === word; };
   /* Joiners fight at their own troop tier and Fire Crystal level. The tier counts first. */
-  function troopScore(m) { const t = m.troops || {}; return sum(TYPES.map(k => (t[k] ? t[k].t * 11 + t[k].fc : 0))); }
+  function troopScore(m) { return sum(TYPES.map(k => { const v = mainTroop(m, k); return v ? v.t * 11 + v.fc : 0; })); }
   const comes = (m, i) => !!(m && m.a && m.a.answer === 'yes' && m.a.slots[i] === '1');
   /* What a group looks like in each half hour, and what a person should look at again */
   function checkGroup(g, groups, byId, say = (a, b) => `${clock(a)}-${clock(b)}`) {
@@ -434,8 +495,7 @@
     const order = ['full', 'first', 'flex', 'second', 'unsure', 'none'];
     const out = {};
     list.filter(m => m.shift !== 'no' && say(m)).forEach(m => {
-      const t = m.troops || {};
-      (out[tagOf(m)] = out[tagOf(m)] || []).push({ m, cells: [m.name, say(m), troopText(t.inf), troopText(t.lan), troopText(t.mrk), ...(plan ? [cellText(cellOf(plan, m.id))] : [])] });
+      (out[tagOf(m)] = out[tagOf(m)] || []).push({ m, cells: [m.name, say(m), ...TYPES.map(k => troopText(mainTroop(m, k))), ...(plan ? [cellText(cellOf(plan, m.id))] : [])] });
     });
     Object.values(out).forEach(rows => rows.sort((a, b) => order.indexOf(a.m.shift) - order.indexOf(b.m.shift) || byPower(a.m, b.m)));
     return out;
@@ -477,8 +537,7 @@
     const sorted = list.slice().sort((a, b) => tagOf(a).localeCompare(tagOf(b)) || byPower(a, b));
     return [head, ...sorted.map(m => {
       const c = m.chief || {};
-      const t = m.troops || {};
-      return [tagOf(m), m.name, m.rank, c.power || '', c.fc || '', troopText(t.inf), troopText(t.lan), troopText(t.mrk), ...SLOTS.map(i => (m.a && m.a.answer === 'yes' && m.a.slots[i] === '1' ? 'TRUE' : 'FALSE'))];
+      return [tagOf(m), m.name, m.rank, c.power || '', c.fc || '', ...TYPES.map(k => troopText(mainTroop(m, k))), ...SLOTS.map(i => (m.a && m.a.answer === 'yes' && m.a.slots[i] === '1' ? 'TRUE' : 'FALSE'))];
     })];
   }
   /* Cells as text a spreadsheet takes in one paste. A name that looks like a formula or a number gets the apostrophe that keeps it text. */
@@ -518,10 +577,19 @@
     ];
   }
   const factsOf = m => JSON.stringify(facts(m).map(f => f.v));
+  /* The same for people to read: all troops of a type together, each as [FC level, tier, number, whether it is the one of several that counts] */
+  function shown(m) {
+    return facts(m).filter(f => f.k !== 'more').map(f => {
+      if (f.k !== 'troop') return f;
+      const list = troopsOf(m, f.of);
+      const main = mainTroop(m, f.of);
+      return { ...f, v: list.length ? list.map(v => [v.fc, v.t, nul(v.n), list.length > 1 && v.t === main.t && v.fc === main.fc]) : null };
+    });
+  }
   /* What is new since somebody verified, with the value before in `was`, and what is still the same */
   function sinceVerified(m) {
-    const old = facts(m.verified);
-    const all = facts(m).map((f, i) => ({ ...f, was: old[i].v }));
+    const old = shown(m.verified);
+    const all = shown(m).map((f, i) => ({ ...f, was: old[i].v }));
     const same = f => JSON.stringify(f.v) === JSON.stringify(f.was);
     return { fresh: all.filter(f => !same(f)), rest: all.filter(f => same(f) && f.v !== null && f.k !== 'rally') };
   }
@@ -550,7 +618,7 @@
     if (result === 'fix') m.asked = { note, by, at }; else delete m.asked;
   }
 
-  const api = { snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

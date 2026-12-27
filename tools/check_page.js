@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages]   (without a part: all of them; needs Playwright)
+   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages] [phone | small | computer]
+   (without a part: all of them; the size is for the demo alone, which on a slow computer needs one at a time; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
 const fs = require('fs');
@@ -157,9 +158,31 @@ async function demo(browser, size) {
     if (v) await f.click('[data-act="staffAct"][data-v=""]');
   }
   await f.click('#popup .modal-close');
+  await promoting(f, size);
   await popup(page, f, size);
   if (SIZES[size].hasTouch) await touched(page, f, size);
   await context.close();
+}
+
+/* The tier that counts, on every page: 5,000 Helios beside a million T10 make a T10 player, with the Helios small under it */
+async function promoting(f, size) {
+  await go(f, 'roster');
+  const line = f.locator('#grid tr[data-id]:has(.up)', { hasText: '+5K T11 (Helios)' }).first();
+  const id = await line.getAttribute('data-id');
+  const cells = await line.locator('td.tr').allInnerTexts();
+  expect(/^FC10\s+T10\s+\+5K T11 \(Helios\)$/.test(cells[0].trim()) && /^FC10\s+T10$/.test(cells[1].trim()) && /^FC10\s+T10\s+\+412K T11 \(Helios\)$/.test(cells[2].trim()), `${size}: somebody who is promoting reads ${JSON.stringify(cells)}`);
+  expect(!await line.locator('td.tr').first().evaluate(td => /\bf\d/.test(td.className)), `${size}: a T10 player has the color of Helios`);
+  const has = () => f.locator(`#grid tr[data-id="${id}"]`).count();
+  await f.selectOption('[data-rf="inf"]', 'FC10 T11');
+  expect(!await has(), `${size}: the filter for T11 shows a T10 player`);
+  await f.selectOption('[data-rf="inf"]', 'FC10 T10');
+  expect(await has() === 1, `${size}: the filter for T10 leaves out a T10 player with some Helios`);
+  await f.click('[data-act="rAll"]');
+  await f.locator(`#grid tr[data-id="${id}"] .person`).click();
+  const army = await f.locator('#popup table.army tr').evaluateAll(l => l.map(r => `${r.className}|${r.innerText.replace(/\s+/g, ' ').trim()}`));
+  expect(army.length === 8 && army[1] === '|Infantry FC10 T11 (Helios) 5,000' && army[2] === 'on|FC10 T10 Counts 1,000,000' && army[3] === '|FC10 T9 38,400', `${size}: the pop-up shows the troops as ${JSON.stringify(army)}`);
+  await sound(f, `${size}, all troops in the pop-up`);
+  await f.click('#popup .modal-close');
 }
 
 /* The pop-up with a player's details: from the name and from the check, whole on the screen, and closed in every way without losing a note */
@@ -458,7 +481,7 @@ async function table(page, f, size) {
   await sound(f, `${size}, roster, rows from the sheet`);
   await picture(page, f, `${size}-roster-add`);
   await f.click('[data-act="rAddRows"]');
-  await f.locator('#grid tr[data-id]', { hasText: 'Sheet 149' }).waitFor({ state: 'attached' });
+  await f.locator('#grid tr[data-id]', { hasText: 'Sheet 149' }).waitFor({ state: 'attached', timeout: 45000 });
   await saved();
   await f.click('[data-act="rTag"][data-v="EEE"]');
   await says('Sheet 149', 'ASH GROUP 4');
@@ -527,6 +550,22 @@ async function rechecks(o, backend) {
   await f.selectOption('[data-rf="check"]', 'again');
   expect(!await f.locator('#grid tr[data-id]').count(), 'live: the filter for changed players shows others');
   await f.click('[data-act="rAll"]');
+  /* Promoted since: all tiers of that type, old beside new, with the one that counts */
+  const T10 = n => ({ fc: 10, t: 10, n });
+  save('saveTroops', { troops: { inf: T10(1000000), lan: T10(5), more: [{ k: 'inf', fc: 10, t: 11, n: 5000 }] } });
+  await refresh('Changed, check again');
+  await look.click();
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  save('saveTroops', { troops: { inf: { fc: 10, t: 11, n: 805000 }, lan: T10(5), more: [{ k: 'inf', ...T10(200000) }] } });
+  await refresh('Changed, check again');
+  await look.click();
+  const promoted = (await f.locator('#popup .detail > .diff tbody tr').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
+  expect(promoted.length === 1 && promoted[0] === 'Infantry FC10 T11 (Helios) · 5,000 FC10 T10 · 1,000,000 Counts FC10 T11 (Helios) · 805,000 Counts FC10 T10 · 200,000', `live: promoted troops show as ${JSON.stringify(promoted)}`);
+  await sound(f, 'live, promoted troops');
+  await picture(page, f, 'live-promoted');
+  await f.click('#popup .modal-close');
   /* An older backend: the words of before, and nothing about first or second checks */
   save('saveChief', coat('mythic-2-1', 600));
   const where = url => url.href.startsWith(backendUrl);
@@ -759,6 +798,93 @@ const pastePicture = (f, where, file) => f.evaluate(([w, b64]) => {
   else data.setData('text/plain', 'only text');
   document.querySelector(w).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
 }, [where, file ? fs.readFileSync(file).toString('base64') : '']);
+/* Troops Preview with a long list, painted onto the sample: name, number and a portrait for each troop. `from` is the first row of cards that shows, as after scrolling. */
+const longList = (f, rows, from, total) => f.evaluate(async ([list, first, sum]) => {
+  const img = new Image();
+  img.src = 'images/sample-troops.webp';
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0);
+  const faces = { Infantry: [76, 436], Marksman: [484, 436], Lancer: [76, 597] };
+  x.fillStyle = '#C5E8FF';
+  x.fillRect(50, 392, 820, 1050);
+  x.textBaseline = 'middle';
+  list.slice(first * 2, first * 2 + 12).forEach(([name, n], i) => {
+    const [left, y] = [i % 2 ? 604 : 196, 484 + Math.floor(i / 2) * 161];
+    x.drawImage(img, ...faces[name.split(' ')[1]], 119, 135, left - 120, y - 48, 119, 135);
+    x.font = 'bold 27px sans-serif';
+    x.fillStyle = '#1C486E';
+    x.fillText(name, left, y);
+    x.fillStyle = '#3074AA';
+    x.fillText(n, left, y + 38);
+  });
+  x.fillStyle = '#315B9B';
+  x.fillRect(88, 292, 200, 34);
+  x.fillStyle = '#FFFFFF';
+  x.font = 'bold 24px sans-serif';
+  x.fillText(sum, 93, 309);
+  const data = new DataTransfer();
+  data.items.add(new File([await new Promise(done => c.toBlob(done))], 'list.png', { type: 'image/png' }));
+  const input = document.querySelector('[data-files="troops"]');
+  input.files = data.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}, [rows, from, total]);
+/* Several tiers of each type, from two overlapping screenshots and by hand. Then the same player as the admin sees them. */
+async function tiers(page, f, backend, { cell, press, done }) {
+  const list = [['Helios Infantry', '5,000'], ['Helios Marksman', '640,000'], ['Apex Infantry', '1,000,000'], ['Apex Marksman', '640,000'], ['Apex Lancer', '431,275'], ['Supreme Infantry', '69,279'], ['Supreme Lancer', '317,528'], ['Elite Infantry', '62,350'],
+    ['Elite Marksman', '7,803'], ['Elite Lancer', '35,255'], ['Brave Infantry', '246,912'], ['Brave Lancer', '136,876'], ['Heroic Infantry', '3,669'], ['Heroic Marksman', '123,756'], ['Trained Lancer', '101,429'], ['Rookie Lancer', '45,200']];
+  const shots = n => f.waitForFunction(k => document.querySelectorAll('.shot').length === k && !/Reading screenshot/.test(document.getElementById('reading').textContent), n);
+  const rows = k => f.locator(`[data-army="${k}"] .trow`).evaluateAll(l => l.map(r => [...r.querySelectorAll('select, input')].map(e => e.value).join(' ')));
+  const same = (a, b, what) => expect(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)} instead of ${JSON.stringify(b)}`);
+  const had = await f.locator('.shot').count();
+  await longList(f, list, 0, '2.0M/3.8M');
+  await shots(had + 1);
+  expect(/The game counts 3\.80M troops in total/.test(await f.locator('[data-sum]').innerText()), 'the page does not say that a part of the list is missing');
+  /* What the player corrects stays, also when the next screenshot shows that troop again */
+  await cell('lan', 'n', 3).fill('136,900');
+  await longList(f, list, 2, '2.0M/3.8M');
+  await shots(had + 2);
+  same(await rows('inf'), ['8 11 5,000', '8 10 1,000,000', '8 9 69,279', '8 8 62,350', '8 7 246,912', '8 6 3,669'], 'Infantry from two screenshots');
+  same(await rows('lan'), ['9 10 431,275', '9 9 317,528', '9 8 35,255', '9 7 136,900', '9 2 101,429', '9 1 45,200'], 'Lancers from two screenshots');
+  same(await rows('mrk'), ['8 11 640,000', '8 10 640,000', '8 8 7,803', '8 6 123,756'], 'Marksmen from two screenshots');
+  expect(await f.locator('[data-sum]').isHidden(), 'the whole list is there, and the page says a part is missing');
+  same(await f.locator('[data-counts]').allInnerTexts(), ['FC8 T10 counts: you have the most of it.', 'FC9 T10 counts: you have the most of it.', 'FC8 T11 (Helios) counts: equal numbers, so the higher tier.'], 'which tier counts');
+  /* By hand: one more tier, its gaps, twice the same, and taking one out */
+  await f.click('[data-act="addTroop"][data-v="mrk"]');
+  await cell('mrk', 't', 4).selectOption('5');
+  await press('Save my troops');
+  await done('Please choose both the FC level and the tier: Marksman.');
+  await cell('mrk', 'fc', 4).selectOption('8');
+  await press('Save my troops');
+  await done("Please add how many you have of each tier, or remove the tier you don't need: Marksman.");
+  expect(await f.locator('[data-army="mrk"] .trow').nth(4).evaluate(r => r.classList.contains('open')), 'the row to complete is not marked');
+  await cell('mrk', 't', 4).selectOption('6');
+  await cell('mrk', 'n', 4).fill('9');
+  await press('Save my troops');
+  await done('The same tier is there twice. Please correct or remove one: Marksman.');
+  await cell('mrk', 't', 4).selectOption('5');
+  await cell('mrk', 'n', 4).fill('9,999');
+  await f.locator('[data-army="inf"] [data-act="dropTroop"]').last().click();
+  await sound(f, 'live, many tiers');
+  await picture(page, f, 'live-tiers');
+  await press('Save my troops');
+  await done('Saved. Thank you!');
+  const saved = () => backend.box.all_().find(x => x.m.id === '123456789').m.troops;
+  same(['inf', 'lan', 'mrk'].map(k => [saved()[k].t, saved().more.filter(v => v.k === k).length]), [[10, 4], [10, 5], [11, 4]], 'the saved troops');
+  same(await rows('mrk'), ['8 11 640,000', '8 10 640,000', '8 8 7,803', '8 6 123,756', '8 5 9,999'], 'the troops after saving');
+  /* The game's list is shorter now: what was promoted goes, and the page says so */
+  await longList(f, list.slice(0, 5), 0, '2.0M/2.7M');
+  await shots(had + 3);
+  same(await rows('inf'), ['8 11 5,000', '8 10 1,000,000'], 'Infantry after promoting');
+  expect(/Taken out of the form, because the game doesn't show them any more: Infantry FC8 T9, Infantry FC8 T8/.test(await f.locator('.shots').innerText()), `the page does not say what it took out: ${await f.locator('.shots').innerText()}`);
+  await cell('inf', 'n', 1).fill('1,000,001');
+  await press('Save my troops');
+  await done('Saved. Thank you!');
+}
+
 async function live(browser, backend) {
   const size = 'phone';
   const { context, page, f } = await open(browser, size, true);
@@ -936,16 +1062,17 @@ async function live(browser, backend) {
   await press('Save my Chief Profile');
   await done('Saved. Thank you!');
   await go(f, 'troops');
+  const cell = (k, x, i = 0) => f.locator(`[data-army="${k}"] .trow`).nth(i).locator(`[data-bind$=".${x}"]`);
   await f.setInputFiles('[data-files="troops"]', sample('camp'));
   await done('Screenshots read: 1');
-  only(await value('troops.inf.fc'), '8', 'sample camp, FC');
-  only(await value('troops.inf.t'), '11', 'sample camp, tier');
-  expect(await value('troops.inf.n') === '1,000,000', `the number under the chosen troop is ${await value('troops.inf.n')}`);
+  only(await cell('inf', 'fc').inputValue(), '8', 'sample camp, FC');
+  only(await cell('inf', 't').inputValue(), '11', 'sample camp, tier');
+  expect(await cell('inf', 'n').inputValue() === '1,000,000', `the number under the chosen troop is ${await cell('inf', 'n').inputValue()}`);
   /* One screenshot of Troops Preview gives all three types, with their numbers */
   await f.setInputFiles('[data-files="troops"]', sample('troops'));
   await f.waitForFunction(() => document.querySelectorAll('.shot').length === 2 && !document.querySelector('.shots').textContent.includes('…'));
-  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
-  const troop = async k => [await value(`troops.${k}.fc`), await value(`troops.${k}.t`), await value(`troops.${k}.n`)].join(' ');
+  await f.waitForFunction(() => document.querySelector('[data-army="lan"] [data-bind$=".n"]').value);
+  const troop = async k => [await cell(k, 'fc').inputValue(), await cell(k, 't').inputValue(), await cell(k, 'n').inputValue()].join(' ');
   only(await troop('inf'), '8 11 1,264,853', 'sample list, Infantry');
   only(await troop('lan'), '9 10 431,275', 'sample list, Lancer');
   only(await troop('mrk'), '8 11 1,153,682', 'sample list, Marksman');
@@ -955,7 +1082,7 @@ async function live(browser, backend) {
   only(await troop('inf'), '8 11 1,264,853', 'the list, then the camp');
   /* The same list on a tablet, between two blurred bars, has to give the same */
   const whole = [await troop('inf'), await troop('lan'), await troop('mrk')];
-  for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }
+  for (const k of ['inf', 'lan', 'mrk']) { await cell(k, 'fc').selectOption(''); await cell(k, 'n').fill(''); }
   await f.evaluate(async src => {
     const img = new Image();
     img.src = src;
@@ -976,7 +1103,7 @@ async function live(browser, backend) {
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, 'images/sample-troops.webp');
-  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  await f.waitForFunction(() => document.querySelector('[data-army="lan"] [data-bind$=".n"]').value);
   for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) expect(await troop(k) === whole[i], `a list between bars gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
   /* A whole desktop with the game in a window. Fire Crystal levels are small there, so they may stay empty. Then a desktop without the game. */
   const desktop = game => f.evaluate(async src => {
@@ -1003,37 +1130,38 @@ async function live(browser, backend) {
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, game);
-  for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }
+  for (const k of ['inf', 'lan', 'mrk']) { await cell(k, 'fc').selectOption(''); await cell(k, 'n').fill(''); }
   await desktop('images/sample-troops.webp');
-  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  await f.waitForFunction(() => document.querySelector('[data-army="lan"] [data-bind$=".n"]').value);
   for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) {
     const [got, want] = [(await troop(k)).split(' '), whole[i].split(' ')];
     expect(got.slice(1).join(' ') === want.slice(1).join(' ') && ['', want[0]].includes(got[0]), `a list on a desktop gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
-    await box(`troops.${k}.fc`).selectOption(want[0]);
+    await cell(k, 'fc').selectOption(want[0]);
   }
   await done('Screenshots read: 1');
   await desktop('');
   await done('The game was not found in this picture.');
   await picture(page, f, 'live-troops');
-  await box('troops.mrk.n').fill('many');
+  await cell('mrk', 'n').fill('many');
   await press('Save my troops');
   await done('Please write the number like 1,200,000 or 1.2M: Marksman.');
-  await box('troops.mrk.n').fill('1.4m');
-  await box('troops.lan.fc').selectOption('');
-  await box('troops.lan.t').selectOption('');
-  await box('troops.inf.fc').selectOption('10');
-  await box('troops.inf.t').selectOption('11');
-  await box('troops.lan.fc').selectOption('9');
+  await cell('mrk', 'n').fill('1.4m');
+  await cell('lan', 'fc').selectOption('');
+  await cell('lan', 't').selectOption('');
+  await cell('inf', 'fc').selectOption('10');
+  await cell('inf', 't').selectOption('11');
+  await cell('lan', 'fc').selectOption('9');
   await press('Save my troops');
   await done('Please choose both the FC level and the tier: Lancer.');
-  await box('troops.lan.t').selectOption('10');
+  await cell('lan', 't').selectOption('10');
   await press('Save my troops');
   await done('Saved. Thank you!');
   only(await troop('mrk'), '8 11 1,400,000', 'the number after saving');
+  await tiers(page, f, backend, { cell, press, done });
   /* Coming back on the same phone keeps the player signed in, with everything there */
   await page.reload();
   const g = page.frames()[1];
-  await g.waitForSelector('[data-bind="troops.inf.fc"]'); // on the page they were on
+  await g.waitForSelector('[data-army="inf"] .trow'); // on the page they were on
   await go(g, 'time');
   expect(await g.locator('.slot[aria-pressed="true"]').count() === 9, 'the saved times are not there after coming back');
   await go(g, 'chief');
@@ -1045,7 +1173,10 @@ async function live(browser, backend) {
   await g.waitForFunction(() => /Screenshots read: 1/.test(document.body.innerText));
   expect(await g.locator('[data-bind="gear.ring"] option').allInnerTexts().then(l => l.some(t => /^mythic t2$/i.test(t)) && l.some(t => /^mythic t2, ★★★$/i.test(t)) && !l.some(t => /\d ★|, $/.test(t))), 'the stars are not shown as in the game');
   await go(g, 'troops');
-  for (const [k, v] of [['inf.fc', '9'], ['inf.t', '10'], ['lan.fc', '8'], ['lan.t', '9'], ['mrk.fc', ''], ['mrk.t', '']]) await g.locator(`[data-bind="troops.${k}"]`).selectOption(v);
+  for (const k of ['inf', 'lan', 'mrk']) while (await g.locator(`[data-army="${k}"] .trow`).count() > 1) await g.locator(`[data-army="${k}"] [data-act="dropTroop"]`).last().click();
+  for (const [k, x, v] of [['inf', 'fc', '9'], ['inf', 't', '10'], ['lan', 'fc', '8'], ['lan', 't', '9']]) await g.locator(`[data-army="${k}"] .trow [data-bind$=".${x}"]`).selectOption(v);
+  await g.locator('[data-army="mrk"] [data-act="dropTroop"]').click();
+  await g.locator('[data-army="inf"] [data-bind$=".n"]').fill('');
   await g.locator('[data-act="saveTroops"]').click();
   await g.waitForFunction(() => /Saved\. Thank you/.test(document.body.innerText));
   expect(from('troops') === 'manual', `troops typed by hand are saved as ${from('troops')}`);
@@ -1071,7 +1202,7 @@ async function live(browser, backend) {
   const row = who => h.locator('#grid tr[data-id]', { hasText: who });
   const line = await row('Snow').innerText();
   expect(/FC8/.test(line) && /1\.4B/.test(line) && /Missing: 1 gear level, 1 charm$/.test(line.trim()), `the roster line reads ${line}`);
-  expect(/Infantry\s+FC9\s+T10, Lancer\s+FC8\s+T9/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
+  expect(/Infantry\s+FC9\s+T10\s+–\s+Lancer\s+FC8\s+T9\s+–\s+Marksman\s+not entered/.test(await h.locator('.detail').innerText()), `the troops read ${await h.locator('.detail').innerText()}`);
   expect(/Missing: Chief Profile, Troops$/.test((await row('Ember').innerText()).trim()), 'the roster does not say that nothing was entered');
   await picture(b.page, h, 'live-roster');
   await h.locator('.detail [data-act="check"]').click();
@@ -1410,7 +1541,7 @@ async function came(browser) {
   backendUrl = `http://localhost:${service.address().port}/`;
   const browser = await chromium.launch();
   const part = name => !process.argv[3] || process.argv[3] === name;
-  await Promise.all([...(part('demo') ? Object.keys(SIZES) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
+  await Promise.all([...(part('demo') ? Object.keys(SIZES).filter(s => !process.argv[4] || process.argv[4] === s) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
   if (part('came')) await came(browser).catch(e => problems.push(`came: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
   if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
   if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));

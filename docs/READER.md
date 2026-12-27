@@ -37,7 +37,9 @@ Between Gear Stats and Charm Stats there can be more rows than Attack and Defens
 
 A dropped digit still looks like a good number (41.52% instead of 411.52%). So numbers from the Bonus Overview and reports count only when two readings agree and the digits, counted by their shapes, fit.
 
-In Troops Preview, the highest tier of each type goes into the form and the others are listed below it. Several screenshots of a long list are put together: the same type, tier and FC level counts once. The City and Wilderness tabs show only a part of the troops and are not used.
+In Troops Preview, every troop gets a row in the form. Several screenshots of a long list are put together (`addSeen` in `core.js`): the same type, tier and FC level counts once, with the newer number. A row in which something wasn't read is marked, and the player completes it before saving. A card whose name can't be read at all is counted, and the page says so. What the player corrected stays when the next screenshot shows that troop again. The City and Wilderness tabs show only a part of the troops and are not used.
+
+The second number under Total Troops ("3.6M/3.8M") was the rounded sum of the list on both accounts seen so far. The page compares it with the sum of the form and says when they don't fit. When they do fit, saved troops that the list doesn't show any more are taken out of the form, and the page names them.
 
 ## Pasting
 
@@ -48,7 +50,7 @@ A copied screenshot can be pasted with the Paste button or Ctrl+V. Where the bro
 - **English game only.**
 - Tested with real screenshots from an iPhone, an iPad and BlueStacks, and with the same pictures put into imitated desktops, frames and bars, made smaller and compressed. A real Android phone, a Mac and a real whole desktop are untested. Of Legendary gear, T0, T1 and T6 were seen.
 - Gear that isn't Mythic is not read from the Chief Profile. The tapped piece gives it.
-- In the camps, the tier of troops below T10 is not read. In Troops Preview it comes from the English name: Rookie, Trained, Senior, Veteran, Hardy, Heroic, Brave, Elite, Supreme, Apex (T1 to T10, from player guides), Helios (T11), Exalted (T12). Only Helios and Apex were seen in a real screenshot.
+- In the camps, only the chosen troop is read, not the others in the row. In Troops Preview it comes from the English name: Rookie, Trained, Senior, Veteran, Hardy, Heroic, Brave, Elite, Supreme, Apex (T1 to T10, from player guides), Helios (T11), Exalted (T12). Only Helios and Apex were seen in a real screenshot.
 - A troop in the list without a Fire Crystal badge counts as "No FC", if the names stand where they should. Otherwise the level stays empty. That is untested with a real screenshot.
 - On narrow screens (about 750 points and less) an FC level in that list is sometimes too small to be sure, and stays empty.
 - When the game is small, about 700 points wide or less, Fire Crystal levels often stay empty. On a desktop, a large game window helps.

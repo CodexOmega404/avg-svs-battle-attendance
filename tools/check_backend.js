@@ -411,7 +411,7 @@ test('a second check needs only what is new, and the same details again need non
   t.chief({ power: 530, gear: { ...CHIEF.gear, coat: 'mythic-2-0' }, charms: { coat: [16, 16, 16] } });
   const me = t.troops({ lan: { fc: 8, t: 11 } });
   assert.strictEqual(Core.checkOf(me), 'again');
-  assert.deepStrictEqual(fresh(t.list()), ['City power: 512.5 > 530', 'Lancer: [8,10,null] > [8,11,null]', 'Coat: "mythic-1-2" > "mythic-2-0"', 'Coat charms: [16,16,15] > [16,16,16]']);
+  assert.deepStrictEqual(fresh(t.list()), ['City power: 512.5 > 530', 'Lancer: [[8,10,null,false]] > [[8,11,null,false]]', 'Coat: "mythic-1-2" > "mythic-2-0"', 'Coat charms: [16,16,15] > [16,16,16]']);
   assert.strictEqual(word(b, '100000002'), 'Changed, check again');
   /* A name, an alliance or a rank counts too */
   t.account({ rank: 'R4' });
@@ -474,6 +474,26 @@ test('a representative of another alliance does not see numbers of troops in wha
   t.troops(); t.judge('ok'); t.troops({ inf: { fc: 9, t: 11, n: 600000 } });
   const text = JSON.stringify(b.call({ action: 'list', token: rep.token }).members.find(m => m.id === '100000002'));
   assert(text.includes('"verified"') && !/500000|600000|40000/.test(text), text);
+});
+test('every tier of every type is kept, a promoted troop shows old and new, and no check is lost by the other order', b => {
+  const t = pair(b);
+  const tiers = n => Array.from({ length: 12 }, (_, i) => ({ fc: 10, t: 12 - i, n: n + i }));
+  const all = { inf: tiers(100), lan: tiers(2000), mrk: tiers(30000) };
+  const whole = Core.packTroops(all, []);
+  t.troops(whole);
+  Core.TROOP_TYPES.forEach(k => assert.deepStrictEqual(Core.troopsOf(t.list(), k), all[k])); // 36 rows, all there
+  /* A record from before, with the highest tier in front: verified, looked at, and saved again without a change */
+  const old = { inf: { fc: 10, t: 11, n: 5000 }, more: [{ k: 'inf', fc: 10, t: 10, n: 1000000 }] };
+  t.troops(old); t.judge('ok');
+  const kept = record(b, '100000002').row[1];
+  assert.deepStrictEqual([Core.checkOf(t.list()), Core.troopText(Core.mainTroop(t.list(), 'inf')), record(b, '100000002').row[1] === kept], ['ok', 'FC10 T10', true]);
+  const again = rows => t.troops({ more: undefined, ...Core.packTroops({ inf: rows, lan: [{ fc: 8, t: 10 }] }, [(t.list().verified || {}).troops, t.list().troops]) });
+  assert.strictEqual(again([{ fc: 10, t: 10, n: 1000000 }, { fc: 10, t: 11, n: 5000 }]).check.result, 'ok');
+  /* Promoted: the check shows all infantry before and after, and nothing else */
+  again([{ fc: 10, t: 11, n: 1005000 }]);
+  assert.deepStrictEqual([Core.checkOf(t.list()), fresh(t.list())], ['again', ['Infantry: [[10,11,5000,false],[10,10,1000000,true]] > [[10,11,1005000,false]]']]);
+  /* Back to what was verified, typed in another order: verified again by itself */
+  assert.strictEqual(again([{ fc: 10, t: 10, n: 1000000 }, { fc: 10, t: 11, n: 5000 }]).check.result, 'ok');
 });
 test('the page and the Sheet always agree on what a check means', b => {
   const t = pair(b);

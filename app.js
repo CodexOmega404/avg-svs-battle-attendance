@@ -46,7 +46,7 @@
   function check(out, token) {
     if (out.ok) return out;
     if (out.code === 'signin' && S.token && (demo || token === S.token)) leave(); // a late answer about an older sign-in must not end this one
-    throw Object.assign(new Error((out.error || 'Something went wrong.').replace('such as AVG', 'such as ABC')), { code: out.code });
+    throw Object.assign(new Error((out.error || K`Something went wrong.`).replace('such as AVG', 'such as ABC')), { code: out.code });
   }
   function keep(token) {
     S.token = token || '';
@@ -150,15 +150,8 @@
   }
 
   /* ---------- Small pieces ---------- */
-  /* Words that come from core.js or the Sheet, listed here so that the language files hold them */
+  /* Words that come from core.js or the header, listed here so that the language files hold them. What the Sheet answers, tools/check_languages.js reads from backend/Code.gs. */
   const MORE_WORDS = [K`Coat`, K`Pants`, K`Helm`, K`Watch`, K`Ring`, K`Cane`, K`Uncommon`, K`Rare`, K`Epic`, K`Mythic`, K`Legendary`,
-    K`Many people are saving right now. Please try again in a moment.`, K`Registration is closed right now. Please ask your alliance representative.`,
-    K`This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.`, K`The tracker is full. Please tell an admin.`,
-    K`The registration code is wrong. You find it in your alliance chat, or ask your alliance representative.`, K`The Account ID or the PIN is wrong.`, K`The long code is wrong.`, K`The long code has 16 digits.`, K`Too many wrong PINs. Try again in {0} minutes, or ask your alliance representative to reset your PIN.`,
-    K`The battle date has changed to {0}. Please reload the page and choose again.`, K`Choose at least one time.`, K`Your current PIN or long code is wrong.`,
-    K`The alliance tag has 3 letters or numbers, such as ABC.`, K`Please enter your in-game chief name.`, K`Please choose your alliance rank, R1 to R5.`,
-    K`The Account ID is the number after "ID:" on your Chief Profile.`, K`The PIN has 6 digits.`, K`This PIN is too easy to guess. Please choose another one.`,
-    K`Please sign in again.`, K`Please choose your own PIN first.`, K`Something went wrong on the server. Nothing was saved.`,
     K`SvS Battle Attendance`, K`State 2931`, K`Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.`];
   /* The words of the state's Google Sheet for a player's Availability (C.WORDS, C.SHIFTS), how somebody filled in their details, and what was checked (C.sinceVerified) */
   const SHEET_WORDS = [K`Full Battle`, K`Full time`, K`First Half`, K`First Half/Middle`, K`Middle/Second Half`, K`Second Half`, K`Last Half`, K`On and off`, K`Unsure`, K`Flex`, K`Can't join`, K`No answer`,
@@ -507,7 +500,7 @@
       <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="${esc(T(t))}" loading="lazy"><b>${T(t)}</b><span class="muted">${T(text)}</span></figure>`).join('')}</div>
       ${kind === 'chief' ? pieces() : ''}
       ${dropBox(kind, '', T`Upload your screenshots`, T`Choose one or several. Then check the values below and save.`, S.reading, T`Choose screenshots`)}
-      ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="Which piece is this?">${options(s.choices.map(p => [p, T(C.PIECE[p].name)]), '', T`Which piece is this?`)}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
+      ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="${T`Which piece is this?`}">${options(s.choices.map(p => [p, T(C.PIECE[p].name)]), '', T`Which piece is this?`)}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
   }
   /* What is still empty, once anything is filled in. It never blocks saving. */
   function chiefGaps() {
@@ -1091,20 +1084,21 @@
   }
 
   /* ---------- Rally Plan: a shortlist and a board. A person makes every choice. ---------- */
-  const SORTS = { kit: 'Chief Gear and charms', troops: 'Troops', power: 'City power' };
+  const SORTS = { kit: K`Chief Gear and charms`, troops: K`Troops`, power: K`City power` };
+  const RANKED = { kit: K`Ranked by Chief Gear and charms`, troops: K`Ranked by troops`, power: K`Ranked by city power` };
   const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
   const pct = v => `${Math.round(v).toLocaleString('en-US')}%`;
   const heroText = r => Object.entries((r && r.heroes) || {}).map(([h, v]) => `${C.HEROES[h] || h}${v.stars !== null && v.stars !== undefined ? ` ${v.stars}★` : ''}${v.widget ? ` W${v.widget}` : ''}`).join(', ');
-  const roleIn = id => { const a = C.assignment(S.plan.groups, id); return a === 'RALLY LEAD' ? `Leads ${S.plan.groups.filter(g => g.leads.some(l => l.id === id)).map(g => g.name).join(', ')}` : a; };
+  const roleIn = id => { const a = C.assignment(S.plan.groups, id); return a === 'RALLY LEAD' ? T`Leads ${S.plan.groups.filter(g => g.leads.some(l => l.id === id)).map(g => g.name).join(', ')}` : a; };
   const plan = needStaff(() => {
-    if (!S.plan) return '<div class="card"><p>The plan could not be loaded. Tap Refresh in the Roster.</p></div>';
+    if (!S.plan) return `<div class="card"><p>${T`The plan could not be loaded. Tap Refresh in the Roster.`}</p></div>`;
     const { list, byId } = people();
     const body = { leads: planLeads, joiners: planJoiners, groups: planGroups }[S.planTab](list, byId);
-    return `<div class="card"><div class="row spread"><h2>Rally Plan</h2>${btn('reload', S.busy ? 'Loading…' : 'Refresh')}</div><p class="muted">For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.</p>
-      ${seg('planTab', S.planTab, [['leads', 'Leads'], ['joiners', 'Joiners'], ['groups', 'Groups']], 'Part of the plan')}${message()}
-      ${S.plan.dirty ? `<div class="note"><b>Not saved yet.</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? 'Saving…' : 'Save the plan', '', 'main')}</div></div>` : S.plan.rev ? `<p class="muted">Saved by ${esc(S.plan.by)}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.</p>` : ''}</div>${body}`;
+    return `<div class="card"><div class="row spread"><h2>${T`Rally Plan`}</h2>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div><p class="muted">${T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`}</p>
+      ${seg('planTab', S.planTab, [['leads', T`Leads`], ['joiners', T`Joiners`], ['groups', T`Groups`]], T`Part of the plan`)}${message()}
+      ${S.plan.dirty ? `<div class="note"><b>${T`Not saved yet.`}</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main')}</div></div>` : S.plan.rev ? `<p class="muted">${T`Saved by ${esc(S.plan.by)}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>${body}`;
   });
-  const toGroup = (kind, m) => `<select data-put="${kind}" data-id="${m.id}" aria-label="Put ${esc(m.name)} in a group">${options(S.plan.groups.map((g, i) => [String(i), g.name]), '', kind === 'lead' ? 'Make lead of…' : 'Add to…')}</select>`;
+  const toGroup = (kind, m) => `<select data-put="${kind}" data-id="${m.id}" aria-label="${T`Put ${esc(m.name)} in a group`}">${options(S.plan.groups.map((g, i) => [String(i), g.name]), '', kind === 'lead' ? T`Make lead of…` : T`Add to…`)}</select>`;
   const free = (m, slot) => slot === null || !!(m.a && m.a.answer === 'yes' && m.a.slots[slot] === '1');
   /* Everybody registered. The order helps to choose, and what a player hasn't entered is said, not counted against them. */
   function planLeads(list) {
@@ -1113,63 +1107,63 @@
     const all = C.candidates(list.filter(m => free(m, slot) && C.finds(m, word)), S.sort);
     const few = S.setup === 'all' ? all : all.slice(0, 40);
     let last = null;
-    return `<div class="card"><div class="fields"><label class="f">Find a player<input data-find="leadFind" value="${esc(S.leadFind)}" autocomplete="off" placeholder="Name, ID or alliance"></label><label class="f">Available at<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, 'Any time')}</select></label><label class="f">Order by<select data-set="sort">${options(Object.entries(SORTS), S.sort)}</select></label></div>
-      <p class="muted">${all.length} ${all.length === 1 ? 'player' : 'players'}. You can make anyone a lead. A rally fights with the bonuses of the chief who calls it, and gear and charms are the part of those we know. Heroes, research, pets and timing are not in these numbers.</p></div>
+    return `<div class="card"><div class="fields"><label class="f">${T`Find a player`}<input data-find="leadFind" value="${esc(S.leadFind)}" autocomplete="off" placeholder="${T`Name, ID or alliance`}"></label><label class="f">${T`Available at`}<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, T`Any time`)}</select></label><label class="f">${T`Order by`}<select data-set="sort">${options(Object.entries(SORTS).map(([k, t]) => [k, T(t)]), S.sort)}</select></label></div>
+      <p class="muted">${players(all.length)}. ${T`You can make anyone a lead. A rally fights with the bonuses of the chief who calls it, and gear and charms are the part of those we know. Heroes, research, pets and timing are not in these numbers.`}</p></div>
       ${few.map(x => {
         const { m, kit } = x;
-        const title = x.known !== last ? `<h3>${x.known ? `Ranked by ${SORTS[S.sort].toLowerCase().replace('chief gear', 'Chief Gear')}` : 'Not ranked: something is missing'}</h3>` : '';
+        const title = x.known !== last ? `<h3>${x.known ? T(RANKED[S.sort]) : T`Not ranked: something is missing`}</h3>` : '';
         last = x.known;
-        const missing = [kit.pieces < 6 && `${6 - kit.pieces} gear ${6 - kit.pieces === 1 ? 'level' : 'levels'}`, kit.levels < 18 && `${18 - kit.levels} ${kit.levels === 17 ? 'charm' : 'charms'}`, !C.troopsKnown(m) && 'troops', !(m.chief && m.chief.power) && 'city power', m.shift === 'none' && 'battle time'].filter(Boolean);
+        const missing = [noGear(6 - kit.pieces), noCharms(18 - kit.levels), !C.troopsKnown(m) && T`troops`, !(m.chief && m.chief.power) && T`city power`, m.shift === 'none' && T`battle time`].filter(Boolean);
         const now = roleIn(m.id);
-        return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${x.rank ? `#${x.rank}` : '–'}</b> <b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}</span></span>${x.best ? '<span class="pill ok">FC10, T11 (Helios) or higher in all three</span>' : ''}</div>
-          <div class="row nums"><span>Chief Gear <b>${kit.pieces === 6 ? pct(kit.gear) : '–'}</b></span><span>Charms <b>${kit.levels === 18 ? pct(kit.charms) : '–'}</b></span><span>City power <b>${C.power(m.chief && m.chief.power)}</b></span>${m.chief && m.chief.fc ? `<span>Furnace ${fcIcon(m.chief.fc)}</span>` : ''}</div>
-          <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${strip(m.a.slots)}${when(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
-          <div><b>Troops:</b> ${m.troops ? TROOPS.map(([k, n]) => `${n} ${troopTag(m.troops[k])}`).join(', ') : '–'}</div>
-          ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : `<div class="muted">${C.checkOf(m) === 'again' ? 'Changed since a representative verified them.' : 'Not verified by a representative yet.'}</div>`}
-          <div class="fields"><label class="f">${now ? esc(now) : 'Not in the plan'}${toGroup('lead', m)}</label></div></div>`;
-      }).join('') || '<div class="card"><p>Nobody matches this.</p></div>'}
-      ${all.length > few.length ? `<div class="row">${btn('setup', `Show all ${all.length}`, 'data-v="all"')}</div>` : ''}
-      <p class="muted">Chief Gear: Attack and Defense, on average for the three troop types. Charms: Lethality and Health, the same way, from their whole levels, so the game can show a little more.</p>`;
+        return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${x.rank ? `#${x.rank}` : '–'}</b> <b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span></span>${x.best ? `<span class="pill ok">${T`FC10, T11 (Helios) or higher in all three`}</span>` : ''}</div>
+          <div class="row nums"><span>${T`Chief Gear`} <b>${kit.pieces === 6 ? pct(kit.gear) : '–'}</b></span><span>${T`Charms`} <b>${kit.levels === 18 ? pct(kit.charms) : '–'}</b></span><span>${T`City power`} <b>${C.power(m.chief && m.chief.power)}</b></span>${m.chief && m.chief.fc ? `<span>${T`Furnace`} ${fcIcon(m.chief.fc)}</span>` : ''}</div>
+          <div><b>${T`Time:`}</b> ${m.a && m.a.answer === 'yes' ? `${strip(m.a.slots)}${when(m.a.slots)}` : esc(T(C.SHIFTS[m.shift]))}</div>
+          <div><b>${T`Troops`}:</b> ${m.troops ? TROOPS.map(([k, n]) => `${T(n)} ${troopTag(m.troops[k])}`).join(', ') : '–'}</div>
+          ${missing.length ? `<div class="muted">${T`Missing: ${missing.join(', ')}`}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : `<div class="muted">${C.checkOf(m) === 'again' ? T`Changed since a representative verified them.` : T`Not verified by a representative yet.`}</div>`}
+          <div class="fields"><label class="f">${now ? esc(now) : T`Not in the plan`}${toGroup('lead', m)}</label></div></div>`;
+      }).join('') || `<div class="card"><p>${T`Nobody matches this.`}</p></div>`}
+      ${all.length > few.length ? `<div class="row">${btn('setup', T`Show all ${all.length} players`, 'data-v="all"')}</div>` : ''}
+      <p class="muted">${T`Chief Gear: Attack and Defense, on average for the three troop types. Charms: Lethality and Health, the same way, from their whole levels, so the game can show a little more.`}</p>`;
   }
   function planJoiners(list) {
     const slot = S.slotAt === '' ? null : +S.slotAt;
     const rest = list.filter(m => m.a && m.a.answer === 'yes' && free(m, slot) && (S.joinShow === 'all' || !roleIn(m.id))).sort((a, b) => C.troopScore(b) - C.troopScore(a));
     const few = S.setup === 'all' ? rest : rest.slice(0, 40);
-    return `<div class="card"><div class="fields"><label class="f">Available at<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, 'Any time')}</select></label><label class="f">Show<select data-set="joinShow">${options([['free', 'Not in a group yet'], ['all', 'Everyone']], S.joinShow)}</select></label></div>
-      <p class="muted">${rest.length} ${rest.length === 1 ? 'player' : 'players'}, strongest troops first: tier, then Fire Crystal level. Joiners fight with their own troops.</p></div>
-      <section class="team">${few.map(m => `<div class="join"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}</span><br><small class="muted">${m.troops ? TROOPS.map(([k]) => troopTag(m.troops[k])).join(', ') : 'No troops entered'}</small><br><small class="muted">${C.SHIFTS[m.shift]} ${strip(m.a.slots)}</small></span>${roleIn(m.id) ? `<span class="pill">${esc(roleIn(m.id))}</span>` : toGroup('joiner', m)}</div>`).join('') || '<p style="padding:14px">Nobody matches this.</p>'}</section>
-      ${rest.length > few.length ? `<div class="row">${btn('setup', `Show all ${rest.length}`, 'data-v="all"')}</div>` : ''}`;
+    return `<div class="card"><div class="fields"><label class="f">${T`Available at`}<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, T`Any time`)}</select></label><label class="f">${T`Show`}<select data-set="joinShow">${options([['free', T`Not in a group yet`], ['all', T`Everyone`]], S.joinShow)}</select></label></div>
+      <p class="muted">${players(rest.length)}. ${T`Strongest troops first: tier, then Fire Crystal level. Joiners fight with their own troops.`}</p></div>
+      <section class="team">${few.map(m => `<div class="join"><span><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span><br><small class="muted">${m.troops ? TROOPS.map(([k]) => troopTag(m.troops[k])).join(', ') : T`No troops entered`}</small><br><small class="muted">${T(C.SHIFTS[m.shift])} ${strip(m.a.slots)}</small></span>${roleIn(m.id) ? `<span class="pill">${esc(roleIn(m.id))}</span>` : toGroup('joiner', m)}</div>`).join('') || `<p style="padding:14px">${T`Nobody matches this.`}</p>`}</section>
+      ${rest.length > few.length ? `<div class="row">${btn('setup', T`Show all ${rest.length} players`, 'data-v="all"')}</div>` : ''}`;
   }
   function planGroups(list, byId) {
     const { groups } = S.plan;
-    const who = id => (byId.get(id) ? `<b>${esc(byId.get(id).name)}</b> <span class="muted">${esc(byId.get(id).tag)}</span>` : '<b>Removed player</b>');
-    const pick = (g, k, field, now) => `<label class="f">${field === 'from' ? 'From' : 'Until'}, ${S.local ? 'your time' : 'UTC'}<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? 'Leads from' : 'Leads until'}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), at(i)]), String(now))}</select></label>`;
+    const who = id => (byId.get(id) ? `<b><bdi>${esc(byId.get(id).name)}</bdi></b> <span class="muted">${esc(byId.get(id).tag)}</span>` : `<b>${T`Removed player`}</b>`);
+    const pick = (g, k, field, now) => `<label class="f">${field === 'from' ? (S.local ? T`From, your time` : T`From, UTC`) : S.local ? T`Until, your time` : T`Until, UTC`}<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? T`Leads from` : T`Leads until`}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), at(i)]), String(now))}</select></label>`;
     return `${clockNote()}${groups.map((g, i) => {
-      const c = C.checkGroup(g, groups, byId, (a, b) => (S.local ? `${ownSpan(a, b)} your time` : `UTC ${utcSpan(a, b)}`));
-      return `<div class="card"><div class="fields"><label class="f">Group<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">Troop ratio<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
-        <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody><tr><td>Lead</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>Joiners</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
-        ${c.warn.length ? `<div class="note"><b>Please look at:</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${c.warn.length - 8} more</li>` : ''}</ul></div>` : ''}
+      const c = C.checkGroup(g, groups, byId, (a, b) => (S.local ? T`${ownSpan(a, b)}, your time` : `UTC ${utcSpan(a, b)}`));
+      return `<div class="card"><div class="fields"><label class="f">${T`Group`}<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">${T`Troop ratio`}<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
+        <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody><tr><td>${T`Lead`}</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>${T`Joiners`}</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
+        ${c.warn.length ? `<div class="note"><b>${T`Please look at:`}</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${T`${c.warn.length - 8} more`}</li>` : ''}</ul></div>` : ''}
         ${RALLY_PAGE && c.garrison ? `<p class="muted">${c.garrison.known < c.garrison.of ? `Garrison: we know the powers of only ${c.garrison.known} of ${c.garrison.of} players here. Among those, the bonuses would come from` : 'If this group defends, the bonuses would probably come from'} <b>${esc(c.garrison.m.name)}</b>${c.garrison.isLead ? ', a lead of this group' : ', who is not a lead here'}. This uses Tech Power in place of Battle Tech Power.</p>` : ''}
-        <h3>Leads</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${pick(i, k, 'from', l.from)}${pick(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="Take ${esc((byId.get(l.id) || {}).name)} out">✕</button></div>`).join('') || '<p class="muted">Nobody yet. Choose under Leads.</p>'}
-        <h3>Joiners (${g.joiners.length})</h3>${g.joiners.map((j, k) => { const m = byId.get(j.id); return `<div class="lead"><span>${who(j.id)}<br><small class="muted">${m && m.troops ? TROOPS.map(([t]) => troopTag(m.troops[t])).join(', ') : ''} ${m && m.a && m.a.answer === 'yes' ? strip(m.a.slots) : '· no battle time'}</small></span><select data-g="${i}" data-joiner="${k}" data-f="hero" aria-label="Priority joiner's first hero">${options(C.JOINER_HEROES.map(h => [h, C.HEROES[h]]), j.hero, 'No fixed hero')}</select><button type="button" class="btn x" data-act="inspector" data-v="${i}" data-id="${j.id}" aria-pressed="${g.inspector === j.id}">Inspector</button><button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${j.id}" data-kind="joiners" aria-label="Take ${esc((m || {}).name)} out">✕</button></div>`; }).join('') || '<p class="muted">Nobody yet. Choose under Joiners, or start from a suggestion.</p>'}
-        <div class="row">${btn('fill', 'Suggest joiners', `data-v="${i}"`)}${btn('dropGroup', S.setup === `drop${i}` ? 'Tap again to remove the group' : 'Remove the group', `data-v="${i}"`, 'link')}</div>
-        <label class="f">Note, such as pets and hero changes<input data-g="${i}" data-f="note" maxlength="300" value="${esc(g.note)}"></label></div>`;
+        <h3>${T`Leads`}</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${pick(i, k, 'from', l.from)}${pick(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="${T`Take ${esc((byId.get(l.id) || {}).name)} out`}">✕</button></div>`).join('') || `<p class="muted">${T`Nobody yet. Choose under Leads.`}</p>`}
+        <h3>${T`Joiners`} (${g.joiners.length})</h3>${g.joiners.map((j, k) => { const m = byId.get(j.id); return `<div class="lead"><span>${who(j.id)}<br><small class="muted">${m && m.troops ? TROOPS.map(([t]) => troopTag(m.troops[t])).join(', ') : ''} ${m && m.a && m.a.answer === 'yes' ? strip(m.a.slots) : `· ${T`no battle time`}`}</small></span><select data-g="${i}" data-joiner="${k}" data-f="hero" aria-label="${T`Priority joiner's first hero`}">${options(C.JOINER_HEROES.map(h => [h, C.HEROES[h]]), j.hero, T`No fixed hero`)}</select><button type="button" class="btn x" data-act="inspector" data-v="${i}" data-id="${j.id}" aria-pressed="${g.inspector === j.id}">${T`Inspector`}</button><button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${j.id}" data-kind="joiners" aria-label="${T`Take ${esc((m || {}).name)} out`}">✕</button></div>`; }).join('') || `<p class="muted">${T`Nobody yet. Choose under Joiners, or start from a suggestion.`}</p>`}
+        <div class="row">${btn('fill', T`Suggest joiners`, `data-v="${i}"`)}${btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}</div>
+        <label class="f">${T`Note, such as pets and hero changes`}<input data-g="${i}" data-f="note" maxlength="300" value="${esc(g.note)}"></label></div>`;
     }).join('')}
-      <div class="card"><div class="row">${btn('addGroup', 'Add a group')}${btn('copyPlan', S.copied === 'plan' ? 'Copied ✓' : 'Copy the plan as text')}</div><p class="muted">"Suggest joiners" adds the free players with the strongest troops until 14 are there in each half hour. It fills only this group and changes nobody else. The groups' names start from the December plan.</p></div>`;
+      <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}<p class="muted">${T`"Suggest joiners" adds the free players with the strongest troops until 14 are there in each half hour. It fills only this group and changes nobody else. The groups' names start from the December plan.`}</p></div>`;
   }
 
   /* ---------- Settings ---------- */
   const settings = needStaff(() => {
     const s = S.data.settings;
     const team = S.staff.members.filter(m => m.role);
-    return `<div class="card"><h2>Settings</h2>${message()}
-      <label class="f" style="max-width:280px">Next battle<input type="date" data-date value="${esc(S.data.battle)}"><small>SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.</small></label>
-      <div class="row">${btn('setDate', 'Save the date')}${s.date ? btn('setDate', 'Back to every 28 days', 'data-v="auto"', 'link') : ''}</div>
-      <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> Close registration. Registered players can still sign in.</label>
-      <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> Representatives may look at every alliance. They can still verify only their own.</label></div>
-      <div class="card"><h3>Registration code</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.</p>` : '<p class="muted">Off. Anyone who has the link can register. With a code, only players who have it can.</p>'}
-      <div class="row">${S.setup === 'code' ? btn('setCode', 'Yes, make a new code', 'data-v="on"') + btn('setup', 'Keep this one', 'data-v=""') : S.staff.code ? btn('setup', 'New code', 'data-v="code"') : btn('setCode', 'Turn it on', 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', 'Turn it off', 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? '<p class="muted">The old code stops working at once.</p>' : ''}</div>
-      <div class="card"><h3>Representatives, state planners and admins</h3><p class="muted">To add one, open the player in the Roster and tap Change role. They have to register first.</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : `Represents ${esc(m.roleTag)}`}</span></div>`).join('')}</div>`;
+    return `<div class="card"><h2>${T`Settings`}</h2>${message()}
+      <label class="f" style="max-width:280px">${T`Next battle`}<input type="date" data-date value="${esc(S.data.battle)}"><small>${T`SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.`}</small></label>
+      <div class="row">${btn('setDate', T`Save the date`)}${s.date ? btn('setDate', T`Back to every 28 days`, 'data-v="auto"', 'link') : ''}</div>
+      <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> ${T`Close registration. Registered players can still sign in.`}</label>
+      <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Representatives may look at every alliance. They can still verify only their own.`}</label></div>
+      <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
+      <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>
+      <div class="card"><h3>${T`Representatives, state planners and admins`}</h3><p class="muted">${T`To add one, open the player in the Roster and tap Change role. They have to register first.`}</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${roleText(m)}</span></div>`).join('')}</div>`;
   });
 
   /* ---------- What the buttons do ---------- */
@@ -1249,7 +1243,7 @@
     deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, T`Your record is deleted.`),
     reload: () => {
       if (S.view === 'plan' && S.plan && S.plan.dirty) {
-        if (S.setup !== 'dropPlan') { S.setup = 'dropPlan'; S.msg = { text: 'Your plan has changes that are not saved. Tap Refresh again to drop them and load the newest plan.' }; draw(); return; }
+        if (S.setup !== 'dropPlan') { S.setup = 'dropPlan'; S.msg = { text: T`Your plan has changes that are not saved. Tap Refresh again to drop them and load the newest plan.` }; draw(); return; }
         S.plan.dirty = false;
         S.setup = '';
       }
@@ -1265,13 +1259,13 @@
       work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
     planTab: v => { S.planTab = v; S.setup = ''; S.msg = null; draw(); },
-    savePlan: () => work(async () => { const out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups }); S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false }; }, 'The plan is saved.'),
+    savePlan: () => work(async () => { const out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups }); S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false }; }, T`The plan is saved.`),
     drop: (v, el) => { const g = S.plan.groups[+v]; g[el.dataset.kind] = g[el.dataset.kind].filter(x => x.id !== el.dataset.id); if (g.inspector === el.dataset.id && !g.joiners.some(j => j.id === g.inspector)) g.inspector = ''; changed(); },
     inspector: (v, el) => { const g = S.plan.groups[+v]; g.inspector = g.inspector === el.dataset.id ? '' : el.dataset.id; changed(); },
-    fill: v => { const g = S.plan.groups[+v]; const ids = C.suggestJoiners(g, S.plan.groups, people().list); if (!ids.length) { S.msg = { text: 'There are no free players with troops and a battle time that would still fit in.' }; draw(); return; } ids.forEach(id => g.joiners.push({ id, hero: '' })); S.msg = { good: true, text: `${ids.length} joiners suggested for ${g.name}. Please look through them, then save.` }; changed(); },
+    fill: v => { const g = S.plan.groups[+v]; const ids = C.suggestJoiners(g, S.plan.groups, people().list); if (!ids.length) { S.msg = { text: T`There are no free players with troops and a battle time that would still fit in.` }; draw(); return; } ids.forEach(id => g.joiners.push({ id, hero: '' })); S.msg = { good: true, text: P(ids.length, g.name)`{0} joiner suggested for {1}. Please look through them, then save.|{0} joiners suggested for {1}. Please look through them, then save.` }; changed(); },
     addGroup: () => { S.plan.groups.push({ name: `Group ${S.plan.groups.length + 1}`, ratio: '', inspector: '', note: '', leads: [], joiners: [] }); changed(); },
     dropGroup: v => { if (S.setup !== `drop${v}`) { S.setup = `drop${v}`; draw(); return; } S.setup = ''; S.plan.groups.splice(+v, 1); changed(); },
-    copyPlan: () => copy(C.planText(S.plan.groups, people().byId, shortDate(S.data.battle))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying.' }; draw(); }),
+    copyPlan: () => copy(C.planText(S.plan.groups, people().byId, english(() => shortDate(S.data.battle)))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); }),
     /* A note that was begun and not sent is still there when the player is opened again */
     person: (v, el) => { const { id } = el.dataset; table.from(el); S.open = id; S.act = S.notes[id] ? { id, kind: 'fix', note: S.notes[id] } : null; S.msg = null; drawChief(); },
     shut: () => { S.open = ''; S.act = null; S.msg = null; draw(); },
@@ -1283,19 +1277,19 @@
       S.act = null;
     }); },
     resetPin: (v, el) => work(async () => { const { pin } = await ask('resetPin', { id: el.dataset.id }); S.act = { id: el.dataset.id, kind: 'pin', pin }; }),
-    remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); if (S.staff.seen) S.staff.seen = S.staff.seen.filter(s => s.id !== el.dataset.id); S.open = ''; S.act = null; }, 'Removed.'),
+    remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); if (S.staff.seen) S.staff.seen = S.staff.seen.filter(s => s.id !== el.dataset.id); S.open = ''; S.act = null; }, T`Removed.`),
     setRole: (v, el) => {
       const role = document.querySelector('[data-role]').value;
       const roleTag = document.querySelector('[data-roletag]').value.trim();
       if (role && !document.querySelector('[data-sure]').checked) { document.querySelector('[data-sure]').focus(); return; }
-      work(async () => { replace((await ask('setRole', { id: el.dataset.id, role, roleTag })).member); S.act = null; }, 'The role is saved.');
+      work(async () => { replace((await ask('setRole', { id: el.dataset.id, role, roleTag })).member); S.act = null; }, T`The role is saved.`);
     },
     full: v => saveWord('full', v === 'Full Battle' ? '' : v),
     copy: v => {
       const { x, rows } = stateRows();
-      copy(C.paste(v === '*' ? C.rosterRows(x.list) : rows[v].map(r => r.cells))).then(() => { S.copied = v; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'sheet') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying. Open the tracker outside Google Sites and try again.' }; draw(); });
+      copy(C.paste(v === '*' ? C.rosterRows(x.list) : rows[v].map(r => r.cells))).then(() => { S.copied = v; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'sheet') draw(); }, 2500); }, () => { S.msg = { text: T`Your browser did not allow copying. Open the tracker outside Google Sites and try again.` }; draw(); });
     },
-    setCode: v => work(async () => { S.staff.code = (await ask('setCode', { on: v === 'on' })).code; S.setup = ''; return S.staff.code ? 'The new code works now. Share it in the alliance chats.' : 'The code is off.'; }),
+    setCode: v => work(async () => { S.staff.code = (await ask('setCode', { on: v === 'on' })).code; S.setup = ''; return S.staff.code ? T`The new code works now. Share it in the alliance chats.` : T`The code is off.`; }),
     setDate: v => { const date = v === 'auto' ? '' : document.querySelector('[data-date]').value; work(async () => { const out = await ask('setSettings', { date }); S.data.battle = out.battle; S.data.settings = out.settings; S.date = out.battle; start('settings'); }, T`Saved.`); }
   };
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) acts[el.dataset.act](el.dataset.v, el); });

@@ -160,10 +160,12 @@
       return out;
     }
     const mid = (head.y0 + head.y1) / 2;
-    /* Its two headings also give the size, for a picture cut to the window */
+    /* Its two headings also give the size, for a picture cut to the window or with bars at its sides.
+       A Legendary piece has a third row between them, Troops Deployment Capacity. */
     const other = lines.find(l => /Gear\s?Stats/i.test(l.text));
-    const size = other ? (mid - (other.y0 + other.y1) / 2) / 182 : 0;
-    const w = size > 1.04 * s && size < 2 * s ? size : s;
+    const extra = /Deployment\s?Capacity/i.test(all) ? 35 : 0;
+    const size = other ? (mid - (other.y0 + other.y1) / 2) / (182 + extra) : 0;
+    const w = size > 0.6 * s && size < 2 * s && Math.abs(size / s - 1) > 0.04 ? size : s;
     const left = head.x1 - 251 * w;
     /* Two rows always show the same percentage. Both have to agree, or a second look at the picture has to. */
     const pair = async offs => {
@@ -174,14 +176,17 @@
       for (const r of rows) seen.push(await sureNumber(img, null, { x: left + 515 * w, y: r.y - 17 * w, w: 155 * w, h: 34 * w }, ink, /^\+?\d{1,3}\.\d\d%+$/, ocr, w));
       return seen[0] !== null && seen[0] === seen[1] ? seen[0] : null;
     };
-    const attack = await pair([-108, -73]);
+    const attack = await pair([-108 - extra, -73 - extra]);
     if (attack !== null) out.gear = Core.gearByPercent(attack, word && word.toLowerCase());
     const total = await pair([214, 249]);
     const seen = [];
     for (let k = 0; k < 3; k += 1) seen.push(await readCharm(img, { x: Math.round(left + (185 + 138 * k) * w), y: Math.round(mid + 126 * w), w: Math.round(82 * w), h: Math.round(42 * w) }, ocr, w, ref));
     /* Lethality and Health show what the three charms add together, and a misread level doesn't fit it. Where the readings differ,
        the total decides, but only if one choice fits. Without that proof, a level stays when the text reader and the digit shapes agree. */
-    const fits = total === null ? [] : seen[0].may.flatMap(a => seen[1].may.flatMap(b => seen[2].may.map(c => [a, b, c]))).filter(list => Core.charmsFit(list, total));
+    const fit = may => (total === null ? [] : may[0].flatMap(a => may[1].flatMap(b => may[2].map(c => [a, b, c]))).filter(list => Core.charmsFit(list, total)));
+    let fits = fit(seen.map(c => c.may));
+    /* The 1 of 10 to 18 is thin and can get lost, which leaves 2 for 12 */
+    if (!fits.length) fits = fit(seen.map(c => [...new Set(c.may.flatMap(n => (n < 9 ? [n, n + 10] : [n])))]));
     if (fits.length === 1) [out.charms] = fits;
     else {
       out.unsure = true;
@@ -383,8 +388,10 @@
     /* A report has a number on both sides of each label */
     if (rows >= 3 && lines.filter(l => /^\+\d+\.\d%/.test(l.text) && l.x0 > 560 * s).length >= 3) return readRows(img, lines, ocr, s, true);
     if (/Overpowered/i.test(all)) return { kind: 'power' };
-    if (/Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
-    if (/(Gear|Charm)\s?Stats/i.test(all)) return readGear(img, lines, ocr, s, ref);
+    /* The window of a Legendary piece also has a Deployment Capacity, so its headings come first */
+    const gear = /(Gear|Charm)\s?Stats/i.test(all);
+    if ((!gear && /Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all)) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
+    if (gear) return readGear(img, lines, ocr, s, ref);
     if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/Kills\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
     if (/Troops\s+Preview/i.test(all) || (/March\s+Queue/i.test(all) && /Injured/i.test(all))) return readPreview(img, lines, ocr, s, ref);
     const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];

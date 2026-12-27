@@ -560,6 +560,46 @@ async function live(browser, backend) {
   }, 'images/sample-gear.webp');
   await done('Screenshots read: 1');
   for (const i of [0, 1, 2]) expect(await value(`charms.helm.${i}`) === '5', `a window at the right gave charm ${i + 1} as ${await value(`charms.helm.${i}`)}`);
+  /* A Legendary piece has a third row, Troops Deployment Capacity, and a tablet adds bars at both sides. The values are made up. */
+  await f.locator('[data-all-charms]').selectOption('0');
+  await f.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const [w, h, row, cut] = [img.naturalWidth, img.naturalHeight, 27, 300];
+    const card = document.createElement('canvas');
+    card.width = w;
+    card.height = h + row;
+    const x = card.getContext('2d');
+    x.drawImage(img, 0, 0, w, cut, 0, 0, w, cut);
+    x.drawImage(img, 0, cut, w, h - cut, 0, cut + row, w, h - cut);
+    const write = (text, left, y, size, colour, ground, width) => {
+      x.fillStyle = ground;
+      x.fillRect(left - 4, y - 15, width, 29);
+      x.fillStyle = colour;
+      x.font = `bold ${size}px sans-serif`;
+      x.textBaseline = 'middle';
+      x.fillText(text, left, y);
+    };
+    write('Frost Coronet', 149, 62, 21, '#44506B', '#F4FDFF', 230);
+    write('Legendary T2 (1-Star)', 149, 98, 19, '#C1272D', '#F4FDFF', 230);
+    [257, 284].forEach(y => write('+127.50%', 396, y, 17, '#66708F', '#D9EEFB', 96));
+    write('Troops Deployment Capacity', 45, 311, 17, '#66708F', '#D9EEFB', 330);
+    write('+300', 440, 311, 17, '#66708F', '#D9EEFB', 52);
+    const c = document.createElement('canvas');
+    c.width = 1125;
+    c.height = 1636;
+    c.getContext('2d').drawImage(card, 133, 500, 668, 668 * card.height / w);
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise(done => c.toBlob(done))], 'legendary.png', { type: 'image/png' }));
+    const input = document.querySelector('[data-files="chief"]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, 'images/sample-gear.webp');
+  await f.waitForFunction(() => /Reading screenshot|Getting the reader/.test(document.body.innerText));
+  await done('Screenshots read: 1');
+  expect(await value('gear.helm') === 'legendary-2-1', `a Legendary window gave the level ${await value('gear.helm')}`);
+  for (const i of [0, 1, 2]) expect(await value(`charms.helm.${i}`) === '5', `a Legendary window gave charm ${i + 1} as ${await value(`charms.helm.${i}`)}`);
   /* Gaps are marked and counted, but don't stop saving */
   await box('charms.cane.2').selectOption('');
   await box('gear.ring').selectOption('');

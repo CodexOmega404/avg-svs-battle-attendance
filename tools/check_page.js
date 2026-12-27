@@ -654,6 +654,31 @@ async function live(browser, backend) {
   only(await troop('inf'), '8 11 1,264,853', 'sample list, Infantry');
   only(await troop('lan'), '9 10 431,275', 'sample list, Lancer');
   only(await troop('mrk'), '8 11 1,153,682', 'sample list, Marksman');
+  /* The same list on a tablet, between two blurred bars, has to give the same */
+  const whole = [await troop('inf'), await troop('lan'), await troop('mrk')];
+  for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }
+  await f.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const [w, h] = [img.naturalWidth, img.naturalHeight];
+    const c = document.createElement('canvas');
+    c.width = Math.round(h * 0.69);
+    c.height = h;
+    const x = c.getContext('2d');
+    const sky = x.createLinearGradient(0, 0, 0, h);
+    [[0, '#2E6CA8'], [0.5, '#3F83C4'], [0.6, '#1F4C7D'], [1, '#6FA3D4']].forEach(([at, colour]) => sky.addColorStop(at, colour));
+    x.fillStyle = sky;
+    x.fillRect(0, 0, c.width, h);
+    x.drawImage(img, Math.round((c.width - w) / 2), 0);
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise(done => c.toBlob(done))], 'tablet.png', { type: 'image/png' }));
+    const input = document.querySelector('[data-files="troops"]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, 'images/sample-troops.webp');
+  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) expect(await troop(k) === whole[i], `a list between bars gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
   await picture(page, f, 'live-troops');
   await box('troops.mrk.n').fill('many');
   await press('Save my troops');

@@ -56,8 +56,15 @@ async function open(browser, size, live, lang = 'en', first = false, at = 0) {
 /* A time without its clock could be taken for the reader's own. Only the labels under the charts are bare: the line above them says it. */
 async function clocks(f, where) {
   const bare = await f.evaluate(() => [...document.querySelectorAll('main *')].filter(el => !el.closest('svg') && !el.matches('.x') && [...el.childNodes].some(n => n.nodeType === 3 && /\d:\d\d/.test(n.data))
-    && !/UTC|GMT|your time/i.test((el.closest('label') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
+    && !/UTC|GMT|your time/i.test((el.closest('label, .when li, .slot > *') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
   expect(!bare.length, `${where}: a time without its clock: ${bare.slice(0, 3).join(' | ')}`);
+  /* The game's time and the player's own, together, are two points of a list, each on its own line */
+  const odd = await f.evaluate(() => {
+    const lists = [...document.querySelectorAll('.when')].map(u => [...u.children].map(li => li.textContent.replace(/\s+/g, ' '))).filter(l => l.length !== 2 || !l.some(t => /^Game Time: UTC \d\d:\d\d/.test(t)) || !l.some(t => /^Your Time: \S.*\d/.test(t)));
+    const loose = [...document.querySelectorAll('main p, main div, main small, main td, main option, #popup div, #header-date-pill')].filter(el => !el.querySelector('.when, .slot') && /UTC.*(·|;).*your time|your time.*(·|;).*UTC/i.test(el.textContent)).map(el => el.textContent.trim().slice(0, 90));
+    return [...lists.map(l => l.join(' / ')), ...loose];
+  });
+  expect(!odd.length, `${where}: the two times don't have their own lines: ${odd.slice(0, 3).join(' | ')}`);
 }
 /* Nothing wider than the screen, no text cut off in a button, everything labelled, and no T11 or T12 without its name */
 async function sound(f, where) {
@@ -379,6 +386,24 @@ async function table(page, f, size) {
   await f.click('[data-act="rSort"][data-v="name"]');
   const names = await f.locator('#grid .person b').allInnerTexts();
   expect(names.slice(0, 12).join() === names.slice(0, 12).sort((a, b) => a.localeCompare(b)).join(), `${size}: sorted by name it starts ${names.slice(0, 5)}`);
+  /* Availability: the bar, the word below it, and all of it beside the names. The Furnace sign and its heading are in the middle. */
+  const av = await f.evaluate(() => {
+    const cells = [...document.querySelectorAll('#grid td.av')];
+    const below = cells.filter(c => c.querySelector('.strip')).every(c => c.querySelector('.strip').getBoundingClientRect().bottom <= c.querySelector('.word').getBoundingClientRect().top + 1);
+    const grid = document.getElementById('grid');
+    const at = grid.scrollLeft;
+    grid.scrollLeft = 0;
+    const right = Math.max(...cells.flatMap(c => [...c.querySelectorAll('.strip, .word')]).map(x => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right; }));
+    const out = right - grid.getBoundingClientRect().right;
+    const pick = document.querySelector('#grid [data-rf="av"]').getBoundingClientRect().width - cells[0].getBoundingClientRect().width;
+    grid.scrollLeft = at;
+    const sign = document.querySelector('#grid tbody td[data-c="fc"] .fc');
+    const mid = b => (b.left + b.right) / 2;
+    const off = Math.abs(mid(sign.getBoundingClientRect()) - mid(sign.closest('td').getBoundingClientRect()));
+    return { below, out, pick, off, head: getComputedStyle(document.querySelector('#grid thead [data-v="fc"]')).textAlign };
+  });
+  expect(av.below && av.out <= 0 && av.pick <= 0, `${size}: the Availability cell: ${JSON.stringify(av)}`);
+  expect(av.off <= 1.5 && av.head === 'center', `${size}: the Furnace sign is not in the middle: ${JSON.stringify(av)}`);
   await f.selectOption('[data-rf="av"]', 'Full Battle');
   expect(await f.locator('#grid td.av:not(.full)').count() === 0 && await f.locator('#grid td.av').count() > 3, `${size}: the filter for Full Battle shows others`);
   await f.click('[data-act="rAll"]');
@@ -570,13 +595,14 @@ async function guests(browser) {
     await o.f.click('[data-act="demo"][data-v="900000001"]');
     await o.f.waitForSelector('.slot');
     expect(/\d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock does not show UTC');
-    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'UTC 12:00 to 12:30 Your time: Sat 8:00 PM to 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
+    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Game Time: UTC 12:00 - 12:30 Your Time: Sat 8:00 PM - 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
     await clocks(o.f, `${size}, UTC, time`);
     await o.f.click('[data-time-mode="local"]');
-    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your time: Sat 8:00 PM to 8:30 PM UTC 12:00 to 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
+    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your Time: Sat 8:00 PM - 8:30 PM Game Time: UTC 12:00 - 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
     expect((await o.f.locator('.daybreak').allInnerTexts()).join('|') === 'Saturday, 2 January 2027|Sunday, 3 January 2027', `the days are ${await o.f.locator('.daybreak').allInnerTexts()}`);
     expect(await o.f.evaluate(() => document.querySelectorAll('.daybreak')[1].nextElementSibling.dataset.v) === '8', 'the new day does not start at midnight');
-    expect(/GMT\+8\) · \d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock lost UTC');
+    expect(/^Your Time: .*\(GMT\+8\)\s+Game Time: UTC \d\d:\d\d$/.test((await o.f.locator('#header-date-pill').innerText()).trim()), 'the clock lost UTC');
+    expect((await o.f.locator('.battle').innerText()).replace(/\s+/g, ' ').trim() === 'Castle battle: Your Time: Sat 8:00 PM - Sun 1:00 AM Game Time: UTC 12:00 - 17:00', `the battle reads ${await o.f.locator('.battle').innerText()}`);
     for (const v of ['time', 'roster', 'insights', 'history', 'plan']) {
       await go(o.f, v);
       if (v === 'plan') {
@@ -713,7 +739,7 @@ async function live(browser, backend) {
   await f.click('.slot[data-v="9"]');
   await f.click('[data-time-mode="utc"]');
   await press('Save my times');
-  await done('UTC 12:00 to 16:30');
+  await f.waitForFunction(() => /Saved:\s+Game Time: UTC\s12:00 - 16:30\s+Your Time: Sat\s8:00\sPM - Sun\s12:30\sAM/.test(document.body.innerText));
   await picture(page, f, 'live-time');
   await press('Add my Chief Profile');
   await f.setInputFiles('[data-files="chief"]', [sample('profile'), sample('gear')]);
@@ -1167,7 +1193,9 @@ async function came(browser) {
   await says('.bt', 'The battle has not started.');
   expect(!await f.locator('.bts, [data-act="cGo"]').count(), 'came: numbers or marking before the battle');
   await f.click('[data-act="cTab"][data-v="mark"]');
-  await says('.note', 'Marking opens when the battle starts: 2 Jan 2027, UTC 12:00 · Your time: Sat 8:00 PM');
+  await says('.note', 'Marking opens when the battle of 2 Jan 2027 starts:');
+  await says('.note', 'Game Time: UTC 12:00');
+  await says('.note', 'Your Time: Sat 8:00 PM');
   expect(await f.locator('.cm button:not([disabled])').count() === 0, 'came: a player can be marked before the battle');
   await sound(f, 'came, before the battle'); await clocks(f, 'came, before the battle');
   await picture(page, f, 'came-before');

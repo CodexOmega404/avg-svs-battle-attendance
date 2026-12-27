@@ -51,6 +51,15 @@ The word comes from the half hours a player saved, in the words of the state she
 
 An admin can choose another word. It is saved for everyone, marked with ✎, and ends when the player changes their times.
 
+## Times
+
+Where the game's time and the player's own stand together, each has its own line:
+
+- Game Time: UTC 12:00 - 17:00
+- Your Time: Sat 8:00 PM - Sun 1:00 AM
+
+`when` in `app.js` makes this list, and the switch in the header decides which line comes first. Choices, tables, chart axes and the Rally Plan's warnings show only the clock of the switch. The half-hour buttons have both lines without the bullets.
+
 ## Rally Plan
 
 The State Admins decide who leads and who joins, and tell the players. The tracker only helps: it lists every registered player, and anyone can be picked.

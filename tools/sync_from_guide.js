@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const GUIDE = 'https://codexomega404.github.io/2931-wos-event-resource-guide/';
+const GUIDE = 'https://guide.oxpro.stream/';
 const ROOT = path.resolve(__dirname, '..');
 
 /* Left out: the mascots' "Avengers assemble" show. It is AVG's own, and this tracker is for the whole state (JP, 27 December 2026).

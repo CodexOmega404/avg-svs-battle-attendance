@@ -27,7 +27,7 @@ const DATA = true; // the guide waits for its data before it shows a mascot; the
 let RUNS = [{ id: 'svsbattle', start: dayOf('2027-01-02'), end: dayOf('2027-01-02') }];
 async function loadSvsDates() {
   try {
-    const res = await fetch(`https://codexomega404.github.io/2931-wos-event-resource-guide/data/calendar.json?d=${new Date().toISOString().slice(0, 13)}`);
+    const res = await fetch(`https://guide.oxpro.stream/data/calendar.json?d=${new Date().toISOString().slice(0, 13)}`);
     const runs = (await res.json()).runs.filter(r => /^svs(prep|battle)$/.test(r.id)).map(r => ({ id: r.id, start: dayOf(r.start), end: dayOf(r.end) }));
     if (!runs.some(r => r.id === 'svsbattle')) return;
     const before = turtleSays(today());
@@ -167,7 +167,7 @@ window.Guests = {
   get('version').textContent = `v${version}`;
 
   let saved = null;
-  try { saved = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) { /* the browser blocks it */ } // shared with the other AVG tools
+  try { saved = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) { /* the browser blocks it */ }
   applyLanguage(TEXT[saved] ? saved : detectBrowserLang());
   if (!TEXT[saved] && canRemember()) openLangModal(); // never asks when the answer can't be saved
   setupGuests();

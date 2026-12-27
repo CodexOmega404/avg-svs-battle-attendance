@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "Her şey net okunamadı. Lütfen kontrol et: {0}.",
  "If the list goes on, scroll down in the game and add another screenshot.": "Liste devam ediyorsa oyunda aşağı kaydır ve bir ekran görüntüsü daha ekle.",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "Sayıyı 1,200,000 ya da 1.2M gibi yaz: {0}.",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Birliklerin kaydedildi ama sayıları kaydedilmedi. Takip aracı sayıları henüz saklayamıyor."
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Birliklerin kaydedildi ama sayıları kaydedilmedi. Takip aracı sayıları henüz saklayamıyor.",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>Bu resimde oyun bulunamadı.</b> Lütfen yalnızca oyunun ekran görüntüsünü al veya resmi yalnızca oyun kalacak şekilde kırp."
 }

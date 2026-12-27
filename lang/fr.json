@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "Tout n'est pas lisible. Vérifie : {0}.",
  "If the list goes on, scroll down in the game and add another screenshot.": "Si la liste continue, fais défiler vers le bas dans le jeu et ajoute une autre capture.",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "Écris le nombre comme 1,200,000 ou 1.2M : {0}.",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Tes troupes sont enregistrées, mais pas leur nombre. L'outil ne peut pas encore garder les nombres."
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Tes troupes sont enregistrées, mais pas leur nombre. L'outil ne peut pas encore garder les nombres.",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>Le jeu n’a pas été trouvé sur cette image.</b> Fais une capture du jeu seul ou recadre l’image sur le jeu."
 }

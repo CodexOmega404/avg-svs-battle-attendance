@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "Tidak semuanya jelas. Periksa: {0}.",
  "If the list goes on, scroll down in the game and add another screenshot.": "Jika daftarnya masih berlanjut, gulir ke bawah di game dan tambahkan satu tangkapan layar lagi.",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "Tulis jumlahnya seperti 1,200,000 atau 1.2M: {0}.",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Pasukanmu tersimpan, tetapi jumlahnya tidak. Pelacak ini belum bisa menyimpan jumlahnya."
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Pasukanmu tersimpan, tetapi jumlahnya tidak. Pelacak ini belum bisa menyimpan jumlahnya.",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>Gim tidak ditemukan di gambar ini.</b> Ambil tangkapan layar gimnya saja, atau potong gambar sampai hanya gim yang terlihat."
 }

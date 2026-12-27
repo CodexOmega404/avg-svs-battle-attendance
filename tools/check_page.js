@@ -685,6 +685,42 @@ async function live(browser, backend) {
   }, 'images/sample-troops.webp');
   await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
   for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) expect(await troop(k) === whole[i], `a list between bars gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
+  /* A whole desktop with the game in a window. Fire Crystal levels are small there, so they may stay empty. Then a desktop without the game. */
+  const desktop = game => f.evaluate(async src => {
+    const c = document.createElement('canvas');
+    c.width = 1920;
+    c.height = 1080;
+    const x = c.getContext('2d');
+    x.fillStyle = '#28507A';
+    x.fillRect(0, 0, 1920, 1080);
+    x.fillStyle = '#FFFFFF';
+    x.font = '18px sans-serif';
+    ['Settings', 'Total', 'Troops', 'Profile', 'Files'].forEach((t, i) => x.fillText(t, 20, 60 + i * 90));
+    if (src) {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      x.fillStyle = '#23262F';
+      x.fillRect(600, 20, 640, 1020);
+      x.drawImage(img, 610, 54, 551, 980);
+    }
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise(done => c.toBlob(done))], 'desktop.png', { type: 'image/png' }));
+    const input = document.querySelector('[data-files="troops"]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, game);
+  for (const k of ['inf', 'lan', 'mrk']) { await box(`troops.${k}.fc`).selectOption(''); await box(`troops.${k}.n`).fill(''); }
+  await desktop('images/sample-troops.webp');
+  await f.waitForFunction(() => document.querySelector('[data-bind="troops.lan.n"]').value);
+  for (const [i, k] of ['inf', 'lan', 'mrk'].entries()) {
+    const [got, want] = [(await troop(k)).split(' '), whole[i].split(' ')];
+    expect(got.slice(1).join(' ') === want.slice(1).join(' ') && ['', want[0]].includes(got[0]), `a list on a desktop gave ${k} as ${await troop(k)} instead of ${whole[i]}`);
+    await box(`troops.${k}.fc`).selectOption(want[0]);
+  }
+  await done('Screenshots read: 1');
+  await desktop('');
+  await done('The game was not found in this picture.');
   await picture(page, f, 'live-troops');
   await box('troops.mrk.n').fill('many');
   await press('Save my troops');

@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "ليس كل شيء واضحًا. تحقق من: {0}.",
  "If the list goes on, scroll down in the game and add another screenshot.": "إذا كانت القائمة أطول، فمرّر للأسفل في اللعبة وأضف صورة شاشة أخرى.",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "اكتب العدد مثل 1,200,000 أو 1.2M: {0}.",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "حُفظت قواتك، لكن لم يُحفظ عددها. لا تستطيع الأداة حفظ الأعداد بعد."
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "حُفظت قواتك، لكن لم يُحفظ عددها. لا تستطيع الأداة حفظ الأعداد بعد.",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>لم يتم العثور على اللعبة في هذه الصورة.</b> التقط صورة لشاشة اللعبة وحدها، أو قص الصورة بحيث تظهر اللعبة فقط."
 }

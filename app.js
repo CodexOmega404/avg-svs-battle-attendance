@@ -5,6 +5,7 @@
   const { T, K, say: serverSays, locale } = window.I18N;
   const LIVE = !!window.SVS_BACKEND;
   const KEY = 'svs-tracker-session';
+  const SEEN = 'svs-tracker-seen';
   const $ = id => document.getElementById(id);
   const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TROOPS = [['inf', K`Infantry`], ['lan', K`Lancer`], ['mrk', K`Marksman`]];
@@ -14,7 +15,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planTab: 'leads', sort: 'kit', leadFind: '', joinShow: 'free', slotAt: '', form: {}, read: new Map(), setup: '' };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planTab: 'leads', sort: 'kit', leadFind: '', joinShow: 'free', slotAt: '', form: {}, read: new Map(), setup: '', wake: null };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -33,7 +34,7 @@
         if (out.code !== 'busy') {
           /* A first try may have been saved although its answer got lost */
           if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.pin }));
-          return check(out);
+          return check(out, q.token);
         }
         last = out;
       } catch (e) {
@@ -41,20 +42,27 @@
         last = { code: 'offline', error: K`The tracker could not be reached. Check your connection and try again. Nothing on this page is lost.` };
       }
     }
-    return check(last);
+    return check(last, q.token);
   }
-  function check(out) {
+  function check(out, token) {
     if (out.ok) return out;
-    if (out.code === 'signin' && S.token) leave();
+    if (out.code === 'signin' && S.token && (demo || token === S.token)) leave(); // a late answer about an older sign-in must not end this one
     throw Object.assign(new Error((out.error || 'Something went wrong.').replace('such as AVG', 'such as ABC')), { code: out.code });
   }
   function keep(token) {
     S.token = token || '';
     try { if (LIVE && token) localStorage.setItem(KEY, token); else localStorage.removeItem(KEY); } catch (e) { /* private browsing */ }
   }
+  /* For the moment after a reload, before the Sheet has answered: whose tabs to show, and the page this browser tab was on. Signs nobody in. */
+  function remember() {
+    if (!LIVE || !S.token) return;
+    const { tag, name, role, mustChange } = S.data.me;
+    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, mustChange })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
+  }
   function leave() {
     keep('');
-    Object.assign(S, { data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Map() });
+    try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
+    Object.assign(S, { wake: null, data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -171,15 +179,20 @@
   const planner = () => !!S.data && ['admin', 'planner'].includes(S.data.me.role);
 
   /* ---------- The whole page ---------- */
+  /* Everybody's tabs, and those of representatives, planners and admins */
+  function tabs(me) {
+    const staff = me.role && !me.mustChange;
+    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ['account', T`Account`]],
+      staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet'], ...(['admin', 'planner'].includes(me.role) ? [['plan', 'Rally Plan']] : []), ...(me.role === 'admin' ? [['settings', 'Settings']] : [])] : []];
+  }
   function draw() {
     const d = S.data;
-    $('who').textContent = d ? `[${d.me.tag}] ${d.me.name}` : '';
-    const staff = d && !d.me.mustChange && d.me.role;
-    const tabs = [['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ['account', T`Account`]];
-    const more = staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet']].concat(planner() ? [['plan', 'Rally Plan']] : [], d.me.role === 'admin' ? [['settings', 'Settings']] : []) : [];
+    const me = d ? d.me : S.wake && S.wake.me;
+    $('who').textContent = me ? `[${me.tag}] ${me.name}` : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
-    $('nav').innerHTML = d && !d.me.mustChange && !S.made ? tabs.map(tab).join('') + (more.length ? `<hr>${more.map(tab).join('')}` : '') : '';
-    const page = !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
+    $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
+    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
+    if (d) remember();
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     /* Only the member pages are translated so far */
     const own = !d || S.made || d.me.mustChange || ['time', 'chief', 'troops', 'rally', 'account'].includes(S.view);
@@ -195,6 +208,48 @@
     if (again) again.focus({ preventScroll: true });
     $('tip').hidden = true;
     if (window.Guests) window.Guests.offerUpdate();
+  }
+
+  /* ---------- After a reload ----------
+     Somebody with a kept sign-in never sees the sign-in form meanwhile: it looked like being signed out, and password managers opened on it.
+     The form comes only when the Sheet says that the sign-in has ended. */
+  function waking() {
+    const { text, resting } = S.wake;
+    return `<div class="card waking" aria-busy="${!resting}"><h2>${text && !resting ? T`Trying again…` : T`One moment…`}</h2>
+      ${text ? `<div class="note" role="status">${esc(serverSays(text))}</div><div class="row">${btn('wake', T`Try again`, '', 'main')}${btn('leave', T`Sign out`)}</div>` : '<i></i><i></i><i></i><i></i>'}</div>`;
+  }
+  async function wake() {
+    const first = !S.wake;
+    const now = { me: S.wake && S.wake.me, text: '', resting: false };
+    S.wake = now;
+    try {
+      now.me = now.me || JSON.parse(localStorage.getItem(SEEN));
+      const v = sessionStorage.getItem(SEEN);
+      if (v && now.me && first) S.view = v;
+    } catch (e) { /* the browser blocks it */ }
+    if (now.me && !tabs(now.me).flat().some(([v]) => v === S.view)) S.view = 'time';
+    draw();
+    for (const pause of [5, 10, 20, 40, 60, 0]) {
+      try {
+        const out = await ask('me', {});
+        if (S.wake !== now) return; // signed out meanwhile, or a newer try
+        S.wake = null;
+        enter(out);
+        const [own, more] = tabs(out.me).map(list => list.some(([v]) => v === S.view));
+        start(own || more ? S.view : 'time');
+        if (more) loadStaff(); else draw();
+        return;
+      } catch (e) {
+        if (e.code === 'signin' && !S.token) { S.msg = { text: serverSays(e.message) }; draw(); return; }
+        if (S.wake !== now) return;
+        if (!e.code) console.error(e);
+        now.text = e.message;
+        now.resting = !pause;
+        draw();
+        if (pause) await wait(pause * 1000);
+        if (S.wake !== now) return;
+      }
+    }
   }
 
   /* ---------- Sign in and register ---------- */
@@ -308,6 +363,7 @@
     S.shots = [];
     S.read = new Map();
     S.open = '';
+    S.setup = '';
   }
   function savedForm() {
     const { me, battle } = S.data;
@@ -328,6 +384,7 @@
   /* Is there anything a refresh would lose? When unsure, yes. */
   function unsaved() {
     const f = S.form;
+    if (S.wake) return false;
     if (S.busy || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && (S.act.note || S.act.pin))) return true;
     if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
     const plain = o => JSON.stringify(o).toUpperCase();
@@ -668,12 +725,13 @@
 
   /* ---------- My Account ---------- */
   function account() {
+    /* The boxes for a PIN come only when asked for: password managers open on any page that has one */
     const { me } = S.data;
     const role = me.role === 'admin' ? T`You are an admin.` : me.role === 'rep' ? T`You represent ${esc(me.roleTag)}.` : me.role === 'planner' ? T`You are a state planner.` : '';
     return `<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
       <div class="fields">${input('name', T`In-game chief name`, 'maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
       ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
-      <form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>
+      ${S.setup === 'pin' ? `<form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>` : `<div class="card"><h3>${T`Change how I sign in`}</h3><div class="row">${btn('setup', T`Change how I sign in`, 'data-v="pin"')}</div></div>`}
       <div class="card"><h3>${T`Delete my record`}</h3><p class="muted">${T`Removes your details and all your battle times from the tracker for good.`}</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', T`Yes, delete everything`, '', 'danger') + btn('setup', T`Keep it`, 'data-v=""') : btn('setup', T`Delete my record`, 'data-v="delete"', 'danger')}</div></div>`;
   }
 
@@ -1000,6 +1058,7 @@
     savedMade: () => { S.msg = { good: true, text: S.made.said() }; S.made = null; S.copied = ''; draw(); },
     demo: v => work(async () => { enter(await ask('login', { id: v })); start(); }),
     leave: () => { leave(); S.msg = null; draw(); },
+    wake: () => { wake(); },
     paste: v => pasteFrom(v),
     view: v => {
       const leaving = S.view;
@@ -1011,7 +1070,7 @@
       if (leaving !== v) { S.shots = []; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
-      if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff) loadStaff();
+      if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff && !S.wake) loadStaff();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
     quick: v => { S.form.slots = v.split(''); S.form.answer = v.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -1176,9 +1235,6 @@
     draw();
   }
   window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
-  draw();
-  if (saved) {
-    S.token = saved;
-    work(async () => { enter(await ask('me', {})); start(); }).then(() => { if (!S.data && S.token) { S.token = ''; } });
-  }
+  S.token = saved;
+  if (saved) wake(); else draw();
 }());

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots]   (needs Playwright)
+   Usage: node tools/check_page.js [folder for screenshots] [live]   ("live": only the part with the backend; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
 const fs = require('fs');
@@ -441,7 +441,8 @@ async function live(browser, backend) {
   /* Coming back on the same phone keeps the player signed in, with everything there */
   await page.reload();
   const g = page.frames()[1];
-  await g.waitForSelector('.slot');
+  await g.waitForSelector('[data-bind="troops.inf.fc"]'); // on the page they were on
+  await go(g, 'time');
   expect(await g.locator('.slot[aria-pressed="true"]').count() === 9, 'the saved times are not there after coming back');
   await go(g, 'chief');
   expect(await g.locator('[data-bind="power"]').inputValue() === '1.4B' && await g.locator('[data-bind="gear.coat"]').inputValue() === 'legendary-6-3', 'the Chief Profile is not there after coming back');
@@ -544,6 +545,7 @@ async function live(browser, backend) {
   await signIn({ id: '555555555', pin: random });
   /* From the PIN to a long code */
   await d.f.click('#nav [data-v="account"]');
+  await d.f.click('[data-act="setup"][data-v="pin"]');
   await d.f.click('[data-act="how"][data-v="long"]');
   await d.f.locator('[data-bind="old"]').fill(random);
   await d.f.locator('[data-form="pin"] button:not([type="button"])').click();
@@ -571,6 +573,10 @@ async function live(browser, backend) {
   await h.waitForFunction(old => document.querySelector('.pin') && document.querySelector('.pin').textContent.trim() !== old, code);
   await h.click('[data-act="setCode"][data-v=""]');
   await h.waitForSelector('text=The code is off.');
+  await go(h, 'account');
+  expect(!await h.locator('input[type="password"]').count(), 'a PIN box is on the Account page before anybody asked for it');
+  await go(h, 'roster');
+  await reloads(b);
   await b.context.close();
 
   /* The representative signs in with the new PIN, has to choose their own, and sees only BBB */
@@ -596,6 +602,56 @@ async function live(browser, backend) {
   await c.context.close();
 }
 
+/* Reloading while signed in: no sign-in form and no PIN box for even a moment, the same page again, and patience when the Sheet can't be reached */
+async function reloads(o) {
+  const { page, context } = o;
+  await context.addInitScript(() => {
+    window.boxes = 0;
+    const look = () => { if (document.querySelector('[data-form="login"], [data-bind="id"], input[type="password"]')) window.boxes += 1; };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  });
+  let mode = 'slow';
+  await context.route(url => url.href.startsWith(backendUrl), async route => {
+    if (mode === 'down') return route.abort();
+    if (mode === 'slow') await new Promise(r => setTimeout(r, 1500));
+    return route.continue();
+  });
+  const again = async () => { await page.reload(); const f = page.frames()[1]; await f.waitForSelector('#main .card'); return f; };
+  let f = await again();
+  await f.waitForSelector('.waking');
+  expect(await f.locator('#nav [data-v="roster"][aria-current]').count() === 1 && /Snow/.test(await f.locator('#who').innerText()), 'the tabs and the name are not there right after a reload');
+  await sound(f, 'live, right after a reload');
+  await picture(page, f, 'live-reload');
+  await f.waitForSelector('.person');
+  expect(await f.evaluate(() => window.boxes) === 0, 'a sign-in box showed during a reload');
+  /* The page moves on to a new version in the same way */
+  await f.evaluate(() => window.location.replace(`${window.location.pathname}?v=0000beef&at=1`));
+  await f.waitForURL(/beef/);
+  await f.waitForSelector('.person');
+  expect(await f.evaluate(() => window.boxes) === 0, 'a sign-in box showed while moving on to a new version');
+  /* Another tab, tapped before the answer is there */
+  f = await again();
+  await f.click('#nav [data-v="insights"]');
+  await f.waitForSelector('[data-tip]');
+  /* No connection: it says so, tries again, and stays away from the form */
+  mode = 'down';
+  f = await again();
+  await f.waitForSelector('text=Trying again', { timeout: 25000 });
+  await sound(f, 'live, reload without a connection');
+  await picture(page, f, 'live-reload-offline');
+  expect(await f.evaluate(() => window.boxes) === 0, 'a sign-in box showed without a connection');
+  mode = '';
+  await f.click('[data-act="wake"]');
+  await f.waitForSelector('[data-tip]');
+  expect(await f.locator('#nav [data-v="insights"][aria-current]').count() === 1, 'the page before the reload is not open again');
+  /* A sign-in that has ended: now the form is right */
+  await f.evaluate(() => localStorage.setItem('svs-tracker-session', 'x'.repeat(40)));
+  f = await again();
+  await f.waitForSelector('[data-form="login"]');
+  expect(/Please sign in again/.test(await f.locator('#main').innerText()) && !await f.locator('#nav button').count() && !await f.locator('#who').innerText(), 'an ended sign-in is not explained');
+  expect(await f.evaluate(() => !localStorage.getItem('svs-tracker-session') && !localStorage.getItem('svs-tracker-seen')), 'an ended sign-in leaves something behind');
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   await new Promise(done => server.listen(0, done));
@@ -603,9 +659,10 @@ async function live(browser, backend) {
   const service = await fake.serve(backend, 0);
   backendUrl = `http://localhost:${service.address().port}/`;
   const browser = await chromium.launch();
-  await Promise.all([...Object.keys(SIZES).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message}`))), live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
-  await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
-  for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
+  const only = process.argv[3]; // "live" runs just the part with the backend
+  await Promise.all([...(only ? [] : Object.keys(SIZES)).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message}`))), live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
+  if (!only) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
+  if (!only) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
   await browser.close();
   server.close();
   service.close();

@@ -9,7 +9,7 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 | Bonus Overview | Tech, Chief Gear, Hero and Pet Power, Deployment Capacity, and the 16 Attack, Defense, Lethality and Health totals |
 | Battle report, Stat Bonuses | The 12 bonuses on the player's own side, the left one |
 | Troops Preview, All tab (avatar, then Troops) | Every troop in the list: type, tier from its name, FC level, and how many |
-| Infantry, Lancer, Marksman Camp | FC level, and T10 or T11 (Helios) from the troop's title |
+| Infantry, Lancer, Marksman Camp | FC level, T10 or T11 (Helios) from the troop's title, and how many, from the number under that troop |
 
 The Bonus Overview and battle reports belong to the old Rally page, which is switched off.
 
@@ -22,6 +22,14 @@ The game draws itself as if every screen were 920 wide. On an iPhone, an iPad an
 Before that, `withoutBars` cuts off what a tablet shows at both sides of the game: one plain colour, or two smooth bars that end in a straight line from top to bottom, equally far from both sides.
 
 A wide picture in which the game isn't found gets a message that says so.
+
+### Training camps
+
+`campRow` looks for the row of five portraits: ten pale lines at fixed distances, which no other screen has. The row gives the place and size of the game, also where the text reader misses the title.
+
+The number counts only when it surely belongs to the troop in the title: its portrait is the only one with a glow, its number is the only white one, and the color behind it fits the tier (orange T10, red T11). Two readings have to agree, as for all large numbers. Numbers of lower tiers in the row are not used.
+
+On one real account, the camp's number and the All tab of Troops Preview were the same for two troops and a handful apart for the third, in pictures taken at different times. When both screens are added, the All tab counts.
 
 ### Gear windows
 

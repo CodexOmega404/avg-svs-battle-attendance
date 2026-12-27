@@ -119,6 +119,7 @@
  "Verified by your representative.": "Temsilcin doğruladı.",
  "Your representative asked for a fix.": "Temsilcin düzeltme istedi.",
  "Not checked by your representative yet.": "Temsilcin henüz kontrol etmedi.",
+ "You changed something after it was verified. Your representative only has to check what is new.": "Doğrulandıktan sonra bir şeyi değiştirdin. Temsilcinin yalnızca yeni olanı kontrol etmesi yeterli.",
  "No FC": "FC yok",
  "Enter your troops": "Birliklerini yaz",
  "FC level": "FC seviyesi",

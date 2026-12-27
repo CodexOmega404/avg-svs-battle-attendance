@@ -38,7 +38,8 @@ class Sheet {
     return range;
   }
 }
-function create() {
+/* With another file, an older version of the script can be tried too */
+function create(script = path.join(__dirname, '../backend/Code.gs')) {
   const props = {};
   const sheets = {};
   const file = { getId: () => 'sheet', getSheetByName: n => sheets[n] || null, insertSheet: n => { sheets[n] = new Sheet(n); return sheets[n]; } };
@@ -67,7 +68,7 @@ function create() {
     }
   };
   vm.createContext(box);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../backend/Code.gs'), 'utf8'), box);
+  vm.runInContext(fs.readFileSync(script, 'utf8'), box);
   box.setUp();
   const call = q => JSON.parse(box.doPost({ postData: { contents: JSON.stringify(q) } }).text);
   return { call, box, sheets, props, said, answers, clock, admin: id => { answers.push(id); box.makeAdmin(); } };

@@ -284,6 +284,18 @@ html.popup-open .scroll-viewport { padding-right: var(--bar, 0px); }
 #popup select { text-transform: uppercase; }
 @media (max-width: 420px) { #popup th, #popup td { padding: 6px 4px; } #popup .glv { gap: 6px; } #popup .glv .gi { width: 40px; height: 40px; } #popup .glv, #popup td { white-space: normal; } #popup td:last-child { white-space: nowrap; } }
 @media (min-width: 640px) and (pointer: fine) { #popup { align-items: center; padding-left: 16px; padding-right: 16px; } }
+/* What is new since a player was verified, beside what it was */
+.detail hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--border); }
+#popup .diff th, #popup .diff td { white-space: normal; vertical-align: middle; padding: 7px 6px; }
+#popup .diff tbody th { width: 26%; font-size: .84rem; color: var(--ink); }
+#popup .diff td { width: 37%; overflow-wrap: break-word; }
+#popup .diff .glv { flex-wrap: wrap; gap: 2px 8px; }
+#popup .diff td:last-child { white-space: normal; }
+.diff .new { background: var(--gold-soft); font-weight: 700; }
+.diff td:not(.new) { color: var(--muted); }
+.diff .new .fc, .diff td .troop { white-space: nowrap; }
+#popup .diff .gi { width: 40px; height: 40px; }
+.kept .diff td { color: var(--ink); }
 /* Assignment on touch screens */
 .picks { display: flex; flex-direction: column; gap: 10px; }
 .picks h3 { font-size: .95rem; margin-top: 4px; }
@@ -297,6 +309,7 @@ html.popup-open .scroll-viewport { padding-right: var(--bar, 0px); }
 .detail { display: flex; flex-direction: column; gap: 12px; }
 .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--border-strong); background: #fff; font-size: .74rem; font-weight: 700; white-space: nowrap; }
 .pill.ok { background: var(--teal-soft); border-color: var(--teal-border); color: #115E56; }
+.pill.again { background: var(--gold-soft); border-color: var(--gold-border); color: var(--gold); }
 .pill.fix { background: var(--red-soft); border-color: var(--red-border); color: var(--red); }
 table { border-collapse: collapse; width: 100%; font-size: .84rem; font-variant-numeric: tabular-nums; }
 th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: start; white-space: nowrap; }

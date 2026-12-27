@@ -490,7 +490,67 @@
     }).join('\t')).join('\n');
   }
 
-  const api = { countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  /* ---------- What was verified, and what is new since ----------
+     snapshot, factsOf, remember, recheck and judge are the same as in backend/Code.gs. The demo uses these, and tools/check_backend.js compares both. */
+  const nul = v => (v === undefined || v === '' ? null : v);
+  function snapshot(m, check) {
+    const { chief: c, troops: t } = m;
+    return JSON.parse(JSON.stringify({
+      by: check.by, at: check.at, tag: m.tag, rank: m.rank, name: m.name, rally: m.rally ? { at: m.rally.at } : null,
+      chief: c ? { power: c.power, fc: c.fc, level: c.level, gear: c.gear, charms: c.charms } : null, troops: t ? { inf: t.inf, lan: t.lan, mrk: t.mrk, more: t.more } : null
+    }));
+  }
+  /* Everything a check is about, one by one. Not the battle time, and not how the values were entered. */
+  function facts(m) {
+    const c = m.chief || {};
+    const t = m.troops || {};
+    const gear = c.gear || {};
+    const charms = c.charms || {};
+    const troop = v => (v ? [v.fc, v.t, nul(v.n)] : null);
+    return [
+      { k: 'tag', label: 'Alliance', v: m.tag }, { k: 'rank', label: 'Rank', v: m.rank }, { k: 'name', label: 'Chief name', v: m.name },
+      { k: 'power', label: 'City power', v: nul(c.power) }, { k: 'furnace', label: 'Furnace', v: nul(c.fc) || nul(c.level) ? [nul(c.fc), nul(c.level)] : null },
+      ...['inf', 'lan', 'mrk'].map((k, i) => ({ k: 'troop', of: k, label: ['Infantry', 'Lancer', 'Marksman'][i], v: troop(t[k]) })),
+      { k: 'more', label: 'Other troops', v: (t.more || []).length ? t.more.map(v => [v.k, ...troop(v)].join(' ')).sort() : null },
+      ...PIECES.map(p => ({ k: 'gear', of: p, label: PIECE[p].name, v: nul(gear[p]) })),
+      ...PIECES.map(p => { const v = [0, 1, 2].map(i => nul((charms[p] || [])[i])); return { k: 'charms', of: p, label: `${PIECE[p].name} charms`, v: v.some(n => n !== null) ? v : null }; }),
+      { k: 'rally', label: 'Rally details', v: m.rally ? m.rally.at : null }
+    ];
+  }
+  const factsOf = m => JSON.stringify(facts(m).map(f => f.v));
+  /* What is new since somebody verified, with the value before in `was`, and what is still the same */
+  function sinceVerified(m) {
+    const old = facts(m.verified);
+    const all = facts(m).map((f, i) => ({ ...f, was: old[i].v }));
+    const same = f => JSON.stringify(f.v) === JSON.stringify(f.was);
+    return { fresh: all.filter(f => !same(f)), rest: all.filter(f => same(f) && f.v !== null && f.k !== 'rally') };
+  }
+  /* ok, fix, again (verified once, and something is new since) or none. A backend from before 27 December 2026 never leads to "again". */
+  const checkOf = m => (m.check ? m.check.result : m.verified ? 'again' : 'none');
+  function remember(m) {
+    const c = m.check;
+    if (c && c.result === 'ok' && (!m.verified || m.verified.at !== c.at)) { m.verified = snapshot(m, c); delete m.asked; }
+    if (c && c.result === 'fix' && (!m.asked || m.asked.at !== c.at)) m.asked = { note: c.note, by: c.by, at: c.at };
+  }
+  function recheck(m) {
+    const v = m.verified;
+    m.check = v && !m.asked && factsOf(v) === factsOf(m) ? { result: 'ok', note: '', by: v.by, at: v.at } : null;
+  }
+  function judge(m, result, note, by, at) {
+    remember(m);
+    const was = m.check && m.check.result;
+    m.check = result === 'clear' ? null : { result, note: result === 'fix' ? note : '', by, at };
+    if (result === 'ok') {
+      if (m.verified && factsOf(m.verified) !== factsOf(m)) m.verifiedBefore = m.verified;
+      m.verified = snapshot(m, m.check);
+    } else if (result === 'clear' && was === 'ok') {
+      if (m.verifiedBefore) m.verified = m.verifiedBefore; else delete m.verified;
+      delete m.verifiedBefore;
+    }
+    if (result === 'fix') m.asked = { note, by, at }; else delete m.asked;
+  }
+
+  const api = { snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

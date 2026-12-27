@@ -36,6 +36,25 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 - Players can add how many troops they have. The numbers are optional and seen only by the player, their representative, state planners and admins. In the Roster, "Troop numbers" shows them under each troop, and a player's details list the troops of other tiers too.
 - Representatives see only their own alliance, and no Assignments.
 
+### First and later checks
+
+The Sheet remembers what was verified last (`verified` in a player's record), so after a change only the new part needs a check.
+
+| Status | Means |
+|---|---|
+| Not checked | Nobody has verified this player, as far as the Sheet remembers |
+| Changed, check again | Verified once, and something is new since. The pop-up shows the new values beside the verified ones, and folds away the rest |
+| To fix | Somebody asked the player to fix something, and they have not saved since |
+| Verified | All details are as they were verified |
+
+- Alliance, rank, name, Chief Profile and troops count, the numbers of troops too. The battle time and the way something was entered don't.
+- **Back to the verified values:** the player is verified again by itself, with the first check's name and date, and the Log says so. Nothing is new then. The same goes for saving again without a change. Only when somebody asked for a fix since, a person has to look, and the request stays in view.
+- **Take back** goes one step back: to the check before, or to Not checked.
+- "Only verified players" on the State Sheet leaves out those who changed something.
+- Checks from before 27 December 2026: a player who was verified then stays verified, and that becomes the remembered state at their next change. One whose check was already cleared stays Not checked.
+- With an older script in the Sheet the page shows Not checked, Verified and To fix as before.
+- The rules are in `core.js` and `backend/Code.gs`, twice. `tools/check_backend.js` compares them.
+
 ### Availability
 
 The word comes from the half hours a player saved, in the words of the state sheet's own list. The state has not confirmed what its words mean, so the rule is ours (`word` in `core.js`):

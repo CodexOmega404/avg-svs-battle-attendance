@@ -119,6 +119,7 @@
  "Verified by your representative.": "代表が確認済みです。",
  "Your representative asked for a fix.": "代表が修正を求めています。",
  "Not checked by your representative yet.": "代表はまだ確認していません。",
+ "You changed something after it was verified. Your representative only has to check what is new.": "確認後に内容が変更されました。代表は新しい部分だけを確認すれば大丈夫です。",
  "No FC": "FCなし",
  "Enter your troops": "兵士を入力",
  "FC level": "FCレベル",

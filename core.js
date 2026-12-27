@@ -110,6 +110,17 @@
     return v >= 0.001 && v <= 20000 ? Math.round(v * 10000) / 10000 : null;
   }
 
+  /* How many troops: "1,200,000", "1.200.000", "1 200 000", "1200000", "1.2M" or "850K" */
+  function countFrom(text) {
+    const t = String(text === undefined || text === null ? '' : text).trim();
+    const short = t.match(/^(\d{1,4}(?:[.,]\d{1,3})?)\s*([km])$/i);
+    const n = short ? Math.round(+short[1].replace(',', '.') * (/k/i.test(short[2]) ? 1e3 : 1e6)) : /^(\d+|\d{1,3}([.,\s])\d{3}(\2\d{3})*)$/.test(t) ? +t.replace(/\D/g, '') : NaN;
+    return n >= 0 && n <= 99999999 ? n : null;
+  }
+  const countText = n => (n === undefined || n === null ? '' : n.toLocaleString('en-US'));
+  /* "1.2M", "850K", for tables */
+  const countShort = n => (n >= 1e6 ? `${(Math.floor(n / 1e4) / 100).toFixed(2)}M` : n >= 1e3 ? `${Math.floor(n / 1e3)}K` : String(n));
+
   /* ---- Names ---- */
   function plain(name) { return String(name || '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
   function likeness(a, b) {
@@ -461,7 +472,7 @@
     }).join('\t')).join('\n');
   }
 
-  const api = { troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

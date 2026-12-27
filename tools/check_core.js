@@ -113,6 +113,10 @@ assert(Math.abs(order[1].kit.gear - 102.68) < 0.01 && order[1].kit.charms === 96
 assert(C.finds(order[0].m, 'k3') && C.finds(order[0].m, 'aaa') && !C.finds(order[0].m, 'zz'));
 assert.strictEqual(C.gearByPercent(51.34), 'epic-1-2');
 assert.strictEqual(C.gearByPercent(51.34, 'mythic'), null);
+/* Numbers of troops, as people write them. What could mean two things is refused. */
+[['1,200,000', 1200000], ['1.200.000', 1200000], ['1 200 000', 1200000], ['1200000', 1200000], ['1.2M', 1200000], ['1,25m', 1250000], ['850K', 850000], ['0', 0], ['1.5', null], ['12,34', null], ['1,200.000', null], ['-5', null], ['', null], ['lots', null], ['100000000', null]].forEach(([t, n]) => assert.strictEqual(C.countFrom(t), n, t));
+assert.deepStrictEqual([C.countText(1200000), C.countText(undefined), C.countShort(1153682), C.countShort(52318), C.countShort(900)], ['1,200,000', '', '1.15M', '52K', '900']);
+
 /* Suggestions stop at 14 per half hour, take the best troops first, and leave out anyone in another group */
 const many = Array.from({ length: 30 }, (_, i) => ({ ...person(`5${i}`, `N${i}`, 'AAA', 500 + i, 9, i < 20 ? 11 : 10), a: yes(i % 2 ? '1111110000' : '1111111111') }));
 const empty = { name: 'E', leads: [], joiners: [] };

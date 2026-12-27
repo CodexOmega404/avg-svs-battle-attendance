@@ -253,6 +253,64 @@
     return { kind: 'camp', troop, t: tier, fc };
   }
 
+  /* ---- Troops Preview: every troop with its Fire Crystal level and number ---- */
+  const TIERS = { rookie: 1, trained: 2, senior: 3, veteran: 4, hardy: 5, heroic: 6, brave: 7, elite: 8, supreme: 9, apex: 10, helios: 11, exalted: 12 };
+  const TYPES = { infantry: 'inf', lancer: 'lan', marksman: 'mrk' };
+  async function readPreview(img, lines, ocr, s, ref) {
+    const d = img.data;
+    const mid = l => (l.y0 + l.y1) / 2;
+    /* The open tab is almost white, the other two are blue. City and Wilderness each show only a part. */
+    const wild = lines.find(l => /Wilderness/i.test(l.text));
+    const head = lines.find(l => /Total\s+Troops|March\s+Queue|Injured/i.test(l.text));
+    const top = head ? mid(head) - 133 * s : wild ? mid(wild) - 38 * s : 0;
+    const light = x => { let n = 0; for (let k = -40; k <= 40; k += 4) { const i = (Math.round(top) * img.width + Math.round((x + k) * s)) * 4; if (d[i] > 200) n += 1; } return n > 15; };
+    const out = { kind: 'troops', tab: !top ? null : light(455) ? 'city' : light(750) ? 'wild' : light(170) ? 'all' : null, list: [], cut: false };
+    /* The badge stands out over the edge of the portrait. Where only the list's pale blue shows, there is no Fire Crystal level. */
+    const bare = (x, y) => { let n = 0; for (let k = -8; k <= 8; k += 1) { const i = (Math.round(y + k * s) * img.width + Math.round(x)) * 4; if (d[i] > 170 && d[i] < 225 && d[i + 2] > 235) n += 1; } return n > 15; };
+    const level = async (x, y) => {
+      if (bare(x + 14 * s, y)) return 0;
+      for (const [n, by] of [[30, 0], [34, 0], [27, 0], [30, 2], [30, -2], [34, 2]]) { const v = await badge(img, around(x + by * s, y, n, n, s), ocr, s, ref); if (v) return v; }
+      return null;
+    };
+    /* Two columns of cards, 161 apart. A dark name, and under it the number in blue. */
+    const NAME = /([A-Za-z]+)\s+(Infantry|Lancer|Marksman)\b/i;
+    const side = l => (l.x0 > 500 * s ? 1 : 0);
+    /* The reader's boxes are sometimes a card too tall, so the name's own dark blue tells where it stands */
+    const place = (y, c) => {
+      const dark = yy => { let n = 0; for (let x = (c ? 606 : 198) * s; x < (c ? 780 : 370) * s; x += 1) { const i = (yy * img.width + Math.round(x)) * 4; if (d[i] < 85 && d[i + 2] < 140) n += 1; } return n > 6 * s; };
+      const rows = [];
+      for (let yy = Math.max(0, Math.round(y - 60 * s)); yy < Math.min(img.height, y + 60 * s); yy += 1) if (dark(yy)) { const b = rows[rows.length - 1]; if (b && yy - b[1] < 4) b[1] = yy; else rows.push([yy, yy]); }
+      const fit = rows.filter(b => b[1] - b[0] > 14 * s && b[1] - b[0] < 40 * s).map(b => b[0] + 14 * s);
+      return fit.sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0] || null;
+    };
+    const cells = new Map();
+    const at = (y, c) => `${Math.round((y - first) / (161 * s))} ${c}`;
+    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 260 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), text: l.text })).sort((a, b) => a.y - b.y);
+    if (!names.length) return out;
+    const first = names[0].y;
+    names.forEach(({ y, c, text }) => { if (!cells.has(at(y, c))) cells.set(at(y, c), { y, c, name: text }); });
+    const alone = async (y, c) => (await ocr(clean(img, { x: (c ? 596 : 188) * s, y: y - 20 * s, w: 280 * s, h: 40 * s }, 2 / s, i => clamp((150 - d[i]) / 70)), { mode: 'line' })).text;
+    const tier = m => (m && TIERS[m[1].toLowerCase()]) || null;
+    /* The text reader sometimes skips a card, so every other place in the grid is looked at once more, on its own */
+    const last = Math.max(...names.map(n => n.y));
+    for (let y = first - Math.floor((first - top - 280 * s) / (161 * s)) * 161 * s; y <= last + 170 * s && y + 60 * s < img.height; y += 161 * s) for (const c of [0, 1]) {
+      if (cells.has(at(y, c)) || !place(y, c)) continue;
+      const text = await alone(y, c);
+      if (NAME.test(text)) cells.set(at(y, c), { y, c, name: text });
+    }
+    for (const { y, c, name } of [...cells.values()].sort((a, b) => Math.round((a.y - b.y) / (161 * s)) || a.c - b.c)) {
+      /* Cut off at the edge of the picture */
+      if (y + 60 * s > img.height) { out.cut = true; continue; }
+      const m = name.match(NAME);
+      const x = c ? 604 : 196;
+      const line = lines.find(o => /\d/.test(o.text) && Math.abs(mid(o) - y - 38 * s) < 12 * s && side(o) === c);
+      const n = await sureNumber(img, line, { x: (x - 4) * s, y: y + 20 * s, w: 270 * s, h: 38 * s }, i => clamp((190 - d[i]) / 90), /^\d{1,3}(,\d{3})*$/, ocr, s);
+      const fc = await level((x - 24) * s, y - 18 * s);
+      out.list.push({ k: TYPES[m[2].toLowerCase()], t: tier(m) || tier((await alone(y, c)).match(NAME)), fc, n });
+    }
+    return out;
+  }
+
   /* ---- Rows of a label and a number: Bonus Overview, and Stat Bonuses in a battle report ---- */
   const TROOP = { troops: 'all', infantry: 'inf', lancer: 'lan', marksman: 'mrk' };
   const STAT = { attack: 'Atk', defense: 'Def', lethality: 'Let', health: 'Hea' };
@@ -328,6 +386,7 @@
     if (/Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
     if (/(Gear|Charm)\s?Stats/i.test(all)) return readGear(img, lines, ocr, s, ref);
     if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/Kills\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
+    if (/Troops\s+Preview/i.test(all) || (/March\s+Queue/i.test(all) && /Injured/i.test(all))) return readPreview(img, lines, ocr, s, ref);
     const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];
     let title = titles(lines);
     if (!title && /\bCamp\b/i.test(all)) {

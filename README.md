@@ -46,6 +46,10 @@ A player often has several tiers of one troop type. **The tier they have the mos
 - A record keeps one troop of each type in `troops.inf`, `lan` and `mrk`, and the others in `troops.more`. Records from before v26 have the highest tier in front, newer ones the tier that counts (`packTroops`). That way it also shows to representatives of other alliances, who don't get the numbers. For older records these still see the highest tier.
 - Saving the same troops again keeps their places in the record, so no check is lost by it.
 
+### My profile
+
+The Account page, which the name badge in the header opens, shows players what is saved about them: city power, Furnace, the six pieces with their charm levels, all troops with the tier that counts, and what is still missing (`profile` in `app.js`). It is for looking only; "Change" leads to Chief Profile and Troops. The table of troops is the one from the Roster's pop-up (`army`).
+
 ### First and later checks
 
 The Sheet remembers what was verified last (`verified` in a player's record), so after a change only the new part needs a check.

@@ -510,14 +510,18 @@
       ${dropBox(kind, '', T`Upload your screenshots`, T`Choose one or several. Then check the values below and save.`, S.reading, T`Choose screenshots`)}
       ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="Which piece is this?">${options(s.choices.map(p => [p, T(C.PIECE[p].name)]), '', T`Which piece is this?`)}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
   }
-  /* What is still empty, once anything is filled in. It never blocks saving. */
-  function chiefGaps() {
-    const f = S.form;
+  /* What is still empty in the Chief Profile of a form */
+  function emptyIn(f) {
     const none = list => list.filter(v => v === '').length;
     const gear = none(C.PIECES.map(p => f.gear[p]));
     const charms = none(C.PIECES.flatMap(p => f.charms[p]));
-    if (!f.power && !f.furnace && gear === 6 && charms === 18) return '';
-    const list = [!f.power && T`City power`, !f.furnace && T`Furnace level`, gear && T`Gear levels: ${gear} of 6`, charms && T`Charms: ${charms} of 18`].filter(Boolean);
+    return [!f.power && T`City power`, !f.furnace && T`Furnace level`, gear && T`Gear levels: ${gear} of 6`, charms && T`Charms: ${charms} of 18`].filter(Boolean);
+  }
+  /* Once anything is filled in, the page says what is left. It never blocks saving. */
+  function chiefGaps() {
+    const f = S.form;
+    if (!f.power && !f.furnace && C.PIECES.every(p => f.gear[p] === '' && f.charms[p].every(v => v === ''))) return '';
+    const list = emptyIn(f);
     return list.length ? T`Still empty: ${list.join(', ')}. You can save now and add the rest later.` : '';
   }
   function showGaps() {
@@ -905,6 +909,23 @@
   }
 
   /* ---------- My Account ---------- */
+  /* What is saved about the player, to look at: changes are made on their own pages. Never what stands unsaved in the forms there. */
+  function profile() {
+    const { me } = S.data;
+    const c = me.chief;
+    const head = (view, name, at) => `<div class="row spread"><h4>${name}</h4>${at ? btn('view', T`Change`, `data-v="${view}" aria-label="${T`Change`}: ${name}"`) : ''}</div>`;
+    const none = (view, text) => `<p class="muted">${T`Not entered yet.`}</p><div class="row">${btn('view', text, `data-v="${view}"`)}</div>`;
+    const left = c ? emptyIn(savedForm()) : [];
+    const piece = p => {
+      const level = c.gear[p];
+      const charms = [0, 1, 2].map(i => (c.charms[p] || [])[i] ?? null);
+      return `<li>${gearIcon(p, level)}<div><b>${T(C.PIECE[p].name)}</b><span class="${level ? '' : 'gap'}">${level ? gearLabel(level) : '–'}</span><span class="ch" role="img" aria-label="${T`Charm levels: ${charms.map(n => n ?? '–').join(', ')}.`}">${charms.map(n => `<i class="${n === null ? 'gap' : ''}">${n ?? '–'}</i>`).join('')}</span></div></li>`;
+    };
+    return `<section class="card" id="profile"><h3>${T`My profile`}</h3>
+      ${head('chief', T`Chief Profile`, c)}${c ? `<div class="facts"><span>${T`City power`}: <b>${c.power ? C.power(c.power) : '–'}</b></span><span>${T`Furnace level`}: <b>${c.fc ? fcIcon(c.fc) : c.level ? `Lv. ${c.level}` : '–'}</b></span></div>
+      <ul class="kits">${C.PIECES.map(piece).join('')}</ul><p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>${left.length ? `<p class="note">${T`Still missing: ${left.join(', ')}.`}</p>` : ''}` : none('chief', T`Add my Chief Profile`)}
+      <hr>${head('troops', T`Troops`, me.troops)}${me.troops ? army(me, T) : none('troops', T`Add my troops`)}</section>`;
+  }
   function account() {
     /* The boxes for a PIN come only when asked for: password managers open on any page that has one */
     const { me } = S.data;
@@ -912,6 +933,7 @@
     return `<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
       <div class="fields">${input('name', T`In-game chief name`, 'maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
       ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
+      ${profile()}
       ${S.setup === 'pin' ? `<form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>` : `<div class="card"><h3>${T`Change how I sign in`}</h3><div class="row">${btn('setup', T`Change how I sign in`, 'data-v="pin"')}</div></div>`}
       <div class="card"><h3>${T`Delete my record`}</h3><p class="muted">${T`Removes your details and all your battle times from the tracker for good.`}</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', T`Yes, delete everything`, '', 'danger') + btn('setup', T`Keep it`, 'data-v=""') : btn('setup', T`Delete my record`, 'data-v="delete"', 'danger')}</div></div>`;
   }
@@ -948,14 +970,15 @@
     return (c ? [!c.power && 'City power', !c.fc && !c.level && 'Furnace level', many(C.PIECES.filter(p => !c.gear[p]).length, 'gear level'), many(18 - known, 'charm')] : ['Chief Profile']).concat(!m.troops && 'Troops').filter(Boolean).join(', ');
   }
   const SOURCE = { auto: 'read from screenshots', mixed: 'partly read from screenshots, partly by hand', manual: 'typed by hand' };
-  /* All troops of a player, one row for each tier, to compare with a screenshot */
-  const COUNTS = '<span class="pill ok">Counts</span>';
-  function army(m) {
-    const lists = TROOPS.map(([k, name]) => [name, C.troopsOf(m, k), C.mainTroop(m, k)]);
+  /* All troops of a player, one row for each tier, to compare with a screenshot. `say` translates for the player; the admin pages are in English. */
+  const COUNTS = K`Counts`;
+  const countsPill = say => `<span class="pill ok">${say(COUNTS)}</span>`;
+  function army(m, say = text => text) {
+    const lists = TROOPS.map(([k, name]) => [say(name), C.troopsOf(m, k), C.mainTroop(m, k)]);
     const several = lists.filter(([, list]) => list.length > 1);
     const open = several.filter(([, list]) => !C.counted(list)).map(([name]) => name);
-    return `<table class="army"><thead><tr><th>Troops</th><th>FC level and tier</th><th class="n">How many</th></tr></thead>${lists.map(([name, list, main]) => `<tbody>${(list.length ? list : [null]).map((v, i) => { const on = v && list.length > 1 && v.t === main.t && v.fc === main.fc; return `<tr class="${on ? 'on' : ''}">${i ? '' : `<th scope="rowgroup" rowspan="${list.length || 1}">${name}</th>`}<td>${v ? `${troopTag(v)}${on ? ` ${COUNTS}` : ''}` : '<span class="muted">not entered</span>'}</td><td class="n">${v && v.n !== undefined ? C.countText(v.n) : '–'}</td></tr>`; }).join('')}</tbody>`).join('')}</table>
-      ${several.length > open.length ? '<p class="muted">The tier with the most troops counts in the Roster. With equal numbers, the higher one.</p>' : ''}${open.length ? `<p class="muted">${open.join(' and ')}: a tier has no number, so the tiers can't be compared. The marked one counts, as before.</p>` : ''}`;
+    return `<table class="army"><thead><tr><th>${say(K`Troops`)}</th><th>${say(K`FC level and tier`)}</th><th class="n">${say(K`How many`)}</th></tr></thead>${lists.map(([name, list, main]) => `<tbody>${(list.length ? list : [null]).map((v, i) => { const on = v && list.length > 1 && v.t === main.t && v.fc === main.fc; return `<tr class="${on ? 'on' : ''}">${i ? '' : `<th scope="rowgroup" rowspan="${list.length || 1}">${name}</th>`}<td>${v ? `${troopTag(v)}${on ? ` ${countsPill(say)}` : ''}` : `<span class="muted">${say(K`Not entered yet.`)}</span>`}</td><td class="n">${v && v.n !== undefined ? C.countText(v.n) : '–'}</td></tr>`; }).join('')}</tbody>`).join('')}</table>
+      ${several.length > open.length ? `<p class="muted">${say(K`The tier with the most troops counts. With equal numbers, the higher one.`)}</p>` : ''}${open.length ? `<p class="muted">${open.join(', ')}: ${say(K`a tier has no number, so the tiers can't be compared. The marked one counts, as before.`)}</p>` : ''}`;
   }
   /* One detail of a player, as in C.sinceVerified. `other` is the value beside it: what differs in the charms stands out. */
   function factHtml(f, v, other) {
@@ -963,7 +986,7 @@
     const troop = ([fc, t, n]) => `${troopTag({ fc, t })}${n === null ? '' : ` · ${C.countText(n)}`}`;
     if (f.k === 'power') return C.power(v);
     if (f.k === 'furnace') return v[0] ? fcIcon(v[0]) : `Level ${v[1]}`;
-    if (f.k === 'troop') return v.map(x => `<span class="tier">${troop(x)}${x[3] ? ` ${COUNTS}` : ''}</span>`).join('');
+    if (f.k === 'troop') return v.map(x => `<span class="tier">${troop(x)}${x[3] ? ` ${countsPill(text => text)}` : ''}</span>`).join('');
     if (f.k === 'gear') return `<span class="glv">${gearIcon(f.of, v)}<span>${esc(C.gearOf(v).label)}</span></span>`;
     if (f.k === 'charms') return v.map((n, i) => { const t = n === null ? '–' : n; return other && other[i] !== n ? `<b>${t}</b>` : t; }).join(' / ');
     if (f.k === 'rally') return 'Changed';

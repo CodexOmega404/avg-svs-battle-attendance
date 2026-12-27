@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "Oyun artık göstermediği için formdan çıkarıldı: {0}.",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "Kamp yalnızca bir kademe gösterir. Başka kademelerin varsa aşağıya ekle ya da bütün birliklerin listesini kullan.",
  "The same tier is there twice. Please correct or remove one: {0}.": "Aynı kademe iki kez var. Birini düzelt ya da kaldır: {0}.",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Her kademeden kaç birliğin olduğunu ekle ya da gerekmeyen kademeyi kaldır: {0}."
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Her kademeden kaç birliğin olduğunu ekle ya da gerekmeyen kademeyi kaldır: {0}.",
+ "Change": "Değiştir",
+ "Not entered yet.": "Henüz girilmedi.",
+ "My profile": "Profilim",
+ "The three numbers are the charm levels of the piece.": "Üç sayı, parçanın tılsım seviyeleridir.",
+ "Still missing: {0}.": "Hâlâ eksik: {0}.",
+ "Counts": "Sayılan",
+ "FC level and tier": "FC seviyesi ve kademe",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "En çok birliğin olduğu kademe sayılır. Sayılar eşitse yüksek olan geçerlidir.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "bir kademenin sayısı yok, bu yüzden karşılaştırılamıyor. Önceki gibi işaretli olan sayılır."
 }

@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "Aus dem Formular genommen, weil das Spiel sie nicht mehr zeigt: {0}.",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "Ein Lager zeigt nur eine T-Stufe. Hast du weitere, füge sie unten hinzu oder nimm die Liste aller Truppen.",
  "The same tier is there twice. Please correct or remove one: {0}.": "Dieselbe T-Stufe steht zweimal da. Korrigiere oder entferne eine: {0}.",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Gib an, wie viele du von jeder T-Stufe hast, oder entferne die, die du nicht brauchst: {0}."
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Gib an, wie viele du von jeder T-Stufe hast, oder entferne die, die du nicht brauchst: {0}.",
+ "Change": "Ändern",
+ "Not entered yet.": "Noch nicht eingetragen.",
+ "My profile": "Mein Profil",
+ "The three numbers are the charm levels of the piece.": "Die drei Zahlen sind die Talisman-Stufen des Teils.",
+ "Still missing: {0}.": "Es fehlt noch: {0}.",
+ "Counts": "Zählt",
+ "FC level and tier": "FC-Stufe und T-Stufe",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "Es zählt die T-Stufe mit den meisten Truppen. Bei gleicher Anzahl zählt die höhere.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "Bei einer T-Stufe fehlt die Anzahl, daher lassen sie sich nicht vergleichen. Wie bisher zählt die markierte."
 }

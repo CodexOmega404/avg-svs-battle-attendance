@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "أُزيلت من النموذج لأن اللعبة لم تعد تعرضها: {0}.",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "يعرض المعسكر مستوى T واحدًا فقط. إذا كانت لديك مستويات أخرى، فأضفها أدناه أو استخدم قائمة جميع القوات.",
  "The same tier is there twice. Please correct or remove one: {0}.": "مستوى T نفسه موجود مرتين. صحح أحدهما أو أزله: {0}.",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "أضف عدد قواتك من كل مستوى T، أو أزل المستوى الذي لا تحتاجه: {0}."
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "أضف عدد قواتك من كل مستوى T، أو أزل المستوى الذي لا تحتاجه: {0}.",
+ "Change": "تغيير",
+ "Not entered yet.": "لم يُدخل بعد.",
+ "My profile": "ملفي",
+ "The three numbers are the charm levels of the piece.": "الأرقام الثلاثة هي مستويات تمائم القطعة.",
+ "Still missing: {0}.": "ما زال ناقصًا: {0}.",
+ "Counts": "يُحتسب",
+ "FC level and tier": "مستوى FC ومستوى T",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "يُحتسب مستوى T الذي فيه أكبر عدد من القوات. وعند تساوي الأعداد يُحتسب الأعلى.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "يوجد مستوى T بلا عدد، لذا لا يمكن المقارنة. يُحتسب المستوى المحدد كما في السابق."
 }

@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "게임에 더 이상 표시되지 않아 양식에서 뺐습니다: {0}.",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "병영에는 한 티어만 표시됩니다. 다른 티어도 있으면 아래에 추가하거나 전체 병력 목록을 사용하세요.",
  "The same tier is there twice. Please correct or remove one: {0}.": "같은 티어가 두 번 있습니다. 하나를 고치거나 삭제하세요: {0}.",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "티어마다 병력 수를 입력하거나 필요 없는 티어를 삭제하세요: {0}."
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "티어마다 병력 수를 입력하거나 필요 없는 티어를 삭제하세요: {0}.",
+ "Change": "변경",
+ "Not entered yet.": "아직 입력하지 않았습니다.",
+ "My profile": "내 프로필",
+ "The three numbers are the charm levels of the piece.": "세 숫자는 해당 장비의 보석 레벨입니다.",
+ "Still missing: {0}.": "아직 빠진 항목: {0}.",
+ "Counts": "기준",
+ "FC level and tier": "FC 레벨과 티어",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "가장 많이 보유한 티어가 기준입니다. 수가 같으면 더 높은 티어가 기준입니다.",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "병력 수가 없는 티어가 있어 비교할 수 없습니다. 이전처럼 표시된 티어가 기준입니다."
 }

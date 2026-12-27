@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "ゲームに表示されなくなったため、フォームから外しました：{0}。",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "兵舎には1つのティアしか表示されません。ほかのティアもある場合は、下で追加するか、全兵士の一覧を使ってください。",
  "The same tier is there twice. Please correct or remove one: {0}.": "同じティアが2回あります。どちらかを直すか削除してください：{0}。",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "ティアごとの兵士の数を入力するか、不要なティアを削除してください：{0}。"
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "ティアごとの兵士の数を入力するか、不要なティアを削除してください：{0}。",
+ "Change": "変更",
+ "Not entered yet.": "まだ入力されていません。",
+ "My profile": "マイプロフィール",
+ "The three numbers are the charm levels of the piece.": "3つの数字は、その装備の宝石レベルです。",
+ "Still missing: {0}.": "まだ足りない項目：{0}。",
+ "Counts": "基準",
+ "FC level and tier": "FCレベルとティア",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "いちばん多く持っているティアが基準になります。数が同じときは、高いほうのティアです。",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "数が入っていないティアがあるため比較できません。これまでどおり、印の付いたティアが基準です。"
 }

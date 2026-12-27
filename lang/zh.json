@@ -301,5 +301,14 @@
  "Taken out of the form, because the game doesn't show them any more: {0}.": "游戏中已不再显示，因此已从表单中移除：{0}。",
  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "兵营只显示一个阶级。如果你还有其他阶级，请在下方添加，或使用全部部队列表。",
  "The same tier is there twice. Please correct or remove one: {0}.": "同一阶级出现了两次。请更正或移除其中一个：{0}。",
- "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "请填写每个阶级的数量，或移除不需要的阶级：{0}。"
+ "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "请填写每个阶级的数量，或移除不需要的阶级：{0}。",
+ "Change": "更改",
+ "Not entered yet.": "尚未填写。",
+ "My profile": "我的资料",
+ "The three numbers are the charm levels of the piece.": "三个数字是该装备的宝石等级。",
+ "Still missing: {0}.": "仍然缺少：{0}。",
+ "Counts": "以此为准",
+ "FC level and tier": "FC 等级和阶级",
+ "The tier with the most troops counts. With equal numbers, the higher one.": "以数量最多的阶级为准。数量相同时，以更高的阶级为准。",
+ "a tier has no number, so the tiers can't be compared. The marked one counts, as before.": "有一个阶级没有数量，因此无法比较。和以前一样，以标记的阶级为准。"
 }

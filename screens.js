@@ -160,7 +160,7 @@
       return out;
     }
     const mid = (head.y0 + head.y1) / 2;
-    /* Its two headings also give the size, for a picture cut to the window or with bars at its sides.
+    /* Its two headings also give the size, for a picture cut to the window.
        A Legendary piece has a third row between them, Troops Deployment Capacity. */
     const other = lines.find(l => /Gear\s?Stats/i.test(l.text));
     const extra = /Deployment\s?Capacity/i.test(all) ? 35 : 0;
@@ -273,7 +273,7 @@
     /* The badge stands out over the edge of the portrait. Where only the list's pale blue shows, there is no Fire Crystal level. */
     const bare = (x, y) => { let n = 0; for (let k = -8; k <= 8; k += 1) { const i = (Math.round(y + k * s) * img.width + Math.round(x)) * 4; if (d[i] > 170 && d[i] < 225 && d[i + 2] > 235) n += 1; } return n > 15; };
     const level = async (x, y) => {
-      if (bare(x + 14 * s, y)) return 0;
+      if (bare(x + 14 * s, y)) return aligned ? 0 : null;
       for (const [n, by] of [[30, 0], [34, 0], [27, 0], [30, 2], [30, -2], [34, 2]]) { const v = await badge(img, around(x + by * s, y, n, n, s), ocr, s, ref); if (v) return v; }
       return null;
     };
@@ -290,9 +290,11 @@
     };
     const cells = new Map();
     const at = (y, c) => `${Math.round((y - first) / (161 * s))} ${c}`;
-    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 260 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), text: l.text })).sort((a, b) => a.y - b.y);
+    const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 260 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), x: l.x0, text: l.text })).sort((a, b) => a.y - b.y);
     if (!names.length) return out;
     const first = names[0].y;
+    /* Names that don't start where they should mean that the badges are elsewhere too, and an empty place proves nothing */
+    const aligned = names.some(n => Math.abs(n.x - (n.c ? 604 : 196) * s) < 14 * s);
     names.forEach(({ y, c, text }) => { if (!cells.has(at(y, c))) cells.set(at(y, c), { y, c, name: text }); });
     const alone = async (y, c) => (await ocr(clean(img, { x: (c ? 596 : 188) * s, y: y - 20 * s, w: 280 * s, h: 40 * s }, 2 / s, i => clamp((150 - d[i]) / 70)), { mode: 'line' })).text;
     const tier = m => (m && TIERS[m[1].toLowerCase()]) || null;
@@ -377,9 +379,37 @@
   }
   const STATLESS = { hero: 1, gear: 1, pet: 1, tech: 1 };
 
+  /* A tablet shows the game in the middle, between two blurred bars. All places are measured from the game's own edges, so the bars
+     go. A bar is smooth, and ends in a straight line from top to bottom, equally far from both sides. Anything else stays as it is. */
+  function withoutBars(img) {
+    const { data: d, width: W, height: H } = img;
+    if (W / H < 0.6) return img; // a phone's screen is narrower and has none
+    const step = (x, y, n) => { const i = (y * W + x) * 4; const j = i + 4 * n; return Math.max(Math.abs(d[i] - d[j]), Math.abs(d[i + 1] - d[j + 1]), Math.abs(d[i + 2] - d[j + 2])); };
+    const share = (x, n, limit) => { let k = 0; let all = 0; for (let y = 0; y < H; y += 2) { all += 1; if (step(x, y, n) > limit) k += 1; } return k / all; };
+    const line = x => share(x, 3, 10) > 0.9;
+    const most = Math.round(0.3 * W);
+    let left = Math.round(0.02 * W);
+    while (left < most && !line(left)) left += 1;
+    let right = W - 4 - Math.round(0.02 * W);
+    while (right > W - most && !line(right)) right -= 1;
+    if (left >= most || right <= W - most) return img;
+    while (line(left + 1)) left += 1;
+    while (line(right - 1)) right -= 1;
+    left += 1; // the game's first column, and the first one after it
+    right += 3;
+    if (Math.abs(left - (W - right)) > 3 + 0.005 * W) return img;
+    const smooth = (from, to) => { let sum = 0; for (let x = from; x < to; x += 1) sum += share(x, 1, 14); return sum / (to - from) < 0.01; };
+    if (!smooth(1, left - 5) || !smooth(right + 4, W - 2)) return img;
+    const w = right - left;
+    const data = new Uint8ClampedArray(w * H * 4);
+    for (let y = 0; y < H; y += 1) data.set(d.subarray((y * W + left) * 4, (y * W + right) * 4), y * w * 4);
+    return { data, width: w, height: H };
+  }
+
   /* What one screenshot shows, or { kind: null } */
-  async function read(img, ocr, ref) {
-    if (img.width > img.height) return { kind: null };
+  async function read(picture, ocr, ref) {
+    if (picture.width > picture.height) return { kind: null };
+    const img = withoutBars(picture);
     const s = img.width / 920;
     const lines = (await ocr(img, {})).lines.filter(l => l.sure > 35);
     const all = lines.map(l => l.text).join('\n');
@@ -406,7 +436,7 @@
     return { kind: null };
   }
 
-  const api = { read };
+  const api = { read, withoutBars };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Screens = api;
 }(typeof self === 'undefined' ? globalThis : self));

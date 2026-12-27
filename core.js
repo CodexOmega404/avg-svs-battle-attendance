@@ -30,14 +30,14 @@
     const inRow = on[on.length - 1] - on[0] === on.length - 1;
     return !inRow ? 'On and off' : on[0] === 0 ? 'First Half/Middle' : on[on.length - 1] === 9 ? 'Middle/Second Half' : '';
   }
-  /* "12:00-13:30, 15:00-17:00" */
-  function spans(slots) {
+  /* "12:00-13:30, 15:00-17:00", or in the words that say(from, to) gives */
+  function spans(slots, say = (a, b) => `${clock(a)}-${clock(b)}`) {
     const out = [];
     SLOTS.forEach(i => {
       if (slots[i] !== '1') return;
       if (i && slots[i - 1] === '1') out[out.length - 1][1] = i + 1; else out.push([i, i + 1]);
     });
-    return out.map(([a, b]) => `${clock(a)}-${clock(b)}`).join(', ');
+    return out.map(([a, b]) => say(a, b)).join(', ');
   }
 
   /* ---- Chief Gear and charms ---- */
@@ -218,20 +218,20 @@
   function troopScore(m) { const t = m.troops || {}; return sum(TYPES.map(k => (t[k] ? t[k].t * 11 + t[k].fc : 0))); }
   const comes = (m, i) => !!(m && m.a && m.a.answer === 'yes' && m.a.slots[i] === '1');
   /* What a group looks like in each half hour, and what a person should look at again */
-  function checkGroup(g, groups, byId) {
+  function checkGroup(g, groups, byId, say = (a, b) => `${clock(a)}-${clock(b)}`) {
     const has = id => byId.get(id);
     const name = id => (has(id) ? has(id).name : 'A removed player');
     const slots = SLOTS.map(i => ({ i, leads: g.leads.filter(l => l.from <= i && i < l.to), joiners: g.joiners.filter(j => comes(has(j.id), i)).length }));
     const asSlots = test => SLOTS.map(i => (test(i) ? '1' : '0')).join('');
     const warn = [];
     const gap = asSlots(i => !slots[i].leads.length);
-    if (g.leads.length && gap.includes('1')) warn.push(`No lead at ${spans(gap)}.`);
+    if (g.leads.length && gap.includes('1')) warn.push(`No lead at ${spans(gap, say)}.`);
     const twice = asSlots(i => slots[i].leads.length > 1);
-    if (twice.includes('1')) warn.push(`More than one lead at ${spans(twice)}.`);
-    g.leads.forEach(l => { const off = asSlots(i => l.from <= i && i < l.to && !comes(has(l.id), i)); if (off.includes('1')) warn.push(`${name(l.id)} leads at ${spans(off)} but did not choose that time.`); });
+    if (twice.includes('1')) warn.push(`More than one lead at ${spans(twice, say)}.`);
+    g.leads.forEach(l => { const off = asSlots(i => l.from <= i && i < l.to && !comes(has(l.id), i)); if (off.includes('1')) warn.push(`${name(l.id)} leads at ${spans(off, say)} but did not choose that time.`); });
     if (g.joiners.length) {
       const over = asSlots(i => slots[i].joiners > MAX_JOINERS);
-      if (over.includes('1')) warn.push(`More than ${MAX_JOINERS} joiners at ${spans(over)}. A rally holds 15 chiefs at most.`);
+      if (over.includes('1')) warn.push(`More than ${MAX_JOINERS} joiners at ${spans(over, say)}. A rally holds 15 chiefs at most.`);
       const heroes = g.joiners.filter(j => j.hero);
       if (heroes.length < 4) warn.push(`${heroes.length} of 4 priority joiners have a hero.`);
       heroes.filter(j => has(j.id) && !((has(j.id).rally || {}).joiners || []).includes(j.hero)).forEach(j => warn.push(`${name(j.id)} has not said they have ${HEROES[j.hero] || j.hero} with the first skill at level 5.`));
@@ -242,7 +242,7 @@
       if (other.length && g.joiners.some(j => j.id === id)) warn.push(`${name(id)} is also a joiner in ${other.map(o => o.name).join(' and ')}.`);
       if (g.leads.some(l => l.id === id) && g.joiners.some(j => j.id === id)) warn.push(`${name(id)} is lead and joiner in this group.`);
     });
-    groups.filter(o => o !== g).forEach(o => g.leads.forEach(l => o.leads.filter(k => k.id === l.id && k.from < l.to && l.from < k.to).forEach(k => warn.push(`${name(l.id)} also leads ${o.name} at ${clock(Math.max(k.from, l.from))}-${clock(Math.min(k.to, l.to))}.`))));
+    groups.filter(o => o !== g).forEach(o => g.leads.forEach(l => o.leads.filter(k => k.id === l.id && k.from < l.to && l.from < k.to).forEach(k => warn.push(`${name(l.id)} also leads ${o.name} at ${say(Math.max(k.from, l.from), Math.min(k.to, l.to))}.`))));
     /* Only when everybody's powers are known can the garrison's bonus source be foreseen */
     const team = [...new Set([...g.leads, ...g.joiners].map(x => x.id))].map(has).filter(Boolean).map(lead);
     const known = team.filter(x => x.garrison !== null);

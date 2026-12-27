@@ -157,15 +157,27 @@
     const t = m.troops || {};
     return [t[k], ...(t.more || []).filter(v => v.k === k)].filter(Boolean).map(v => ({ fc: v.fc, t: v.t, ...(v.n === undefined || v.n === null ? {} : { n: v.n }) })).sort((a, b) => b.t - a.t || b.fc - a.fc);
   }
-  /* The one that counts, for every page: the tier the player has the most of, and the higher one when two are equal (JP, 27 December 2026: 5,000
-     Helios beside a million T10 make a T10 player). Without a number for each tier nothing can be compared, so the troop in front counts, as it did before. */
-  const most = list => list.reduce((a, b) => (b.n > a.n ? b : a));
+  /* The one that counts, for every page: the highest tier with at least 100,000 troops (JP, 27 December 2026: a joiner sends 140,000 to 200,000 into a rally,
+     and that group carries most of it). So 5,000 Helios beside a million T10 make a T10 player, and 100,000 Helios a Helios player.
+     Where no tier has that many, the largest group counts, and the higher one of two equal ones. T1 to T6 never count beside T7 or higher.
+     The number 100,000 also stands in the texts of app.js. */
+  const ENOUGH = 100000;
+  const LOW = 6;
   const counted = list => list.length < 2 || list.every(v => v.n !== undefined);
+  /* From a list as troopsOf gives it. Null where a missing number leaves it open. */
+  function deciding(list) {
+    const able = list.some(v => v.t > LOW) ? list.filter(v => v.t > LOW) : list;
+    if (able.length === 1) return able[0];
+    const first = able.find(v => v.n === undefined || v.n >= ENOUGH);
+    if (first) return first.n === undefined ? null : first;
+    return able.length ? able.reduce((a, b) => (b.n > a.n ? b : a)) : null;
+  }
   function mainTroop(m, k) {
     const list = troopsOf(m, k);
     if (!list.length) return null;
-    if (counted(list)) return most(list);
-    const first = m.troops[k];
+    const hit = deciding(list);
+    if (hit) return hit;
+    const first = m.troops[k]; // entered as the main one, before there were numbers
     return first ? list.find(v => v.t === first.t && v.fc === first.fc) : list[0];
   }
   /* Troops above the tier that counts: somebody who is still promoting */
@@ -182,7 +194,7 @@
     TROOP_TYPES.forEach(k => {
       const list = troopsOf({ troops: { more: (all[k] || []).map(v => ({ ...v, k })) } }, k);
       const old = before.find(t => t && t[k] && key(troopsOf({ troops: t }, k)) === key(list));
-      const first = !list.length ? null : old ? list.find(v => v.t === old[k].t && v.fc === old[k].fc) : counted(list) ? most(list) : list[0];
+      const first = !list.length ? null : old ? list.find(v => v.t === old[k].t && v.fc === old[k].fc) : deciding(list) || list[0];
       out[k] = first;
       more.push(...list.filter(v => v !== first).map(v => ({ k, ...v })));
     });
@@ -621,7 +633,7 @@
     if (result === 'fix') m.asked = { note, by, at }; else delete m.asked;
   }
 
-  const api = { TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

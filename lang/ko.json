@@ -246,7 +246,7 @@
  "Choose another screenshot": "다른 스크린샷 선택",
  "Paste": "붙여넣기",
  "Or drag it here, or press Ctrl+V.": "또는 여기로 끌어다 놓거나 Ctrl+V를 누르세요.",
- "Read on your device, never sent.": "기기에서만 읽으며 전송되지 않습니다.",
+ "Your screenshot stays on your device. We only save the details you confirm.": "스크린샷은 내 기기에만 남습니다. 직접 확인한 정보만 저장합니다.",
  "Filled in: {0}.": "입력됨: {0}.",
  "Not found, please type: {0}.": "찾지 못했습니다. 직접 입력하세요: {0}.",
  "Or type it in yourself": "또는 직접 입력하기",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "내 현지 시간: {0}",
  "Castle battle: {0}": "성 전투: {0}",
- "Tap every half hour you can be online.": "접속할 수 있는 30분 단위 시간을 모두 누르세요."
+ "Tap every half hour you can be online.": "접속할 수 있는 30분 단위 시간을 모두 누르세요.",
+ "Gear levels: {0} of 6": "장비 레벨: 6개 중 {0}개",
+ "Charms: {0} of 18": "보석: 18개 중 {0}개",
+ "Still empty: {0}. You can save now and add the rest later.": "아직 비어 있음: {0}. 지금 저장하고 나머지는 나중에 추가해도 됩니다.",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>필요하지 않습니다.</b> 위에 표시된 화면을 사용하세요.",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "이 화면에는 보석 레벨이 없습니다. 게임에서 장비 6개를 하나씩 눌러 각각 스크린샷을 추가하세요.",
+ "Please choose the missing ones.": "빠진 것은 직접 선택하세요.",
+ "Gear windows done: {0} of 6": "완료한 장비 창: 6개 중 {0}개"
 }

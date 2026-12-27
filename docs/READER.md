@@ -5,12 +5,14 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 | Screen | What is read |
 |---|---|
 | Chief Profile | Account ID, name, tag, city power, Furnace level, and the level of each Mythic gear piece |
-| A tapped gear piece | The piece, its level, its three charm levels |
+| A tapped gear piece, window at the left or right | The piece, its level, its three charm levels. Below a window that stands high also city power and Furnace level |
 | Bonus Overview | Tech, Chief Gear, Hero and Pet Power, Deployment Capacity, and the 16 Attack, Defense, Lethality and Health totals |
 | Battle report, Stat Bonuses | The 12 bonuses on the player's own side, the left one |
 | Infantry, Lancer, Marksman Camp | FC level, and T10 or T11 from the troop's title |
 
-How: `screens.js` finds the parts of a screen by color and place. Words are read by [Tesseract](https://github.com/naptha/tesseract.js) (`vendor/tesseract`), power and Furnace numbers by the shapes of the game's own digits (`poll-reader.js`, `data/poll-digits.json`). Gear and charm levels are compared with the percentages on the same screen, and charm levels that don't add up to the total are dropped.
+The Bonus Overview and battle reports belong to the old Rally page, which is switched off.
+
+How: `screens.js` finds the parts of a screen by color and place. Words are read by [Tesseract](https://github.com/naptha/tesseract.js) (`vendor/tesseract`), power and Furnace numbers by the shapes of the game's own digits (`poll-reader.js`, `data/poll-digits.json`). Gear and charm levels are compared with the percentages on the same screen, and charm levels that don't add up to the total are dropped. Where two readings of a charm differ, the total decides, if only one choice fits it. Without a readable total, a charm level counts when the text reader and the digit shapes agree.
 
 A dropped digit still looks like a good number (41.52% instead of 411.52%). So numbers from the Bonus Overview and reports count only when two readings agree and the digits, counted by their shapes, fit.
 
@@ -25,7 +27,8 @@ A copied screenshot can be pasted with the Paste button or Ctrl+V. Where the bro
 - Gear that isn't Mythic is not read from the Chief Profile. The tapped piece gives it.
 - The tier of troops below T10 is not read.
 - Decorated letters in names are often misread.
-- Cropped screenshots may leave charm levels empty.
+- A picture cut to a gear window works. One that cuts the window itself may leave values empty.
+- Charm levels show only in the window of each piece, so all six are needed.
 
 ## Sources of the level tables (`core.js`)
 

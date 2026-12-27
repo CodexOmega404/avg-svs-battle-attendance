@@ -59,10 +59,18 @@ const g = { name: 'G1', ratio: '60/40/0', inspector: '1', note: '', leads: [{ id
 const g2 = { name: 'G2', leads: [{ id: '12', from: 3, to: 6 }], joiners: [{ id: '1', hero: '' }] };
 const c = C.checkGroup(g, [g, g2], byId);
 assert.deepStrictEqual(c.slots.map(s => s.joiners), Array(10).fill(1));
-['No lead at 16:30-17:00.', '007 leads at 14:00-14:30 but did not choose that time.', '=Ember is also a joiner in G2.', 'P12 also leads G2 at 13:30-14:00.', '1 of 4 priority joiners have a hero.', '=Ember has not said they have Norah with the first skill at level 5.'].forEach(w => assert(c.warn.includes(w), `${w} is missing in ${c.warn}`));
+['No lead at 16:30-17:00.', '007 leads at 14:00-14:30 but did not choose that time.', '=Ember is also a joiner in G2.', 'P12 also leads G2 at 13:30-14:00.', '1 of 4 priority joiners have a hero.'].forEach(w => assert(c.warn.includes(w), `${w} is missing in ${c.warn}`));
 assert.strictEqual(c.garrison.m.id, '12');
 assert.deepStrictEqual([C.assignment([g], '12'), C.assignment([g], '1'), C.assignment([g], '2')], ['RALLY LEAD', 'G1', '']);
 assert(C.planText([g], byId, 'x').includes('- Leads: P12 UTC 12:00-14:00 > 007 UTC 14:00-16:30'));
+/* Everybody is listed. Only players with all gear and charms get a rank by them, and what is missing isn't counted against anyone. */
+const geared = (id, gear, charm, n = 3) => ({ ...person(id, `K${id}`, 'AAA', 100, 10, 11), chief: { power: 100, gear: Object.fromEntries(C.PIECES.map(p => [p, gear])), charms: Object.fromEntries(C.PIECES.map(p => [p, Array.from({ length: 3 }, (_, i) => (i < n ? charm : null))])) } });
+const order = C.candidates([geared('1', 'epic-1-2', 3), geared('2', 'legendary-0-0', 18, 2), geared('3', 'epic-1-2', 8), { ...person('4', 'None', 'AAA', 900, 10, 11), chief: null, troops: null }], 'kit');
+assert.deepStrictEqual(order.map(o => [o.m.id, o.rank]), [['3', 1], ['1', 2], ['2', 0], ['4', 0]]);
+assert(Math.abs(order[1].kit.gear - 102.68) < 0.01 && order[1].kit.charms === 96);
+assert(C.finds(order[0].m, 'k3') && C.finds(order[0].m, 'aaa') && !C.finds(order[0].m, 'zz'));
+assert.strictEqual(C.gearByPercent(51.34), 'epic-1-2');
+assert.strictEqual(C.gearByPercent(51.34, 'mythic'), null);
 /* Suggestions stop at 14 per half hour, take the best troops first, and leave out anyone in another group */
 const many = Array.from({ length: 30 }, (_, i) => ({ ...person(`5${i}`, `N${i}`, 'AAA', 500 + i, 9, i < 20 ? 11 : 10), a: yes(i % 2 ? '1111110000' : '1111111111') }));
 const empty = { name: 'E', leads: [], joiners: [] };

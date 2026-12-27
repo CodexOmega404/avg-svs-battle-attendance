@@ -79,7 +79,7 @@ async function visit(browser, name, options) {
   await click('[data-time-mode="local"]');
   await click('.slot[data-v="0"]');
   await click('[data-act="saveTime"]');
-  for (const v of ['chief', 'troops', 'rally', 'account']) {
+  for (const v of ['chief', 'troops', 'account']) {
     await tracker.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await click(`#nav [data-v="${v}"]`);
     if (await tracker.evaluate(() => window.scrollY)) problems.push(`${name}, ${v}: the page does not start at its top`);

@@ -19,15 +19,14 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
 
-## How rally leads are compared
+## Rally Plan
 
-The game takes the attacker's bonuses from the chief who calls the rally. So players who offer to lead can add the Stat Bonuses of a rally they called, or their Bonus Overview.
+The State Admins decide who leads and who joins, and tell the players. The tracker only helps: it lists every registered player, and anyone can be picked.
 
-- A battle report comes first, because it shows the final bonuses. The two kinds are on different scales and are never ranked against each other.
-- "Attack side" is the average of Attack and Lethality over the three troop types, "defense side" of Defense and Health. This is our own simple measure, not a formula from the game.
-- The garrison estimate uses Tech Power, because the game doesn't show Battle Tech Power where we looked.
+- The game takes the attacker's bonuses from the chief who calls the rally. Of those, players give their Chief Gear and charms here, so that is the first order: Attack and Defense of the gear plus Lethality and Health of the charms, as an average of the three troop types. Heroes, research and pets are missing in it.
+- Players with something missing are listed after the ranked ones, with what is missing.
 - 14 joiners per rally and "four joiner skills count" come from player guides (wosunraveled.com, wosformations.com).
-- A person makes every choice.
+- Members had a Rally page until 27 December 2026. Its code is still there, switched off (`RALLY_PAGE` in `app.js`).
 
 ## Before publishing a change
 

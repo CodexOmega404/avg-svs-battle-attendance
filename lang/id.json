@@ -246,7 +246,7 @@
  "Choose another screenshot": "Pilih screenshot lain",
  "Paste": "Tempel",
  "Or drag it here, or press Ctrl+V.": "Atau seret ke sini, atau tekan Ctrl+V.",
- "Read on your device, never sent.": "Dibaca di perangkatmu, tidak pernah dikirim.",
+ "Your screenshot stays on your device. We only save the details you confirm.": "Screenshot kamu tetap di perangkatmu. Kami hanya menyimpan data yang kamu konfirmasi.",
  "Filled in: {0}.": "Terisi: {0}.",
  "Not found, please type: {0}.": "Tidak ditemukan, silakan ketik: {0}.",
  "Or type it in yourself": "Atau ketik sendiri",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "Waktu setempatmu: {0}",
  "Castle battle: {0}": "Pertempuran kastel: {0}",
- "Tap every half hour you can be online.": "Ketuk setiap setengah jam saat kamu bisa online."
+ "Tap every half hour you can be online.": "Ketuk setiap setengah jam saat kamu bisa online.",
+ "Gear levels: {0} of 6": "Level perlengkapan: {0} dari 6",
+ "Charms: {0} of 18": "Charm: {0} dari 18",
+ "Still empty: {0}. You can save now and add the rest later.": "Masih kosong: {0}. Kamu bisa menyimpan sekarang dan menambahkan sisanya nanti.",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>Tidak diperlukan.</b> Gunakan layar yang ditunjukkan di atas.",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "Level charm tidak ada di layar ini. Di game, ketuk masing-masing dari 6 perlengkapan dan tambahkan screenshot untuk tiap perlengkapan.",
+ "Please choose the missing ones.": "Silakan pilih yang belum ada.",
+ "Gear windows done: {0} of 6": "Jendela perlengkapan selesai: {0} dari 6"
 }

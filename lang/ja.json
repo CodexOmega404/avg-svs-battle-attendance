@@ -246,7 +246,7 @@
  "Choose another screenshot": "別のスクショを選ぶ",
  "Paste": "貼り付け",
  "Or drag it here, or press Ctrl+V.": "ここにドラッグするか、Ctrl+Vを押してください。",
- "Read on your device, never sent.": "端末内で読み取り、送信しません。",
+ "Your screenshot stays on your device. We only save the details you confirm.": "スクショはあなたの端末に残ります。保存するのは、あなたが確認した内容だけです。",
  "Filled in: {0}.": "入力済み：{0}。",
  "Not found, please type: {0}.": "見つかりませんでした。入力してください：{0}。",
  "Or type it in yourself": "または自分で入力",
@@ -260,5 +260,12 @@
  "UTC {0}": "UTC {0}",
  "Your time: {0}": "あなたの現地時間：{0}",
  "Castle battle: {0}": "城の戦い：{0}",
- "Tap every half hour you can be online.": "オンラインになれる30分枠をすべてタップしてください。"
+ "Tap every half hour you can be online.": "オンラインになれる30分枠をすべてタップしてください。",
+ "Gear levels: {0} of 6": "装備レベル：6個中{0}個",
+ "Charms: {0} of 18": "宝石：18個中{0}個",
+ "Still empty: {0}. You can save now and add the rest later.": "まだ空欄：{0}。今保存して、残りは後で追加できます。",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>不要です。</b>上に表示されている画面を使ってください。",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "この画面には宝石レベルがありません。ゲームで6つの装備を1つずつタップし、それぞれのスクショを追加してください。",
+ "Please choose the missing ones.": "足りないものは選んでください。",
+ "Gear windows done: {0} of 6": "完了した装備画面：6個中{0}個"
 }

@@ -246,7 +246,7 @@
  "Choose another screenshot": "اختر لقطة أخرى",
  "Paste": "لصق",
  "Or drag it here, or press Ctrl+V.": "أو اسحبها إلى هنا، أو اضغط Ctrl+V.",
- "Read on your device, never sent.": "تُقرأ على جهازك ولا تُرسل أبدًا.",
+ "Your screenshot stays on your device. We only save the details you confirm.": "تبقى لقطتك على جهازك. نحفظ فقط البيانات التي تؤكدها.",
  "Filled in: {0}.": "تم ملء: {0}.",
  "Not found, please type: {0}.": "لم يُعثر عليه، يُرجى كتابته: {0}.",
  "Or type it in yourself": "أو اكتبها بنفسك",
@@ -260,5 +260,12 @@
  "UTC {0}": "توقيت UTC: {0}",
  "Your time: {0}": "توقيتك المحلي: {0}",
  "Castle battle: {0}": "معركة القلعة: {0}",
- "Tap every half hour you can be online.": "اضغط على كل نصف ساعة يمكنك أن تكون متصلًا فيها."
+ "Tap every half hour you can be online.": "اضغط على كل نصف ساعة يمكنك أن تكون متصلًا فيها.",
+ "Gear levels: {0} of 6": "مستويات العتاد: {0} من 6",
+ "Charms: {0} of 18": "التمائم: {0} من 18",
+ "Still empty: {0}. You can save now and add the rest later.": "لا يزال فارغًا: {0}. يمكنك الحفظ الآن وإضافة الباقي لاحقًا.",
+ "<b>Not needed.</b> Please use the screens shown above.": "<b>غير مطلوب.</b> استخدم الشاشات المعروضة أعلاه.",
+ "Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.": "مستويات التمائم ليست في هذه الشاشة. في اللعبة، اضغط على كل قطعة من القطع الست وأضف لقطة لكل منها.",
+ "Please choose the missing ones.": "اختر الناقص منها بنفسك.",
+ "Gear windows done: {0} of 6": "نوافذ العتاد المكتملة: {0} من 6"
 }

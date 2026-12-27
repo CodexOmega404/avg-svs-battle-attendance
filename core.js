@@ -271,9 +271,9 @@
     const name = id => (byId.get(id) ? byId.get(id).name : '?');
     return [`SvS rally plan, ${date} (UTC)`, ...groups.filter(g => g.leads.length || g.joiners.length).map(g => [
       '', `${g.name}${g.ratio ? ` [${g.ratio}]` : ''}`,
-      g.leads.length ? `- Leads: ${g.leads.slice().sort((a, b) => a.from - b.from).map(l => `${name(l.id)} ${clock(l.from)}-${clock(l.to)}`).join(' > ')}` : '',
+      g.leads.length ? `- Leads: ${g.leads.slice().sort((a, b) => a.from - b.from).map(l => `${name(l.id)} UTC ${clock(l.from)}-${clock(l.to)}`).join(' > ')}` : '',
       g.joiners.some(j => j.hero) ? `- Priority joiners: ${g.joiners.filter(j => j.hero).map(j => `${HEROES[j.hero] || j.hero} [${name(j.id)}]`).join(', ')}` : '',
-      g.joiners.length ? `- Joiners: ${g.joiners.map(j => { const s = shift(byId.get(j.id) && byId.get(j.id).a); return `${name(j.id)}${s === 'full' || s === 'none' ? '' : ` (${s === 'flex' ? spans(byId.get(j.id).a.slots) : SHIFTS[s]})`}`; }).join(', ')}` : '',
+      g.joiners.length ? `- Joiners: ${g.joiners.map(j => { const s = shift(byId.get(j.id) && byId.get(j.id).a); return `${name(j.id)}${s === 'full' || s === 'none' ? '' : ` (${s === 'flex' ? `UTC ${spans(byId.get(j.id).a.slots)}` : SHIFTS[s]})`}`; }).join(', ')}` : '',
       g.inspector ? `- Inspector: ${name(g.inspector)}` : '', g.note ? `- ${g.note}` : ''
     ].filter((l, i) => !i || l).join('\n'))].join('\n');
   }

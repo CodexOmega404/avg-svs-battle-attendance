@@ -53,6 +53,12 @@ async function open(browser, size, live, lang = 'en', first = false) {
   return { context, page, f };
 }
 /* Nothing wider than the screen, no text cut off in a button, everything labelled */
+/* A time without its clock could be taken for the reader's own. Only the labels under the charts are bare: the line above them says it. */
+async function clocks(f, where) {
+  const bare = await f.evaluate(() => [...document.querySelectorAll('main *')].filter(el => !el.closest('svg') && !el.matches('.x') && [...el.childNodes].some(n => n.nodeType === 3 && /\d:\d\d/.test(n.data))
+    && !/UTC|GMT|your time/i.test((el.closest('label') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
+  expect(!bare.length, `${where}: a time without its clock: ${bare.slice(0, 3).join(' | ')}`);
+}
 async function sound(f, where) {
   const bad = await f.evaluate(() => {
     const out = [];
@@ -234,16 +240,23 @@ async function guests(browser) {
     await o.f.click('[data-act="demo"][data-v="900000001"]');
     await o.f.waitForSelector('.slot');
     expect(/\d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock does not show UTC');
-    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).startsWith('12:00-12:30'), 'the times are not in UTC at first');
+    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'UTC 12:00 to 12:30 Your time: Sat 8:00 PM to 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
+    await clocks(o.f, `${size}, UTC, time`);
     await o.f.click('[data-time-mode="local"]');
-    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').startsWith('8:00-8:30 PM 12:00-12:30 UTC'), `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
+    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your time: Sat 8:00 PM to 8:30 PM UTC 12:00 to 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
     expect((await o.f.locator('.daybreak').allInnerTexts()).join('|') === 'Saturday, 2 January 2027|Sunday, 3 January 2027', `the days are ${await o.f.locator('.daybreak').allInnerTexts()}`);
     expect(await o.f.evaluate(() => document.querySelectorAll('.daybreak')[1].nextElementSibling.dataset.v) === '8', 'the new day does not start at midnight');
     expect(/GMT\+8\) · \d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock lost UTC');
     for (const v of ['time', 'roster', 'insights', 'history', 'plan']) {
       await go(o.f, v);
-      if (v === 'plan') { await o.f.click('[data-act="planTab"][data-v="groups"]'); await o.f.locator('[data-act="fill"]').first().click(); }
+      if (v === 'plan') {
+        await clocks(o.f, `${size}, My Time, leads`);
+        await o.f.locator('[data-put="lead"]').first().selectOption('0');
+        await o.f.click('[data-act="planTab"][data-v="joiners"]');
+        await clocks(o.f, `${size}, My Time, joiners`);
+        await o.f.click('[data-act="planTab"][data-v="groups"]'); await o.f.locator('[data-act="fill"]').first().click(); }
       await sound(o.f, `${size}, My Time, ${v}`);
+      await clocks(o.f, `${size}, My Time, ${v}`);
       await picture(o.page, o.f, `mytime-${size}-${v}`);
     }
     await go(o.f, 'sheet');
@@ -356,7 +369,7 @@ async function live(browser, backend) {
   await f.click('.slot[data-v="9"]');
   await f.click('[data-time-mode="utc"]');
   await press('Save my times');
-  await done('Saved: 12:00-16:30 UTC');
+  await done('UTC 12:00 to 16:30');
   await picture(page, f, 'live-time');
   await press('Add my Chief Profile');
   await f.setInputFiles('[data-files="chief"]', [sample('profile'), sample('gear')]);

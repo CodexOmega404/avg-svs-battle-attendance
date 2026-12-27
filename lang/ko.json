@@ -63,7 +63,6 @@
  "I can't join": "참가할 수 없어요",
  "I'm not sure yet": "아직 모르겠어요",
  "When can you fight?": "언제 싸울 수 있나요?",
- "Tap every half hour you can be online. Your own time is below each one.": "접속할 수 있는 30분 단위 시간을 모두 누르세요. 각 시간 아래에 내 현지 시간이 있습니다.",
  "{0} asks you to fix something:": "{0} 님이 수정을 요청했습니다:",
  "Full battle": "전체 전투",
  "First half": "전반",
@@ -236,8 +235,6 @@
  "Change how I sign in": "로그인 방법 변경",
  "Current long code": "현재 긴 코드",
  "Your browser did not allow copying. Please write it down.": "브라우저에서 복사를 허용하지 않았습니다. 따로 적어 두세요.",
- "Castle battle: {0} ({1}).": "성 전투: {0} ({1}).",
- "Tap every half hour you can be online. UTC, the game's time, is below each one.": "접속할 수 있는 30분 단위를 모두 누르세요. 게임 시간(UTC)은 각 칸 아래에 있습니다.",
  "The alliance tag has 3 letters or numbers, such as ABC.": "연맹 태그는 ABC처럼 글자나 숫자 3자입니다.",
  "The 3 letters before your name, such as ABC.": "이름 앞의 세 글자입니다. 예: ABC",
  "Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.": "Whiteout Survival State 2931을 위해 만들었습니다. 시간은 게임 시간인 UTC로 저장됩니다.",
@@ -258,5 +255,10 @@
  "1. In the game, tap your avatar at the top left.": "1. 게임에서 왼쪽 위의 아바타를 누르세요.",
  "2. Your Account ID is the number after \"ID:\". The icon beside it copies it.": "2. \"ID:\" 뒤의 숫자가 계정 ID입니다. 옆의 아이콘을 누르면 복사됩니다.",
  "Choose one or several. Then check the values below and save.": "하나 또는 여러 장을 선택하세요. 그런 다음 아래 값을 확인하고 저장하세요.",
- "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "새 플레이어는 등록 코드가 필요합니다. 연맹 채팅에서 확인하거나 연맹 대표에게 문의하세요."
+ "New players need a registration code. You find it in your alliance chat, or ask your alliance representative.": "새 플레이어는 등록 코드가 필요합니다. 연맹 채팅에서 확인하거나 연맹 대표에게 문의하세요.",
+ "{0} to {1}": "{0} ~ {1}",
+ "UTC {0}": "UTC {0}",
+ "Your time: {0}": "내 현지 시간: {0}",
+ "Castle battle: {0}": "성 전투: {0}",
+ "Tap every half hour you can be online.": "접속할 수 있는 30분 단위 시간을 모두 누르세요."
 }

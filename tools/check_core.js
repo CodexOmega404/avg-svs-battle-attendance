@@ -62,7 +62,7 @@ assert.deepStrictEqual(c.slots.map(s => s.joiners), Array(10).fill(1));
 ['No lead at 16:30-17:00.', '007 leads at 14:00-14:30 but did not choose that time.', '=Ember is also a joiner in G2.', 'P12 also leads G2 at 13:30-14:00.', '1 of 4 priority joiners have a hero.', '=Ember has not said they have Norah with the first skill at level 5.'].forEach(w => assert(c.warn.includes(w), `${w} is missing in ${c.warn}`));
 assert.strictEqual(c.garrison.m.id, '12');
 assert.deepStrictEqual([C.assignment([g], '12'), C.assignment([g], '1'), C.assignment([g], '2')], ['RALLY LEAD', 'G1', '']);
-assert(C.planText([g], byId, 'x').includes('- Leads: P12 12:00-14:00 > 007 14:00-16:30'));
+assert(C.planText([g], byId, 'x').includes('- Leads: P12 UTC 12:00-14:00 > 007 UTC 14:00-16:30'));
 /* Suggestions stop at 14 per half hour, take the best troops first, and leave out anyone in another group */
 const many = Array.from({ length: 30 }, (_, i) => ({ ...person(`5${i}`, `N${i}`, 'AAA', 500 + i, 9, i < 20 ? 11 : 10), a: yes(i % 2 ? '1111110000' : '1111111111') }));
 const empty = { name: 'E', leads: [], joiners: [] };

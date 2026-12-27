@@ -93,30 +93,24 @@
   function offset() {
     try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'shortOffset' }).formatToParts(Date.now()).find(p => p.type === 'timeZoneName').value; } catch (e) { return new Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }
   }
-  const zone = () => (S.local ? offset() : 'UTC');
   const localeHere = () => (document.documentElement.lang === 'en' ? [] : locale());
   const dayHere = (i, d = S.data.battle) => moment(d, i).toDateString();
   const twoDays = d => dayHere(0, d) !== dayHere(10, d);
-  /* From one half hour's start to another's: "12:00-17:00", or "Sat 8:00 PM-Sun 1:00 AM" where the battle passes midnight */
-  function range(a, b, d = S.data.battle) {
-    if (!S.local) return `${C.clock(a)}-${C.clock(b)}`;
-    if (dayHere(a, d) === dayHere(b, d)) return sameDay(a, b, d, twoDays(d));
-    return `${local(d, a, true)}-${local(d, b, true)}`;
-  }
-  /* "8:00-8:30 PM" */
-  function sameDay(a, b, d, day) {
-    try {
-      const text = new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? undefined : locale(), { hour: 'numeric', minute: '2-digit' }).formatRange(moment(d, a), moment(d, b));
-      return (day ? `${moment(d, a).toLocaleDateString(localeHere(), { weekday: 'short' })} ` : '') + text.replace(/\s*[–—-]\s*/, '-').replace(/[\u2009\u202f]/g, ' ');
-    } catch (e) { return `${local(d, a, day)}-${local(d, b)}`; }
-  }
-  const spansHere = slots => C.spans(slots, (a, b) => range(a, b));
-  const slotHere = i => range(i, i + 1);
+  /* Every time says which clock it uses: "UTC 12:00 to 12:30", "Your time: Sat 8:00 PM to 8:30 PM".
+     Both always show. The header's switch only decides which one comes first. */
+  const spansOf = slots => (typeof slots === 'number' ? C.SLOTS.map(i => (i === slots ? '1' : '0')).join('') : slots);
+  const inUtc = slots => { const x = C.spans(spansOf(slots), (a, b) => T`${C.clock(a)} to ${C.clock(b)}`); return x && T`UTC ${x}`; };
+  const inYours = (slots, d = S.data.battle) => { const x = C.spans(spansOf(slots), (a, b) => T`${local(d, a, true)} to ${local(d, b, dayHere(a, d) !== dayHere(b, d))}`); return x && T`Your time: ${x}`; };
+  const both = slots => (S.local ? [inYours(slots), inUtc(slots)] : [inUtc(slots), inYours(slots)]);
+  const times = slots => both(slots).join(' · ');
+  const inOne = slots => both(slots)[0];
+  const ALL = '1111111111';
+  const at = i => (S.local ? local(S.data.battle, i, true) : `UTC ${C.clock(i)}`);
   /* Short, for charts and the tops of tables: 24 hours */
   const hourHere = i => (S.local ? moment(S.data.battle, i).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : C.clock(i));
-  const dayMark = i => (S.local && twoDays(S.data.battle) && (!i || dayHere(i) !== dayHere(i - 1)) ? moment(S.data.battle, i).toLocaleDateString(localeHere(), { weekday: 'short' }) : '');
-  const hourHead = i => `<th class="n">${S.local && twoDays(S.data.battle) ? `<small>${dayMark(i) || '&nbsp;'}</small><br>` : ''}${hourHere(i)}</th>`;
-  const zoneNote = () => (S.local ? `<p class="muted">Times are yours (${esc(zone())}): the battle runs ${esc(range(0, 10))}.</p>` : '');
+  const dayMark = i => (!i || dayHere(i) !== dayHere(i - 1) ? moment(S.data.battle, i).toLocaleDateString(localeHere(), { weekday: 'short' }) : '');
+  const hourHead = i => `<th class="n"><small>${S.local ? esc(offset()) : 'UTC'}</small><br>${S.local && twoDays(S.data.battle) ? `<small>${dayMark(i) || '&nbsp;'}</small><br>` : ''}${hourHere(i)}</th>`;
+  const clockNote = () => `<p class="muted">${S.local ? `These hours are <b>your time</b> (${esc(offset())}).` : "These hours are <b>UTC</b>, the game's time."} The battle: ${esc(times(ALL))}.</p>`;
   const dateHere = i => moment(S.data.battle, i).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function local(d, i, day) {
     const opt = { hour: 'numeric', minute: '2-digit' };
@@ -149,7 +143,7 @@
   const input = (path, label, more = '', small = '') => `<label class="f">${label}<input data-bind="${path}" value="${esc(get(path))}" class="${S.read.has(path) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
   const select = (path, list, none, aria, cls = '') => `<select data-bind="${path}" aria-label="${esc(aria)}" class="${cls} ${S.read.has(path) ? 'read' : ''}">${options(list, get(path), none)}</select>`;
   const message = () => (S.msg ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
-  const strip = slots => `<span class="strip" role="img" aria-label="${esc(spansHere(slots) || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
+  const strip = slots => `<span class="strip" role="img" aria-label="${esc((slots.includes('1') ? times(slots) : '') || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
   const checkPill = m => (m.check ? (m.check.result === 'ok' ? '<span class="pill ok">✓ Verified</span>' : '<span class="pill fix">To fix</span>') : '<span class="pill">Not checked</span>');
   const answerFor = date => S.data.battles.find(b => b.date === date);
 
@@ -329,12 +323,13 @@
     const on = f.slots.join('');
     /* The date stands above the first half hour of each day, when the battle passes midnight here */
     const newDay = i => (S.local && twoDays(battle) && (!i || dayHere(i) !== dayHere(i - 1)) ? `<div class="daybreak">${esc(dateHere(i))}</div>` : '');
-    const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `${newDay(i)}<button type="button" class="slot${S.local ? ' mine' : ''}" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${S.local ? esc(dayHere(i) === dayHere(i + 1) ? sameDay(i, i + 1, battle) : `${local(battle, i)}-${local(battle, i + 1)}`) : C.slotName(i)}</span><span class="tick"></span><small>${S.local ? `${C.slotName(i)} UTC` : esc(local(battle, i, true))}</small></button>`).join('')}</div></div>`;
-    const now = saved ? (saved.answer === 'yes' ? `${spansHere(saved.slots)} ${zone()}` : saved.answer === 'no' ? T`I can't join` : T`I'm not sure yet`) : '';
+    const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `${newDay(i)}<button type="button" class="slot" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${esc(both(i)[0])}</span><span class="tick"></span><small>${esc(both(i)[1])}</small></button>`).join('')}</div></div>`;
+    const now = saved ? (saved.answer === 'yes' ? times(saved.slots) : saved.answer === 'no' ? T`I can't join` : T`I'm not sure yet`) : '';
     const changed = f.answer !== (saved ? saved.answer : '') || (f.answer === 'yes' && on !== saved.slots);
     const todo = [!me.chief && 'chief', !me.troops && 'troops', !me.rally && 'rally'].filter(Boolean);
     return `<div class="card"><div><div class="eyebrow">${esc(S.local ? dateHere(0) : longDate(battle))}</div><h2>${T`When can you fight?`}</h2></div>
-      <p class="muted">${T`Castle battle: ${esc(range(0, 10))} (${esc(zone())}).`} ${esc(countdown(battle))} ${S.local ? T`Tap every half hour you can be online. UTC, the game's time, is below each one.` : T`Tap every half hour you can be online. Your own time is below each one.`}</p>
+      <p><b>${T`Castle battle: ${esc(times(ALL))}`}</b></p>
+      <p class="muted">${esc(countdown(battle))} ${T`Tap every half hour you can be online.`}</p>
       ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${T`${esc(me.check.by)} asks you to fix something:`}</b> ${esc(me.check.note)}</div>` : ''}
       <div class="row">${btn('quick', T`Full battle`, 'data-v="1111111111"')}${btn('quick', T`First half`, 'data-v="1111110000"')}${btn('quick', T`Second half`, 'data-v="0000001111"')}${last && last.slots !== on ? btn('quick', T`Same as last battle`, `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', T`Clear`, 'data-v="0000000000"', 'link') : ''}</div>
       ${half(T`First half`, C.SLOTS.filter(i => i < C.FIRST_HALF))}${half(T`Second half`, C.SLOTS.filter(i => i >= C.FIRST_HALF))}
@@ -675,7 +670,7 @@
     const f = S.act && S.act.id === m.id ? S.act : {};
     const table = c ? `<div class="scroll"><table><thead><tr><th>Gear</th><th>Level</th><th>Charms</th></tr></thead><tbody>${C.PIECES.map(p => `<tr><td>${C.PIECE[p].name}</td><td>${c.gear[p] ? esc(C.gearOf(c.gear[p]).label) : '–'}</td><td>${(c.charms[p] || []).map(n => (n === null ? '–' : n)).join(' / ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
     return `<div class="detail"><div class="muted">Account ID ${esc(m.id)} · registered ${esc(shortDate(m.at.slice(0, 10)))}</div>
-      <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? `${esc(spansHere(m.a.slots))} ${esc(zone())}` : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
+      <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? esc(times(m.a.slots)) : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
       <div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${C.troopText(t[k]) || '–'}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
       <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? `FC${c.fc}` : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${table}
       ${m.rally ? `<div><b>Rally:</b> ${m.rally.wants === 'lead' ? 'offers to lead' : m.rally.wants === 'join' ? 'prefers to join' : 'no preference'}${m.rally.joiners.length ? ` · joiner heroes: ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}${heroText(m.rally) ? ` · lead heroes: ${esc(heroText(m.rally))}` : ''} <span class="muted">(${SOURCE[m.rally.from]})</span></div>${rallyNumbers(m.rally)}` : ''}
@@ -756,28 +751,28 @@
     const tint = x.tags.map(t => colour(every.indexOf(t)));
     const few = C.lowest(x.slots, 'n');
     const weak = C.lowest(x.slots, 'power');
-    const spell = list => spansHere(C.SLOTS.map(i => (list.some(s => s.i === i) ? '1' : '0')).join(''));
+    const spell = list => times(C.SLOTS.map(i => (list.some(s => s.i === i) ? '1' : '0')).join(''));
     const best = x.slots.filter(s => s.n === x.peak && x.peak);
     const noPower = x.slots.reduce((a, s) => Math.max(a, s.noPower), 0);
     const powers = x.slots.map(s => s.power);
     const lines = !x.answered ? [] : [
-      best.length ? `<b>Most players:</b> ${x.peak} at ${esc(spell(best))} ${esc(zone())}.` : '',
-      few.length ? `<b>Fewest players:</b> ${few[0].n} at ${esc(spell(few))} ${esc(zone())}.` : '',
-      weak.length ? `<b>Least city power:</b> ${C.power(weak[0].power)} at ${esc(spell(weak))} ${esc(zone())}.${weak[0].missing.length ? ` Strongest players missing then: ${names(weak[0].missing)}.` : ''}` : '',
+      best.length ? `<b>Most players:</b> ${x.peak}. ${esc(spell(best))}.` : '',
+      few.length ? `<b>Fewest players:</b> ${few[0].n}. ${esc(spell(few))}.` : '',
+      weak.length ? `<b>Least city power:</b> ${C.power(weak[0].power)}. ${esc(spell(weak))}.${weak[0].missing.length ? ` Strongest players missing then: ${names(weak[0].missing)}.` : ''}` : '',
       `<b>There for the full battle:</b> ${x.full.length} ${x.full.length === 1 ? 'player' : 'players'}${x.full.length ? `, the strongest being ${names(x.full.slice(0, 5))}` : ''}.`,
       x.total - x.answered ? `<b>No answer yet:</b> ${x.total - x.answered} of ${x.total} registered players.` : ''
     ].filter(Boolean);
     const shiftKeys = ['full', 'first', 'second', 'flex', 'unsure'];
     return `${bar('Insights', `What players say about ${esc(longDate(S.date))}. It shows who said they can come, not who fought.`)}
-      <div class="tiles">${tile(x.total, 'Registered chiefs', `${x.answered} answered`)}${tile(x.peak, 'Peak attendance', best.length ? esc(`${spell(best.slice(0, 1))} ${zone()}`) : 'no times yet')}${tile(x.t11 === null ? '–' : `${Math.round(x.t11 * 100)}%`, 'T11 readiness', `of ${x.troopsKnown} troop types entered`)}${tile(x.fc === null ? '–' : `FC${x.fc.toFixed(1)}`, 'Average Furnace', x.power ? `average power ${C.power(x.power)}` : '')}</div>
+      <div class="tiles">${tile(x.total, 'Registered chiefs', `${x.answered} answered`)}${tile(x.peak, 'Peak attendance', best.length ? both(best[0].i).map(esc).join('<br>') : 'no times yet')}${tile(x.t11 === null ? '–' : `${Math.round(x.t11 * 100)}%`, 'T11 readiness', `of ${x.troopsKnown} troop types entered`)}${tile(x.fc === null ? '–' : `FC${x.fc.toFixed(1)}`, 'Average Furnace', x.power ? `average power ${C.power(x.power)}` : '')}</div>
       ${lines.length ? `<div class="card"><h3>What stands out</h3>${lines.map(l => `<p>${l}</p>`).join('')}</div>` : ''}
-      <div class="card"><h3>Players per half hour</h3>${x.tags.length > 1 ? legend(x.tags.map((t, i) => [tint[i], t])) : ''}
-        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: s.tags, tip: `<b>${esc(slotHere(s.i))} ${esc(zone())}</b><br>${s.n} players${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.tags[i]}`).join('') : ''}` })), tint, { name: 'Players per half hour', axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
-        ${tableOf([zone(), ...x.tags, 'Total'], x.slots.map(s => [slotHere(s.i), ...s.tags, s.n]))}</div>
-      <div class="card"><h3>City power per half hour</h3><p class="muted">City power is a rough guide to fighting strength. It also counts buildings and research.${noPower ? ` Up to ${noPower} players per half hour have not entered theirs and are not included.` : ''}</p>
-        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: [s.power], tip: `<b>${esc(slotHere(s.i))} ${esc(zone())}</b><br>${C.power(s.power)} from ${s.n - s.noPower} players${s.missing.length ? `<br>Strongest missing: ${s.missing.slice(0, 3).map(m => esc(m.name)).join(', ')}` : ''}` })), ['var(--teal)'], { name: 'City power per half hour', axis: v => (v ? C.power(v).replace(/\.0(?=[MB])/, '') : '0'), label: (c, i) => (powers[i] && (powers[i] === Math.max(...powers) || powers[i] === Math.min(...powers)) && powers.indexOf(powers[i]) === i ? C.power(powers[i]) : '') })}
-        ${tableOf([zone(), 'Players', 'City power'], x.slots.map(s => [slotHere(s.i), s.n, C.power(s.power)]))}</div>
-      <div class="card"><h3>First half or second half</h3><p class="muted">First half is before 15:00 UTC, second half from 15:00${S.local ? ` (${esc(local(S.data.battle, C.FIRST_HALF, true))} for you)` : ''}. Flex means times in both, but not all.</p>${legend(shiftKeys.map((k, i) => [colour(i), C.SHIFTS[k]]))}
+      <div class="card"><h3>Players per half hour</h3>${clockNote()}${x.tags.length > 1 ? legend(x.tags.map((t, i) => [tint[i], t])) : ''}
+        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: s.tags, tip: `<b>${both(s.i).map(esc).join('<br>')}</b><br>${s.n} players${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.tags[i]}`).join('') : ''}` })), tint, { name: 'Players per half hour', axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
+        ${tableOf(['Half hour', ...x.tags, 'Total'], x.slots.map(s => [inOne(s.i), ...s.tags, s.n]))}</div>
+      <div class="card"><h3>City power per half hour</h3><p class="muted">City power is a rough guide to fighting strength. It also counts buildings and research.${noPower ? ` Up to ${noPower} players per half hour have not entered theirs and are not included.` : ''}</p>${clockNote()}
+        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: [s.power], tip: `<b>${both(s.i).map(esc).join('<br>')}</b><br>${C.power(s.power)} from ${s.n - s.noPower} players${s.missing.length ? `<br>Strongest missing: ${s.missing.slice(0, 3).map(m => esc(m.name)).join(', ')}` : ''}` })), ['var(--teal)'], { name: 'City power per half hour', axis: v => (v ? C.power(v).replace(/\.0(?=[MB])/, '') : '0'), label: (c, i) => (powers[i] && (powers[i] === Math.max(...powers) || powers[i] === Math.min(...powers)) && powers.indexOf(powers[i]) === i ? C.power(powers[i]) : '') })}
+        ${tableOf(['Half hour', 'Players', 'City power'], x.slots.map(s => [inOne(s.i), s.n, C.power(s.power)]))}</div>
+      <div class="card"><h3>First half or second half</h3><p class="muted">The second half starts at UTC ${C.clock(C.FIRST_HALF)} · Your time: ${esc(local(S.data.battle, C.FIRST_HALF, true))}. Flex means times in both, but not all.</p>${legend(shiftKeys.map((k, i) => [colour(i), C.SHIFTS[k]]))}
         ${shares(x.alliances.map(a => ({ name: a.tag, parts: shiftKeys.map(k => a.shifts[k]), tip: `<b>${esc(a.tag)}</b>${Object.keys(C.SHIFTS).map(k => `<br>${esc(C.SHIFTS[k])}: ${a.shifts[k]}`).join('')}` })), shiftKeys.map((k, i) => colour(i)))}
         ${tableOf(['Alliance', ...Object.values(C.SHIFTS)], x.alliances.map(a => [a.tag, ...Object.keys(C.SHIFTS).map(k => a.shifts[k])]))}</div>
       <div class="card"><h3>Troop readiness</h3><p class="muted">Share of the players who entered that troop type.</p>${legend([['var(--s1)', 'T11 or higher'], ['var(--s2)', 'FC10'], ['var(--s3)', 'FC9']])}
@@ -792,7 +787,7 @@
     const max = Math.max(1, ...h.battles.flatMap(b => b.n));
     const always = h.people.filter(p => n > 1 && p.full === n);
     const list = S.setup === 'all' ? h.people : h.people.slice(0, 20);
-    return `${bar('History', 'Every battle is kept. This shows who said they can come, not who fought.', true)}${zoneNote()}
+    return `${bar('History', 'Every battle is kept. This shows who said they can come, not who fought.', true)}${clockNote()}
       ${n ? `<div class="card"><h3>Players per half hour, battle by battle</h3><div class="scroll pinned"><table><thead><tr><th>Battle</th><th class="n">Coming</th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${h.battles.slice().reverse().map(b => `<tr><td>${esc(shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / max * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
       <div class="card"><h3>Always there</h3><p>${n < 2 ? 'This needs at least two battles.' : always.length ? `${always.length} ${always.length === 1 ? 'player' : 'players'} chose the full battle all ${n} times: ${names(always.map(p => p.m))}.` : `Nobody chose the full battle all ${n} times.`}</p></div>
       <div class="card"><h3>Who is usually available, and when</h3><p class="muted">Darker means chosen in more of the ${n} battles. Sorted by total time.</p><div class="scroll pinned"><table><thead><tr><th>Player</th><th class="n">Coming</th><th class="n">Full battle</th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b>${esc(p.m.name)}</b> <span class="muted">${esc(p.m.tag)}</span></td><td class="n">${p.coming} of ${n}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / n * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', `Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>` : '<div class="card"><p>No battle times yet.</p></div>'}`;
@@ -819,7 +814,7 @@
       <label class="check"><input type="checkbox" data-okonly ${S.okOnly ? 'checked' : ''}> Only verified players</label>
       <p class="muted">Left out: ${left.no} who can't join and ${left.none} without an answer.</p></div>
       ${flex.length ? `<div class="card"><h3>Please decide: times in both halves</h3><p class="muted">These players can come in both halves, but not the whole time. The words are the ones in the state sheet's own list.</p>${open.some(m => C.flexWord(m.a.slots)) ? `<div class="row">${btn('suggest', 'Use the suggestions')}</div>` : ''}
-        ${flex.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(spansHere(m.a.slots))}</span></span><select data-flex="${m.id}" style="width:auto;max-width:100%" aria-label="Availability of ${esc(m.name)}">${options(FLEX, S.words[flexKey(m)], C.flexWord(m.a.slots) ? `Choose (suggested: ${C.flexWord(m.a.slots)})` : 'Choose')}</select></div>`).join('')}</div>` : ''}
+        ${flex.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(times(m.a.slots))}</span></span><select data-flex="${m.id}" style="width:auto;max-width:100%" aria-label="Availability of ${esc(m.name)}">${options(FLEX, S.words[flexKey(m)], C.flexWord(m.a.slots) ? `Choose (suggested: ${C.flexWord(m.a.slots)})` : 'Choose')}</select></div>`).join('')}</div>` : ''}
       ${Object.keys(rows).sort().map(t => `<div class="card"><div class="row spread"><h3>${esc(t)} · ${rows[t].length} rows</h3>${btn('copy', S.copied === t ? 'Copied ✓' : 'Copy for the state sheet', `data-v="${esc(t)}"`, 'main')}</div>
         <p class="muted">Click the first empty Chief Name cell under ${esc(t)} and paste. Make sure ${rows[t].length} rows are free there, or the next alliance is overwritten.${rows[t].some(r => !r.cells[1]) ? ' <b>Some players have no Availability yet, see above.</b>' : ''}</p>
         <div class="scroll"><table><thead><tr>${['Chief Name', 'Availability', 'Infantry troops', 'Lancer Troops', 'Marks Troops', ...(groups ? ['Assignment'] : [])].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows[t].map(r => `<tr>${r.cells.map(c => `<td>${esc(c) || '<span class="muted">empty</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('') || '<div class="card"><p>No rows yet.</p></div>'}
@@ -874,7 +869,7 @@
         const now = roleIn(m.id);
         return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${known ? `#${place[group]}` : '–'}</b> <b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}</span></span><span class="row">${x.best ? '<span class="pill ok">FC10 T11 in all three</span>' : ''}<span class="pill ${SOURCES[x.source][1]}">${SOURCES[x.source][0]}</span></span></div>
           ${x.source === 'none' ? '' : `<div class="row nums"><span>Attack side <b>${pct(x.attack)}</b></span><span>Defense side <b>${pct(x.defense)}</b></span>${x.garrison === null ? '' : `<span>Garrison powers <b>${C.power(x.garrison)}</b></span>`}</div>`}
-          <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(spansHere(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
+          <div><b>Time:</b> ${m.a && m.a.answer === 'yes' ? `${esc(times(m.a.slots))} ${strip(m.a.slots)}` : esc(C.SHIFTS[m.shift])}</div>
           <div><b>Troops:</b> ${m.troops ? TROOPS.map(([k, n]) => `${n} ${C.troopText(m.troops[k]) || '–'}`).join(', ') : '–'}</div>
           <div><b>Heroes:</b> ${esc(heroText(r)) || '–'}${r.other ? ` <span class="muted">“${esc(r.other)}”</span>` : ''}</div>
           ${missing.length ? `<div class="muted">Missing: ${missing.join(', ')}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : '<div class="muted">Not verified by a representative yet.</div>'}
@@ -885,7 +880,7 @@
     const slot = S.slotAt === '' ? null : +S.slotAt;
     const rest = list.filter(m => m.a && m.a.answer === 'yes' && (slot === null || m.a.slots[slot] === '1') && (!S.hero || ((m.rally || {}).joiners || []).includes(S.hero)) && (S.joinShow === 'all' || !roleIn(m.id))).sort((a, b) => C.troopScore(b) - C.troopScore(a));
     const few = S.setup === 'all' ? rest : rest.slice(0, 40);
-    return `<div class="card"><div class="fields"><label class="f">Available at<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), C.slotName(i)]), S.slotAt, 'Any time')}</select></label><label class="f">With this hero<select data-set="hero">${options(C.JOINER_HEROES.map(h => [h, C.HEROES[h]]), S.hero, 'Any hero')}</select></label><label class="f">Show<select data-set="joinShow">${options([['free', 'Not in a group yet'], ['all', 'Everyone']], S.joinShow)}</select></label></div>
+    return `<div class="card"><div class="fields"><label class="f">Available at<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, 'Any time')}</select></label><label class="f">With this hero<select data-set="hero">${options(C.JOINER_HEROES.map(h => [h, C.HEROES[h]]), S.hero, 'Any hero')}</select></label><label class="f">Show<select data-set="joinShow">${options([['free', 'Not in a group yet'], ['all', 'Everyone']], S.joinShow)}</select></label></div>
       <p class="muted">${rest.length} ${rest.length === 1 ? 'player' : 'players'}, strongest troops first: tier, then Fire Crystal level. Joiners fight with their own troops.</p></div>
       <section class="team">${few.map(m => `<div class="join"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)}${m.rally && m.rally.wants === 'lead' ? ' · offered to lead' : ''}</span><br><small class="muted">${m.troops ? TROOPS.map(([k]) => C.troopText(m.troops[k]) || '–').join(', ') : 'No troops entered'}${((m.rally || {}).joiners || []).length ? ` · ${m.rally.joiners.map(h => C.HEROES[h] || h).join(', ')}` : ''}</small><br><small class="muted">${C.SHIFTS[m.shift]} ${strip(m.a.slots)}</small></span>${roleIn(m.id) ? `<span class="pill">${esc(roleIn(m.id))}</span>` : toGroup('joiner', m)}</div>`).join('') || '<p style="padding:14px">Nobody matches this.</p>'}</section>
       ${rest.length > few.length ? `<div class="row">${btn('setup', `Show all ${rest.length}`, 'data-v="all"')}</div>` : ''}`;
@@ -893,14 +888,14 @@
   function planGroups(list, byId) {
     const { groups } = S.plan;
     const who = id => (byId.get(id) ? `<b>${esc(byId.get(id).name)}</b> <span class="muted">${esc(byId.get(id).tag)}</span>` : '<b>Removed player</b>');
-    const times = (g, k, field, now) => `<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? 'Leads from' : 'Leads until'}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), S.local ? local(S.data.battle, i, twoDays(S.data.battle)) : C.clock(i)]), String(now))}</select>`;
-    return `${zoneNote()}${groups.map((g, i) => {
-      const c = C.checkGroup(g, groups, byId, range);
+    const pick = (g, k, field, now) => `<label class="f">${field === 'from' ? 'From' : 'Until'}, ${S.local ? 'your time' : 'UTC'}<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? 'Leads from' : 'Leads until'}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), at(i)]), String(now))}</select></label>`;
+    return `${clockNote()}${groups.map((g, i) => {
+      const c = C.checkGroup(g, groups, byId, (a, b) => (S.local ? `${local(S.data.battle, a, true)} to ${local(S.data.battle, b, true)} your time` : `UTC ${C.clock(a)} to ${C.clock(b)}`));
       return `<div class="card"><div class="fields"><label class="f">Group<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">Troop ratio<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
         <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody><tr><td>Lead</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>Joiners</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
         ${c.warn.length ? `<div class="note"><b>Please look at:</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${c.warn.length - 8} more</li>` : ''}</ul></div>` : ''}
         ${c.garrison ? `<p class="muted">${c.garrison.known < c.garrison.of ? `Garrison: we know the powers of only ${c.garrison.known} of ${c.garrison.of} players here. Among those, the bonuses would come from` : 'If this group defends, the bonuses would probably come from'} <b>${esc(c.garrison.m.name)}</b>${c.garrison.isLead ? ', a lead of this group' : ', who is not a lead here'}. This uses Tech Power in place of Battle Tech Power.</p>` : ''}
-        <h3>Leads</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${times(i, k, 'from', l.from)}${times(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="Take ${esc((byId.get(l.id) || {}).name)} out">✕</button></div>`).join('') || '<p class="muted">Nobody yet. Choose under Leads.</p>'}
+        <h3>Leads</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${pick(i, k, 'from', l.from)}${pick(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="Take ${esc((byId.get(l.id) || {}).name)} out">✕</button></div>`).join('') || '<p class="muted">Nobody yet. Choose under Leads.</p>'}
         <h3>Joiners (${g.joiners.length})</h3>${g.joiners.map((j, k) => { const m = byId.get(j.id); const own = (((m || {}).rally || {}).joiners || []); return `<div class="lead"><span>${who(j.id)}<br><small class="muted">${m && m.troops ? TROOPS.map(([t]) => C.troopText(m.troops[t]) || '–').join(', ') : ''} ${m && m.a && m.a.answer === 'yes' ? strip(m.a.slots) : '· no battle time'}</small></span><select data-g="${i}" data-joiner="${k}" data-f="hero" aria-label="Priority joiner's first hero">${options([...own.map(h => [h, `${C.HEROES[h] || h} ✓`]), ...C.JOINER_HEROES.filter(h => !own.includes(h)).map(h => [h, C.HEROES[h]])], j.hero, 'No fixed hero')}</select><button type="button" class="btn x" data-act="inspector" data-v="${i}" data-id="${j.id}" aria-pressed="${g.inspector === j.id}">Inspector</button><button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${j.id}" data-kind="joiners" aria-label="Take ${esc((m || {}).name)} out">✕</button></div>`; }).join('') || '<p class="muted">Nobody yet. Choose under Joiners, or start from a suggestion.</p>'}
         <div class="row">${btn('fill', 'Suggest joiners', `data-v="${i}"`)}${btn('dropGroup', S.setup === `drop${i}` ? 'Tap again to remove the group' : 'Remove the group', `data-v="${i}"`, 'link')}</div>
         <label class="f">Note, such as pets and hero changes<input data-g="${i}" data-f="note" maxlength="300" value="${esc(g.note)}"></label></div>`;
@@ -1106,7 +1101,7 @@
     const now = new Date();
     const opt = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
     const utc = now.toISOString().slice(11, 16);
-    return S.local ? `${now.toLocaleString(localeHere(), opt)} (${zone()}) · ${utc} UTC` : `${now.toLocaleDateString(localeHere(), { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${utc} UTC`;
+    return S.local ? `${now.toLocaleString(localeHere(), opt)} (${offset()}) · ${utc} UTC` : `${now.toLocaleDateString(localeHere(), { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${utc} UTC`;
   }
   function useLocalTime(on) {
     S.local = on;

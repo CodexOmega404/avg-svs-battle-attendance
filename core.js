@@ -186,23 +186,39 @@
     const list = slots.filter(x => x[field] === min);
     return list.length === slots.length ? [] : list;
   }
-  /* Over all battles so far: who is always there, and how full each half hour was */
-  function history(members, attendance) {
-    const dates = [...new Set(attendance.map(a => a.date))].sort();
+  /* Over all battles so far. What players said and what admins saw stay two things: `attendance` are the answers, `seen` the marks "yes" or "no" that
+     an admin gave by hand. Without a mark nobody looked, so it counts neither as there nor as away.
+       kept    said they'd come, and seen          gone    said they'd come, but not seen
+       extra   seen without having said so         open    said they'd come, and not marked */
+  function history(members, attendance, seen = []) {
+    const dates = [...new Set([...attendance, ...seen].map(a => a.date))].sort();
     const known = new Map(members.map(m => [m.id, m]));
     const rows = attendance.filter(a => known.has(a.id));
+    const marks = seen.filter(s => known.has(s.id));
     const battles = dates.map(date => {
       const day = rows.filter(a => a.date === date);
       const yes = day.filter(a => a.answer === 'yes');
-      return { date, answered: day.length, coming: yes.length, n: SLOTS.map(i => yes.filter(a => a.slots[i] === '1').length) };
+      const came = new Map(marks.filter(s => s.date === date).map(s => [s.id, s.seen]));
+      const said = new Set(yes.map(a => a.id));
+      const who = test => members.filter(m => test(said.has(m.id), came.get(m.id))).sort(byPower);
+      return {
+        date, answered: day.length, coming: yes.length, n: SLOTS.map(i => yes.filter(a => a.slots[i] === '1').length), marked: came.size,
+        kept: who((y, s) => y && s === 'yes'), gone: who((y, s) => y && s === 'no'), extra: who((y, s) => !y && s === 'yes'), open: who((y, s) => y && !s)
+      };
     });
     const people = members.map(m => {
       const mine = rows.filter(a => a.id === m.id);
       const yes = mine.filter(a => a.answer === 'yes');
-      return { m, answered: mine.length, coming: yes.length, full: yes.filter(a => shift(a) === 'full').length, n: SLOTS.map(i => yes.filter(a => a.slots[i] === '1').length) };
-    }).filter(p => p.answered);
-    people.sort((a, b) => sum(b.n) - sum(a.n) || byPower(a.m, b.m));
-    return { battles, people };
+      const own = marks.filter(s => s.id === m.id);
+      return {
+        m, answered: mine.length, coming: yes.length, full: yes.filter(a => shift(a) === 'full').length, n: SLOTS.map(i => yes.filter(a => a.slots[i] === '1').length),
+        marked: own.length, seen: own.filter(s => s.seen === 'yes').length, gone: own.filter(s => s.seen === 'no' && yes.some(a => a.date === s.date)).length
+      };
+    }).filter(p => p.answered || p.marked);
+    people.sort((a, b) => b.seen - a.seen || sum(b.n) - sum(a.n) || byPower(a.m, b.m));
+    /* Always there: seen in every battle that has marks. That says something only from the second one on. */
+    const counted = battles.filter(b => b.marked).length;
+    return { battles, people, counted, always: counted > 1 ? people.filter(p => p.seen === counted) : [] };
   }
 
   /* ---- Rally leads and joiners ----

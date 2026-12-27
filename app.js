@@ -61,6 +61,7 @@
   function leave() {
     keep('');
     table.forget();
+    came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
     Object.assign(S, { wake: null, data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, notes: {}, read: new Map() });
   }
@@ -423,7 +424,7 @@
   function unsaved() {
     const f = S.form;
     if (S.wake) return false;
-    if (S.busy || table.busy() || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || Object.values(S.notes).some(Boolean)) return true;
+    if (S.busy || table.busy() || came.busy() || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || Object.values(S.notes).some(Boolean)) return true;
     if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
     const plain = o => JSON.stringify(o).toUpperCase();
     return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
@@ -824,8 +825,9 @@
   /* ---------- Representatives ---------- */
   const loadStaff = () => work(getStaff);
   async function getStaff() {
+    await came.idle();
     const out = await ask('list', {});
-    S.staff = { members: out.members, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, words: out.words || {} };
+    S.staff = { members: out.members, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, words: out.words || {}, seen: out.seen || null };
     if (out.plan && !(S.plan && S.plan.dirty)) S.plan = { ...out.plan, groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), dirty: false };
     if (S.plan) { S.plan.texts = S.plan.texts || {}; table.again(); }
     S.data.battle = out.battle;
@@ -991,18 +993,9 @@
       <div class="card"><h3>Alliances</h3><div class="scroll"><table><thead><tr><th>Alliance</th><th class="n">Chiefs</th><th class="n">Answered</th><th class="n">Average power</th><th class="n">Average Furnace</th><th class="n">Peak</th></tr></thead><tbody>${x.alliances.map(a => `<tr><td><b>${esc(a.tag)}</b></td><td class="n">${a.n}</td><td class="n">${a.answered}</td><td class="n">${C.power(a.power)}</td><td class="n">${a.fc ? `FC${a.fc.toFixed(1)}` : '–'}</td><td class="n">${a.peak}</td></tr>`).join('')}</tbody></table></div></div>`;
   });
 
-  /* ---------- History ---------- */
-  const history = needStaff(() => {
-    const h = C.history(scope(), S.staff.attendance);
-    const n = h.battles.length;
-    const max = Math.max(1, ...h.battles.flatMap(b => b.n));
-    const always = h.people.filter(p => n > 1 && p.full === n);
-    const list = S.setup === 'all' ? h.people : h.people.slice(0, 20);
-    return `${bar('History', 'Every battle is kept. This shows who said they can come, not who fought.', true)}${clockNote()}
-      ${n ? `<div class="card"><h3>Players per half hour, battle by battle</h3><div class="scroll pinned"><table><thead><tr><th>Battle</th><th class="n">Coming</th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${h.battles.slice().reverse().map(b => `<tr><td>${esc(shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / max * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>Always there</h3><p>${n < 2 ? 'This needs at least two battles.' : always.length ? `${always.length} ${always.length === 1 ? 'player' : 'players'} chose the full battle all ${n} times: ${names(always.map(p => p.m))}.` : `Nobody chose the full battle all ${n} times.`}</p></div>
-      <div class="card"><h3>Who is usually available, and when</h3><p class="muted">Darker means chosen in more of the ${n} battles. Sorted by total time.</p><div class="scroll pinned"><table><thead><tr><th>Player</th><th class="n">Coming</th><th class="n">Full battle</th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b>${esc(p.m.name)}</b> <span class="muted">${esc(p.m.tag)}</span></td><td class="n">${p.coming} of ${n}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / n * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', `Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>` : '<div class="card"><p>No battle times yet.</p></div>'}`;
-  });
+  /* ---------- History, and who came: came.js ---------- */
+  const came = window.Came.create({ S, esc, btn, options, message, ask, draw, bar, shortDate, local, hourHead, clockNote, dates: () => dates(), scope, allTags });
+  const history = needStaff(came.page);
 
   /* ---------- State Sheet ---------- */
   function stateRows() {
@@ -1130,6 +1123,7 @@
   const changed = () => { S.plan.dirty = true; draw(); };
   const acts = {
     ...table.acts,
+    ...came.acts,
     door: v => { S.door = v; S.pasting = false; S.msg = null; draw(); },
     how: v => { S.form.how = v; S.msg = null; draw(); },
     long: v => { S.long = !!v; S.msg = null; draw(); },
@@ -1234,7 +1228,7 @@
       S.act = null;
     }); },
     resetPin: (v, el) => work(async () => { const { pin } = await ask('resetPin', { id: el.dataset.id }); S.act = { id: el.dataset.id, kind: 'pin', pin }; }),
-    remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); S.open = ''; S.act = null; }, 'Removed.'),
+    remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); if (S.staff.seen) S.staff.seen = S.staff.seen.filter(s => s.id !== el.dataset.id); S.open = ''; S.act = null; }, 'Removed.'),
     setRole: (v, el) => {
       const role = document.querySelector('[data-role]').value;
       const roleTag = document.querySelector('[data-roletag]').value.trim();

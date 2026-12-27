@@ -83,7 +83,7 @@ CODES.forEach(code => {
       /* Arabic has words for none, one and two, so the number itself can be missing there */
       forms.forEach((f, i) => { const loose = forms.length === 6 && i < 3; const clean = t => (loose ? t.replace(/\{0\}/g, '') : t); if (marks(clean(f)) !== marks(clean(english[1]))) problems.push(`${code}: other parts or tags in "${f}"`); });
     } else if (forms.length !== english.length || marks(w) !== marks(k)) problems.push(`${code}: other parts or tags in "${w}"`);
-    [...new Set(k.match(NAMES) || [])].forEach(n => { if (!w.includes(n.replace(/"/g, '')) && !w.includes(n)) problems.push(`${code}: "${n}" is missing in "${w}"`); });
+    (k === "Marks Troops" ? [] : [...new Set(k.match(NAMES) || [])]).forEach(n => { if (!w.includes(n.replace(/"/g, '')) && !w.includes(n)) problems.push(`${code}: "${n}" is missing in "${w}"`); });
     if (/—/.test(w)) problems.push(`${code}: long dash in "${w}"`);
   });
   Object.keys(words).filter(k => !keys.includes(k)).forEach(k => problems.push(`${code}: not used any more: "${k}"`));

@@ -56,8 +56,15 @@ async function open(browser, size, live, lang = 'en', first = false, at = 0) {
 /* A time without its clock could be taken for the reader's own. Only the labels under the charts are bare: the line above them says it. */
 async function clocks(f, where) {
   const bare = await f.evaluate(() => [...document.querySelectorAll('main *')].filter(el => !el.closest('svg') && !el.matches('.x') && [...el.childNodes].some(n => n.nodeType === 3 && /\d:\d\d/.test(n.data))
-    && !/UTC|GMT|your time/i.test((el.closest('label') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
+    && !/UTC|GMT|your time/i.test((el.closest('label, .when li, .slot > *') || el).textContent)).map(el => el.outerHTML.slice(0, 160)));
   expect(!bare.length, `${where}: a time without its clock: ${bare.slice(0, 3).join(' | ')}`);
+  /* The game's time and the player's own, together, are two points of a list, each on its own line */
+  const odd = await f.evaluate(() => {
+    const lists = [...document.querySelectorAll('.when')].map(u => [...u.children].map(li => li.textContent.replace(/\s+/g, ' '))).filter(l => l.length !== 2 || !l.some(t => /^Game Time: UTC \d\d:\d\d/.test(t)) || !l.some(t => /^Your Time: \S.*\d/.test(t)));
+    const loose = [...document.querySelectorAll('main p, main div, main small, main td, main option, #popup div, #header-date-pill')].filter(el => !el.querySelector('.when, .slot') && /UTC.*(·|;).*your time|your time.*(·|;).*UTC/i.test(el.textContent)).map(el => el.textContent.trim().slice(0, 90));
+    return [...lists.map(l => l.join(' / ')), ...loose];
+  });
+  expect(!odd.length, `${where}: the two times don't have their own lines: ${odd.slice(0, 3).join(' | ')}`);
 }
 /* Nothing wider than the screen, no text cut off in a button, everything labelled, and no T11 or T12 without its name */
 async function sound(f, where) {
@@ -72,7 +79,7 @@ async function sound(f, where) {
     const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
     const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []);
     if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
-    if (/undefined|NaN|\[object|null/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null).{0,30}/)[0]}`);
+    if (/undefined|NaN|\[object|null|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|null|=>).{0,30}/)[0]}`);
     return out;
   });
   checks += 1;
@@ -169,7 +176,7 @@ async function popup(page, f, size) {
     body.scrollTop = 0;
     return ok;
   });
-  const checks = { 'Not checked': '.look .pill:not(.ok):not(.fix)', Verified: '.look .pill.ok' };
+  const checks = { 'Not checked': '.look .pill:not(.ok):not(.fix):not(.again)', Verified: '.look .pill.ok' };
   for (const [what, q] of Object.entries(checks)) {
     const b = f.locator(`#grid tr[data-id] ${q}`).first();
     const id = await b.evaluate(e => e.closest('tr').dataset.id);
@@ -181,6 +188,25 @@ async function popup(page, f, size) {
     await gone('Escape');
     expect(await focus() === `look ${id}`, `${size}: after Escape the keyboard is at "${await focus()}"`);
   }
+  /* Changed after a check: only what is new, the button right below it, the rest folded away, and all of it verified again with one tap */
+  const again = f.locator('#grid tr[data-id]:has(.pill.again)').first();
+  const chief = await again.getAttribute('data-id');
+  await again.locator('.look').click();
+  const n = await f.locator('#popup .detail > .diff tbody tr').count();
+  expect(n > 0 && n < 5 && (await f.locator('#popup .detail').innerText()).includes(`Check again: ${n} change`), `${size}: a second check shows ${n} rows`);
+  expect(/Battle time:\s+(Game Time: UTC\s\d\d:\d\d - \d\d:\d\d|Unsure|Can't fight|no answer yet)/.test(await f.locator('#popup .detail').innerText()), `${size}: a second check does not show the battle time: ${(await f.locator('#popup .detail').innerText()).slice(-300)}`);
+  await f.click('#popup .kept summary');
+  expect(await f.locator('#popup .kept tr').count() > 12 && await f.evaluate(() => { const b = document.querySelector('#popup .modal-body-scroll'); return b.scrollWidth <= b.clientWidth; }), `${size}: what is verified already does not open or does not fit`);
+  await sound(f, `${size}, a second check`);
+  await picture(page, f, `${size}-recheck`);
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup [data-act="check"][data-v="clear"]');
+  await f.waitForSelector('#popup .pill.again');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  expect(/Verified/.test(await f.locator(`#grid tr[data-id="${chief}"] .look`).innerText()), `${size}: the row does not become verified`);
   /* Nothing behind it can be reached or scrolled */
   await f.locator('.person').nth(4).click();
   const y = await f.evaluate(() => window.scrollY);
@@ -379,6 +405,24 @@ async function table(page, f, size) {
   await f.click('[data-act="rSort"][data-v="name"]');
   const names = await f.locator('#grid .person b').allInnerTexts();
   expect(names.slice(0, 12).join() === names.slice(0, 12).sort((a, b) => a.localeCompare(b)).join(), `${size}: sorted by name it starts ${names.slice(0, 5)}`);
+  /* Availability: the bar, the word below it, and all of it beside the names. The Furnace sign and its heading are in the middle. */
+  const av = await f.evaluate(() => {
+    const cells = [...document.querySelectorAll('#grid td.av')];
+    const below = cells.filter(c => c.querySelector('.strip')).every(c => c.querySelector('.strip').getBoundingClientRect().bottom <= c.querySelector('.word').getBoundingClientRect().top + 1);
+    const grid = document.getElementById('grid');
+    const at = grid.scrollLeft;
+    grid.scrollLeft = 0;
+    const right = Math.max(...cells.flatMap(c => [...c.querySelectorAll('.strip, .word')]).map(x => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right; }));
+    const out = right - grid.getBoundingClientRect().right;
+    const pick = document.querySelector('#grid [data-rf="av"]').getBoundingClientRect().width - cells[0].getBoundingClientRect().width;
+    grid.scrollLeft = at;
+    const sign = document.querySelector('#grid tbody td[data-c="fc"] .fc');
+    const mid = b => (b.left + b.right) / 2;
+    const off = Math.abs(mid(sign.getBoundingClientRect()) - mid(sign.closest('td').getBoundingClientRect()));
+    return { below, out, pick, off, head: getComputedStyle(document.querySelector('#grid thead [data-v="fc"]')).textAlign };
+  });
+  expect(av.below && av.out <= 0 && av.pick <= 0, `${size}: the Availability cell: ${JSON.stringify(av)}`);
+  expect(av.off <= 1.5 && av.head === 'center', `${size}: the Furnace sign is not in the middle: ${JSON.stringify(av)}`);
   await f.selectOption('[data-rf="av"]', 'Full Battle');
   expect(await f.locator('#grid td.av:not(.full)').count() === 0 && await f.locator('#grid td.av').count() > 3, `${size}: the filter for Full Battle shows others`);
   await f.click('[data-act="rAll"]');
@@ -420,6 +464,19 @@ async function table(page, f, size) {
   expect(ms < 700, `${size}: with ${await f.locator('#grid .person').count()} players one change takes ${Math.round(ms)} ms`);
   await sound(f, `${size}, roster, 199 players`);
   await picture(page, f, `${size}-roster`);
+  /* An added player's details are changed while "Add players" is open and half filled in: they save and close, and the other form stays */
+  await f.click('[data-act="rAdd"]');
+  await f.fill('#radd [data-rg="name"]', 'Half typed');
+  await f.locator('.person', { hasText: 'Pebble' }).click();
+  await f.fill('#popup [data-rg="lan"]', 'fc99');
+  await f.click('#popup [data-act="rSave"]');
+  await f.waitForSelector('#popup .note.bad');
+  expect(!await f.locator('#radd .note.bad').count(), `${size}: a mistake in the pop-up shows under "Add players" too`);
+  await f.fill('#popup [data-rg="lan"]', 'fc8 t10');
+  await f.click('#popup [data-act="rSave"]');
+  await f.waitForSelector('#popup', { state: 'detached', timeout: 3000 }).catch(() => problems.push(`${size}: the pop-up stays open after an added player is saved`));
+  expect(await f.inputValue('#radd [data-rg="name"]') === 'Half typed' && /T10/.test(await f.locator('#grid tr[data-id]', { hasText: 'Pebble' }).innerText()), `${size}: saving an added player loses what stands under "Add players", or itself`);
+  await f.click('#radd [data-act="rAdd"]');
   /* The added row opens, is joined with a registered player, and goes */
   await f.locator('.person', { hasText: 'Pebble' }).click();
   await sound(f, `${size}, roster, an added player`);
@@ -427,6 +484,64 @@ async function table(page, f, size) {
   await f.click('[data-act="rJoin"]');
   await f.waitForSelector('#rsay:text("Joined.")');
   expect(!await f.locator('.person', { hasText: 'Pebble' }).count(), `${size}: the joined row is still there`);
+}
+
+/* A player changes details after a check: the admin sees only what is new. Then the same with a backend that doesn't remember checks. */
+async function rechecks(o, backend) {
+  const { page, context, f } = o;
+  const id = '987654321';
+  const me = () => backend.box.token_(backend.box.find_(id));
+  const temp = on => { const rec = backend.box.find_(id); rec.s.temp = on; backend.box.storeData_(rec); }; // their PIN was reset before and is changed only later
+  temp(false);
+  const save = (action, more) => { const r = backend.call({ action, token: me(), ...more }); expect(r.ok, `${action}: ${r.error}`); return r; };
+  const coat = (gear, power) => ({ chief: { power, fc: 9, gear: { coat: gear }, charms: { coat: [16, 16, 15] } } });
+  const look = f.locator('#grid tr[data-id]', { hasText: 'Ember' }).locator('.look');
+  const refresh = async word => { await f.click('.rhead [data-act="reload"]'); await f.waitForFunction(([w, n]) => { const r = [...document.querySelectorAll('#grid tr[data-id]')].find(x => x.dataset.id === n); return r && r.querySelector('.pill').textContent === w && !document.querySelector('.rhead [data-act="reload"][disabled]'); }, [word, id]).catch(() => problems.push(`live: the check does not become "${word}"`)); };
+  const text = () => f.locator('#popup .detail').innerText();
+  save('saveChief', coat('mythic-1-2', 512.5));
+  await refresh('Not checked');
+  await look.click();
+  expect(/First check/.test(await text()), 'live: the pop-up does not say that this is the first check');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  save('saveChief', coat('mythic-2-0', 512.5));
+  await refresh('Changed, check again');
+  await look.click();
+  const rows = await f.locator('#popup .detail > .diff tbody tr').allInnerTexts();
+  expect(rows.length === 1 && /Coat\s+T1[\s\S]*Mythic T1, ★★\s+T2\s+Mythic T2$/.test(rows[0]) && /1 change\./.test(await text()), `live: the second check shows ${JSON.stringify(rows)}`);
+  expect(!await f.locator('#popup .kept[open]').count() && /Already verified: 6 details/.test(await text()), `live: what is verified already is not folded away: ${await text()}`);
+  /* The player saves once more while the admin looks: not verified, and the newest is there with the reason */
+  save('saveChief', coat('mythic-2-0', 600));
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .note.bad');
+  expect(/has just changed/.test(await text()) && await f.locator('#popup .detail > .diff tbody tr').count() === 2, `live: a change meanwhile is not shown: ${await text()}`);
+  await sound(f, 'live, a second check');
+  await picture(page, f, 'live-recheck');
+  await f.click('#popup [data-act="check"][data-v="ok"]');
+  await f.waitForSelector('#popup .pill.ok');
+  await f.click('#popup .modal-close');
+  await f.selectOption('[data-rf="check"]', 'again');
+  expect(!await f.locator('#grid tr[data-id]').count(), 'live: the filter for changed players shows others');
+  await f.click('[data-act="rAll"]');
+  /* An older backend: the words of before, and nothing about first or second checks */
+  save('saveChief', coat('mythic-2-1', 600));
+  const where = url => url.href.startsWith(backendUrl);
+  const route = async r => {
+    const res = await r.fetch();
+    const out = JSON.parse(await res.text());
+    delete out.rechecks;
+    (out.members || []).forEach(m => { delete m.verified; delete m.asked; });
+    return r.fulfill({ response: res, body: JSON.stringify(out) });
+  };
+  await context.route(where, route);
+  await refresh('Not checked');
+  await look.click();
+  expect(!/First check|Check again|Already verified/.test(await text()) && await f.locator('#popup [data-act="check"][data-v="ok"]').innerText() === '✓ Verify', `live: with an older backend the pop-up says ${await text()}`);
+  await f.click('#popup .modal-close');
+  await context.unroute(where, route);
+  await refresh('Changed, check again');
+  temp(true);
 }
 
 /* Another admin is faster, the connection fails for a moment, and a backend from before the Roster table */
@@ -570,13 +685,14 @@ async function guests(browser) {
     await o.f.click('[data-act="demo"][data-v="900000001"]');
     await o.f.waitForSelector('.slot');
     expect(/\d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock does not show UTC');
-    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'UTC 12:00 to 12:30 Your time: Sat 8:00 PM to 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
+    expect(await o.f.locator('.daybreak').count() === 0 && (await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Game Time: UTC 12:00 - 12:30 Your Time: Sat 8:00 PM - 8:30 PM', `a half hour reads ${await o.f.locator('.slot').first().innerText()}`);
     await clocks(o.f, `${size}, UTC, time`);
     await o.f.click('[data-time-mode="local"]');
-    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your time: Sat 8:00 PM to 8:30 PM UTC 12:00 to 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
+    expect((await o.f.locator('.slot').first().innerText()).replace(/\s+/g, ' ').trim() === 'Your Time: Sat 8:00 PM - 8:30 PM Game Time: UTC 12:00 - 12:30', `My Time shows ${await o.f.locator('.slot').first().innerText()}`);
     expect((await o.f.locator('.daybreak').allInnerTexts()).join('|') === 'Saturday, 2 January 2027|Sunday, 3 January 2027', `the days are ${await o.f.locator('.daybreak').allInnerTexts()}`);
     expect(await o.f.evaluate(() => document.querySelectorAll('.daybreak')[1].nextElementSibling.dataset.v) === '8', 'the new day does not start at midnight');
-    expect(/GMT\+8\) · \d\d:\d\d UTC$/.test(await o.f.locator('#header-date-pill').innerText()), 'the clock lost UTC');
+    expect(/^Your Time: .*\(GMT\+8\)\s+Game Time: UTC \d\d:\d\d$/.test((await o.f.locator('#header-date-pill').innerText()).trim()), 'the clock lost UTC');
+    expect((await o.f.locator('.battle').innerText()).replace(/\s+/g, ' ').trim() === 'Castle battle: Your Time: Sat 8:00 PM - Sun 1:00 AM Game Time: UTC 12:00 - 17:00', `the battle reads ${await o.f.locator('.battle').innerText()}`);
     for (const v of ['time', 'roster', 'insights', 'history', 'plan']) {
       await go(o.f, v);
       if (v === 'plan') {
@@ -713,7 +829,7 @@ async function live(browser, backend) {
   await f.click('.slot[data-v="9"]');
   await f.click('[data-time-mode="utc"]');
   await press('Save my times');
-  await done('UTC 12:00 to 16:30');
+  await f.waitForFunction(() => /Saved:\s+Game Time: UTC\s12:00 - 16:30\s+Your Time: Sat\s8:00\sPM - Sun\s12:30\sAM/.test(document.body.innerText));
   await picture(page, f, 'live-time');
   await press('Add my Chief Profile');
   await f.setInputFiles('[data-files="chief"]', [sample('profile'), sample('gear')]);
@@ -1048,6 +1164,7 @@ async function live(browser, backend) {
   await go(h, 'account');
   expect(!await h.locator('input[type="password"]').count(), 'a PIN box is on the Account page before anybody asked for it');
   await go(h, 'roster');
+  await rechecks(b, backend);
   await twoAdmins(b, backend);
   await reloads(b);
   await b.context.close();
@@ -1167,7 +1284,9 @@ async function came(browser) {
   await says('.bt', 'The battle has not started.');
   expect(!await f.locator('.bts, [data-act="cGo"]').count(), 'came: numbers or marking before the battle');
   await f.click('[data-act="cTab"][data-v="mark"]');
-  await says('.note', 'Marking opens when the battle starts: 2 Jan 2027, UTC 12:00 · Your time: Sat 8:00 PM');
+  await says('.note', 'Marking opens when the battle of 2 Jan 2027 starts:');
+  await says('.note', 'Game Time: UTC 12:00');
+  await says('.note', 'Your Time: Sat 8:00 PM');
   expect(await f.locator('.cm button:not([disabled])').count() === 0, 'came: a player can be marked before the battle');
   await sound(f, 'came, before the battle'); await clocks(f, 'came, before the battle');
   await picture(page, f, 'came-before');

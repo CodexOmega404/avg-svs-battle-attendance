@@ -36,10 +36,10 @@ async function loadSvsDates() {
   } catch (e) { /* the count above goes on */ }
 }
 
-/* The clock and the UTC / My Time switch. The clock shows the game's time in both. */
+/* The clock and the UTC / My Time switch. The clock shows the game's time in both, and beside My Time each has its own line. */
 function renderTimeBar() {
   const { local, zone, now } = window.Tracker.time();
-  document.getElementById('header-date-pill').textContent = now;
+  document.getElementById('header-date-pill').innerHTML = now;
   document.querySelector('.time-switch').setAttribute('aria-label', t('timeSwitch'));
   document.querySelectorAll('[data-time-mode]').forEach(b => {
     const on = (b.dataset.timeMode === 'local') === local;

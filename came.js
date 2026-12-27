@@ -96,7 +96,7 @@
       clearTimeout(bell);
       const left = Date.parse(`${d}T00:00:00Z`) + START - Date.now();
       if (left < 864e5) bell = setTimeout(() => { if (S.view === 'history' && S.staff && G.tab === 'mark') x.draw(); }, left + 500);
-      return `<div class="note"><b>${T`Marking opens when the battle starts:`}</b> ${esc(x.shortDate(d))}, ${T`UTC ${C.clock(0)}`} · ${T`Your time: ${esc(x.local(d, 0, true))}`}. ${T`Until then you can only look.`}</div>`;
+      return `<div class="note"><b>${T`Marking opens when the battle of ${esc(x.shortDate(d))} starts:`}</b>${x.whenAt(0, d)}${T`Until then you can only look.`}</div>`;
     }
     function marking() {
       const d = day();

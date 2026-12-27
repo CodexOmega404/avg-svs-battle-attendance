@@ -38,6 +38,20 @@
       });
       return m;
     });
+    /* Bonuses and heroes for some, more for those who offer to lead */
+    members.forEach((m, i) => {
+      if (!m.chief || i % 3 === 1) { m.rally = null; return; }
+      const lead = m.chief.fc === 10 && i % 2 === 0;
+      const some = (list, p) => list.filter(() => rnd() < p);
+      const stats = (types, low, wide, d) => Object.fromEntries(types.flatMap(t => root.Core.STATS.map(s => [t + s, Math.round((low + rnd() * wide) * 10 ** d) / 10 ** d])));
+      m.rally = { wants: lead ? 'lead' : '', joiners: some(root.Core.JOINER_HEROES.slice(0, 8), 0.4), heroes: {}, stats: {}, report: {}, powers: {}, other: '', from: 'auto', at: now };
+      if (!lead) return;
+      if (rnd() < 0.8) some(root.Core.LEAD_HEROES.slice(0, 7), 0.6).forEach(h => { m.rally.heroes[h] = { stars: pick([4, 5, 5]), widget: pick([3, 5, 8, 10]) }; });
+      if (rnd() < 0.5) m.rally.report = stats(['inf', 'lan', 'mrk'], 1700, 1200, 1);
+      if (rnd() < 0.85) { m.rally.stats = stats(['all', 'inf', 'lan', 'mrk'], 250, 200, 2); m.rally.powers = { hero: 50 + Math.round(rnd() * 300) / 10, gear: 20 + Math.round(rnd() * 150) / 10, pet: 18 + Math.round(rnd() * 120) / 10, tech: 35 + Math.round(rnd() * 100) / 10 }; }
+      m.troops = { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 11 }, mrk: { fc: 10, t: rnd() < 0.8 ? 11 : 10 }, from: 'auto', at: now };
+    });
+    let plan = { date: battle, rev: 0, groups: null, by: '', at: '' };
     Object.assign(members[0], { role: 'admin' });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA' });
     attendance = attendance.filter(a => !(a.date === battle && a.id === '900000004'));
@@ -47,16 +61,19 @@
     const reach = (s, m) => s.role === 'admin' || (s.role === 'rep' && m.tag === s.roleTag);
     const other = q => { const s = who(q); const m = members.find(x => x.id === q.id); if (!m || !reach(s, m)) fail('denied', 'This member is not in your alliance.'); return [m, s]; };
     const act = {
-      register(q) { if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, mine: true }; members.push(m); return mine(m); },
+      register(q) { if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(m); },
       login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
       me: q => mine(who(q)),
       saveAccount(q) { const m = who(q); Object.assign(m, { name: q.name, tag: q.tag, rank: q.rank, check: null }); return mine(m); },
       saveChief(q) { const m = who(q); m.chief = { ...q.chief, at: new Date().toISOString() }; m.check = null; return mine(m); },
       saveTroops(q) { const m = who(q); m.troops = { ...q.troops, at: new Date().toISOString() }; m.check = null; return mine(m); },
+      saveRally(q) { const m = who(q); m.rally = { ...q.rally, at: new Date().toISOString() }; m.check = null; return mine(m); },
+      setTrust(q) { const m = members.find(x => x.id === q.id); m.trust = { level: q.level, note: q.note }; return { trust: m.trust }; },
+      savePlan(q) { plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, by: who(q).name, at: new Date().toISOString() }; return { plan }; },
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, ...(s.role === 'rep' ? {} : { plan }) }; },
       verify(q) { const [m, s] = other(q); m.check = q.result === 'clear' ? null : { result: q.result, note: q.note || '', by: s.name, at: now }; return { member: m }; },
       resetPin(q) { other(q); return { pin: '402817' }; },
       remove(q) { const [m] = other(q); members.splice(members.indexOf(m), 1); return {}; },

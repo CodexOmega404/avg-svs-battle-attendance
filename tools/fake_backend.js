@@ -27,6 +27,7 @@ class Sheet {
     if (row < 1 || h < 1 || row + h - 1 > this.max) throw new Error('Outside the sheet');
     const range = {
       setNumberFormat: () => range, setFontWeight: () => range,
+      clearContent: () => { for (let y = 0; y < h; y += 1) if (this.rows[row - 1 + y]) for (let x = 0; x < w; x += 1) this.rows[row - 1 + y][col - 1 + x] = ''; while (this.rows.length && this.rows[this.rows.length - 1].every(v => v === '')) this.rows.pop(); return range; },
       getValues: () => Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_2, x) => { const v = (this.rows[row - 1 + y] || [])[col - 1 + x]; return v === undefined ? '' : v; })),
       setValues: values => {
         if (values.length !== h || values.some(r => r.length !== w)) throw new Error('The values do not fit the range');

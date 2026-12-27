@@ -6,9 +6,13 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 |---|---|
 | Chief Profile | Account ID, name, tag, city power, Furnace level, and the level of each Mythic gear piece |
 | A tapped gear piece | The piece, its level, its three charm levels |
+| Bonus Overview | Tech, Chief Gear, Hero and Pet Power, Deployment Capacity, and the 16 Attack, Defense, Lethality and Health totals |
+| Battle report, Stat Bonuses | The 12 bonuses on the player's own side, the left one |
 | Infantry, Lancer, Marksman Camp | FC level, and T10 or T11 from the troop's title |
 
 How: `screens.js` finds the parts of a screen by color and place. Words are read by [Tesseract](https://github.com/naptha/tesseract.js) (`vendor/tesseract`), power and Furnace numbers by the shapes of the game's own digits (`poll-reader.js`, `data/poll-digits.json`). Gear and charm levels are compared with the percentages on the same screen, and charm levels that don't add up to the total are dropped.
+
+A dropped digit still looks like a good number (41.52% instead of 411.52%). So numbers from the Bonus Overview and reports count only when two readings agree and the digits, counted by their shapes, fit.
 
 ## Limits
 

@@ -1,4 +1,5 @@
-/* Reads the member's own game screens in their browser: Chief Profile, a piece of Chief Gear with its charms, and a troop camp.
+/* Reads the member's own game screens in their browser: Chief Profile, a piece of Chief Gear with its charms, a troop camp,
+   the Bonus Overview, and the Stat Bonuses of a battle report.
    The words and where they stand come from the text reader (`ocr`); numbers get a clean, enlarged picture of their own.
    Whatever isn't clear comes back as null, for the member to fill in. How it works and its limits: docs/READER.md.
    A picture is { data, width, height } with four bytes a pixel. Sizes below are for a screen 920 wide. */
@@ -199,12 +200,79 @@
     return { kind: 'camp', troop, t: tier, fc };
   }
 
+  /* ---- Rows of a label and a number: Bonus Overview, and Stat Bonuses in a battle report ---- */
+  const TROOP = { troops: 'all', infantry: 'inf', lancer: 'lan', marksman: 'mrk' };
+  const STAT = { attack: 'Atk', defense: 'Def', lethality: 'Let', health: 'Hea' };
+  const POWER = { 'hero power': 'hero', 'chief gear power': 'gear', 'pet power': 'pet', 'tech power': 'tech' };
+  /* A dropped digit still leaves a good-looking number. So the marks are counted, set apart from each other and read,
+     and that has to agree with another reading and with the count. */
+  async function sureNumber(img, line, box, ink, form, ocr, s) {
+    const tidy = t => { const m = String(t || '').replace(/\s/g, '').match(form); return m ? m[0].replace(/[,%+]/g, '') : ''; };
+    const seen = line ? [tidy(line.text)] : [];
+    for (const k of [4, 3, 5]) {
+      const m = inkMap(img, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, k / s, ink);
+      const marks = letters(m, 6, 0.5);
+      const tall = Math.max(0, ...marks.map(g => g.y1 - g.y0));
+      const digit = g => g.y1 - g.y0 > 0.8 * tall;
+      const dot = form.source.includes('\\.') ? marks.findIndex(g => g.y1 - g.y0 < 0.4 * tall && g.y0 > m.h / 2 && g.x1 - g.x0 < 0.4 * tall) : marks.length;
+      if (dot < 1) continue;
+      const count = marks.slice(0, dot).filter(digit).length;
+      const v = tidy((await ocr(page(apart(m, marks, Math.round(0.25 * tall))), { mode: 'line', chars: '0123456789.,%+' })).text);
+      if (v.split('.')[0].length !== count) continue;
+      if (seen.includes(v)) return +v;
+      seen.push(v);
+      const w = tidy((await ocr(page(m), { mode: 'line', chars: '0123456789.,%+' })).text);
+      if (w === v) return +v;
+    }
+    return null;
+  }
+  function apart(m, marks, gap) {
+    const w = m.w + gap * marks.length;
+    const map = new Float32Array(w * m.h);
+    marks.forEach((g, i) => { for (let y = 0; y < m.h; y += 1) for (let x = Math.max(0, g.x0 - 1); x <= Math.min(m.w - 1, g.x1 + 1); x += 1) if (!m.label[y * m.w + x] || g.ids.has(m.label[y * m.w + x])) map[y * w + x + i * gap] = Math.max(map[y * w + x + i * gap], m.map[y * m.w + x]); });
+    return { map, w, h: m.h };
+  }
+  async function readRows(img, lines, ocr, s, report) {
+    const d = img.data;
+    const mid = l => (l.y0 + l.y1) / 2;
+    const out = report ? { kind: 'report', report: {} } : { kind: 'bonus', stats: {}, powers: {} };
+    const ink = report ? i => clamp((195 - low(d, i)) / 90) : i => clamp((185 - (d[i] + d[i + 1] + d[i + 2]) / 3) / 60);
+    const box = report ? [128, 184] : [600, 240];
+    const numbers = lines.filter(l => /\d/.test(l.text) && (report ? l.x1 < 330 * s : l.x0 > 560 * s));
+    /* The reader often splits "Troops' Attack" in two */
+    const words = lines.filter(l => (report ? l.x0 > 300 * s && l.x1 < 620 * s : l.x1 < 560 * s));
+    const done = new Set();
+    for (const w of words) {
+      const text = words.filter(o => Math.abs(mid(o) - mid(w)) < 14 * s).sort((a, b) => a.x0 - b.x0).map(o => o.text).join(' ').replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+      const y = mid(w);
+      const m = text.match(/^(Troops|Infantry|Lancer|Marksman) (Attack|Defense|Lethality|Health)$/i);
+      const key = m ? TROOP[m[1].toLowerCase()] + STAT[m[2].toLowerCase()] : /^Deployment Capacity$/i.test(text) ? 'deploy' : POWER[text.toLowerCase()] || '';
+      if (!key || done.has(key) || (report && (!m || key.startsWith('all')))) continue;
+      done.add(key);
+      /* A row cut by the window's edge isn't whole */
+      if (y < (report ? 60 : 250) * s || y > img.height - 40 * s) continue;
+      const near = numbers.filter(l => Math.abs(mid(l) - y) < 16 * s)[0];
+      const form = report ? /^\+?\d{1,5}\.\d%$/ : m ? /^\d{1,4}\.\d\d%$/ : /^\d{1,3}(,\d{3})*$/;
+      const v = await sureNumber(img, near, { x: box[0] * s, y: y - 23 * s, w: box[1] * s, h: 46 * s }, ink, form, ocr, s);
+      if (v === null) { out.unclear = (out.unclear || 0) + 1; continue; }
+      if (report) out.report[key] = v; else if (key in STATLESS) out.powers[key] = v / 1e6; else out.stats[key] = v;
+    }
+    return out;
+  }
+  const STATLESS = { hero: 1, gear: 1, pet: 1, tech: 1 };
+
   /* What one screenshot shows, or { kind: null } */
   async function read(img, ocr, ref) {
     if (img.width > img.height) return { kind: null };
     const s = img.width / 920;
     const lines = (await ocr(img, {})).lines.filter(l => l.sure > 35);
     const all = lines.map(l => l.text).join('\n');
+    const rows = (all.match(/(Infantry|Lancer|Marksman)\s+(Attack|Defense|Lethality|Health)/gi) || []).length;
+    const types = new Set((all.match(/(Infantry|Lancer|Marksman)(?=\s+(Attack|Defense|Lethality|Health))/gi) || []).map(t => t.toLowerCase())).size;
+    /* A report has a number on both sides of each label */
+    if (rows >= 3 && lines.filter(l => /^\+\d+\.\d%/.test(l.text) && l.x0 > 560 * s).length >= 3) return readRows(img, lines, ocr, s, true);
+    if (/Overpowered/i.test(all)) return { kind: 'power' };
+    if (/Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
     if (/(Gear|Charm)\s?Stats/i.test(all)) return readGear(img, lines, ocr, s);
     if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/Kills\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
     const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];

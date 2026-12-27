@@ -1,6 +1,6 @@
 # State 2931 SvS Battle Attendance Tracker
 
-Members of State 2931 say when they can fight in the SvS castle battle (12:00 to 17:00 UTC, in half hours), and can add their Chief Profile and troops. Alliance representatives verify the entries, see insights, and copy the rows for the state sheet.
+Members of State 2931 say when they can fight in the SvS castle battle (12:00 to 17:00 UTC, in half hours), and can add their Chief Profile and troops. Alliance representatives verify the entries, see insights, and copy the rows for the state sheet. State planners get a shortlist of rally leads and a board to put leads and joiners in groups by time.
 
 - **The page** is plain HTML, CSS and JavaScript, with no build step. Without a backend it runs as a demo with made-up players.
 - **The data** lives in a private Google Sheet, reached through `backend/Code.gs`. Setup: [docs/SETUP.md](docs/SETUP.md).
@@ -16,6 +16,16 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `config.js` | Address of the backend |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
+
+## How rally leads are compared
+
+The game takes the attacker's bonuses from the chief who calls the rally. So players who offer to lead can add the Stat Bonuses of a rally they called, or their Bonus Overview.
+
+- A battle report comes first, because it shows the final bonuses. The two kinds are on different scales and are never ranked against each other.
+- "Attack side" is the average of Attack and Lethality over the three troop types, "defense side" of Defense and Health. This is our own simple measure, not a formula from the game.
+- The garrison estimate uses Tech Power, because the game doesn't show Battle Tech Power where we looked.
+- 14 joiners per rally and "four joiner skills count" come from player guides (wosunraveled.com, wosformations.com).
+- A person makes every choice.
 
 ## An assumption to know about
 

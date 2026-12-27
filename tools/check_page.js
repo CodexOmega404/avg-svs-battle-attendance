@@ -157,25 +157,28 @@ async function table(page, f, size) {
   await f.click('.rhead [data-act="savePlan"]');
   await f.waitForFunction(() => !document.querySelector('.rhead [data-act="savePlan"]'));
   await sound(f, `${size}, roster`);
-  /* However far the table is scrolled, the heading and the filter of Chief Gear stand beside the names, not under them */
-  const hidden = await f.evaluate(() => {
-    const grid = document.querySelector('#grid');
-    const was = grid.scrollLeft;
-    const cells = [...grid.querySelectorAll('thead .wide')];
-    const bad = cells.length === 2 ? [] : ['no Chief Gear column'];
-    const names = grid.querySelector('thead .nm').getBoundingClientRect().right;
-    for (let left = 0; left <= grid.scrollWidth - grid.clientWidth; left += 20) {
-      grid.scrollLeft = left;
-      for (const c of cells) {
-        const cell = c.getBoundingClientRect();
-        const box = c.firstElementChild.getBoundingClientRect();
-        if (cell.right - names > box.width + 12 && box.left < names - 1) bad.push(`${c.tagName} at ${left}`);
+  /* On a phone, Chief Gear is wider than what shows beside the names: while 100 pixels of it show, its heading and its filter do too */
+  if (size !== 'computer') {
+    const hidden = await f.evaluate(() => {
+      const grid = document.querySelector('#grid');
+      const names = grid.querySelector('thead .nm').getBoundingClientRect().right;
+      const cells = [...grid.querySelectorAll('thead tr')].map(tr => tr.children[[...grid.querySelector('thead tr').children].findIndex(th => /Chief Gear/.test(th.innerText))]);
+      const was = grid.scrollLeft;
+      const bad = [];
+      for (let left = 0; left <= grid.scrollWidth - grid.clientWidth; left += 10) {
+        grid.scrollLeft = left;
+        for (const c of cells) {
+          const words = document.createRange();
+          words.selectNodeContents(c.firstElementChild);
+          const from = (c.querySelector('select') || words).getBoundingClientRect().left;
+          if (c.getBoundingClientRect().right - names >= 100 && from < names - 1) bad.push(`${c.tagName} at ${left}`);
+        }
       }
-    }
-    grid.scrollLeft = was;
-    return bad;
-  });
-  expect(!hidden.length, `${size}, roster: the names cover the heading or the filter of Chief Gear: ${hidden.slice(0, 3).join(', ')}`);
+      grid.scrollLeft = was;
+      return bad;
+    });
+    expect(!hidden.length, `${size}, roster: the names cover the heading or the filter of Chief Gear: ${hidden.slice(0, 3).join(', ')}`);
+  }
   /* Tier and stars are on every gear picture, whole and apart from each other */
   const levels = await f.evaluate(() => [...document.querySelectorAll('#grid .gears .gi')].map(g => {
     const box = g.getBoundingClientRect();

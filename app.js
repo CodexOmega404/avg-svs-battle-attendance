@@ -104,7 +104,8 @@
   const past = iso => {
     const at = new Date(iso);
     const opt = { year: 'numeric', month: 'short', day: 'numeric' };
-    return listed(lines(`<bdi>UTC ${iso.slice(11, 16)}, ${esc(shortDate(iso.slice(0, 10)))}</bdi>`, `<bdi>${esc(at.toLocaleString(locale(), { hour: 'numeric', minute: '2-digit' }))}, ${esc(at.toLocaleDateString(locale(), opt))}</bdi>`));
+    const one = (clock, day) => `<bdi>${esc(clock)}</bdi>, <bdi>${esc(day)}</bdi>`;
+    return listed(lines(one(`UTC ${iso.slice(11, 16)}`, shortDate(iso.slice(0, 10))), one(at.toLocaleString(locale(), { hour: 'numeric', minute: '2-digit' }), at.toLocaleDateString(locale(), opt))));
   };
   const moment = (d, i) => new Date(Date.parse(`${d}T12:00:00Z`) + i * 18e5);
   /* The header's switch: UTC, the game's time, or the visitor's own. What is saved, exported or copied stays in UTC. */
@@ -1439,7 +1440,7 @@
     fixAgain: (v, el) => { S.fix = { id: el.dataset.id, name: member(el.dataset.id).name }; S.msg = null; draw(); const t = document.querySelector('[data-newname]'); t.focus({ preventScroll: true }); show(t); },
     fixOff: () => { S.fix = null; S.msg = null; draw(); },
     shut: () => { S.open = ''; S.act = null; S.msg = null; draw(); },
-    staffAct: (v, el) => { const { id } = el.dataset; if (!v) delete S.notes[id]; S.act = v ? { id, kind: v, ...(v === 'name' ? { name: member(id).name } : {}) } : null; S.msg = null; draw(); const t = document.querySelector('[data-note], #popup [data-newname]'); if (t) { t.focus({ preventScroll: true }); show(t.closest('.f').nextElementSibling); show(t); } },
+    staffAct: (v, el) => { const { id } = el.dataset; if (!v) delete S.notes[id]; S.act = v ? { id, kind: v, ...(v === 'name' ? { name: member(id).name } : {}) } : null; S.msg = null; draw(); const t = document.querySelector('[data-note], #popup [data-newname]'); if (t) { t.focus({ preventScroll: true }); show(t.closest('.f').parentNode.querySelector('.f ~ .row')); show(t); } },
     check: (v, el) => { const m = member(el.dataset.id); const note = v === 'fix' ? (S.act && S.act.note) || '' : ''; if (v === 'fix' && !note.trim()) { const t = document.querySelector('[data-note]'); if (t) t.focus({ preventScroll: true }); return; } work(async () => {
       /* When the player was faster, their new details come with the message that says so */
       try { replace((await ask('verify', { id: m.id, result: v, note, stamp: stamp(m) })).member); } catch (e) { if (e.code === 'changed') await getStaff().catch(() => {}); throw e; }

@@ -554,9 +554,10 @@
       if (!mine.length) return;
       const [best, ...rest] = mine;
       const set = (f, v) => { if (v === null) { S.form.troops[k][f] = ''; S.read.delete(`troops.${k}.${f}`); } else put(`troops.${k}.${f}`, f === 'n' ? C.countText(v) : String(v)); };
+      const known = best.n === null && String(best.t) === S.form.troops[k].t && S.read.has(`troops.${k}.n`); // from the camp
       set('fc', best.fc);
       set('t', best.t);
-      set('n', best.n);
+      if (!known) set('n', best.n);
       S.form.more.push(...rest.filter(v => v.t && v.fc !== null && v.n !== null));
     });
   }
@@ -802,9 +803,11 @@
     if (r.kind === 'camp') {
       const name = T(TROOPS.find(([k]) => k === r.troop)[1]);
       if (r.t && String(r.t) !== S.form.troops[r.troop].t) swapTroop(r.troop, r.t) || (S.form.troops[r.troop].n = '');
+      /* The All tab of Troops Preview counts every troop, so its number stays */
+      if (r.n && !S.seen.some(v => v.k === r.troop && v.t === r.t && v.n !== null)) put(`troops.${r.troop}.n`, C.countText(r.n));
       if (r.fc) put(`troops.${r.troop}.fc`, String(r.fc));
       if (r.t) put(`troops.${r.troop}.t`, String(r.t));
-      const got = [r.fc && `FC${r.fc}`, r.t && tier(r.t)].filter(Boolean).join(' ');
+      const got = [r.fc && `FC${r.fc}`, r.t && tier(r.t)].filter(Boolean).join(' ') + (r.n ? ` · ${C.countText(r.n)}` : '');
       return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, r.t === 10 ? T`If you have already unlocked T11 (Helios), please correct the tier.` : !r.t && T`Please choose the tier yourself.`, S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
     }
     if (r.kind === 'lost') return { html: T`<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.` };

@@ -190,4 +190,11 @@ details summary { cursor: pointer; font-weight: 700; font-size: .86rem; min-heig
 details summary::before { content: '+'; width: 18px; font-weight: 800; }
 details[open] summary::before { content: '–'; }
 .pin { font-size: 1.7rem; font-weight: 800; letter-spacing: .12em; }
+/* Right after a reload, until the Sheet has answered */
+.waking { min-height: 260px; }
+.waking h2 { color: var(--muted); }
+.waking i { height: 44px; border-radius: 10px; background: var(--border); opacity: .55; }
+.waking i:first-of-type { width: 45%; height: 18px; }
+@media (prefers-reduced-motion: no-preference) { .waking i { animation: waking 1.4s ease-in-out infinite alternate; } }
+@keyframes waking { to { opacity: .25; } }
 @media (prefers-reduced-motion: no-preference) { .btn, .slot, .seg button { transition: background .12s, border-color .12s; } }

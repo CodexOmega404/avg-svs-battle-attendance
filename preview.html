@@ -10,5 +10,5 @@ const langs = ['zh','ja','es','pt','tr','id','de','fr','it'];
 const p = new URLSearchParams(location.search).get('set');
 const list = p === 'langs' ? langs.map(l => [390,330,`name=Frostbite&tag=ABC&lang=${l}`]) : p === 'langs2' ? langs.map(l => [820,300,`name=Frostbite&tag=ABC&lang=${l}`]) : sets[p] || sets.phone;
 /* One after the other: they share the kept language */
-(async () => { for (const [w,h,s] of list) { const f = document.createElement('iframe'); f.width = w; f.height = h; f.src = 'index.html?' + s; document.body.append(f); await new Promise(r => { f.onload = r; }); await new Promise(r => setTimeout(r, 700)); } })();
+(async () => { for (const [w,h,s] of list) { const f = document.createElement('iframe'); f.width = w; f.height = h; f.src = 'index.html?' + 'as=' + '900000002&' + s; document.body.append(f); await new Promise(r => { f.onload = r; }); await new Promise(r => setTimeout(r, 700)); } })();
 </script>

@@ -41,7 +41,7 @@ async function open(browser, size, live) {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on('pageerror', e => problems.push(`${size}: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error' && !/fonts\.|ERR_|Estimating resolution|Detected \d+ diacritics/.test(m.text() + m.location().url)) problems.push(`${size}: ${m.text()}`); });
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.|ERR_|Estimating resolution|Detected \d+ diacritics|Clipboard API has been blocked/.test(m.text() + m.location().url)) problems.push(`${size}: ${m.text()}`); });
   page.on('response', r => { if (r.status() >= 400) problems.push(`${size}: ${r.status()} for ${r.url()}`); });
   await page.goto(`http://127.0.0.1:${server.address().port}/${live ? 'site-live' : 'site'}`);
   const f = page.frames()[1];
@@ -134,6 +134,12 @@ async function demo(browser, size) {
 /* Reads the page's own sample pictures. They are small, so a value may stay empty, but it must never be wrong. */
 const only = (got, want, what) => expect(got === '' || got === want, `${what}: read "${got}" instead of "${want}"`);
 const sample = n => path.join(ROOT, 'images', `sample-${n}.webp`);
+const pastePicture = (f, where, file) => f.evaluate(([w, b64]) => {
+  const data = new DataTransfer();
+  if (b64) data.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'image.webp', { type: 'image/webp' }));
+  else data.setData('text/plain', 'only text');
+  document.querySelector(w).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+}, [where, file ? fs.readFileSync(file).toString('base64') : '']);
 async function live(browser, backend) {
   const size = 'phone';
   const { context, page, f } = await open(browser, size, true);
@@ -148,6 +154,21 @@ async function live(browser, backend) {
   only(await value('id'), '123456789', 'sample profile, Account ID');
   only(await value('name'), 'Snowfox', 'sample profile, name');
   only(await value('tag'), 'AAA', 'sample profile, tag');
+  /* The same picture pasted: Ctrl+V first, then through the button, which this frame doesn't let look at the clipboard */
+  await box('name').fill('');
+  await pastePicture(f, '#main .card', sample('profile'));
+  await f.waitForFunction(() => document.querySelector('[data-bind="name"]').value === 'Snowfox');
+  await box('name').fill('');
+  await f.click('[data-act="paste"]');
+  await f.waitForSelector('#pastespot');
+  expect(await f.evaluate(() => document.activeElement.id) === 'pastespot', 'the box to paste into is not ready for Ctrl+V');
+  await sound(f, 'live, the box to paste into');
+  await picture(page, f, 'live-paste');
+  await pastePicture(f, '#pastespot', '');
+  await done('No copied screenshot was found');
+  await pastePicture(f, '#pastespot', sample('profile'));
+  await f.waitForFunction(() => document.querySelector('[data-bind="name"]').value === 'Snowfox');
+  expect(!await f.locator('#pastespot').count(), 'the box to paste into stays open');
   await box('id').fill(' ID: 123456789 ');
   await box('name').fill('Snow <b>fox</b> ❄');
   await box('tag').fill('AAA');

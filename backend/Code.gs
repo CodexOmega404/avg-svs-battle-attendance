@@ -1,0 +1,532 @@
+/**
+ * State 2931 SvS Battle Attendance Tracker: the private side.
+ * Lives inside a Google Sheet (Extensions > Apps Script) and is reached by the public page as a web app.
+ * Setup, step by step: docs/SETUP.md. Checks: node tools/check_backend.js
+ *
+ * Tabs it keeps:
+ *   Members      one row per player, for reading
+ *   Attendance   one row per player and battle, for reading and history
+ *   Log          who verified, sent back, reset or removed what
+ *   _data        hidden, the records the page uses. Please don't edit it by hand.
+ * Changing a cell in Members or Attendance does not change what the page shows.
+ */
+var DAY = 86400000;
+var BATTLE_DAY = Date.UTC(2027, 0, 2); // one SvS battle day; the next ones follow every 28 days
+var BATTLE_END_HOUR = 17; // UTC
+var SLOTS = 10; // half hours from 12:00 to 17:00 UTC
+var MAX_TRIES = 5; // wrong PINs in a row
+var LOCK_MINUTES = 15;
+var MAX_MEMBERS = 3000;
+var SESSION_DAYS = 45;
+var TROOPS = ['inf', 'lan', 'mrk'];
+var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
+var GEAR = /^(uncommon-0-[01]|rare-0-[0-3]|epic-[01]-[0-3]|mythic-[0-2]-[0-3]|legendary-[0-6]-[0-3])$/;
+
+/* ---------- The Sheet's own menu ---------- */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('SvS Tracker')
+    .addItem('1. Set up', 'setUp')
+    .addItem('2. Make someone an admin', 'makeAdmin')
+    .addToUi();
+}
+function setUp() {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('sheet', SpreadsheetApp.getActiveSpreadsheet().getId());
+  if (!props.getProperty('secret')) props.setProperty('secret', randomText_() + randomText_());
+  book_();
+  SpreadsheetApp.getUi().alert('Ready. Next: Deploy > New deployment > Web app, as docs/SETUP.md shows.');
+}
+function makeAdmin() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.prompt('Make someone an admin', 'Their Account ID. They have to be registered in the tracker first.', ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  var id = answer.getResponseText().replace(/\D/g, '');
+  var rec = find_(id);
+  if (!rec) { ui.alert('No member with Account ID ' + id + ' yet. Register on the page first.'); return; }
+  var sure = ui.alert('Make ' + rec.m.name + ' [' + rec.m.tag + '] an admin?', 'An admin sees every alliance and chooses the representatives.', ui.ButtonSet.YES_NO);
+  if (sure !== ui.Button.YES) return;
+  rec.m.role = 'admin';
+  rec.m.roleTag = '';
+  store_(rec);
+  log_('Sheet owner', 'made admin', rec.m);
+  ui.alert('Done. They see the admin pages the next time they open the tracker.');
+}
+
+/* ---------- Web app ---------- */
+function doGet() {
+  return reply_({ ok: true, service: 'svs-tracker' });
+}
+function doPost(e) {
+  var out;
+  try {
+    var text = e && e.postData ? e.postData.contents : '';
+    if (!text || text.length > 20000) throw problem_('bad', 'The request could not be read.');
+    var q = JSON.parse(text);
+    var action = Object.prototype.hasOwnProperty.call(ACTIONS, q.action) ? ACTIONS[q.action] : null;
+    if (!action) throw problem_('bad', 'Unknown request.');
+    if (action.write) {
+      var lock = LockService.getScriptLock();
+      if (!lock.tryLock(20000)) throw problem_('busy', 'Many people are saving right now. Please try again in a moment.');
+      try { out = action.run(q); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+    } else out = action.run(q);
+    out.ok = true;
+  } catch (err) {
+    if (err && err.code) out = { ok: false, code: err.code, error: err.message };
+    else {
+      console.error(err && err.stack ? err.stack : err);
+      out = { ok: false, code: 'error', error: 'Something went wrong on the server. Nothing was saved.' };
+    }
+  }
+  return reply_(out);
+}
+function reply_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+function problem_(code, message) {
+  var e = new Error(message);
+  e.code = code;
+  return e;
+}
+
+var ACTIONS = {
+  register: { write: true, run: register_ },
+  login: { write: true, run: login_ },
+  me: { run: function (q) { return mine_(session_(q)); } },
+  saveAccount: { write: true, run: saveAccount_ },
+  saveChief: { write: true, run: saveChief_ },
+  saveTroops: { write: true, run: saveTroops_ },
+  saveBattle: { write: true, run: saveBattle_ },
+  changePin: { write: true, run: changePin_ },
+  deleteMe: { write: true, run: deleteMe_ },
+  list: { run: list_ },
+  verify: { write: true, run: verify_ },
+  resetPin: { write: true, run: resetPin_ },
+  remove: { write: true, run: remove_ },
+  setRole: { write: true, run: setRole_ },
+  setSettings: { write: true, run: setSettings_ }
+};
+
+/* ---------- Members ---------- */
+function register_(q) {
+  if (settings_().closed) throw problem_('closed', 'Registration is closed right now. Please ask your alliance representative.');
+  var who = account_(q);
+  var id = accountId_(q.id);
+  var pin = pin_(q.pin);
+  if (find_(id)) throw problem_('taken', 'This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.');
+  if (sheet_('_data').getLastRow() > MAX_MEMBERS) throw problem_('full', 'The tracker is full. Please tell an admin.');
+  var now = new Date().toISOString();
+  var m = { id: id, tag: who.tag, rank: who.rank, name: who.name, role: '', roleTag: '', at: now, seen: {}, chief: null, troops: null, check: null };
+  var rec = { row: 0, m: m, s: { v: 1, fails: 0, until: 0 } };
+  setPin_(rec, pin);
+  store_(rec);
+  return entered_(rec);
+}
+function login_(q) {
+  var id = accountId_(q.id);
+  var rec = find_(id);
+  var wrong = 'The Account ID or the PIN is wrong.';
+  if (!rec) throw problem_('wrong', wrong);
+  var now = Date.now();
+  if (rec.s.until > now) throw problem_('locked', 'Too many wrong PINs. Try again in ' + Math.ceil((rec.s.until - now) / 60000) + ' minutes, or ask your alliance representative to reset your PIN.');
+  if (!same_(hash_(String(q.pin || ''), rec.s.salt), rec.s.hash)) {
+    rec.s.fails += 1;
+    if (rec.s.fails >= MAX_TRIES) { rec.s.fails = 0; rec.s.until = now + LOCK_MINUTES * 60000; }
+    storeData_(rec);
+    throw problem_('wrong', wrong);
+  }
+  if (rec.s.fails || rec.s.until) { rec.s.fails = 0; rec.s.until = 0; storeData_(rec); }
+  return entered_(rec);
+}
+function entered_(rec) {
+  var out = mine_(rec);
+  out.token = token_(rec);
+  return out;
+}
+function mine_(rec) {
+  var id = rec.m.id;
+  var battles = attendance_().filter(function (a) { return a.id === id; });
+  return { me: open_(rec), battle: battleDate_(), battles: battles, settings: publicSettings_() };
+}
+/* What may leave the server: never the PIN's hash */
+function open_(rec) {
+  var m = JSON.parse(JSON.stringify(rec.m));
+  m.mustChange = !!rec.s.temp;
+  return m;
+}
+function saveAccount_(q) {
+  var rec = session_(q);
+  var who = account_(q);
+  if (who.tag !== rec.m.tag || who.rank !== rec.m.rank || who.name !== rec.m.name) rec.m.check = null;
+  rec.m.tag = who.tag;
+  rec.m.rank = who.rank;
+  rec.m.name = who.name;
+  store_(rec);
+  return mine_(rec);
+}
+function saveChief_(q) {
+  var rec = session_(q);
+  var c = q.chief || {};
+  var out = { power: null, fc: null, level: null, gear: {}, charms: {}, from: source_(c.from), at: new Date().toISOString() };
+  if (filled_(c.power)) out.power = number_(c.power, 0.001, 20000, 'City power');
+  if (filled_(c.fc)) out.fc = whole_(c.fc, 1, 10, 'Furnace level');
+  else if (filled_(c.level)) out.level = whole_(c.level, 1, 30, 'Furnace level');
+  PIECES.forEach(function (p) {
+    var g = c.gear && c.gear[p];
+    if (g) { if (!GEAR.test(g)) throw problem_('bad', 'A gear level is not valid.'); out.gear[p] = g; }
+    var list = (c.charms && c.charms[p]) || [];
+    out.charms[p] = [0, 1, 2].map(function (i) { return filled_(list[i]) ? whole_(list[i], 0, 18, 'Charm level') : null; });
+  });
+  rec.m.chief = out;
+  rec.m.check = null;
+  store_(rec);
+  return mine_(rec);
+}
+function saveTroops_(q) {
+  var rec = session_(q);
+  var t = q.troops || {};
+  var out = { from: source_(t.from), at: new Date().toISOString() };
+  TROOPS.forEach(function (k) {
+    var v = t[k];
+    out[k] = v ? { fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier') } : null;
+  });
+  rec.m.troops = out;
+  rec.m.check = null;
+  store_(rec);
+  return mine_(rec);
+}
+function saveBattle_(q) {
+  var rec = session_(q);
+  var date = battleDate_();
+  if (q.date !== date) throw problem_('date', 'The battle date has changed to ' + date + '. Please reload the page and choose again.');
+  var answer = ['yes', 'no', 'unsure'].indexOf(q.answer) < 0 ? '' : q.answer;
+  var slots = String(q.slots || '');
+  if (!answer || !/^[01]{10}$/.test(slots)) throw problem_('bad', 'Please choose your times again.');
+  if (answer === 'yes' && slots.indexOf('1') < 0) throw problem_('bad', 'Choose at least one time.');
+  if (answer !== 'yes') slots = '0000000000';
+  var row = [date + '|' + rec.m.id, date, rec.m.id, cell_(rec.m.tag), cell_(rec.m.name), answer];
+  for (var i = 0; i < SLOTS; i += 1) row.push(slots.charAt(i) === '1');
+  row.push(new Date().toISOString());
+  put_(sheet_('Attendance'), row);
+  return mine_(rec);
+}
+function changePin_(q) {
+  var rec = session_(q);
+  if (!same_(hash_(String(q.old || ''), rec.s.salt), rec.s.hash)) {
+    rec.s.fails += 1;
+    if (rec.s.fails >= MAX_TRIES) { rec.s.fails = 0; rec.s.until = Date.now() + LOCK_MINUTES * 60000; rec.s.v += 1; }
+    storeData_(rec);
+    throw problem_('wrong', 'Your current PIN is wrong.');
+  }
+  setPin_(rec, pin_(q.pin));
+  rec.s.v += 1; // signs out every other device
+  storeData_(rec);
+  return entered_(rec);
+}
+function deleteMe_(q) {
+  var rec = session_(q);
+  erase_(rec);
+  log_('The member', 'deleted their record', { id: rec.m.id, tag: rec.m.tag, name: '' });
+  return {};
+}
+
+/* ---------- Representatives and admins ---------- */
+function staff_(q) {
+  var rec = session_(q);
+  if (rec.m.role !== 'admin' && rec.m.role !== 'rep') throw problem_('denied', 'Only alliance representatives and admins can do this.');
+  return rec;
+}
+function admin_(q) {
+  var rec = session_(q);
+  if (rec.m.role !== 'admin') throw problem_('denied', 'Only an admin can do this.');
+  return rec;
+}
+/* A representative reaches their own alliance only. The alliance is the one an admin gave them, not the tag they typed. */
+function reaches_(staff, m) {
+  return staff.m.role === 'admin' || (staff.m.role === 'rep' && staff.m.roleTag && String(m.tag).toUpperCase() === staff.m.roleTag.toUpperCase());
+}
+function target_(staff, id) {
+  var rec = find_(accountId_(id));
+  if (!rec || !reaches_(staff, rec.m)) throw problem_('denied', 'This member is not in your alliance.');
+  return rec;
+}
+function list_(q) {
+  var staff = staff_(q);
+  var everyone = settings_().seeAll;
+  var members = all_().filter(function (r) { return everyone || reaches_(staff, r.m); }).map(function (r) {
+    var m = open_(r);
+    m.mine = !!reaches_(staff, r.m);
+    return m;
+  });
+  var ids = {};
+  members.forEach(function (m) { ids[m.id] = true; });
+  var rows = attendance_().filter(function (a) { return ids[a.id]; });
+  return { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
+}
+function verify_(q) {
+  var staff = staff_(q);
+  var rec = target_(staff, q.id);
+  if (rec.m.id === staff.m.id && staff.m.role !== 'admin') throw problem_('denied', 'Ask an admin to verify your own record.');
+  /* Someone may have changed the record after the representative opened it */
+  if (q.stamp !== stamp_(rec.m)) throw problem_('changed', 'This member has just changed their details. Look again before you verify them.');
+  var note = String(q.note || '').trim().slice(0, 200);
+  if (q.result !== 'ok' && q.result !== 'fix' && q.result !== 'clear') throw problem_('bad', 'Unknown result.');
+  if (q.result === 'fix' && !note) throw problem_('bad', 'Write what the member should fix.');
+  rec.m.check = q.result === 'clear' ? null : { result: q.result, note: q.result === 'fix' ? note : '', by: staff.m.name, at: new Date().toISOString() };
+  store_(rec);
+  log_(staff.m.name, { ok: 'verified', fix: 'asked to fix: ' + note, clear: 'took back the check of' }[q.result], rec.m);
+  return { member: open_(rec) };
+}
+function stamp_(m) {
+  return [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : ''].join('|');
+}
+function resetPin_(q) {
+  var staff = staff_(q);
+  var rec = target_(staff, q.id);
+  /* Otherwise a representative could take over an admin who carries their tag */
+  if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can reset the PIN of a representative or an admin.');
+  var pin = '';
+  while (!pin || weak_(pin)) pin = digits_(6);
+  setPin_(rec, pin);
+  rec.s.temp = true;
+  rec.s.v += 1;
+  storeData_(rec);
+  log_(staff.m.name, 'reset the PIN of', rec.m);
+  return { pin: pin };
+}
+function remove_(q) {
+  var staff = staff_(q);
+  var rec = target_(staff, q.id);
+  if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot remove yourself here.');
+  if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can remove a representative or an admin.');
+  erase_(rec);
+  log_(staff.m.name, 'removed', rec.m);
+  return {};
+}
+function setRole_(q) {
+  var staff = admin_(q);
+  var rec = target_(staff, q.id);
+  if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot change your own role.');
+  if (['', 'rep', 'admin'].indexOf(q.role) < 0) throw problem_('bad', 'Unknown role.');
+  rec.m.role = q.role;
+  rec.m.roleTag = q.role === 'rep' ? tag_(q.roleTag || rec.m.tag) : '';
+  store_(rec);
+  log_(staff.m.name, q.role ? 'made ' + (q.role === 'rep' ? 'representative of ' + rec.m.roleTag : 'admin') : 'took the role from', rec.m);
+  return { member: open_(rec) };
+}
+function setSettings_(q) {
+  var staff = admin_(q);
+  var s = settings_();
+  if (q.closed !== undefined) s.closed = !!q.closed;
+  if (q.seeAll !== undefined) s.seeAll = !!q.seeAll; // representatives may look at every alliance, but still act only in their own
+  if (q.date !== undefined) {
+    if (q.date && (!/^20\d\d-\d\d-\d\d$/.test(q.date) || isNaN(Date.parse(q.date + 'T00:00:00Z')))) throw problem_('bad', 'The date is not valid.');
+    s.date = q.date || '';
+  }
+  PropertiesService.getScriptProperties().setProperty('settings', JSON.stringify(s));
+  log_(staff.m.name, 'changed the settings: ' + JSON.stringify(s), { id: '', tag: '', name: '' });
+  return { battle: battleDate_(), settings: publicSettings_() };
+}
+
+/* ---------- Settings and dates ---------- */
+function settings_() {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty('settings') || '{}');
+}
+function publicSettings_() {
+  var s = settings_();
+  return { closed: !!s.closed, seeAll: !!s.seeAll, date: s.date || '' };
+}
+function iso_(ms) { return new Date(ms).toISOString().slice(0, 10); }
+/* The battle people register for: the admin's date until that battle is over, otherwise the next one in the 28-day rhythm */
+function battleDate_() {
+  var now = Date.now();
+  var over = function (day) { return now >= day + BATTLE_END_HOUR * 3600000; };
+  var own = settings_().date;
+  if (own && !over(Date.parse(own + 'T00:00:00Z'))) return own;
+  var d = BATTLE_DAY;
+  while (over(d)) d += 28 * DAY;
+  /* Right after a moved battle, the rhythm may still point at the same week */
+  if (own && d - Date.parse(own + 'T00:00:00Z') < 14 * DAY) d += 28 * DAY;
+  return iso_(d);
+}
+
+/* ---------- What people type ---------- */
+function filled_(v) { return v !== null && v !== undefined && v !== ''; }
+function whole_(v, min, max, what) {
+  var n = Number(v);
+  if (!filled_(v) || Math.floor(n) !== n || n < min || n > max) throw problem_('bad', what + ' has to be from ' + min + ' to ' + max + '.');
+  return n;
+}
+function number_(v, min, max, what) {
+  var n = Number(v);
+  if (!(n >= min && n <= max)) throw problem_('bad', what + ' is not valid.');
+  return Math.round(n * 10000) / 10000;
+}
+function source_(v) { return v === 'auto' || v === 'mixed' ? v : 'manual'; }
+function tag_(v) {
+  var t = String(v || '').trim();
+  if (!/^[A-Za-z0-9]{3}$/.test(t)) throw problem_('bad', 'The alliance tag has 3 letters or numbers, such as AVG.');
+  return t;
+}
+function account_(q) {
+  var name = String(q.name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!name || name.length > 60) throw problem_('bad', 'Please enter your in-game chief name.');
+  if (!/^R[1-5]$/.test(q.rank)) throw problem_('bad', 'Please choose your alliance rank, R1 to R5.');
+  return { tag: tag_(q.tag), rank: q.rank, name: name };
+}
+function accountId_(v) {
+  var id = String(v || '').trim();
+  if (!/^[1-9]\d{5,11}$/.test(id)) throw problem_('bad', 'The Account ID is the number after "ID:" on your Chief Profile.');
+  return id;
+}
+function weak_(p) {
+  return /^(\d)\1+$/.test(p) || '01234567890123456789'.indexOf(p) >= 0 || '98765432109876543210'.indexOf(p) >= 0;
+}
+function pin_(v) {
+  var p = String(v || '');
+  if (!/^\d{6}$/.test(p)) throw problem_('bad', 'The PIN has 6 digits.');
+  if (weak_(p)) throw problem_('bad', 'This PIN is too easy to guess. Please choose another one.');
+  return p;
+}
+
+/* ---------- PINs and sign-in ---------- */
+function randomText_() { return Utilities.getUuid().replace(/-/g, ''); }
+function digits_(n) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, randomText_() + randomText_());
+  var out = '';
+  for (var i = 0; out.length < n && i < bytes.length; i += 1) { var b = bytes[i] & 255; if (b < 250) out += b % 10; }
+  return out;
+}
+function secret_() {
+  var s = PropertiesService.getScriptProperties().getProperty('secret');
+  if (!s) throw problem_('setup', 'The tracker is not set up yet.');
+  return s;
+}
+/* Slow on purpose, and useless without the script's secret, so a leaked Sheet doesn't give PINs away */
+function hash_(pin, salt) {
+  var h = Utilities.base64Encode(Utilities.computeHmacSha256Signature(pin + '|' + salt, secret_()));
+  for (var i = 0; i < 100; i += 1) h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + salt));
+  return h;
+}
+function same_(a, b) {
+  a = String(a); b = String(b);
+  var off = a.length ^ b.length;
+  for (var i = 0; i < a.length; i += 1) off |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+  return off === 0;
+}
+function setPin_(rec, pin) {
+  rec.s.salt = randomText_();
+  rec.s.hash = hash_(pin, rec.s.salt);
+  rec.s.fails = 0;
+  rec.s.until = 0;
+  rec.s.temp = false;
+}
+function sign_(text) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text, secret_())).replace(/=+$/, ''); }
+function token_(rec) {
+  var body = [rec.m.id, rec.s.v, rec.s.salt.slice(0, 8), Date.now() + SESSION_DAYS * DAY].join('.');
+  return body + '.' + sign_(body);
+}
+function session_(q) {
+  var out = problem_('signin', 'Please sign in again.');
+  var parts = String(q.token || '').split('.');
+  if (parts.length !== 5 || !same_(sign_(parts.slice(0, 4).join('.')), parts[4]) || Number(parts[3]) < Date.now()) throw out;
+  var rec = find_(parts[0]);
+  if (!rec || String(rec.s.v) !== parts[1] || rec.s.salt.slice(0, 8) !== parts[2]) throw out;
+  if (rec.s.temp && ['me', 'changePin'].indexOf(q.action) < 0) throw problem_('newpin', 'Please choose your own PIN first.');
+  return rec;
+}
+
+/* ---------- The Sheet ---------- */
+var HEADS = {
+  _data: ['Account ID', 'Member', 'Sign-in'],
+  Members: ['Account ID', 'Alliance', 'Rank', 'Chief name', 'City power (M)', 'Furnace', 'Infantry', 'Lancer', 'Marksman', 'Coat', 'Pants', 'Helm', 'Watch', 'Ring', 'Cane', 'Coat charms', 'Pants charms', 'Helm charms', 'Watch charms', 'Ring charms', 'Cane charms', 'Check', 'Checked by', 'Role', 'Registered'],
+  Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
+  Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
+};
+var book = null;
+function book_() {
+  if (!book) {
+    var id = PropertiesService.getScriptProperties().getProperty('sheet');
+    if (!id) throw problem_('setup', 'The tracker is not set up yet.');
+    book = SpreadsheetApp.openById(id);
+    Object.keys(HEADS).forEach(function (name) {
+      if (book.getSheetByName(name)) return;
+      var s = book.insertSheet(name);
+      /* Plain text keeps IDs, dates and names such as 1-2 the way they were typed */
+      s.getRange(1, 1, s.getMaxRows(), HEADS[name].length).setNumberFormat('@');
+      s.getRange(1, 1, 1, HEADS[name].length).setValues([HEADS[name]]).setFontWeight('bold');
+      s.setFrozenRows(1);
+      if (name === '_data') s.hideSheet();
+    });
+  }
+  return book;
+}
+function sheet_(name) { return book_().getSheetByName(name); }
+/* A name that starts like a formula stays text */
+function cell_(v) { return typeof v === 'string' && /^[=+\-@']/.test(v) ? "'" + v : v; }
+function rows_(sheet) {
+  var n = sheet.getLastRow() - 1;
+  return n > 0 ? sheet.getRange(2, 1, n, sheet.getLastColumn()).getValues() : [];
+}
+/* Row number of a key in column A, 0 when it isn't there */
+function rowOf_(sheet, key) {
+  var n = sheet.getLastRow() - 1;
+  if (n < 1) return 0;
+  var list = sheet.getRange(2, 1, n, 1).getValues();
+  for (var i = 0; i < n; i += 1) if (String(list[i][0]) === key) return i + 2;
+  return 0;
+}
+/* Writes a row over the one with the same key, or adds it */
+function put_(sheet, row) {
+  var at = rowOf_(sheet, String(row[0])) || sheet.getLastRow() + 1;
+  if (at > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 200);
+  var range = sheet.getRange(at, 1, 1, row.length);
+  range.setNumberFormat('@');
+  range.setValues([row]);
+}
+function record_(r) { return { m: JSON.parse(r[1]), s: JSON.parse(r[2]) }; }
+function find_(id) {
+  if (!/^\d+$/.test(String(id))) return null;
+  var sheet = sheet_('_data');
+  var at = rowOf_(sheet, String(id));
+  return at ? record_(sheet.getRange(at, 1, 1, 3).getValues()[0]) : null;
+}
+function all_() { return rows_(sheet_('_data')).filter(function (r) { return r[1]; }).map(record_); }
+function storeData_(rec) { put_(sheet_('_data'), [rec.m.id, JSON.stringify(rec.m), JSON.stringify(rec.s)]); }
+function store_(rec) {
+  storeData_(rec);
+  var m = rec.m;
+  var c = m.chief || { gear: {}, charms: {} };
+  var t = m.troops || {};
+  var row = [m.id, m.tag, m.rank, cell_(m.name), c.power || '', c.fc ? 'FC' + c.fc : c.level ? 'Lv. ' + c.level : ''];
+  TROOPS.forEach(function (k) { row.push(t[k] ? (t[k].fc ? 'FC' + t[k].fc + ' ' : '') + 'T' + t[k].t : ''); });
+  PIECES.forEach(function (p) { row.push(gearText_(c.gear[p])); });
+  PIECES.forEach(function (p) { row.push((c.charms[p] || []).map(function (n) { return n === null ? '?' : n; }).join(' / ')); });
+  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : '', m.at);
+  put_(sheet_('Members'), row);
+}
+function gearText_(g) {
+  if (!g) return '';
+  var p = g.split('-');
+  return p[0].charAt(0).toUpperCase() + p[0].slice(1) + (p[1] !== '0' ? ' T' + p[1] : '') + ', ' + p[2] + (p[2] === '1' ? ' star' : ' stars');
+}
+function erase_(rec) {
+  ['_data', 'Members'].forEach(function (name) {
+    var at = rowOf_(sheet_(name), rec.m.id);
+    if (at) sheet_(name).deleteRow(at);
+  });
+  var sheet = sheet_('Attendance');
+  var rows = rows_(sheet);
+  for (var i = rows.length - 1; i >= 0; i -= 1) if (String(rows[i][2]) === rec.m.id) sheet.deleteRow(i + 2);
+}
+function attendance_() {
+  return rows_(sheet_('Attendance')).filter(function (r) { return r[0]; }).map(function (r) {
+    var slots = '';
+    /* A text cell gives TRUE back as text */
+    for (var i = 0; i < SLOTS; i += 1) slots += String(r[6 + i]).toUpperCase() === 'TRUE' ? '1' : '0';
+    var key = String(r[0]).split('|');
+    return { date: key[0], id: key[1], answer: String(r[5]), slots: slots, at: String(r[16]) };
+  });
+}
+function log_(who, did, m) {
+  sheet_('Log').appendRow([new Date().toISOString(), cell_(String(who)), cell_(String(did)), m.id, cell_(m.tag), cell_(m.name)]);
+}

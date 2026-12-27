@@ -1,0 +1,60 @@
+# Setting up the tracker
+
+Needed once, by the owner of the private Google Sheet. Best done on a computer. It takes about 10 minutes.
+
+Until step 5 is done, the page is a demo with made-up players.
+
+## 1. Make the Sheet
+
+Open [sheets.new](https://sheets.new) in the Google account that should own the data. Name it, for example, "SvS Tracker (private)". Don't share it by link.
+
+## 2. Add the code
+
+1. In the Sheet: **Extensions > Apps Script**.
+2. Delete what is in `Code.gs`, and paste everything from [backend/Code.gs](../backend/Code.gs).
+3. Save, then close the Apps Script tab and reload the Sheet. A menu **SvS Tracker** appears after a few seconds.
+
+## 3. Set up
+
+1. **SvS Tracker > 1. Set up**.
+2. Google asks for permission, because this code will write to your Sheet. It also warns that the app isn't verified. That is normal for a script you added yourself: **Advanced > Go to … (unsafe) > Allow**.
+3. If nothing happens after that, choose **1. Set up** again. "Ready" means it worked.
+
+The tabs `Members`, `Attendance` and `Log` are for reading. The page keeps its own records in the hidden tab `_data`, so changing a cell by hand changes nothing on the page.
+
+## 4. Put it online
+
+1. **Extensions > Apps Script**, then **Deploy > New deployment**.
+2. Beside "Select type", choose **Web app**.
+3. Execute as: **Me**. Who has access: **Anyone**.
+4. **Deploy**, and copy the **Web app URL**. It ends in `/exec`.
+
+"Anyone" means anyone may ask the script. The script then checks the Account ID, PIN and role itself. Nobody can open the Sheet with this address.
+
+## 5. Connect the page
+
+Put the address in `config.js`:
+
+```js
+window.SVS_BACKEND = 'https://script.google.com/macros/s/…/exec';
+```
+
+This file is public, and so is the address. The Sheet's own link must never go in here.
+
+## 6. Become the admin
+
+1. Register on the page like every member, with your own PIN.
+2. In the Sheet: **SvS Tracker > 2. Make someone an admin**, and enter your Account ID.
+3. Reload the page. Roster, Insights, History, State Sheet and Settings appear.
+
+## 7. Choose the alliance representatives
+
+They register first. Then open them in the **Roster**, tap **Change role**, and ask them in the game whether they really registered. The tracker can't prove who typed an Account ID.
+
+A representative sees and verifies only the alliance you give them. In **Settings** you can let all representatives look at every alliance.
+
+## Later
+
+- **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address.
+- **Someone forgot their PIN:** Roster, open the player, **Reset PIN**. If you forgot your own, another admin can do it.
+- **The battle moves:** Settings, **Next battle**.

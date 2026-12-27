@@ -1,0 +1,225 @@
+/* Reads the member's own game screens in their browser: Chief Profile, a piece of Chief Gear with its charms, and a troop camp.
+   The words and where they stand come from the text reader (`ocr`); numbers get a clean, enlarged picture of their own.
+   Whatever isn't clear comes back as null, for the member to fill in. How it works and its limits: docs/READER.md.
+   A picture is { data, width, height } with four bytes a pixel. Sizes below are for a screen 920 wide. */
+(function (root) {
+  'use strict';
+  const R = root.PollReader || require('./poll-reader.js');
+  const Core = root.Core || require('./core.js');
+  const { inkMap, letters, clamp } = R.build;
+
+  /* Part of the picture as black text on white. `ink` says how much a point belongs to the text. */
+  function clean(img, box, scale, ink) {
+    const b = { x: Math.max(0, Math.round(box.x)), y: Math.max(0, Math.round(box.y)), w: Math.round(box.w), h: Math.round(box.h) };
+    const m = inkMap(img, b, scale, ink);
+    return page(m);
+  }
+  function page(m) {
+    const pad = 20;
+    const w = m.w + 2 * pad;
+    const h = m.h + 2 * pad;
+    const data = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let y = 0; y < m.h; y += 1) for (let x = 0; x < m.w; x += 1) {
+      const i = ((y + pad) * w + x + pad) * 4;
+      data[i] = data[i + 1] = data[i + 2] = Math.round(255 * (1 - clamp(m.map[y * m.w + x])));
+    }
+    return { data, width: w, height: h };
+  }
+  const low = (d, i) => Math.min(d[i], d[i + 1], d[i + 2]);
+  const white = d => i => clamp((low(d, i) - 170) / 70);
+  const lilac = d => i => clamp((d[i] - 100) / 90);
+  const yellow = d => i => (d[i + 1] > 190 ? clamp((Math.min(d[i], d[i + 1]) - d[i + 2] - 120) / 70) : 0);
+
+  /* The number on a Fire Crystal badge, 1 to 10. The digit shapes and the text reader must not contradict each other. */
+  async function badge(img, box, ocr, s, ref) {
+    const m = inkMap(img, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, 5 / s, white(img.data));
+    const marks = letters(m, 60, 0.5).filter(g => g.y1 - g.y0 > 0.4 * m.h && g.x0 > 1 && g.x1 < m.w - 2);
+    if (!marks.length || marks.length > 2) return null;
+    /* Only the digits, without bright bits of the badge */
+    const keep = new Set(marks.flatMap(g => [...g.ids]));
+    const only = { ...m, map: m.map.map((v, i) => (keep.has(m.label[i]) || !m.label[i] ? v : 0)) };
+    const ok = t => /^([1-9]|10)$/.test(t || '');
+    const shape = R.build.number(m, marks, ref.level);
+    const text = (await ocr(page(only), { mode: marks.length === 1 ? 'char' : 'line', chars: '0123456789' })).text.replace(/\s/g, '');
+    if (ok(shape)) return ok(text) && text !== shape && text.length === shape.length ? null : +shape;
+    return null;
+  }
+  const around = (x, y, w, h, s) => ({ x: x - w * s / 2, y: y - h * s / 2, w: w * s, h: h * s });
+
+  /* ---- Chief Profile ---- */
+  async function readProfile(img, lines, ocr, s, ref) {
+    const d = img.data;
+    const id = lines.find(l => /\bID\s?[:;.]?\s?\d{5}/.test(l.text)) || null;
+    const kills = lines.find(l => /^\W*Kills/i.test(l.text));
+    /* Both lines stand at fixed distances, so either one gives the place of all others */
+    const y = id ? (id.y0 + id.y1) / 2 : kills ? (kills.y0 + kills.y1) / 2 - 102 * s : 0;
+    if (!y) return null;
+    const out = { kind: 'profile', id: null, name: '', tag: '', power: null, fc: null, level: null, gear: {} };
+    const read = (box, ink, chars) => ocr(clean(img, { x: box[0] * s, y: y + box[1] * s, w: box[2] * s, h: box[3] * s }, 3 / s, ink), { mode: 'line', chars });
+    const idText = (await read([357, -22, 260, 44], lilac(d))).text;
+    const found = idText.match(/(\d{6,12})/);
+    const other = id && id.text.match(/(\d{6,12})/);
+    if (found && (!other || other[1] === found[1])) out.id = found[1];
+    const who = Core.splitName((await read([362, -108, 410, 70], white(d))).text, []);
+    out.tag = who.tag;
+    out.name = who.name;
+    const power = (await read([400, 32, 126, 44], white(d))).text.match(/\d{1,3}\.\d\s?[KMB]/);
+    if (power) out.power = Core.powerFrom(power[0]);
+    /* Furnace: the orange badge shows a Fire Crystal level, before that the game writes "Lv. 27" */
+    let orange = 0;
+    const bx = around(749 * s, y + 55 * s, 40, 40, s);
+    for (let yy = Math.floor(bx.y); yy < bx.y + bx.h; yy += 1) for (let xx = Math.floor(bx.x); xx < bx.x + bx.w; xx += 1) { const i = (yy * img.width + xx) * 4; if (d[i] > 120 && d[i] - d[i + 2] > 60) orange += 1; }
+    if (orange > 0.25 * bx.w * bx.h) out.fc = await badge(img, around(749 * s, y + 54 * s, 36, 34, s), ocr, s, ref);
+    else {
+      const lv = (await read([718, 32, 110, 44], white(d))).text.match(/(\d{1,2})\s*$/);
+      if (lv && +lv[1] >= 1 && +lv[1] <= 30) out.level = +lv[1];
+    }
+    out.gear = await readGearRow(img, ocr, s);
+    return out;
+  }
+
+  function yellowShare(img, cx, cy, r) {
+    const d = img.data;
+    let n = 0;
+    let all = 0;
+    for (let y = Math.ceil(cy - r); y <= cy + r; y += 1) for (let x = Math.ceil(cx - r); x <= cx + r; x += 1) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+      const i = (y * img.width + x) * 4;
+      all += 1;
+      if (d[i] > 200 && d[i + 1] > 140 && d[i] - d[i + 2] > 75 && d[i + 1] - d[i + 2] > 50) n += 1;
+    }
+    return n / all;
+  }
+
+  /* The six gear pictures around the chief. Only Mythic, with its orange frame, is known from real screens. */
+  const PLACES = { helm: [152, 0], watch: [767, 0], coat: [92, 1], pants: [828, 1], ring: [152, 2], cane: [767, 2] };
+  async function readGearRow(img, ocr, s) {
+    const d = img.data;
+    const frames = R.build.frames(img, [245, 156, 96], 34)
+      /* The red dot and the T cut the frame's upper edge, so the lower edge gives the place */
+      .filter(c => Math.abs(c.w / (132 * s) - 1) < 0.1 && c.h > 0.8 * c.w && c.h < 1.1 * c.w).map(c => ({ x: c.x, w: c.w, y: c.y + c.h - 131 * s }));
+    const out = {};
+    for (const [piece, [x]] of Object.entries(PLACES)) {
+      const mine = frames.filter(c => Math.abs(c.x + c.w / 2 - x * s) < 12 * s).sort((a, b) => a.y - b.y);
+      const twins = Object.values(PLACES).filter(p => p[0] === x).length;
+      if (mine.length !== twins) continue; // one is hidden, so it isn't certain which one this is
+      const c = mine[PLACES[piece][1] === 2 ? 1 : 0];
+      const corner = { x: c.x + 5 * s, y: c.y + 9 * s, w: 40 * s, h: 29 * s };
+      const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, 5 / s, yellow(d));
+      const marks = letters(m, 120, 0.5);
+      let tier = 0;
+      if (marks.length) {
+        const text = (await ocr(page(m), { mode: 'line', chars: 'T123456' })).text.replace(/\s/g, '');
+        const wide = marks[marks.length - 1];
+        const slim = (wide.x1 - wide.x0) / (wide.y1 - wide.y0) < 0.55;
+        /* A slim 1 is easily read as a second T */
+        tier = marks.length !== 2 ? null : text === 'T2' && !slim ? 2 : (text === 'T1' || text === 'TT') && slim ? 1 : null;
+      }
+      /* Up to three stars stand on fixed places at the lower left, the first one lowest */
+      const lit = [110, 82, 54].map(off => yellowShare(img, c.x + 20 * s, c.y + off * s, 9 * s));
+      const star = lit.findIndex(v => v < 0.25);
+      const stars = star < 0 ? 3 : star;
+      if (tier === null || lit.some((v, k) => (k < stars ? v < 0.5 : v > 0.25))) continue;
+      out[piece] = `mythic-${tier}-${stars}`;
+    }
+    return out;
+  }
+
+  /* ---- One piece of gear with its charms ---- */
+  async function readGear(img, lines, ocr, s) {
+    const d = img.data;
+    const all = lines.map(l => l.text).join('\n');
+    const out = { kind: 'gear', piece: null, choices: Core.PIECES.slice(), gear: null, charms: [null, null, null] };
+    const type = (all.match(/\b(Infantry|Lancer|Marksman)\s+(?:Attack|Defense|Lethality|Health)/i) || [])[1];
+    if (type) out.choices = Core.PIECES.filter(p => Core.PIECE[p].troop === type.toLowerCase());
+    const named = Core.pieceByName(lines.map(l => l.text));
+    if (named && out.choices.includes(named)) out.piece = named;
+    /* Attack and Defense show the same percentage, and every level has its own */
+    const pct = lines.filter(l => /^\W*\+?\d{1,3}\.\d\d\s?%/.test(l.text)).sort((a, b) => a.y0 - b.y0).map(l => +l.text.match(/(\d{1,3}\.\d\d)/)[1]);
+    const word = (all.match(/(Uncommon|Rare|Epic|Mythic|Legendary)/i) || [])[1];
+    if (pct.length >= 2 && pct[0] === pct[1] && word) out.gear = Core.gearByPercent(pct[0], word.toLowerCase());
+    const head = lines.find(l => /Charm\s?Stats/i.test(l.text));
+    if (head) {
+      const y = (head.y0 + head.y1) / 2 + 147 * s;
+      for (let k = 0; k < 3; k += 1) out.charms[k] = await readCharm(img, { x: Math.round((185 + 138 * k) * s), y: Math.round(y - 21 * s), w: Math.round(82 * s), h: Math.round(42 * s) }, ocr, s);
+      /* Lethality and Health show what the three charms add together. A misread level wouldn't fit it. */
+      const below = pct.slice(2);
+      if (below.length !== 2 || below[0] !== below[1] || !Core.charmsFit(out.charms, below[0])) out.unsure = true;
+      if (out.unsure) out.charms = [null, null, null];
+    }
+    return out;
+  }
+  /* "Lv. 4": white letters with a dark edge on pale blue. The letters are the light parts the edge closes in. */
+  async function readCharm(img, box, ocr, s) {
+    /* A compressed picture has gaps in the edge, and another limit may close them */
+    for (const cutoff of [0.62, 0.72, 0.8, 0.52]) {
+      const n = await charmAt(img, box, ocr, s, cutoff);
+      if (n !== null) return n;
+    }
+    return null;
+  }
+  async function charmAt(img, box, ocr, s, cutoff) {
+    const d = img.data;
+    const k = 4 / s;
+    const m = inkMap(img, box, k, i => clamp((low(d, i) - 60) / 190));
+    const open = new Uint8Array(m.w * m.h);
+    const stack = [];
+    const light = p => m.map[p] > cutoff;
+    const add = p => { if (!open[p] && light(p)) { open[p] = 1; stack.push(p); } };
+    for (let x = 0; x < m.w; x += 1) { add(x); add((m.h - 1) * m.w + x); }
+    for (let y = 0; y < m.h; y += 1) { add(y * m.w); add(y * m.w + m.w - 1); }
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % m.w;
+      if (x > 0) add(p - 1);
+      if (x < m.w - 1) add(p + 1);
+      if (p >= m.w) add(p - m.w);
+      if (p < m.map.length - m.w) add(p + m.w);
+    }
+    for (let p = 0; p < m.map.length; p += 1) m.map[p] = open[p] ? 0 : clamp((m.map[p] - 0.55) / 0.35);
+    const parts = letters(m, 30, 0.5);
+    const tall = Math.max(0, ...parts.map(g => g.y1 - g.y0));
+    /* L, v, the point, then one or two digits as tall as the L */
+    const dotAt = parts.findIndex((g, i) => i > 0 && g.y1 - g.y0 < 0.35 * tall && g.x1 - g.x0 < 0.4 * tall);
+    const digits = dotAt > 0 ? parts.slice(dotAt + 1).filter(g => g.y1 - g.y0 > 0.8 * tall) : [];
+    if (digits.length < 1 || digits.length > 2) return null;
+    const from = Math.max(0, digits[0].x0 - 4);
+    for (let y = 0; y < m.h; y += 1) for (let x = 0; x < from; x += 1) m.map[y * m.w + x] = 0;
+    const text = (await ocr(page(m), { mode: 'line', chars: '0123456789' })).text.replace(/\s/g, '');
+    return text.length === digits.length && /^(\d|1[0-8])$/.test(text) ? +text : null;
+  }
+
+  /* ---- Troop camp ---- */
+  async function readCamp(img, title, ocr, s, ref) {
+    const m = title.text.match(/(\w+)\s+(Infantry|Lancer|Marksman)/i);
+    const troop = { infantry: 'inf', lancer: 'lan', marksman: 'mrk' }[m[2].toLowerCase()];
+    const tier = { apex: 10, helios: 11 }[m[1].toLowerCase()] || null;
+    const y = (title.y0 + title.y1) / 2;
+    const fc = await badge(img, around(55 * s, y + 109 * s, 54, 50, s), ocr, s, ref);
+    return { kind: 'camp', troop, t: tier, fc };
+  }
+
+  /* What one screenshot shows, or { kind: null } */
+  async function read(img, ocr, ref) {
+    if (img.width > img.height) return { kind: null };
+    const s = img.width / 920;
+    const lines = (await ocr(img, {})).lines.filter(l => l.sure > 35);
+    const all = lines.map(l => l.text).join('\n');
+    if (/(Gear|Charm)\s?Stats/i.test(all)) return readGear(img, lines, ocr, s);
+    if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/Kills\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
+    const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];
+    let title = titles(lines);
+    if (!title && /\bCamp\b/i.test(all)) {
+      /* The title is easily missed among the picture. Look for it alone, at the top. */
+      const k = 2 / s;
+      const top = clean(img, { x: 110 * s, y: 0, w: 700 * s, h: 0.13 * img.height }, k, white(img.data));
+      title = titles((await ocr(top, {})).lines.map(l => ({ ...l, y0: (l.y0 - 20) / k, y1: (l.y1 - 20) / k })));
+    }
+    if (title) return readCamp(img, title, ocr, s, ref);
+    return { kind: null };
+  }
+
+  const api = { read };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Screens = api;
+}(typeof self === 'undefined' ? globalThis : self));

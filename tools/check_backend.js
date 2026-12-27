@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/* Checks backend/Code.gs with stand-ins for Google's services. All players are made up. */
+const assert = require('assert');
+const { create } = require('./fake_backend.js');
+
+let n = 0;
+const test = (name, run) => { run(create()); n += 1; console.log(`ok  ${name}`); };
+const PIN = '481516';
+const join = (b, id, tag = 'AVG', more = {}) => b.call({ action: 'register', id, tag, rank: 'R3', name: `Player ${id}`, pin: PIN, ...more });
+const code = (r, c) => assert.strictEqual(r.code, c, JSON.stringify(r).slice(0, 200));
+const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : ''].join('|');
+
+test('register, sign in, and only the right PIN works', b => {
+  const r = join(b, '100000001');
+  assert(r.ok && r.token);
+  code(join(b, '100000001'), 'taken');
+  assert(b.call({ action: 'login', id: '100000001', pin: PIN }).ok);
+  code(b.call({ action: 'login', id: '100000001', pin: '000001' }), 'wrong');
+  code(b.call({ action: 'login', id: '100000009', pin: PIN }), 'wrong');
+  assert(!JSON.stringify(r).includes('hash') && !JSON.stringify(r).includes('salt'));
+});
+test('five wrong PINs lock the account for 15 minutes', b => {
+  join(b, '100000001');
+  for (let i = 0; i < 5; i += 1) code(b.call({ action: 'login', id: '100000001', pin: '111112' }), 'wrong');
+  code(b.call({ action: 'login', id: '100000001', pin: PIN }), 'locked');
+  b.clock.now = Date.now() + 16 * 60000;
+  assert(b.call({ action: 'login', id: '100000001', pin: PIN }).ok);
+});
+test('weak PINs and wrong entries are refused', b => {
+  for (const pin of ['111111', '123456', '654321', '12345', 'abcdef', '']) code(join(b, '100000001', 'AVG', { pin }), 'bad');
+  for (const more of [{ tag: 'TOOLONG' }, { rank: 'R6' }, { name: ' ' }, { id: '12' }, { id: '12345678x' }]) code(join(b, '100000001', 'AVG', more), 'bad');
+});
+test('tokens cannot be changed or reused after a new PIN', b => {
+  const a = join(b, '100000001');
+  join(b, '100000002');
+  code(b.call({ action: 'me', token: a.token.replace('100000001', '100000002') }), 'signin');
+  code(b.call({ action: 'me' }), 'signin');
+  const c = b.call({ action: 'changePin', token: a.token, old: PIN, pin: '915263' });
+  assert(c.ok);
+  code(b.call({ action: 'me', token: a.token }), 'signin');
+  assert(b.call({ action: 'me', token: c.token }).ok);
+  b.clock.now = Date.now() + 46 * 864e5;
+  code(b.call({ action: 'me', token: c.token }), 'signin');
+});
+test('battle times are kept per battle, and the date moves on after 17:00 UTC', b => {
+  b.clock.now = Date.parse('2026-12-28T10:00:00Z');
+  const { token, battle } = join(b, '100000001');
+  assert.strictEqual(battle, '2027-01-02');
+  code(b.call({ action: 'saveBattle', token, date: battle, answer: 'yes', slots: '0000000000' }), 'bad');
+  code(b.call({ action: 'saveBattle', token, date: '2027-02-02', answer: 'yes', slots: '1111111111' }), 'date');
+  b.call({ action: 'saveBattle', token, date: battle, answer: 'yes', slots: '1111110000' });
+  let r = b.call({ action: 'saveBattle', token, date: battle, answer: 'yes', slots: '1111111111' });
+  assert.deepStrictEqual(r.battles.map(x => [x.date, x.answer, x.slots]), [['2027-01-02', 'yes', '1111111111']]);
+  b.clock.now = Date.parse('2027-01-02T16:59:00Z');
+  assert.strictEqual(b.call({ action: 'me', token }).battle, '2027-01-02');
+  b.clock.now = Date.parse('2027-01-02T17:00:00Z');
+  assert.strictEqual(b.call({ action: 'me', token }).battle, '2027-01-30');
+  r = b.call({ action: 'saveBattle', token, date: '2027-01-30', answer: 'no', slots: '1111111111' });
+  assert.deepStrictEqual(r.battles.map(x => [x.date, x.slots]), [['2027-01-02', '1111111111'], ['2027-01-30', '0000000000']]);
+});
+test('chief and troop details are checked and kept', b => {
+  const { token } = join(b, '100000001');
+  const chief = { power: 512.5, fc: 9, gear: { helm: 'mythic-1-1', coat: 'legendary-6-3' }, charms: { helm: [4, 4, 4], coat: [18, null, 0] }, from: 'auto' };
+  const r = b.call({ action: 'saveChief', token, chief });
+  assert.deepStrictEqual(r.me.chief.charms.coat, [18, null, 0]);
+  code(b.call({ action: 'saveChief', token, chief: { gear: { helm: 'mythic-9-1' } } }), 'bad');
+  code(b.call({ action: 'saveChief', token, chief: { charms: { helm: [19] } } }), 'bad');
+  code(b.call({ action: 'saveChief', token, chief: { fc: 11 } }), 'bad');
+  assert(b.call({ action: 'saveTroops', token, troops: { inf: { fc: 9, t: 11 }, lan: { fc: 8, t: 10 }, mrk: null } }).ok);
+  code(b.call({ action: 'saveTroops', token, troops: { inf: { fc: 9, t: 13 } } }), 'bad');
+  const row = b.sheets.Members.rows[1];
+  assert.deepStrictEqual(row.slice(4, 9), [512.5, 'FC9', 'FC9 T11', 'FC8 T10', '']);
+  assert(row.includes('Mythic T1, 1 star') && row.includes('4 / 4 / 4'));
+});
+test('members see no staff pages; a representative sees one alliance only', b => {
+  const chief = join(b, '100000001');
+  const rep = join(b, '100000002');
+  const other = join(b, '100000003', 'BLS');
+  code(b.call({ action: 'list', token: chief.token }), 'denied');
+  b.admin('100000001');
+  code(b.call({ action: 'setRole', token: rep.token, id: '100000002', role: 'admin' }), 'denied');
+  assert(b.call({ action: 'setRole', token: chief.token, id: '100000002', role: 'rep', roleTag: 'AVG' }).ok);
+  assert.strictEqual(b.call({ action: 'list', token: chief.token }).members.length, 3);
+  assert.deepStrictEqual(b.call({ action: 'list', token: rep.token }).members.map(m => m.tag), ['AVG', 'AVG']);
+  /* Typing another tag gives no access to that alliance */
+  b.call({ action: 'saveAccount', token: rep.token, tag: 'BLS', rank: 'R4', name: 'Rep' });
+  assert(!b.call({ action: 'list', token: rep.token }).members.some(m => m.name === 'Player 100000003'));
+  code(b.call({ action: 'verify', token: rep.token, id: '100000003', result: 'ok', stamp: stamp(other.me) }), 'denied');
+  code(b.call({ action: 'resetPin', token: rep.token, id: '100000003' }), 'denied');
+  code(b.call({ action: 'resetPin', token: rep.token, id: '100000001' }), 'denied');
+  code(b.call({ action: 'remove', token: rep.token, id: '100000001' }), 'denied');
+  code(b.call({ action: 'setSettings', token: rep.token, closed: true }), 'denied');
+  b.call({ action: 'setSettings', token: chief.token, seeAll: true });
+  const all = b.call({ action: 'list', token: rep.token }).members;
+  assert.strictEqual(all.length, 3);
+  assert.strictEqual(all.find(m => m.id === '100000003').mine, false);
+  code(b.call({ action: 'verify', token: rep.token, id: '100000003', result: 'ok', stamp: stamp(other.me) }), 'denied');
+});
+test('verifying, sending back, and a change that needs a new check', b => {
+  const boss = join(b, '100000001');
+  const m = join(b, '100000002');
+  b.admin('100000001');
+  code(b.call({ action: 'verify', token: boss.token, id: '100000002', result: 'ok', stamp: 'old' }), 'changed');
+  assert.strictEqual(b.call({ action: 'verify', token: boss.token, id: '100000002', result: 'ok', stamp: stamp(m.me) }).member.check.result, 'ok');
+  code(b.call({ action: 'verify', token: boss.token, id: '100000002', result: 'fix', stamp: stamp(m.me) }), 'bad');
+  b.call({ action: 'verify', token: boss.token, id: '100000002', result: 'fix', note: '=Lancers are T10', stamp: stamp(m.me) });
+  assert.strictEqual(b.call({ action: 'me', token: m.token }).me.check.note, '=Lancers are T10');
+  assert.strictEqual(b.call({ action: 'saveTroops', token: m.token, troops: { inf: { fc: 9, t: 10 } } }).me.check, null);
+});
+test('a reset PIN works once and has to be changed', b => {
+  const boss = join(b, '100000001');
+  join(b, '100000002');
+  b.admin('100000001');
+  const { pin } = b.call({ action: 'resetPin', token: boss.token, id: '100000002' });
+  code(b.call({ action: 'login', id: '100000002', pin: PIN }), 'wrong');
+  const r = b.call({ action: 'login', id: '100000002', pin });
+  assert(r.me.mustChange);
+  code(b.call({ action: 'saveBattle', token: r.token, date: r.battle, answer: 'no', slots: '0000000000' }), 'newpin');
+  assert(b.call({ action: 'changePin', token: r.token, old: pin, pin: '915263' }).ok);
+});
+test('removing a member removes their times too', b => {
+  const m = join(b, '100000001');
+  const other = join(b, '100000002');
+  [m, other].forEach(x => b.call({ action: 'saveBattle', token: x.token, date: x.battle, answer: 'yes', slots: '1000000001' }));
+  assert(b.call({ action: 'deleteMe', token: m.token }).ok);
+  code(b.call({ action: 'me', token: m.token }), 'signin');
+  assert(!JSON.stringify(Object.entries(b.sheets).filter(([k]) => k !== 'Log')).includes('100000001'));
+  assert.strictEqual(b.call({ action: 'me', token: other.token }).battles[0].slots, '1000000001');
+  assert(join(b, '100000001').ok);
+});
+test('names that look like formulas, dates or scripts stay text', b => {
+  ['=1+1', '+Rose', '-x-', '@home', "'quoted", '1-2', '<b>x</b>', '雪Snowfox雪', '╰ᎾᏁ╮'].forEach((name, i) => {
+    const r = join(b, String(200000001 + i), 'AVG', { name });
+    assert.strictEqual(r.me.name, name);
+    b.call({ action: 'saveBattle', token: r.token, date: r.battle, answer: 'unsure', slots: '0000000000' });
+    assert.strictEqual(b.sheets.Members.rows[i + 1][3], name);
+  });
+});
+test('closed registration, a moved battle, and broken requests', b => {
+  b.clock.now = Date.parse('2026-12-28T10:00:00Z');
+  const boss = join(b, '100000001');
+  b.admin('100000001');
+  b.call({ action: 'setSettings', token: boss.token, closed: true, date: '2027-01-03' });
+  code(join(b, '100000002'), 'closed');
+  assert.strictEqual(b.call({ action: 'me', token: boss.token }).battle, '2027-01-03');
+  b.clock.now = Date.parse('2027-01-03T17:00:00Z');
+  assert.strictEqual(b.call({ action: 'me', token: boss.token }).battle, '2027-01-30');
+  code(b.call({ action: 'constructor' }), 'bad');
+  assert.strictEqual(JSON.parse(b.box.doPost({}).text).ok, false);
+  assert.strictEqual(JSON.parse(b.box.doPost({ postData: { contents: '{' } }).text).code, 'error');
+});
+console.log(`${n} checks passed`);

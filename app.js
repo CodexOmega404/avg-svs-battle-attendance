@@ -1,0 +1,732 @@
+/* The page. Rules live in core.js, screenshots are read by screens.js, and records are kept by backend/Code.gs. */
+(function () {
+  'use strict';
+  const C = window.Core;
+  const LIVE = !!window.SVS_BACKEND;
+  const KEY = 'svs-tracker-session';
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const TROOPS = [['inf', 'Infantry'], ['lan', 'Lancer'], ['mrk', 'Marksman']];
+  const RANKS = ['R5', 'R4', 'R3', 'R2', 'R1'];
+  const FLEX = ['First Half/Middle', 'Middle/Second Half', 'On and off', 'First Half', 'Second Half', 'Unsure'];
+
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', words: { full: 'Full Battle' }, okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto' }, form: {}, read: new Set(), touched: false, setup: '' };
+
+  /* ---------- Talking to the Sheet ---------- */
+  const demo = LIVE ? null : window.Demo.create();
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  async function ask(action, body) {
+    const q = { ...body, action, token: S.token };
+    if (demo) return check(await demo(q));
+    let last = null;
+    for (let n = 0; n < 4; n += 1) {
+      /* When many save at once, everyone waits a different time before trying again */
+      if (n) await wait(1000 * 2 ** (n - 1) + Math.random() * 1500);
+      try {
+        /* Sent as plain text, because Google's web apps don't answer the browser's extra question for JSON */
+        const res = await fetch(window.SVS_BACKEND, { method: 'POST', body: JSON.stringify(q), redirect: 'follow' });
+        const out = JSON.parse(await res.text());
+        if (out.code !== 'busy') {
+          /* A first try may have been saved although its answer got lost */
+          if (n && action === 'register' && out.code === 'taken') return ask('login', { id: body.id, pin: body.pin });
+          return check(out);
+        }
+        last = out;
+      } catch (e) {
+        if (e.code) throw e;
+        last = { code: 'offline', error: 'The tracker could not be reached. Check your connection and try again. Nothing on this page is lost.' };
+      }
+    }
+    return check(last);
+  }
+  function check(out) {
+    if (out.ok) return out;
+    if (out.code === 'signin' && S.token) leave();
+    throw Object.assign(new Error(out.error || 'Something went wrong.'), { code: out.code });
+  }
+  function keep(token) {
+    S.token = token || '';
+    try { if (LIVE && token) localStorage.setItem(KEY, token); else localStorage.removeItem(KEY); } catch (e) { /* private browsing */ }
+  }
+  function leave() {
+    keep('');
+    Object.assign(S, { data: null, staff: null, view: 'time', door: 'in', form: {}, shots: [], open: '', read: new Set(), touched: false });
+  }
+  function enter(out) {
+    if (out.token) keep(out.token);
+    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings };
+    S.date = S.date || out.battle;
+  }
+  /* Runs something that talks to the Sheet, with the buttons off meanwhile and the outcome as a message */
+  async function work(job, good) {
+    if (S.busy) return false;
+    S.busy = true;
+    S.msg = null;
+    draw();
+    let ok = true;
+    try { const text = await job(); S.msg = good || text ? { good: true, text: good || text } : null; } catch (e) {
+      if (!e.code) console.error(e);
+      S.msg = { text: e.message };
+      ok = false;
+    }
+    S.busy = false;
+    draw();
+    const m = $('msg');
+    if (m && (m.getBoundingClientRect().top < 0 || m.getBoundingClientRect().bottom > window.innerHeight)) m.scrollIntoView({ block: 'center' });
+    return ok;
+  }
+
+  /* ---------- Dates ---------- */
+  const longDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const moment = (d, i) => new Date(Date.parse(`${d}T12:00:00Z`) + i * 18e5);
+  function local(d, i, day) {
+    const opt = { hour: 'numeric', minute: '2-digit' };
+    if (day) opt.weekday = 'short';
+    return moment(d, i).toLocaleString([], opt);
+  }
+  function countdown(d) {
+    const left = moment(d, 0) - Date.now();
+    if (left <= 0) return 'The battle has started.';
+    const h = Math.floor(left / 36e5);
+    return h >= 48 ? `Starts in ${Math.floor(h / 24)} days.` : `Starts in ${h} h ${Math.floor(left / 6e4) % 60} min.`;
+  }
+
+  /* ---------- Small pieces ---------- */
+  const btn = (act, text, more = '', cls = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${S.busy ? 'disabled' : ''} ${more}>${text}</button>`;
+  const seg = (act, now, list, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === now}">${t}</button>`).join('')}</div>`;
+  const options = (list, now, none) => (none === undefined ? '' : `<option value="">${none}</option>`) + list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(now) ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
+  const get = path => path.split('.').reduce((o, k) => (o ? o[k] : undefined), S.form);
+  const input = (path, label, more = '', small = '') => `<label class="f">${label}<input data-bind="${path}" value="${esc(get(path))}" class="${S.read.has(path) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
+  const select = (path, list, none, aria, cls = '') => `<select data-bind="${path}" aria-label="${esc(aria)}" class="${cls} ${S.read.has(path) ? 'read' : ''}">${options(list, get(path), none)}</select>`;
+  const message = () => (S.msg ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
+  const strip = slots => `<span class="strip" role="img" aria-label="${esc(C.spans(slots) || 'no times')}">${C.SLOTS.map(i => `<i class="${slots[i] === '1' ? 'on' : ''}"></i>`).join('')}</span>`;
+  const checkPill = m => (m.check ? (m.check.result === 'ok' ? '<span class="pill ok">✓ Verified</span>' : '<span class="pill fix">To fix</span>') : '<span class="pill">Not checked</span>');
+  const answerFor = date => S.data.battles.find(b => b.date === date);
+
+  /* ---------- The whole page ---------- */
+  function draw() {
+    const d = S.data;
+    $('headRight').innerHTML = d ? `<span>[${esc(d.me.tag)}] ${esc(d.me.name)}</span>` : '';
+    const staff = d && !d.me.mustChange && d.me.role;
+    const tabs = [['time', 'Battle Time'], ['chief', 'Chief Profile'], ['troops', 'Troops'], ['account', 'Account']];
+    const more = staff ? [['roster', 'Roster'], ['insights', 'Insights'], ['history', 'History'], ['sheet', 'State Sheet']].concat(d.me.role === 'admin' ? [['settings', 'Settings']] : []) : [];
+    const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
+    $('nav').innerHTML = d && !d.me.mustChange ? tabs.map(tab).join('') + (more.length ? `<hr>${more.map(tab).join('')}` : '') : '';
+    const page = !d ? door : d.me.mustChange ? newPin : { time, chief, troops, account, roster, insights, history, sheet, settings }[S.view];
+    const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
+    $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + page();
+    /* Redrawing must not take the keyboard's place on the page */
+    const same = spot.bind ? `[data-bind="${CSS.escape(spot.bind)}"]` : spot.act ? `[data-act="${CSS.escape(spot.act)}"]${spot.v !== undefined ? `[data-v="${CSS.escape(spot.v)}"]` : ''}${spot.id !== undefined ? `[data-id="${CSS.escape(spot.id)}"]` : ''}` : '';
+    const again = same && document.querySelector(same);
+    if (again) again.focus({ preventScroll: true });
+    $('tip').hidden = true;
+  }
+
+  /* ---------- Sign in and register ---------- */
+  function door() {
+    const f = S.form;
+    const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
+    const idHelp = 'In the game, tap your avatar at the top left. The number after "ID:" is your Account ID, and the icon beside it copies it.';
+    const pin = 'inputmode="numeric" maxlength="6" type="password"';
+    const fresh = S.door === 'new';
+    return `${demoRow}<div class="card">
+      <h2>${fresh ? 'Register for the SvS battle' : 'Sign in'}</h2>
+      ${seg('door', S.door, [['in', 'I have a PIN'], ['new', 'First time here']], 'Sign in or register')}
+      <form data-form="${fresh ? 'register' : 'login'}" class="card" style="border:0;padding:0" novalidate>
+        ${fresh ? `<p class="muted">Takes about a minute. Next time you only need your Account ID and PIN.</p>
+        <div class="row"><label class="btn">Fill in from my Chief Profile screenshot<input type="file" accept="image/*" data-files="door" hidden></label><span class="muted" id="reading">${esc(f.reading || 'Optional. It is read on your device and not sent.')}</span></div>` : ''}
+        <div class="fields">
+          ${input('id', 'Account ID', 'inputmode="numeric" autocomplete="username" maxlength="14" required', idHelp)}
+          ${fresh ? `${input('name', 'In-game chief name', 'maxlength="60" autocomplete="off" required', 'Exactly as in the game. You can copy and paste it.')}
+          ${input('tag', 'Alliance tag', 'maxlength="3" autocomplete="off" autocapitalize="characters" required', 'The 3 letters before your name, such as AVG.')}
+          <label class="f">Alliance rank${select('rank', RANKS, 'Choose', 'Alliance rank')}</label>` : ''}
+          ${input('pin', fresh ? 'Choose a PIN' : 'PIN', `${pin} autocomplete="${fresh ? 'new-password' : 'current-password'}" required`, fresh ? '6 digits that only you know. Don\'t use a PIN from your bank or phone.' : '')}
+          ${fresh ? input('pin2', 'The PIN again', `${pin} autocomplete="new-password" required`) : ''}
+        </div>
+        ${message()}
+        <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${S.busy ? 'One moment…' : fresh ? 'Register' : 'Sign in'}</button>
+        ${fresh ? '' : '<span class="muted">Forgot your PIN? Your alliance representative can reset it.</span>'}</div>
+        ${fresh ? '<p class="muted">What you enter is kept in a private Google Sheet for planning the SvS battle. Your alliance\'s representatives and the state admins can see it. You can delete it at any time under Account.</p>' : ''}
+      </form></div>`;
+  }
+  const forms = {
+    login: () => work(async () => { enter(await ask('login', { id: clean(S.form.id), pin: S.form.pin })); start(); }),
+    register: () => {
+      const f = S.form;
+      if (f.pin !== f.pin2) { S.msg = { text: 'The two PINs are not the same.' }; draw(); return; }
+      work(async () => { enter(await ask('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, pin: f.pin })); start(); return 'You are registered. Now choose when you can fight.'; });
+    },
+    account: () => work(async () => { const f = S.form; enter(await ask('saveAccount', { name: f.name, tag: String(f.tag).trim(), rank: f.rank })); }, 'Saved.'),
+    pin: () => {
+      const f = S.form;
+      if (f.pin !== f.pin2) { S.msg = { text: 'The two PINs are not the same.' }; draw(); return; }
+      work(async () => { enter(await ask('changePin', { old: f.old, pin: f.pin })); start(S.view); return 'Your PIN is changed. Other devices are signed out.'; });
+    }
+  };
+  const clean = v => String(v || '').replace(/^\s*ID\s*:?/i, '').replace(/\s/g, '');
+  const pinFields = `inputmode="numeric" maxlength="6" type="password" required`;
+  function newPin() {
+    return `<form data-form="pin" class="card" novalidate><h2>Choose your own PIN</h2><p class="muted">You signed in with a PIN from your representative. Replace it with one that only you know.</p>
+      <div class="fields">${input('old', 'The PIN you were given', pinFields)}${input('pin', 'New PIN', pinFields, '6 digits')}${input('pin2', 'New PIN again', pinFields)}</div>${message()}<div class="row"><button class="btn main">Save my PIN</button>${btn('leave', 'Sign out')}</div></form>`;
+  }
+  /* Fresh forms from what is saved */
+  function start(view) {
+    S.view = view || 'time';
+    S.shots = [];
+    S.read = new Set();
+    S.touched = false;
+    S.open = '';
+    const { me, battle } = S.data;
+    const a = answerFor(battle);
+    const c = me.chief || { gear: {}, charms: {} };
+    const t = me.troops || {};
+    S.form = {
+      name: me.name, tag: me.tag, rank: me.rank,
+      answer: a ? a.answer : '', slots: a ? a.slots.split('') : Array(10).fill('0'),
+      power: c.power ? C.power(c.power) : '', furnace: c.fc ? `fc${c.fc}` : c.level ? `lv${c.level}` : '',
+      gear: Object.fromEntries(C.PIECES.map(p => [p, c.gear[p] || ''])),
+      charms: Object.fromEntries(C.PIECES.map(p => [p, [0, 1, 2].map(i => { const n = (c.charms[p] || [])[i]; return n === null || n === undefined ? '' : String(n); })])),
+      troops: Object.fromEntries(TROOPS.map(([k]) => [k, { fc: t[k] ? String(t[k].fc) : '', t: t[k] ? String(t[k].t) : '' }]))
+    };
+  }
+
+  /* ---------- Battle Time ---------- */
+  function time() {
+    const f = S.form;
+    const { battle, me } = S.data;
+    const saved = answerFor(battle);
+    const last = S.data.battles.filter(b => b.date < battle && b.answer === 'yes').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    const on = f.slots.join('');
+    const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `<button type="button" class="slot" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${C.slotName(i)}</span><span class="tick"></span><small>${esc(local(battle, i, true))}</small></button>`).join('')}</div></div>`;
+    const now = saved ? (saved.answer === 'yes' ? C.spans(saved.slots) + ' UTC' : C.SHIFTS[saved.answer]) : '';
+    const changed = f.answer !== (saved ? saved.answer : '') || (f.answer === 'yes' && on !== saved.slots);
+    const todo = [!me.chief && 'Chief Profile', !me.troops && 'Troops'].filter(Boolean);
+    return `<div class="card"><div><div class="eyebrow">${esc(longDate(battle))}</div><h2>When can you fight?</h2></div>
+      <p class="muted">Castle battle, 12:00 to 17:00 UTC. ${esc(countdown(battle))} Tap every half hour you can be online. Your own time is below each one.</p>
+      ${me.check && me.check.result === 'fix' ? `<div class="note bad"><b>${esc(me.check.by)} asks you to fix something:</b> ${esc(me.check.note)}</div>` : ''}
+      <div class="row">${btn('quick', 'Full battle', 'data-v="1111111111"')}${btn('quick', 'First half', 'data-v="1111110000"')}${btn('quick', 'Second half', 'data-v="0000001111"')}${last && last.slots !== on ? btn('quick', 'Same as last battle', `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', 'Clear', 'data-v="0000000000"', 'link') : ''}</div>
+      ${half('First half', C.SLOTS.filter(i => i < C.FIRST_HALF))}${half('Second half', C.SLOTS.filter(i => i >= C.FIRST_HALF))}
+      <div class="row"><span class="muted">Or:</span>${btn('answer', "I can't join", `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', "I'm not sure yet", `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
+      ${message()}
+      <div class="row">${btn('saveTime', S.busy ? 'Saving…' : saved ? 'Save my changes' : 'Save my times', changed && f.answer && (f.answer !== 'yes' || on.includes('1')) ? '' : 'disabled', 'main')}<span class="muted">${now ? `Saved: ${esc(now)}` : 'Not saved yet.'}</span></div></div>
+      ${saved && todo.length ? `<div class="card"><h3>You are done. Want to help the planners more?</h3><p class="muted">Optional: your gear, charms and troops help them build stronger rallies. You can add them later.</p><div class="row">${todo.includes('Chief Profile') ? btn('view', 'Add my Chief Profile', 'data-v="chief"') : ''}${todo.includes('Troops') ? btn('view', 'Add my troops', 'data-v="troops"') : ''}</div></div>` : ''}`;
+  }
+
+  /* ---------- Chief Profile and Troops ---------- */
+  const modes = kind => seg('mode', S.mode[kind], [['auto', 'Auto Mode'], ['manual', 'Manual Mode']], 'How to fill this in');
+  const HOW = {
+    chief: [['sample-profile.webp', '1. Your Chief Profile', 'Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.'], ['sample-gear.webp', '2. Each piece of gear', 'On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.']],
+    troops: [['sample-camp.webp', 'Your three troop camps', 'Open the Infantry, Lancer and Marksman Camp and tap Train. Take one screenshot of each, with your highest troop selected.']]
+  };
+  function uploads(kind) {
+    return `<div class="card"><h3>Upload your screenshots</h3><p class="muted">You can choose several at once. They are read on your device and never sent. Then check the values below and save.</p>
+      <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="Sample screen with made-up values: ${esc(t)}" loading="lazy"><b>${t}</b><span class="muted">${text}</span></figure>`).join('')}</div>
+      <div class="row"><label class="btn main">Choose screenshots<input type="file" accept="image/*" multiple data-files="${kind}" hidden></label><span class="muted" id="reading" role="status">${esc(S.reading || '')}</span></div>
+      ${S.shots.length ? `<div class="shots">${S.shots.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select data-piece="${i}" aria-label="Which piece is this?">${options(s.choices.map(p => [p, C.PIECE[p].name]), '', 'Which piece is this?')}</select>` : ''}</div></div>`).join('')}</div>` : ''}</div>`;
+  }
+  const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Level ${30 - i}`])];
+  function chief() {
+    const levels = C.GEAR.slice().reverse().map(g => [g.id, g.label]);
+    const charm = Array.from({ length: 19 }, (_, i) => [String(18 - i), i === 18 ? 'None' : `Lv. ${18 - i}`]);
+    const saved = S.data.me.chief;
+    return `<div class="card"><h2>Chief Profile</h2><p class="muted">Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.</p>${modes('chief')}</div>
+      ${S.mode.chief === 'auto' ? uploads('chief') : ''}
+      <div class="card"><h3>${S.mode.chief === 'auto' ? 'Check and correct' : 'Enter your details'}</h3>
+      ${S.read.size ? '<p class="muted">Green boxes were read from your screenshots. Please compare them with the game.</p>' : ''}
+      <div class="fields">${input('power', 'City power', 'placeholder="512.5M" autocomplete="off"', 'As the game shows it, such as 512.5M or 1.4B')}<label class="f">Furnace level${select('furnace', furnaces, 'Choose', 'Furnace level')}</label></div>
+      <div class="gear"><span class="hd">Piece</span><span class="hd">Gear level</span><span class="hd">Charm 1</span><span class="hd">Charm 2</span><span class="hd">Charm 3</span>
+      ${C.PIECES.map(p => `<span class="nm">${C.PIECE[p].name}</span>${select(`gear.${p}`, levels, 'Gear level', `${C.PIECE[p].name} level`, 'lv')}${[0, 1, 2].map(i => select(`charms.${p}.${i}`, charm, 'Charm', `${C.PIECE[p].name} charm ${i + 1}`)).join('')}`).join('')}</div>
+      <label class="f" style="max-width:260px">Set all 18 charms at once<select data-all-charms>${options(charm, '', 'Choose a level')}</select></label>
+      ${message()}<div class="row">${btn('saveChief', S.busy ? 'Saving…' : 'Save my Chief Profile', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}. ${checkText()}` : 'Not saved yet.'}</span></div></div>`;
+  }
+  const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? 'Verified by your representative.' : 'Your representative asked for a fix.') : 'Not checked by your representative yet.'; };
+  function troops() {
+    const saved = S.data.me.troops;
+    const fcs = Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? 'No FC' : `FC${10 - i}`]);
+    const tiers = Array.from({ length: 12 }, (_, i) => [String(12 - i), `T${12 - i}`]);
+    return `<div class="card"><h2>Troops</h2><p class="muted">Optional. The best troop of each type that you can train, such as FC10 T11.</p>${modes('troops')}</div>
+      ${S.mode.troops === 'auto' ? uploads('troops') : ''}
+      <div class="card"><h3>${S.mode.troops === 'auto' ? 'Check and correct' : 'Enter your troops'}</h3>
+      ${S.read.size ? '<p class="muted">Green boxes were read from your screenshots. Please compare them with the game.</p>' : ''}
+      ${TROOPS.map(([k, t]) => `<div class="trow"><span>${t}</span>${select(`troops.${k}.fc`, fcs, 'FC level', `${t} Fire Crystal level`)}${select(`troops.${k}.t`, tiers, 'Tier', `${t} tier`)}</div>`).join('')}
+      ${message()}<div class="row">${btn('saveTroops', S.busy ? 'Saving…' : 'Save my troops', '', 'main')}<span class="muted">${saved ? `Saved on ${esc(shortDate(saved.at.slice(0, 10)))}. ${checkText()}` : 'Not saved yet.'}</span></div></div>`;
+  }
+  const from = () => (!S.read.size ? 'manual' : S.touched ? 'mixed' : 'auto');
+
+  /* ---------- Reading screenshots ---------- */
+  let reader = null;
+  const script = src => new Promise((done, bad) => { const s = document.createElement('script'); s.src = src; s.onload = done; s.onerror = () => bad(new Error('load')); document.head.appendChild(s); });
+  function loadReader() {
+    if (!reader) {
+      reader = (async () => {
+        await Promise.all([script('poll-reader.js'), script('vendor/tesseract/tesseract.min.js')]);
+        await script('screens.js');
+        const ref = window.PollReader.prepare(await (await fetch('data/poll-digits.json')).json());
+        const base = new URL('vendor/tesseract/', document.baseURI).href;
+        const worker = await window.Tesseract.createWorker('eng', 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, workerBlobURL: false, cacheMethod: 'none' });
+        const ocr = async (img, o) => {
+          await worker.setParameters({ tessedit_pageseg_mode: { line: '7', char: '10' }[o.mode] || '11', tessedit_char_whitelist: o.chars || '' });
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+          const r = await worker.recognize(c, {}, { text: true, blocks: !o.mode });
+          return { text: r.data.text.trim(), lines: (r.data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines.map(l => ({ text: l.text.trim(), sure: l.confidence, ...l.bbox })))) };
+        };
+        return img => window.Screens.read(img, ocr, ref);
+      })();
+      reader.catch(() => { reader = null; });
+    }
+    return reader;
+  }
+  async function pixels(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1290 / img.naturalWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return { url, img: x.getImageData(0, 0, c.width, c.height) };
+  }
+  const say = text => { S.reading = text; if ($('reading')) $('reading').textContent = text; };
+  async function readFiles(files, kind) {
+    if (S.readingNow || !files.length) return;
+    S.readingNow = true;
+    let done = 0;
+    try {
+      say('Getting the reader ready. The first time takes a few seconds…');
+      const read = await loadReader();
+      for (const file of files) {
+        say(`Reading screenshot ${done + 1} of ${files.length}…`);
+        await wait(20);
+        let shot = { url: '', html: '' };
+        try {
+          const p = await pixels(file);
+          shot.url = p.url;
+          const r = await read(p.img);
+          if (kind === 'door') { fillDoor(r); URL.revokeObjectURL(p.url); } else shot = { ...shot, ...take(r) };
+        } catch (e) { console.error(e); shot.html = '<b>This file could not be opened.</b> Please choose a screenshot (PNG or JPEG).'; if (kind === 'door') S.form.reading = 'This file could not be opened. Please type your details.'; }
+        done += 1;
+        if (kind !== 'door') { S.shots.push(shot); if (S.data) draw(); }
+      }
+      say(kind === 'door' ? S.form.reading : `${done} ${done === 1 ? 'screenshot' : 'screenshots'} read. Please check the values below, then save.`);
+    } catch (e) {
+      console.error(e);
+      say('The reader could not be loaded. Check your connection, or use Manual Mode.');
+    }
+    S.readingNow = false;
+    draw();
+  }
+  const put = (path, value) => {
+    const keys = path.split('.');
+    const last = keys.pop();
+    keys.reduce((o, k) => o[k], S.form)[last] = value;
+    S.read.add(path);
+  };
+  function fillDoor(r) {
+    if (r.kind !== 'profile') { S.form.reading = 'This does not look like your Chief Profile. Please type your details.'; return; }
+    ['id', 'name', 'tag'].forEach(k => { if (r[k]) put(k, r[k]); });
+    S.form.reading = 'Please check every green box. Decorated letters in names are often misread.';
+  }
+  /* Puts what one screenshot shows into the form, and says so */
+  function take(r) {
+    const { me } = S.data;
+    if (r.kind === 'profile') {
+      if (r.id && r.id !== me.id) return { html: `<b>Not used.</b> This Chief Profile has Account ID ${esc(r.id)}, but you are signed in as ${esc(me.id)}.` };
+      const got = [];
+      if (r.power) { put('power', C.power(r.power)); got.push(`power ${C.power(r.power)}`); }
+      if (r.fc || r.level) { put('furnace', r.fc ? `fc${r.fc}` : `lv${r.level}`); got.push(r.fc ? `Furnace FC${r.fc}` : `Furnace level ${r.level}`); }
+      Object.entries(r.gear).forEach(([p, g]) => put(`gear.${p}`, g));
+      const n = Object.keys(r.gear).length;
+      if (n) got.push(`${n} of 6 gear levels`);
+      return { html: `<b>Chief Profile.</b> ${got.length ? `Read: ${esc(got.join(', '))}.` : 'Nothing could be read clearly.'}${n < 6 ? ' For the other pieces, tap each one in the game and add a screenshot.' : ''}` };
+    }
+    if (r.kind === 'gear') {
+      if (!r.piece) return { html: '<b>A piece of gear.</b> ', choices: r.choices, wait: r };
+      return { html: useGear(r, r.piece) };
+    }
+    if (r.kind === 'camp') {
+      const name = TROOPS.find(([k]) => k === r.troop)[1];
+      if (r.fc) put(`troops.${r.troop}.fc`, String(r.fc));
+      if (r.t) put(`troops.${r.troop}.t`, String(r.t));
+      const got = [r.fc && `FC${r.fc}`, r.t && `T${r.t}`].filter(Boolean).join(' ');
+      return { html: `<b>${name} Camp.</b> ${got ? `Read: ${got}.` : 'Nothing could be read clearly.'}${r.t === 10 ? ' If you have already unlocked T11, please correct the tier.' : !r.t ? ' Please choose the tier yourself.' : ''}${S.view === 'chief' ? ' It is under Troops, where you can save it.' : ''}` };
+    }
+    return { html: '<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.' };
+  }
+  function useGear(r, p) {
+    if (r.gear) put(`gear.${p}`, r.gear);
+    const all = r.charms.every(n => n !== null);
+    if (all) r.charms.forEach((n, i) => put(`charms.${p}.${i}`, String(n)));
+    return `<b>${C.PIECE[p].name}.</b> ${r.gear ? `Read: ${esc(C.gearOf(r.gear).label)}` : 'The gear level is not clear'}${all ? `, charms ${r.charms.join(', ')}.` : '. The charm levels are not clear, please choose them.'}${S.view === 'troops' ? ' It is under Chief Profile, where you can save it.' : ''}`;
+  }
+
+  /* ---------- My Account ---------- */
+  function account() {
+    const { me } = S.data;
+    const role = me.role === 'admin' ? 'You are an admin.' : me.role === 'rep' ? `You represent ${esc(me.roleTag)}.` : '';
+    return `<form data-form="account" class="card" novalidate><h2>My Account</h2><p class="muted">Account ID ${esc(me.id)}. ${role}</p>
+      <div class="fields">${input('name', 'In-game chief name', 'maxlength="60" required')}${input('tag', 'Alliance tag', 'maxlength="3" required')}<label class="f">Alliance rank${select('rank', RANKS, undefined, 'Alliance rank')}</label></div>
+      ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>Save</button>${btn('leave', 'Sign out')}</div></form>
+      <form data-form="pin" class="card" novalidate><h3>Change my PIN</h3><div class="fields">${input('old', 'Current PIN', pinFields)}${input('pin', 'New PIN', pinFields, '6 digits')}${input('pin2', 'New PIN again', pinFields)}</div><div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>Change PIN</button></div></form>
+      <div class="card"><h3>Delete my record</h3><p class="muted">Removes your details and all your battle times from the tracker for good.</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', 'Yes, delete everything', '', 'danger') + btn('setup', 'Keep it', 'data-v=""') : btn('setup', 'Delete my record', 'data-v="delete"', 'danger')}</div></div>`;
+  }
+
+  /* ---------- Representatives ---------- */
+  const loadStaff = () => work(async () => {
+    const out = await ask('list', {});
+    S.staff = { members: out.members, attendance: out.attendance };
+    S.data.battle = out.battle;
+    S.data.settings = out.settings;
+    if (!dates().includes(S.date)) S.date = out.battle;
+  });
+  const dates = () => [...new Set([S.data.battle, ...S.staff.attendance.map(a => a.date)])].sort().reverse();
+  const allTags = () => [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort();
+  const scope = () => S.staff.members.filter(m => !S.tag || m.tag.toUpperCase() === S.tag);
+  function needStaff(page) {
+    return () => (S.staff ? page() : `<div class="card"><h2>One moment…</h2><p class="muted">Loading the roster.</p>${message()}${S.busy ? '' : btn('reload', 'Try again')}</div>`);
+  }
+  function bar(title, text, noDate) {
+    const tags = allTags();
+    return `<div class="card"><div class="row spread"><h2>${title}</h2>${btn('reload', S.busy ? 'Loading…' : 'Refresh')}</div>${text ? `<p class="muted">${text}</p>` : ''}
+      <div class="fields">${noDate ? '' : `<label class="f">Battle<select data-set="date">${options(dates().map(d => [d, shortDate(d) + (d === S.data.battle ? ' (next)' : '')]), S.date)}</select></label>`}${tags.length > 1 ? `<label class="f">Alliance<select data-set="tag">${options(tags, S.tag, 'All alliances')}</select></label>` : ''}</div>${message()}</div>`;
+  }
+  const stamp = m => [m.tag, m.rank, m.name, m.chief ? m.chief.at : '', m.troops ? m.troops.at : ''].join('|');
+  const SHOW = { all: ['Everyone', () => true], todo: ['Not checked', m => !m.check && (m.chief || m.troops)], ok: ['Verified', m => m.check && m.check.result === 'ok'], fix: ['To fix', m => m.check && m.check.result === 'fix'], none: ['No answer', m => m.shift === 'none'] };
+  const roster = needStaff(() => {
+    const x = C.insights(scope(), S.staff.attendance, S.date);
+    const word = S.find.trim().toLowerCase();
+    const list = x.list.filter(SHOW[S.show][1]).filter(m => !word || m.name.toLowerCase().includes(word) || C.plain(m.name).includes(C.plain(word) || '\n') || m.id.includes(word));
+    const teams = x.tags.filter(t => list.some(m => m.tag.toUpperCase() === t));
+    return `${bar('Roster', 'Tap a player to see their details, compare them with the game, and verify them.')}
+      <div class="card"><div class="fields"><label class="f">Find a player<input data-find value="${esc(S.find)}" placeholder="Name or Account ID" autocomplete="off"></label><label class="f">Show<select data-set="show">${options(Object.entries(SHOW).map(([k, [t, test]]) => [k, `${t} (${x.list.filter(test).length})`]), S.show)}</select></label></div></div>
+      ${teams.length ? teams.map(t => {
+        const mine = list.filter(m => m.tag.toUpperCase() === t);
+        const a = x.alliances.find(y => y.tag === t);
+        return `<section class="team"><div class="team-head"><span>${esc(t)} · ${mine.length} ${mine.length === 1 ? 'player' : 'players'}</span><span>${a.power ? `Average power ${C.power(a.power)}` : ''}</span></div>${mine.map(person).join('')}</section>`;
+      }).join('') : '<div class="card"><p>Nobody matches this.</p></div>'}`;
+  });
+  function person(m) {
+    const open = S.open === m.id;
+    const c = m.chief || {};
+    const t = m.troops;
+    const when = m.shift === 'none' ? 'No answer yet' : m.a.answer === 'yes' ? `${C.SHIFTS[m.shift]} ${strip(m.a.slots)}` : C.SHIFTS[m.shift];
+    return `<button type="button" class="person" data-act="person" data-id="${m.id}" aria-expanded="${open}"><b>${esc(m.name)}</b><span class="r">${checkPill(m)}</span>
+      <small>${esc(m.rank)}${m.role === 'admin' ? ' · Admin' : m.role === 'rep' ? ` · Represents ${esc(m.roleTag)}` : ''}${c.fc ? ` · FC${c.fc}` : ''} · ${c.power ? C.power(c.power) : 'no Chief Profile yet'}${t ? ` · ${TROOPS.map(([k]) => C.troopText(t[k]) || '–').join(', ')}` : ''}</small><small class="r">${when}</small></button>${open ? detail(m) : ''}`;
+  }
+  const SOURCE = { auto: 'read from screenshots', mixed: 'read from screenshots, then changed by hand', manual: 'typed by hand' };
+  function detail(m) {
+    const c = m.chief;
+    const t = m.troops;
+    const mine = m.mine !== false;
+    const admin = S.data.me.role === 'admin';
+    const self = m.id === S.data.me.id;
+    const f = S.act && S.act.id === m.id ? S.act : {};
+    const table = c ? `<div class="scroll"><table><thead><tr><th>Gear</th><th>Level</th><th>Charms</th></tr></thead><tbody>${C.PIECES.map(p => `<tr><td>${C.PIECE[p].name}</td><td>${c.gear[p] ? esc(C.gearOf(c.gear[p]).label) : '–'}</td><td>${(c.charms[p] || []).map(n => (n === null ? '–' : n)).join(' / ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
+    return `<div class="detail"><div class="muted">Account ID ${esc(m.id)} · registered ${esc(shortDate(m.at.slice(0, 10)))}</div>
+      <div><b>Battle time:</b> ${m.a ? (m.a.answer === 'yes' ? `${esc(C.spans(m.a.slots))} UTC` : esc(C.SHIFTS[m.a.answer])) : 'no answer yet'}</div>
+      <div><b>Troops:</b> ${t ? `${TROOPS.map(([k, n]) => `${n} ${C.troopText(t[k]) || '–'}`).join(', ')} <span class="muted">(${SOURCE[t.from]})</span>` : 'not entered'}</div>
+      <div><b>Chief Profile:</b> ${c ? `power ${C.power(c.power)}, Furnace ${c.fc ? `FC${c.fc}` : c.level ? `level ${c.level}` : '–'} <span class="muted">(${SOURCE[c.from]})</span>` : 'not entered'}</div>${table}
+      ${m.check ? `<div class="note ${m.check.result === 'ok' ? 'good' : 'bad'}">${m.check.result === 'ok' ? 'Verified' : `To fix: ${esc(m.check.note)}`} · ${esc(m.check.by)}, ${esc(shortDate(m.check.at.slice(0, 10)))}</div>` : ''}
+      ${!mine ? '<p class="muted">You can look at other alliances, but only their own representative can verify them.</p>' : `
+      ${f.kind === 'fix' ? `<label class="f">What should they fix?<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', 'Send', `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
+        : f.kind === 'pin' ? (f.pin ? `<div class="note good">New PIN for ${esc(m.name)}: <div class="pin">${esc(f.pin)}</div>Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.</div>` : `<div class="note"><b>Check first that you are talking to the real player.</b> Ask them in the game, not outside it. Their old PIN stops working.</div><div class="row">${btn('resetPin', 'Reset the PIN', `data-id="${m.id}"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`)
+        : f.kind === 'remove' ? `<div class="note bad">This deletes ${esc(m.name)}'s details and all their battle times for good.</div><div class="row">${btn('remove', 'Remove this player', `data-id="${m.id}"`, 'danger')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
+        : f.kind === 'role' ? `<div class="note"><b>Ask ${esc(m.name)} in the game first whether they registered here themselves.</b> The tracker cannot prove who registered an Account ID.</div>
+          <div class="fields"><label class="f">Role<select data-role>${options([['', 'Member'], ['rep', 'Alliance representative'], ['admin', 'Admin, sees everything']], m.role)}</select></label><label class="f">Represents<input data-roletag maxlength="3" value="${esc(m.roleTag || m.tag)}"></label></div>
+          <label class="check"><input type="checkbox" data-sure> I confirmed it with them in the game</label><div class="row">${btn('setRole', 'Save the role', `data-id="${m.id}"`, 'main')}${btn('staffAct', 'Cancel', `data-id="${m.id}" data-v=""`)}</div>`
+        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', 'Take back', `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', '✓ Verify', `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${self ? '' : btn('staffAct', 'Ask to fix', `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', 'Reset PIN', `data-id="${m.id}" data-v="pin"`) + btn('staffAct', 'Remove', `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', 'Change role', `data-id="${m.id}" data-v="role"`) : ''}</div>`}`}</div>`;
+  }
+
+  /* ---------- Insights ---------- */
+  const colour = i => (i < 7 ? `var(--s${i + 1})` : 'var(--other)');
+  const width = () => Math.max(270, Math.min(954, $('main').clientWidth - 66));
+  const tile = (value, label, small) => `<div class="tile"><span>${label}</span><b>${value}</b><small class="muted">${small || ''}</small></div>`;
+  const legend = list => `<div class="legend">${list.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}</div>`;
+  /* A round number at or above the highest value */
+  function top(v) { const p = 10 ** Math.floor(Math.log10(Math.max(1, v))); return [1, 1.5, 2, 3, 4, 6, 8, 10, 20].map(k => k * p).find(k => k >= v && k % 2 === 0); }
+  /* Columns, stacked from `parts`: [{ x: label, parts: [numbers], tip }] */
+  function columns(cols, colours, opt) {
+    const W = width();
+    const H = 230;
+    const left = 40;
+    const base = H - 24;
+    const max = top(Math.max(...cols.map(c => c.parts.reduce((a, b) => a + b, 0))));
+    const y = v => base - v / max * (base - 22);
+    const step = (W - left) / cols.length;
+    const bw = Math.min(24, step * 0.66);
+    const narrow = step < 44;
+    const marks = [0, max / 2, max].map(v => `<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#E2D9C8"/><text x="${left - 7}" y="${y(v) + 4}" text-anchor="end">${opt.axis(v)}</text>`).join('');
+    const bars = cols.map((c, i) => {
+      const x = left + step * i + (step - bw) / 2;
+      let at = 0;
+      const seen = c.parts.map((v, k) => [v, k]).filter(([v]) => v > 0);
+      const body = seen.map(([v, k], n) => {
+        const y1 = y(at) - (n ? 2 : 0);
+        at += v;
+        const y0 = y(at);
+        const h = Math.max(1, y1 - y0);
+        const r = n === seen.length - 1 ? Math.min(4, h) : 0;
+        return `<path d="M${x} ${y0 + h}V${y0 + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${y0 + h}z" fill="${colours[k]}"/>`;
+      }).join('');
+      const label = opt.label(c, i) ? `<text class="v" x="${x + bw / 2}" y="${y(at) - 6}" text-anchor="middle">${opt.label(c, i)}</text>` : '';
+      return `${body}${label}${narrow && i % 2 ? '' : `<text x="${narrow ? x : x + bw / 2}" y="${H - 6}" text-anchor="${narrow ? 'start' : 'middle'}">${c.x}</text>`}<rect class="hit" x="${left + step * i}" y="0" width="${step}" height="${base}" tabindex="0" role="img" aria-label="${esc(c.tip.replace(/<[^>]+>/g, ' '))}" data-tip="${esc(c.tip)}"/>`;
+    }).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(opt.name)}">${marks}${bars}</svg>`;
+  }
+  function shares(rows, colours) {
+    const W = width();
+    const left = 46;
+    const max = Math.max(1, ...rows.map(r => r.parts.reduce((a, b) => a + b, 0)));
+    const H = rows.length * 38;
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Players per shift and alliance">${rows.map((r, i) => {
+      let x = left;
+      const seen = r.parts.map((v, k) => [v, k]).filter(([v]) => v);
+      return `<text class="v" x="0" y="${i * 38 + 21}">${esc(r.name)}</text>${seen.map(([v, k]) => {
+        const w = v / max * (W - left - 4) - 2;
+        const text = w > 24 ? `<text x="${x + 7}" y="${i * 38 + 21}" style="fill:${[0, 4].includes(k) && k === 0 ? '#fff' : '#191919'};font-weight:700">${v}</text>` : '';
+        const out = `<rect x="${x}" y="${i * 38 + 5}" width="${Math.max(2, w)}" height="24" rx="4" fill="${colours[k]}"/>${text}`;
+        x += w + 2;
+        return out;
+      }).join('')}<rect class="hit" x="0" y="${i * 38}" width="${W}" height="34" tabindex="0" role="img" aria-label="${esc(r.tip.replace(/<[^>]+>/g, ' '))}" data-tip="${esc(r.tip)}"/>`;
+    }).join('')}</svg>`;
+  }
+  const tableOf = (head, rows) => `<details><summary>Show as a table</summary><div class="scroll"><table><thead><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => `<td class="${i ? 'n' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  const names = list => list.map(m => `${esc(m.name)}${m.chief && m.chief.power ? ` (${C.power(m.chief.power)})` : ''}`).join(', ');
+  const insights = needStaff(() => {
+    const x = C.insights(scope(), S.staff.attendance, S.date);
+    const every = allTags();
+    const tint = x.tags.map(t => colour(every.indexOf(t)));
+    const few = C.lowest(x.slots, 'n');
+    const weak = C.lowest(x.slots, 'power');
+    const spell = list => C.spans(C.SLOTS.map(i => (list.some(s => s.i === i) ? '1' : '0')).join(''));
+    const best = x.slots.filter(s => s.n === x.peak && x.peak);
+    const noPower = x.slots.reduce((a, s) => Math.max(a, s.noPower), 0);
+    const powers = x.slots.map(s => s.power);
+    const lines = !x.answered ? [] : [
+      best.length ? `<b>Most players:</b> ${x.peak} at ${spell(best)} UTC.` : '',
+      few.length ? `<b>Fewest players:</b> ${few[0].n} at ${spell(few)} UTC.` : '',
+      weak.length ? `<b>Least city power:</b> ${C.power(weak[0].power)} at ${spell(weak)} UTC.${weak[0].missing.length ? ` Strongest players missing then: ${names(weak[0].missing)}.` : ''}` : '',
+      `<b>There for the full battle:</b> ${x.full.length} ${x.full.length === 1 ? 'player' : 'players'}${x.full.length ? `, the strongest being ${names(x.full.slice(0, 5))}` : ''}.`,
+      x.total - x.answered ? `<b>No answer yet:</b> ${x.total - x.answered} of ${x.total} registered players.` : ''
+    ].filter(Boolean);
+    const shiftKeys = ['full', 'first', 'second', 'flex', 'unsure'];
+    return `${bar('Insights', `What players say about ${esc(longDate(S.date))}. It shows who said they can come, not who fought.`)}
+      <div class="tiles">${tile(x.total, 'Registered chiefs', `${x.answered} answered`)}${tile(x.peak, 'Peak attendance', best.length ? `${spell(best.slice(0, 1))} UTC` : 'no times yet')}${tile(x.t11 === null ? '–' : `${Math.round(x.t11 * 100)}%`, 'T11 readiness', `of ${x.troopsKnown} troop types entered`)}${tile(x.fc === null ? '–' : `FC${x.fc.toFixed(1)}`, 'Average Furnace', x.power ? `average power ${C.power(x.power)}` : '')}</div>
+      ${lines.length ? `<div class="card"><h3>What stands out</h3>${lines.map(l => `<p>${l}</p>`).join('')}</div>` : ''}
+      <div class="card"><h3>Players per half hour</h3>${x.tags.length > 1 ? legend(x.tags.map((t, i) => [tint[i], t])) : ''}
+        ${columns(x.slots.map(s => ({ x: C.clock(s.i), parts: s.tags, tip: `<b>${C.slotName(s.i)} UTC</b><br>${s.n} players${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.tags[i]}`).join('') : ''}` })), tint, { name: 'Players per half hour', axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
+        ${tableOf(['UTC', ...x.tags, 'Total'], x.slots.map(s => [C.slotName(s.i), ...s.tags, s.n]))}</div>
+      <div class="card"><h3>City power per half hour</h3><p class="muted">City power is a rough guide to fighting strength. It also counts buildings and research.${noPower ? ` Up to ${noPower} players per half hour have not entered theirs and are not included.` : ''}</p>
+        ${columns(x.slots.map(s => ({ x: C.clock(s.i), parts: [s.power], tip: `<b>${C.slotName(s.i)} UTC</b><br>${C.power(s.power)} from ${s.n - s.noPower} players${s.missing.length ? `<br>Strongest missing: ${s.missing.slice(0, 3).map(m => esc(m.name)).join(', ')}` : ''}` })), ['var(--teal)'], { name: 'City power per half hour', axis: v => (v ? C.power(v).replace(/\.0(?=[MB])/, '') : '0'), label: (c, i) => (powers[i] && (powers[i] === Math.max(...powers) || powers[i] === Math.min(...powers)) && powers.indexOf(powers[i]) === i ? C.power(powers[i]) : '') })}
+        ${tableOf(['UTC', 'Players', 'City power'], x.slots.map(s => [C.slotName(s.i), s.n, C.power(s.power)]))}</div>
+      <div class="card"><h3>First half or second half</h3><p class="muted">First half is before 15:00 UTC, second half from 15:00. Flex means times in both, but not all.</p>${legend(shiftKeys.map((k, i) => [colour(i), C.SHIFTS[k]]))}
+        ${shares(x.alliances.map(a => ({ name: a.tag, parts: shiftKeys.map(k => a.shifts[k]), tip: `<b>${esc(a.tag)}</b>${Object.keys(C.SHIFTS).map(k => `<br>${esc(C.SHIFTS[k])}: ${a.shifts[k]}`).join('')}` })), shiftKeys.map((k, i) => colour(i)))}
+        ${tableOf(['Alliance', ...Object.values(C.SHIFTS)], x.alliances.map(a => [a.tag, ...Object.keys(C.SHIFTS).map(k => a.shifts[k])]))}</div>
+      <div class="card"><h3>Troop readiness</h3><p class="muted">Share of the players who entered that troop type.</p>${legend([['var(--s1)', 'T11 or higher'], ['var(--s2)', 'FC10'], ['var(--s3)', 'FC9']])}
+        <div class="scroll"><table><thead><tr><th>Troop</th><th>T11 or higher</th><th>FC10</th><th>FC9</th><th class="n">Entered</th></tr></thead><tbody>${x.troops.map((t, i) => `<tr><td>${TROOPS[i][1]}</td>${[t.t11, t.fc10, t.fc9].map((n, k) => { const p = t.known ? Math.round(n / t.known * 100) : 0; return `<td style="min-width:104px"><div>${t.known ? `${p}%` : '–'} <span class="muted">(${n})</span></div><div style="height:8px;border-radius:4px;background:#EDE6D8"><div style="height:8px;border-radius:4px;width:${p}%;background:var(--s${k + 1})"></div></div></td>`; }).join('')}<td class="n">${t.known}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>Alliances</h3><div class="scroll"><table><thead><tr><th>Alliance</th><th class="n">Chiefs</th><th class="n">Answered</th><th class="n">Average power</th><th class="n">Average Furnace</th><th class="n">Peak</th></tr></thead><tbody>${x.alliances.map(a => `<tr><td><b>${esc(a.tag)}</b></td><td class="n">${a.n}</td><td class="n">${a.answered}</td><td class="n">${C.power(a.power)}</td><td class="n">${a.fc ? `FC${a.fc.toFixed(1)}` : '–'}</td><td class="n">${a.peak}</td></tr>`).join('')}</tbody></table></div></div>`;
+  });
+
+  /* ---------- History ---------- */
+  const history = needStaff(() => {
+    const h = C.history(scope(), S.staff.attendance);
+    const n = h.battles.length;
+    const max = Math.max(1, ...h.battles.flatMap(b => b.n));
+    const always = h.people.filter(p => n > 1 && p.full === n);
+    const list = S.setup === 'all' ? h.people : h.people.slice(0, 20);
+    return `${bar('History', 'Every battle is kept. This shows who said they can come, not who fought.', true)}
+      ${n ? `<div class="card"><h3>Players per half hour, battle by battle</h3><div class="scroll pinned"><table><thead><tr><th>Battle</th><th class="n">Coming</th>${C.SLOTS.map(i => `<th class="n">${C.clock(i)}</th>`).join('')}</tr></thead><tbody>${h.battles.slice().reverse().map(b => `<tr><td>${esc(shortDate(b.date))}</td><td class="n">${b.coming}</td>${b.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / max * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>Always there</h3><p>${n < 2 ? 'This needs at least two battles.' : always.length ? `${always.length} ${always.length === 1 ? 'player' : 'players'} chose the full battle all ${n} times: ${names(always.map(p => p.m))}.` : `Nobody chose the full battle all ${n} times.`}</p></div>
+      <div class="card"><h3>Who is usually available, and when</h3><p class="muted">Darker means chosen in more of the ${n} battles. Sorted by total time.</p><div class="scroll pinned"><table><thead><tr><th>Player</th><th class="n">Coming</th><th class="n">Full battle</th>${C.SLOTS.map(i => `<th class="n">${C.clock(i)}</th>`).join('')}</tr></thead><tbody>${list.map(p => `<tr><td><b>${esc(p.m.name)}</b> <span class="muted">${esc(p.m.tag)}</span></td><td class="n">${p.coming} of ${n}</td><td class="n">${p.full}</td>${p.n.map(v => `<td class="n" style="background:rgba(15,118,110,${(v / n * 0.42).toFixed(2)})">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${h.people.length > list.length ? `<div class="row">${btn('setup', `Show all ${h.people.length} players`, 'data-v="all"')}</div>` : ''}</div>` : '<div class="card"><p>No battle times yet.</p></div>'}`;
+  });
+
+  /* ---------- State Sheet ---------- */
+  const flexKey = m => `${S.date}|${m.id}`;
+  function stateRows() {
+    const x = C.insights(scope(), S.staff.attendance, S.date);
+    const list = S.okOnly ? x.list.filter(m => m.check && m.check.result === 'ok') : x.list;
+    const words = { full: S.words.full };
+    list.forEach(m => { words[m.id] = S.words[flexKey(m)] || ''; });
+    return { x, list, rows: C.stateRows(list, words) };
+  }
+  const sheet = needStaff(() => {
+    const { list, rows } = stateRows();
+    const flex = list.filter(m => m.shift === 'flex');
+    const open = flex.filter(m => !S.words[flexKey(m)]);
+    const left = { no: list.filter(m => m.shift === 'no').length, none: list.filter(m => m.shift === 'none').length };
+    return `${bar('State Sheet', 'Rows in the order of the state sheet, from Chief Name to Marks Troops. Assignment stays yours to fill in.')}
+      <div class="card"><div class="row spread"><span><b>All five hours are written as</b></span>${seg('full', S.words.full, [['Full Battle', 'Full Battle'], ['Full time', 'Full time']], 'Word for the full battle')}</div>
+      <label class="check"><input type="checkbox" data-okonly ${S.okOnly ? 'checked' : ''}> Only verified players</label>
+      <p class="muted">Left out: ${left.no} who can't join and ${left.none} without an answer.</p></div>
+      ${flex.length ? `<div class="card"><h3>Please decide: times in both halves</h3><p class="muted">These players can come in both halves, but not the whole time. The words are the ones in the state sheet's own list.</p>${open.some(m => C.flexWord(m.a.slots)) ? `<div class="row">${btn('suggest', 'Use the suggestions')}</div>` : ''}
+        ${flex.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(C.spans(m.a.slots))}</span></span><select data-flex="${m.id}" style="width:auto;max-width:100%" aria-label="Availability of ${esc(m.name)}">${options(FLEX, S.words[flexKey(m)], C.flexWord(m.a.slots) ? `Choose (suggested: ${C.flexWord(m.a.slots)})` : 'Choose')}</select></div>`).join('')}</div>` : ''}
+      ${Object.keys(rows).sort().map(t => `<div class="card"><div class="row spread"><h3>${esc(t)} · ${rows[t].length} rows</h3>${btn('copy', S.copied === t ? 'Copied ✓' : 'Copy for the state sheet', `data-v="${esc(t)}"`, 'main')}</div>
+        <p class="muted">Click the first empty Chief Name cell under ${esc(t)} and paste. Make sure ${rows[t].length} rows are free there, or the next alliance is overwritten.${rows[t].some(r => !r.cells[1]) ? ' <b>Some players have no Availability yet, see above.</b>' : ''}</p>
+        <div class="scroll"><table><thead><tr>${['Chief Name', 'Availability', 'Infantry troops', 'Lancer Troops', 'Marks Troops'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows[t].map(r => `<tr>${r.cells.map(c => `<td>${esc(c) || '<span class="muted">empty</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('') || '<div class="card"><p>No rows yet.</p></div>'}
+      <div class="card"><div class="row spread"><h3>The whole roster</h3>${btn('copy', S.copied === '*' ? 'Copied ✓' : 'Copy the roster', 'data-v="*"')}</div><p class="muted">Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.</p></div>`;
+  });
+  /* Works inside Google Sites too, where the newer way of copying is often blocked */
+  function copy(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:-9999px';
+    document.body.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    area.remove();
+    return ok ? Promise.resolve() : navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('copy'));
+  }
+
+  /* ---------- Settings ---------- */
+  const settings = needStaff(() => {
+    const s = S.data.settings;
+    const team = S.staff.members.filter(m => m.role);
+    return `<div class="card"><h2>Settings</h2>${message()}
+      <label class="f" style="max-width:280px">Next battle<input type="date" data-date value="${esc(S.data.battle)}"><small>SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.</small></label>
+      <div class="row">${btn('setDate', 'Save the date')}${s.date ? btn('setDate', 'Back to every 28 days', 'data-v="auto"', 'link') : ''}</div>
+      <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> Close registration. Registered players can still sign in.</label>
+      <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> Representatives may look at every alliance. They can still verify only their own.</label></div>
+      <div class="card"><h3>Representatives and admins</h3><p class="muted">To add one, open the player in the Roster and tap Change role. They have to register first.</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${m.role === 'admin' ? 'Admin' : `Represents ${esc(m.roleTag)}`}</span></div>`).join('')}</div>`;
+  });
+
+  /* ---------- What the buttons do ---------- */
+  const member = id => S.staff.members.find(m => m.id === id);
+  const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = { ...m, mine: true }; };
+  const acts = {
+    door: v => { S.door = v; S.msg = null; draw(); },
+    demo: v => work(async () => { enter(await ask('login', { id: v })); start(); }),
+    leave: () => { leave(); S.msg = null; draw(); },
+    view: v => {
+      const leaving = S.view;
+      S.view = v;
+      S.msg = null;
+      S.setup = '';
+      S.act = null;
+      if (leaving !== v) { S.shots = []; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = ''; }
+      draw();
+      window.scrollTo(0, 0);
+      if (['roster', 'insights', 'history', 'sheet', 'settings'].includes(v) && !S.staff) loadStaff();
+    },
+    slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
+    quick: v => { S.form.slots = v.split(''); S.form.answer = v.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
+    answer: v => { S.form.answer = S.form.answer === v ? '' : v; S.form.slots = Array(10).fill('0'); S.msg = null; draw(); },
+    saveTime: () => work(async () => {
+      enter(await ask('saveBattle', { date: S.data.battle, answer: S.form.answer, slots: S.form.slots.join('') }));
+      S.staff = null;
+      return S.form.answer === 'yes' ? 'Saved. Thank you! You can change your times until the battle.' : 'Saved. Thank you for telling us. You can still change your answer.';
+    }),
+    mode: v => { S.mode[S.view] = v; S.msg = null; draw(); },
+    saveChief: () => {
+      const f = S.form;
+      const power = f.power ? C.powerFrom(f.power) : null;
+      if (f.power && power === null) { S.msg = { text: 'The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.' }; draw(); return; }
+      const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
+      const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from() };
+      C.PIECES.forEach(p => { if (f.gear[p]) body.gear[p] = f.gear[p]; body.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });
+      if (!power && !kind && !Object.keys(body.gear).length && !C.PIECES.some(p => body.charms[p].some(x => x !== null))) { S.msg = { text: 'There is nothing to save yet.' }; draw(); return; }
+      work(async () => { enter(await ask('saveChief', { chief: body })); S.staff = null; }, 'Saved. Thank you!');
+    },
+    saveTroops: () => {
+      const out = { from: from() };
+      const half = [];
+      TROOPS.forEach(([k, name]) => { const v = S.form.troops[k]; out[k] = v.fc !== '' && v.t !== '' ? { fc: +v.fc, t: +v.t } : null; if ((v.fc === '') !== (v.t === '')) half.push(name); });
+      if (half.length) { S.msg = { text: `Please choose both the FC level and the tier for ${half.join(' and ')}.` }; draw(); return; }
+      if (!TROOPS.some(([k]) => out[k])) { S.msg = { text: 'There is nothing to save yet.' }; draw(); return; }
+      work(async () => { enter(await ask('saveTroops', { troops: out })); S.staff = null; }, 'Saved. Thank you!');
+    },
+    setup: v => { S.setup = v; draw(); },
+    deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, 'Your record is deleted.'),
+    reload: () => loadStaff(),
+    person: (v, el) => { S.open = S.open === el.dataset.id ? '' : el.dataset.id; S.act = null; S.msg = null; draw(); },
+    staffAct: (v, el) => { S.act = v ? { id: el.dataset.id, kind: v } : null; draw(); const t = document.querySelector('[data-note]'); if (t) t.focus(); },
+    check: (v, el) => { const m = member(el.dataset.id); const note = v === 'fix' ? (S.act && S.act.note) || '' : ''; if (v === 'fix' && !note.trim()) { const t = document.querySelector('[data-note]'); if (t) t.focus(); return; } work(async () => { replace((await ask('verify', { id: m.id, result: v, note, stamp: stamp(m) })).member); S.act = null; }); },
+    resetPin: (v, el) => work(async () => { const { pin } = await ask('resetPin', { id: el.dataset.id }); S.act = { id: el.dataset.id, kind: 'pin', pin }; }),
+    remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); S.open = ''; S.act = null; }, 'Removed.'),
+    setRole: (v, el) => {
+      const role = document.querySelector('[data-role]').value;
+      const roleTag = document.querySelector('[data-roletag]').value.trim();
+      if (role && !document.querySelector('[data-sure]').checked) { document.querySelector('[data-sure]').focus(); return; }
+      work(async () => { replace((await ask('setRole', { id: el.dataset.id, role, roleTag })).member); S.act = null; }, 'The role is saved.');
+    },
+    full: v => { S.words.full = v; draw(); },
+    suggest: () => { stateRows().list.filter(m => m.shift === 'flex' && !S.words[flexKey(m)]).forEach(m => { S.words[flexKey(m)] = C.flexWord(m.a.slots); }); draw(); },
+    copy: v => {
+      const { x, rows } = stateRows();
+      copy(C.paste(v === '*' ? C.rosterRows(x.list) : rows[v].map(r => r.cells))).then(() => { S.copied = v; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'sheet') draw(); }, 2500); }, () => { S.msg = { text: 'Your browser did not allow copying. Open the tracker outside Google Sites and try again.' }; draw(); });
+    },
+    setDate: v => { const date = v === 'auto' ? '' : document.querySelector('[data-date]').value; work(async () => { const out = await ask('setSettings', { date }); S.data.battle = out.battle; S.data.settings = out.settings; S.date = out.battle; start('settings'); }, 'Saved.'); }
+  };
+  document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) acts[el.dataset.act](el.dataset.v, el); });
+  document.addEventListener('submit', e => { e.preventDefault(); if (!S.busy) forms[e.target.dataset.form](); });
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (el.dataset.bind) {
+      const keys = el.dataset.bind.split('.');
+      const last = keys.pop();
+      keys.reduce((o, k) => o[k], S.form)[last] = el.value;
+      if (S.read.has(el.dataset.bind)) el.classList.remove('read');
+      S.touched = true;
+    } else if ('note' in el.dataset) S.act.note = el.value;
+    else if ('find' in el.dataset) { S.find = el.value; const at = el.selectionStart; draw(); const again = document.querySelector('[data-find]'); again.focus(); again.setSelectionRange(at, at); }
+  });
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; } else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); } else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); S.touched = true; draw(); } else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.choices = null; draw(); } else if (el.dataset.flex) { S.words[`${S.date}|${el.dataset.flex}`] = el.value; draw(); } else if ('okonly' in el.dataset) { S.okOnly = el.checked; draw(); } else if (el.dataset.setting) { const k = el.dataset.setting; work(async () => { S.data.settings = (await ask('setSettings', { [k]: el.checked })).settings; }, 'Saved.'); }
+  });
+  /* Chart tooltips, by mouse, touch or keyboard */
+  function tip(el, x, y) {
+    const t = $('tip');
+    t.hidden = !el;
+    if (!el) return;
+    t.innerHTML = el.dataset.tip;
+    const b = el.getBoundingClientRect();
+    const px = x === undefined ? b.left + b.width / 2 : x;
+    const py = y === undefined ? b.top + 30 : y;
+    t.style.left = `${Math.max(8, Math.min(window.innerWidth - t.offsetWidth - 8, px + 14))}px`;
+    t.style.top = `${Math.max(8, Math.min(window.innerHeight - t.offsetHeight - 8, py - t.offsetHeight - 10))}px`;
+  }
+  document.addEventListener('pointermove', e => tip(e.target.closest && e.target.closest('[data-tip]'), e.clientX, e.clientY));
+  document.addEventListener('pointerdown', e => tip(e.target.closest && e.target.closest('[data-tip]'), e.clientX, e.clientY));
+  document.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.tip && e.target.matches(':focus-visible')) tip(e.target); });
+  document.addEventListener('scroll', () => tip(null), { passive: true });
+  let wide = window.innerWidth;
+  window.addEventListener('resize', () => { if (window.innerWidth !== wide) { wide = window.innerWidth; if (S.view === 'insights') draw(); } });
+
+  /* On a phone, Google Sites can start with our top behind its own bar, and the frame can be taller than the screen.
+     Same cause and cure as in the Event Guide: keep the hidden part clear. */
+  if (window.parent !== window && 'IntersectionObserver' in window && window.matchMedia('(pointer: coarse)').matches) {
+    document.documentElement.style.setProperty('--covered', '160px');
+    const look = () => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none';
+      document.body.appendChild(probe);
+      const io = new IntersectionObserver(list => {
+        io.disconnect();
+        probe.remove();
+        const hidden = list[0].intersectionRect.top - list[0].boundingClientRect.top;
+        if (list[0].intersectionRect.height >= 200 && window.scrollY < 5) document.documentElement.style.setProperty('--site-top', `${hidden > 1 ? Math.round(hidden) + 56 : 0}px`);
+      });
+      io.observe(probe);
+    };
+    look();
+    document.addEventListener('touchend', () => setTimeout(look, 400), { passive: true });
+  }
+
+  /* ---------- Start ---------- */
+  let saved = '';
+  try { saved = LIVE ? localStorage.getItem(KEY) || '' : ''; } catch (e) { saved = ''; }
+  draw();
+  if (saved) {
+    S.token = saved;
+    work(async () => { enter(await ask('me', {})); start(); }).then(() => { if (!S.data && S.token) { S.token = ''; } });
+  }
+}());

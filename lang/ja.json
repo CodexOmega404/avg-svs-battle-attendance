@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "はっきり読めない部分があります。確認してください：{0}。",
  "If the list goes on, scroll down in the game and add another screenshot.": "一覧に続きがあるときは、ゲームで下にスクロールして、スクリーンショットをもう1枚追加してください。",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "数は 1,200,000 または 1.2M のように書いてください：{0}。",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "兵士は保存しましたが、数は保存できませんでした。トラッカーはまだ数を保存できません。"
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "兵士は保存しましたが、数は保存できませんでした。トラッカーはまだ数を保存できません。",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>この画像の中にゲーム画面が見つかりませんでした。</b>ゲーム画面だけのスクリーンショットを撮るか、画像をゲーム部分だけに切り取ってください。"
 }

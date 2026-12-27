@@ -48,11 +48,13 @@
   const around = (x, y, w, h, s) => ({ x: x - w * s / 2, y: y - h * s / 2, w: w * s, h: h * s });
 
   /* ---- Chief Profile ---- */
-  /* The ID and Kills lines stand at fixed distances, so either one gives the place of all others */
+  /* The ID, Kills and Alliance lines stand at fixed distances, so any one gives the place of all others */
   function profileAt(img, lines, ocr, s) {
     const id = lines.find(l => /\bID\s?[:;.]?\s?\d{5}/.test(l.text)) || null;
     const kills = lines.find(l => /^\W*Kills/i.test(l.text));
-    const y = id ? (id.y0 + id.y1) / 2 : kills ? (kills.y0 + kills.y1) / 2 - 102 * s : 0;
+    const alliance = lines.find(l => /^\W*Alliance\s?:/i.test(l.text));
+    const middle = l => (l.y0 + l.y1) / 2;
+    const y = id ? middle(id) : kills ? middle(kills) - 102 * s : alliance ? middle(alliance) - 154 * s : 0;
     if (!y) return null;
     const read = (box, ink, chars) => ocr(clean(img, { x: box[0] * s, y: y + box[1] * s, w: box[2] * s, h: box[3] * s }, 3 / s, ink), { mode: 'line', chars });
     return { id, y, read };
@@ -143,7 +145,7 @@
   }
 
   /* ---- One piece of gear with its charms ---- */
-  async function readGear(img, lines, ocr, s, ref) {
+  async function readGear(img, lines, ocr, s, ref, words) {
     const d = img.data;
     const all = lines.map(l => l.text).join('\n');
     const out = { kind: 'gear', piece: null, choices: Core.PIECES.slice(), gear: null, charms: [null, null, null] };
@@ -159,26 +161,31 @@
       if (pct.length >= 2 && pct[0] === pct[1] && word) out.gear = Core.gearByPercent(pct[0], word.toLowerCase());
       return out;
     }
-    const mid = (head.y0 + head.y1) / 2;
-    /* Its two headings also give the size, for a picture cut to the window.
-       A Legendary piece has a third row between them, Troops Deployment Capacity. */
-    const other = lines.find(l => /Gear\s?Stats/i.test(l.text));
-    const extra = /Deployment\s?Capacity/i.test(all) ? 35 : 0;
-    const size = other ? (mid - (other.y0 + other.y1) / 2) / (182 + extra) : 0;
-    const w = size > 0.6 * s && size < 2 * s && Math.abs(size / s - 1) > 0.04 ? size : s;
+    /* The reader's box for a line is sometimes too tall. The flattest of its words tells where it stands. */
+    const flat = (words || []).filter(o => /^(Charm|Stats)$/i.test(o.text) && o.x0 >= head.x0 - 2 && o.x1 <= head.x1 + 2 && o.y0 >= head.y0 - 2 && o.y1 <= head.y1 + 2).concat(head).sort((a, b) => a.y1 - a.y0 - b.y1 + b.y0)[0];
+    const mid = (flat.y0 + flat.y1) / 2;
+    /* The two headings are always as wide, however many rows stand between them. So they give the size, for a picture cut to the window. */
+    const other = lines.find(l => /Gear\s?Stats/i.test(l.text) && l.y1 < head.y0);
+    const wide = [[head, /^Charm\s?Stats$/i, 189], [other, /^Gear\s?Stats$/i, 157.5]].filter(([l, form]) => l && form.test(l.text));
+    const size = wide.length ? wide.reduce((n, [l]) => n + l.x1 - l.x0, 0) / wide.reduce((n, [, , units]) => n + units, 0) : 0;
+    const w = size > 0.5 * s && size < 2 * s && Math.abs(size / s - 1) > 0.04 ? size : s;
     const left = head.x1 - 251 * w;
-    /* Two rows always show the same percentage. Both have to agree, or a second look at the picture has to. */
-    const pair = async offs => {
-      const rows = offs.map(off => ({ y: mid + off * w, line: lines.find(l => PERCENT.test(l.text) && Math.abs((l.y0 + l.y1) / 2 - mid - off * w) < 14 * w && l.x1 > left + 560 * w) }));
+    /* Two rows always show the same percentage: Attack and Defense above, Lethality and Health below. They are found by their names, because
+       higher gear has more rows, such as Troops Deployment Capacity. Both have to agree, or a second look at the picture has to. */
+    const row = (name, from, to) => { const l = lines.find(o => new RegExp(`(Infantry|Lancer|Marksman)\\s+${name}`, 'i').test(o.text) && (o.y0 + o.y1) / 2 > from && (o.y0 + o.y1) / 2 < to && o.x0 > left && o.x0 < left + 300 * w); return l ? (l.y0 + l.y1) / 2 : null; };
+    const pair = async (one, two, from, to, usual) => {
+      const [a, b] = [row(one, from, to), row(two, from, to)];
+      const ys = a === null && b === null ? usual.map(off => mid + off * w) : [a === null ? b - 35 * w : a, b === null ? a + 35 * w : b];
+      const rows = ys.map(y => ({ y, line: lines.find(l => PERCENT.test(l.text) && Math.abs((l.y0 + l.y1) / 2 - y) < 14 * w && l.x1 > left + 560 * w) }));
       if (rows.every(r => r.line) && percentOf(rows[0].line) === percentOf(rows[1].line)) return percentOf(rows[0].line);
       const ink = i => clamp((185 - (d[i] + d[i + 1] + d[i + 2]) / 3) / 60);
       const seen = [];
       for (const r of rows) seen.push(await sureNumber(img, null, { x: left + 515 * w, y: r.y - 17 * w, w: 155 * w, h: 34 * w }, ink, /^\+?\d{1,3}\.\d\d%+$/, ocr, w));
       return seen[0] !== null && seen[0] === seen[1] ? seen[0] : null;
     };
-    const attack = await pair([-108 - extra, -73 - extra]);
+    const attack = await pair('Attack', 'Defense', other ? other.y1 : 0, head.y0, [-108, -73]);
     if (attack !== null) out.gear = Core.gearByPercent(attack, word && word.toLowerCase());
-    const total = await pair([214, 249]);
+    const total = await pair('Lethality', 'Health', mid + 150 * w, img.height, [214, 249]);
     const seen = [];
     for (let k = 0; k < 3; k += 1) seen.push(await readCharm(img, { x: Math.round(left + (185 + 138 * k) * w), y: Math.round(mid + 126 * w), w: Math.round(82 * w), h: Math.round(42 * w) }, ocr, w, ref));
     /* Lethality and Health show what the three charms add together, and a misread level doesn't fit it. Where the readings differ,
@@ -205,10 +212,10 @@
   /* "Lv. 4": white letters with a dark edge on pale blue. The letters are the light parts the edge closes in. */
   async function readCharm(img, box, ocr, s, ref) {
     const maybe = new Set();
-    /* A compressed picture has gaps in the edge, and another limit may close them */
-    for (const cutoff of [0.62, 0.72, 0.8, 0.52, 0.44]) {
-      const c = await charmAt(img, box, ocr, s, cutoff, ref);
-      if (c.text !== null && c.text === c.shape) return { may: [c.text], sure: true };
+    /* A compressed picture has gaps in the edge, and another limit may close them. So may a box a little higher or lower. */
+    for (const [cutoff, dy] of [[0.62, 0], [0.72, 0], [0.8, 0], [0.52, 0], [0.44, 0], [0.62, -3], [0.62, 3], [0.72, -3], [0.72, 3]]) {
+      const c = await charmAt(img, { ...box, y: Math.round(box.y + dy * s) }, ocr, s, cutoff, ref);
+      if (c.text !== null && c.text === c.shape && !c.odd) return { may: [c.text], sure: true };
       [c.text, c.shape].filter(n => n !== null).forEach(n => maybe.add(n));
     }
     return { may: [...maybe], sure: false };
@@ -245,7 +252,9 @@
     for (let y = 0; y < m.h; y += 1) for (let x = 0; x < from; x += 1) m.map[y * m.w + x] = 0;
     const look = async mode => (await ocr(page(m), { mode, chars: '0123456789' })).text.replace(/\s/g, '');
     const text = await look('line') || (digits.length === 1 ? await look('char') : '');
-    return { text: level(text), shape };
+    /* The first digit stands half a letter's height behind the point. Another distance means that a thin 1 was missed. */
+    const gap = (digits[0].x0 - parts[dotAt].x1) / tall;
+    return { text: level(text), shape, odd: gap < 0.3 || gap > 0.8 };
   }
 
   /* ---- Troop camp ---- */
@@ -293,7 +302,7 @@
     const names = lines.filter(l => NAME.test(l.text) && mid(l) > top + 260 * s).map(l => ({ y: place(mid(l), side(l)) || mid(l), c: side(l), x: l.x0, text: l.text })).sort((a, b) => a.y - b.y);
     if (!names.length) return out;
     const first = names[0].y;
-    /* Names that don't start where they should mean that the badges are elsewhere too, and an empty place proves nothing */
+    /* Names that don't start where they should mean that the badges and numbers are elsewhere too */
     const aligned = names.some(n => Math.abs(n.x - (n.c ? 604 : 196) * s) < 14 * s);
     names.forEach(({ y, c, text }) => { if (!cells.has(at(y, c))) cells.set(at(y, c), { y, c, name: text }); });
     const alone = async (y, c) => (await ocr(clean(img, { x: (c ? 596 : 188) * s, y: y - 20 * s, w: 280 * s, h: 40 * s }, 2 / s, i => clamp((150 - d[i]) / 70)), { mode: 'line' })).text;
@@ -311,7 +320,7 @@
       const m = name.match(NAME);
       const x = c ? 604 : 196;
       const line = lines.find(o => /\d/.test(o.text) && Math.abs(mid(o) - y - 38 * s) < 12 * s && side(o) === c);
-      const n = await sureNumber(img, line, { x: (x - 4) * s, y: y + 20 * s, w: 270 * s, h: 38 * s }, i => clamp((190 - d[i]) / 90), /^\d{1,3}(,\d{3})*$/, ocr, s);
+      const n = !aligned ? null : await sureNumber(img, line, { x: (x - 4) * s, y: y + 20 * s, w: 270 * s, h: 38 * s }, i => clamp((190 - d[i]) / 90), /^\d{1,3}(,\d{3})*$/, ocr, s);
       const fc = await level((x - 24) * s, y - 18 * s);
       out.list.push({ k: TYPES[m[2].toLowerCase()], t: tier(m) || tier((await alone(y, c)).match(NAME)), fc, n });
     }
@@ -382,12 +391,25 @@
   /* A tablet shows the game in the middle, between two blurred bars. All places are measured from the game's own edges, so the bars
      go. A bar is smooth, and ends in a straight line from top to bottom, equally far from both sides. Anything else stays as it is. */
   function withoutBars(img) {
+    if (img.width / img.height < 0.57) return img; // a phone's screen is narrower and has none
+    return blurredBars(plainSides(img));
+  }
+  /* One colour from top to bottom */
+  function plainSides(img) {
     const { data: d, width: W, height: H } = img;
-    if (W / H < 0.6) return img; // a phone's screen is narrower and has none
+    const flat = x => { for (let y = 0; y < H; y += 1) for (let c = 0; c < 3; c += 1) if (Math.abs(d[(y * W + x) * 4 + c] - d[x * 4 + c]) > 8) return false; return true; };
+    let left = 0;
+    let right = W;
+    while (left < W / 2 && flat(left)) left += 1;
+    while (right > W / 2 && flat(right - 1)) right -= 1;
+    return right - left > W / 4 && right - left < W ? cut(img, left, 0, right - left, H) : img;
+  }
+  function blurredBars(img) {
+    const { data: d, width: W, height: H } = img;
     const step = (x, y, n) => { const i = (y * W + x) * 4; const j = i + 4 * n; return Math.max(Math.abs(d[i] - d[j]), Math.abs(d[i + 1] - d[j + 1]), Math.abs(d[i + 2] - d[j + 2])); };
     const share = (x, n, limit) => { let k = 0; let all = 0; for (let y = 0; y < H; y += 2) { all += 1; if (step(x, y, n) > limit) k += 1; } return k / all; };
     const line = x => share(x, 3, 10) > 0.9;
-    const most = Math.round(0.3 * W);
+    const most = Math.round((W > H ? 0.42 : 0.3) * W);
     let left = Math.round(0.02 * W);
     while (left < most && !line(left)) left += 1;
     let right = W - 4 - Math.round(0.02 * W);
@@ -400,18 +422,119 @@
     if (Math.abs(left - (W - right)) > 3 + 0.005 * W) return img;
     const smooth = (from, to) => { let sum = 0; for (let x = from; x < to; x += 1) sum += share(x, 1, 14); return sum / (to - from) < 0.01; };
     if (!smooth(1, left - 5) || !smooth(right + 4, W - 2)) return img;
-    const w = right - left;
-    const data = new Uint8ClampedArray(w * H * 4);
-    for (let y = 0; y < H; y += 1) data.set(d.subarray((y * W + left) * 4, (y * W + right) * 4), y * w * 4);
-    return { data, width: w, height: H };
+    return cut(img, left, 0, right - left, H);
+  }
+  /* A part of the picture. What lies outside of it is black. */
+  function cut(img, x, y, w, h) {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 3; i < data.length; i += 4) data[i] = 255;
+    const from = Math.max(0, x);
+    const to = Math.min(img.width, x + w);
+    for (let row = Math.max(0, -y); row < h && row + y < img.height; row += 1) if (to > from) data.set(img.data.subarray(((row + y) * img.width + from) * 4, ((row + y) * img.width + to) * 4), (row * w + from - x) * 4);
+    return { data, width: w, height: h };
   }
 
-  /* What one screenshot shows, or { kind: null } */
+  /* A small game window is drawn larger for the text reader, because small letters are hard to read. Digits and badges are
+     read from the picture itself: drawing it larger blurs their edges. */
+  function grown(img) {
+    const k = 920 / img.width;
+    if (k < 1.15) return img;
+    const { data: d, width: W, height: H } = img;
+    const h = Math.round(H * k);
+    const data = new Uint8ClampedArray(920 * h * 4);
+    for (let y = 0; y < h; y += 1) {
+      const v = clampTo((y + 0.5) / k - 0.5, H - 1);
+      const y0 = Math.floor(v);
+      const down = y0 < H - 1 ? W * 4 : 0;
+      for (let x = 0; x < 920; x += 1) {
+        const u = clampTo((x + 0.5) / k - 0.5, W - 1);
+        const x0 = Math.floor(u);
+        const i = (y0 * W + x0) * 4;
+        const next = x0 < W - 1 ? 4 : 0;
+        for (let c = 0; c < 4; c += 1) data[(y * 920 + x) * 4 + c] = (d[i + c] * (1 - u + x0) + d[i + next + c] * (u - x0)) * (1 - v + y0) + (d[i + down + c] * (1 - u + x0) + d[i + down + next + c] * (u - x0)) * (v - y0);
+      }
+    }
+    return { data, width: 920, height: h };
+  }
+  const clampTo = (v, max) => Math.min(Math.max(v, 0), max);
+
+  /* ---- Where the game is ----
+     The game always draws itself as if the screen were 920 wide: these words stood at the same places, within 2, on an iPhone, an iPad and in
+     BlueStacks. So they tell where the game lies in a picture and how large it is, whatever is around it: a desktop, the frame of a window,
+     bars. Each has its left and right end, and in Troops Preview how far below the title it stands (other screens stretch with the height). */
+  const WORDS = {
+    profile: [['Chief', 122, 223, 0], ['Profile', 235, 360, 0], ['Kills', 360, 422], ['Alliance', 358, 470], ['State', 359, 426], ['Gift', 350, 407], ['Showcase', 416, 570], ['Skins', 83, 155], ['Troops', 299, 394], ['Leaderboard', 487, 660], ['Settings', 746, 855]],
+    troops: [['Troops', 122, 253, 0], ['Preview', 267, 422, 0], ['All', 151, 190, 117], ['City', 431, 490, 128], ['Wilderness', 670, 828, 125], ['Total', 94, 164, 218], ['Troops', 173, 270, 221], ['March', 374, 461, 218], ['Queue', 471, 555, 220], ['Injured', 652, 749, 221]]
+  };
+  /* The gear window stands at the left or the right */
+  const WINDOWS = [[['Gear', 62, 135], ['Charm', 62, 165]], [['Gear', 255, 328], ['Charm', 255, 357]]];
+  const plain = t => t.replace(/[^A-Za-z]/g, '').toLowerCase();
+  function locate(words, width) {
+    let best = null;
+    const lists = [...WINDOWS.map(w => WORDS.profile.concat(w)), WORDS.troops];
+    for (const list of lists) {
+      const hits = words.flatMap(w => list.filter(a => a[0].toLowerCase() === w.t).map(a => ({ w, a })));
+      for (const p of hits) for (const q of hits) {
+        /* Any two words give a place and a size, and the others have to fit */
+        const far = q.a[2] - p.a[1];
+        if (far < 60) continue;
+        const s = (q.w.x1 - p.w.x0) / (q.a[2] - p.a[1]);
+        const x = p.w.x0 - p.a[1] * s;
+        if (s < 0.25 || s > 4) continue;
+        const near = hits.filter(({ w, a }) => Math.abs(w.x0 - x - a[1] * s) < 7 * s && Math.abs(w.x1 - x - a[2] * s) < 7 * s);
+        const top = near.find(h => h.a[3] === 0);
+        const fit = near.filter(({ w, a }) => !top || (a[3] === undefined ? w.y > top.w.y + 200 * s : Math.abs(w.y - top.w.y - a[3] * s) < 12 * s));
+        const kinds = new Set(fit.map(h => h.a)).size;
+        if (kinds >= 3 && (!best || kinds > best.kinds)) best = { kinds, fit, top };
+      }
+    }
+    if (!best) return locateCamp(words, width);
+    /* The game fills most pictures. When its words stand where they would then, nothing is measured, because that is less exact. */
+    const u = width / 920;
+    if (best.fit.every(({ w, a }) => Math.abs(w.x0 - a[1] * u) < 7 * u && Math.abs(w.x1 - a[2] * u) < 7 * u)) return { s: u, x: 0, whole: true };
+    /* The line that fits all ends of these words best. An end that the text reader put a little off is left out. */
+    let ends = best.fit.flatMap(({ w, a }) => [[a[1], w.x0], [a[2], w.x1]]);
+    for (;;) {
+      const mean = k => ends.reduce((sum, e) => sum + e[k], 0) / ends.length;
+      const [mx, my] = [mean(0), mean(1)];
+      const s = ends.reduce((sum, e) => sum + (e[0] - mx) * (e[1] - my), 0) / ends.reduce((sum, e) => sum + (e[0] - mx) ** 2, 0);
+      const off = ends.map(e => Math.abs(e[1] - my - (e[0] - mx) * s) / s);
+      const worst = off.indexOf(Math.max(...off));
+      if (off[worst] < 2 || ends.length < 5) return { s, x: my - mx * s, y: best.top ? best.top.w.y - 49 * s : null };
+      ends = ends.filter((e, k) => k !== worst);
+    }
+  }
+
+  /* A camp has only the troop's name, in the middle at the top */
+  const TITLE = { infantry: 184, lancer: 159, marksman: 218 };
+  function locateCamp(words, width) {
+    if (words.some(w => /^(preview|queue|injured)$/.test(w.t))) return null;
+    const titles = words.filter(w => TITLE[w.t]).map(w => ({ w, tier: words.find(o => TIERS[o.t] && o.x1 < w.x0 && w.x0 - o.x1 < (w.x1 - w.x0) / 3 && Math.abs(o.y - w.y) < (w.x1 - w.x0) / 8) })).filter(o => o.tier);
+    if (titles.length !== 1) return null;
+    const [{ w, tier }] = titles;
+    const s = (w.x1 - w.x0) / TITLE[w.t];
+    const x = (tier.x0 + w.x1) / 2 - 460 * s;
+    const u = width / 920;
+    return Math.abs(s / u - 1) < 0.06 && Math.abs(x) < 0.04 * width ? { s: u, x: 0, whole: true } : { s, x, y: w.y - 54 * s };
+  }
+
+  /* What one screenshot shows, or { kind: null }. { kind: 'lost' } is a wide picture in which the game isn't found. */
   async function read(picture, ocr, ref) {
-    if (picture.width > picture.height) return { kind: null };
-    const img = withoutBars(picture);
+    let img = withoutBars(picture);
+    let seen = await ocr(img, {});
+    const place = locate((seen.words || []).filter(w => w.sure > 35).map(w => ({ t: plain(w.text), x0: w.x0, x1: w.x1, y: (w.y0 + w.y1) / 2 })), img.width);
+    if (place && !place.whole) {
+      const { s } = place;
+      const top = place.y === null ? 0 : Math.round(place.y);
+      img = cut(img, Math.round(place.x), top, Math.round(920 * s), Math.min(img.height - top, Math.round(2080 * s)));
+      const large = grown(img);
+      const k = large.width / img.width;
+      seen = await ocr(large, {});
+      const back = list => (list || []).map(l => ({ ...l, x0: l.x0 / k, x1: l.x1 / k, y0: l.y0 / k, y1: l.y1 / k }));
+      seen = { lines: back(seen.lines), words: back(seen.words) };
+    } else if (!place && picture.width > picture.height) return { kind: 'lost' };
     const s = img.width / 920;
-    const lines = (await ocr(img, {})).lines.filter(l => l.sure > 35);
+    const lines = seen.lines.filter(l => l.sure > 35);
     const all = lines.map(l => l.text).join('\n');
     const rows = (all.match(/(Infantry|Lancer|Marksman)\s+(Attack|Defense|Lethality|Health)/gi) || []).length;
     const types = new Set((all.match(/(Infantry|Lancer|Marksman)(?=\s+(Attack|Defense|Lethality|Health))/gi) || []).map(t => t.toLowerCase())).size;
@@ -421,8 +544,8 @@
     /* The window of a Legendary piece also has a Deployment Capacity, so its headings come first */
     const gear = /(Gear|Charm)\s?Stats/i.test(all);
     if ((!gear && /Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all)) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
-    if (gear) return readGear(img, lines, ocr, s, ref);
-    if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/Kills\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
+    if (gear) return readGear(img, lines, ocr, s, ref, seen.words);
+    if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/(Kills|Alliance)\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
     if (/Troops\s+Preview/i.test(all) || (/March\s+Queue/i.test(all) && /Injured/i.test(all))) return readPreview(img, lines, ocr, s, ref);
     const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];
     let title = titles(lines);
@@ -436,7 +559,7 @@
     return { kind: null };
   }
 
-  const api = { read, withoutBars };
+  const api = { read, withoutBars, locate };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Screens = api;
 }(typeof self === 'undefined' ? globalThis : self));

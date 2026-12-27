@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "일부가 분명하지 않습니다. 확인해 주세요: {0}.",
  "If the list goes on, scroll down in the game and add another screenshot.": "목록이 더 있으면 게임에서 아래로 스크롤해 스크린샷을 한 장 더 추가하세요.",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "숫자를 1,200,000 또는 1.2M처럼 써 주세요: {0}.",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "병력은 저장되었지만 병력 수는 저장되지 않았습니다. 트래커가 아직 숫자를 저장할 수 없습니다."
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "병력은 저장되었지만 병력 수는 저장되지 않았습니다. 트래커가 아직 숫자를 저장할 수 없습니다.",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>이 사진에서 게임을 찾지 못했습니다.</b> 게임 화면만 스크린샷으로 찍거나, 게임 부분만 남도록 사진을 잘라 주세요."
 }

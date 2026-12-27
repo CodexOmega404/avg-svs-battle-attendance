@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "有些内容不清楚。请检查：{0}。",
  "If the list goes on, scroll down in the game and add another screenshot.": "如果列表还没完，请在游戏中向下滚动，再添加一张截图。",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "请这样填写数量：1,200,000 或 1.2M：{0}。",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "部队已保存，但数量没有保存。追踪器暂时还不能保存数量。"
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "部队已保存，但数量没有保存。追踪器暂时还不能保存数量。",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>在这张图片中没有找到游戏画面。</b>请只截取游戏画面，或把图片裁剪到只剩游戏。"
 }

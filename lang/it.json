@@ -291,5 +291,6 @@
  "Not everything is clear. Please check: {0}.": "Non tutto è chiaro. Controlla: {0}.",
  "If the list goes on, scroll down in the game and add another screenshot.": "Se l'elenco continua, scorri in basso nel gioco e aggiungi un altro screenshot.",
  "Please write the number like 1,200,000 or 1.2M: {0}.": "Scrivi il numero così: 1,200,000 o 1.2M: {0}.",
- "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Le tue truppe sono salvate, ma non quante sono. Lo strumento non può ancora conservare i numeri."
+ "Your troops are saved, but not how many. The tracker can't keep the numbers yet.": "Le tue truppe sono salvate, ma non quante sono. Lo strumento non può ancora conservare i numeri.",
+ "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>Il gioco non è stato trovato in questa immagine.</b> Fai uno screenshot solo del gioco o ritaglia l’immagine sul gioco."
 }

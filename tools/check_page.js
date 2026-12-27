@@ -533,6 +533,12 @@ async function live(browser, backend) {
   await press('Register');
   await f.waitForSelector('.slot');
   expect((await f.locator('#who').innerText()).includes('Snow <b>fox</b> ❄'), 'the name is not shown as typed');
+  /* The halves are five half hours each */
+  const lit = () => f.locator('.slot').evaluateAll(l => l.map(b => (b.getAttribute('aria-pressed') === 'true' ? 1 : 0)).join(''));
+  await press('First half');
+  expect(await lit() === '1111100000', `First half marks ${await lit()}`);
+  await press('Second half');
+  expect(await lit() === '0000011111', `Second half marks ${await lit()}`);
   await press('Full battle');
   await f.click('[data-time-mode="local"]');
   await f.click('.slot[data-v="9"]');

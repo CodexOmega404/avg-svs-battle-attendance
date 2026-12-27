@@ -252,7 +252,7 @@ td.n, th.n { text-align: end; }
 .strip { display: inline-flex; gap: 2px; margin-inline-start: 5px; vertical-align: middle; }
 .strip i { width: 11px; height: 14px; border-radius: 3px; background: #E7DFD0; }
 .strip i.on { background: var(--teal); }
-.strip i:nth-child(7) { margin-inline-start: 4px; }
+.strip i:nth-child(6) { margin-inline-start: 4px; }
 /* Charts */
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; }
 .legend i, #tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; }

@@ -8,9 +8,10 @@
   const clock = i => `${two(START + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`;
   const slotName = i => `${clock(i)}-${clock(i + 1)}`;
 
-  /* THE HALVES ARE THE ALLIANCE'S ASSUMPTION (27 December 2026); the state has not confirmed them.
-     First half: before 15:00 UTC, the first six slots. Second half: from 15:00. Change this one number if the state says otherwise. */
-  const FIRST_HALF = 6;
+  /* The battle's two halves are 2.5 hours each (decided 27 December 2026). First half: before 14:30 UTC, the first five slots.
+     Second half: from 14:30. Players save half hours, not halves, so a change of this one number leaves every saved answer as it is. */
+  const FIRST_HALF = 5;
+  const HALVES = { first: SLOTS.map(i => (i < FIRST_HALF ? 1 : 0)).join(''), second: SLOTS.map(i => (i < FIRST_HALF ? 0 : 1)).join('') };
 
   /* Shift of one answer: full, first, second, flex (times in both halves, but not all), unsure, no or none */
   function shift(a) {
@@ -26,8 +27,8 @@
   const SHIFTS = { full: 'Full Battle', first: 'First Half', second: 'Second Half', flex: 'Flex', unsure: 'Unsure', no: "Can't join", none: 'No answer' };
   /* Availability in the words of the state sheet's own list, from the half hours alone. The state has not confirmed what its words mean.
        all ten                            Full Battle (or Full time)
-       only before 15:00                  First Half
-       only from 15:00                    Second Half
+       only before 14:30                  First Half
+       only from 14:30                    Second Half
        both, with a gap                   On and off
        both, without one                  Middle/Second Half when more is missing at the start than at the end, else First Half/Middle */
   const WORDS = ['Full Battle', 'Full time', 'First Half', 'First Half/Middle', 'Middle/Second Half', 'Second Half', 'Last Half', 'On and off', 'Unsure'];
@@ -430,7 +431,7 @@
     const m = words(text).match(/^(?:FC\s*(\d{1,2}))?[\s,.-]*T\s*(\d{1,2})$/i);
     return m && +(m[1] || 0) <= 10 && +m[2] >= 1 && +m[2] <= 12 ? { fc: +(m[1] || 0), t: +m[2] } : null;
   }
-  const TIMES = { 'full battle': ['yes', '1111111111'], 'full time': ['yes', '1111111111'], full: ['yes', '1111111111'], 'first half': ['yes', '1111110000'], 'second half': ['yes', '0000001111'], 'last half': ['yes', '0000001111'], unsure: ['unsure', '0000000000'], "can't fight": ['no', '0000000000'], 'not available': ['no', '0000000000'] };
+  const TIMES = { 'full battle': ['yes', '1111111111'], 'full time': ['yes', '1111111111'], full: ['yes', '1111111111'], 'first half': ['yes', HALVES.first], 'second half': ['yes', HALVES.second], 'last half': ['yes', HALVES.second], unsure: ['unsure', '0000000000'], "can't fight": ['no', '0000000000'], 'not available': ['no', '0000000000'] };
   function timesFrom(text) { const t = TIMES[words(text).toLowerCase()]; return t ? { answer: t[0], slots: t[1], word: '' } : { answer: '', slots: '0000000000', word: words(text).slice(0, 40) }; }
   function rowsFrom(text, tag) {
     const out = { players: [], noTag: 0, unclear: 0 };
@@ -472,7 +473,7 @@
     }).join('\t')).join('\n');
   }
 
-  const api = { countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

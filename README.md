@@ -39,8 +39,8 @@ The word comes from the half hours a player saved, in the words of the state she
 | Half hours | Word |
 |---|---|
 | All ten | Full Battle, or Full time (chosen on the State Sheet page) |
-| Only before 15:00 UTC | First Half |
-| Only from 15:00 UTC | Second Half |
+| Only before 14:30 UTC | First Half |
+| Only from 14:30 UTC | Second Half |
 | Both halves, with a gap | On and off |
 | Both, no gap, more missing at the start than at the end | Middle/Second Half |
 | Both, no gap, otherwise | First Half/Middle |
@@ -63,9 +63,9 @@ The State Admins decide who leads and who joins, and tell the players. The track
 
 Names of data fields and what is typed into them are in capitals (`style.css`, "Data fields in capitals", and `data-caps` in `app.js`). Chief names stay as in the game.
 
-## An assumption to know about
+## The two halves
 
-First half means before 15:00 UTC, second half from 15:00. The state has not confirmed this. To change it: `FIRST_HALF` in `core.js`.
+The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17:00 UTC (`FIRST_HALF` in `core.js`). Players save half hours, not halves, so moving the split changes no saved answer, only the word for it.
 
 ## Checks
 

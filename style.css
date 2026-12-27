@@ -216,6 +216,7 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 .grid .nm input[type=checkbox] { width: 18px; height: 18px; }
 .person { flex: 1; min-width: 0; padding: 2px 0; border: 0; background: none; text-align: start; line-height: 1.25; }
 .person b, .person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* a long name takes a second line */
 .by-hand { font-style: normal; } .by-hand::before { content: '✎ '; } /* not a text, so that it is never copied with the row */
 .fixed { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .fixed > div:first-child { flex: 1 1 230px; min-width: 0; }

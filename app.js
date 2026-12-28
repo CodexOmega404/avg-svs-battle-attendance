@@ -968,7 +968,7 @@
       return { html: useGear(r, r.piece, admin), piece: r.piece };
     }
     if (r.kind === 'troops') {
-      const title = `<b>Troops Preview.</b>`;
+      const title = r.source === 'scout' ? `<b>${T`Scout Report`}.</b>` : `<b>Troops Preview.</b>`;
       if (r.tab === 'city' || r.tab === 'wild') return { html: `${title} ${T`Not used: this is the ${r.tab === 'city' ? 'City' : 'Wilderness'} tab, which shows only a part of your troops. Please open the All tab.`}` };
       const lost = r.lost ? T`Troops that could not be read: ${r.lost}. Please add them by hand.` : '';
       if (!r.list.length) return { html: sentences(title, T`Nothing could be read clearly.`, lost) };

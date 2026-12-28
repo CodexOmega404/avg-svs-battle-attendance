@@ -34,7 +34,7 @@
   /* The number on a Fire Crystal badge, 1 to 10. The digit shapes and the text reader must not contradict each other. */
   async function badge(img, box, ocr, s, ref) {
     const m = inkMap(img, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, 5 / s, white(img.data));
-    const marks = letters(m, 60, 0.5).filter(g => g.y1 - g.y0 > 0.4 * m.h && g.x0 > 1 && g.x1 < m.w - 2);
+    const marks = letters(m, 50, 0.5).filter(g => g.y1 - g.y0 > 0.36 * m.h && g.x0 > 1 && g.x1 < m.w - 2);
     if (!marks.length || marks.length > 2) return null;
     /* Only the digits, without bright bits of the badge */
     const keep = new Set(marks.flatMap(g => [...g.ids]));
@@ -43,39 +43,88 @@
     const shape = R.build.number(m, marks, ref.level);
     const text = (await ocr(page(only), { mode: marks.length === 1 ? 'char' : 'line', chars: '0123456789' })).text.replace(/\s/g, '');
     if (ok(shape)) return ok(text) && text !== shape && text.length === shape.length ? null : +shape;
+    if (ok(text) && text.length === marks.length) {
+      /* On compressed or smaller screenshots, confirm with a second scale when the pixel template misses */
+      const m2 = inkMap(img, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, 4 / s, white(img.data));
+      const marks2 = letters(m2, 40, 0.5).filter(g => g.y1 - g.y0 > 0.35 * m2.h && g.x0 > 1 && g.x1 < m2.w - 2);
+      if (marks2.length === marks.length) {
+        const keep2 = new Set(marks2.flatMap(g => [...g.ids]));
+        const only2 = { ...m2, map: m2.map.map((v, i) => (keep2.has(m2.label[i]) || !m2.label[i] ? v : 0)) };
+        const text2 = (await ocr(page(only2), { mode: marks2.length === 1 ? 'char' : 'line', chars: '0123456789' })).text.replace(/\s/g, '');
+        if (text2 === text) return +text;
+      }
+    }
     return null;
   }
   const around = (x, y, w, h, s) => ({ x: x - w * s / 2, y: y - h * s / 2, w: w * s, h: h * s });
 
   /* ---- Chief Profile ---- */
-  /* The ID, Kills and Alliance lines stand at fixed distances, so any one gives the place of all others */
+  /* The ID, Kills, Alliance and State lines stand at fixed distances and share the same left edge,
+     so they give both position and scale even on cropped or differently sized screenshots. */
   function profileAt(img, lines, ocr, s) {
     const id = lines.find(l => /\bID\s?[:;.]?\s?\d{5}/.test(l.text)) || null;
-    const kills = lines.find(l => /^\W*Kills/i.test(l.text));
-    const alliance = lines.find(l => /^\W*Alliance\s?:/i.test(l.text));
+    const kills = lines.find(l => /^\W*Kills/i.test(l.text)) || null;
+    const alliance = lines.find(l => /^\W*Alliance\s?:/i.test(l.text)) || null;
+    const state = lines.find(l => /^\W*State\s?:/i.test(l.text)) || null;
     const middle = l => (l.y0 + l.y1) / 2;
-    const y = id ? middle(id) : kills ? middle(kills) - 102 * s : alliance ? middle(alliance) - 154 * s : 0;
-    if (!y) return null;
-    const read = (box, ink, chars) => ocr(clean(img, { x: box[0] * s, y: y + box[1] * s, w: box[2] * s, h: box[3] * s }, 3 / s, ink), { mode: 'line', chars });
-    return { id, y, read };
+    const anchors = [[id, 0], [kills, 101], [alliance, 153], [state, 204]].filter(([l]) => l);
+    if (!anchors.length) return null;
+    let ps = s;
+    if (anchors.length >= 2) {
+      const [first, last] = [anchors[0], anchors[anchors.length - 1]];
+      const sy = (middle(last[0]) - middle(first[0])) / (last[1] - first[1]);
+      if (sy > 0.2 && sy < 4 && Math.abs(sy / s - 1) > 0.06) ps = sy;
+    }
+    const xs = anchors.map(([l]) => l.x0).sort((a, b) => a - b);
+    const ax = xs[Math.floor(xs.length / 2)];
+    const ox = Math.abs(ax - 359 * ps) > 18 * ps ? ax - 359 * ps : 0;
+    const y = anchors.reduce((sum, [l, off]) => sum + middle(l) - off * ps, 0) / anchors.length;
+    const read = (box, ink, chars, scale = 3) => ocr(clean(img, { x: ox + box[0] * ps, y: y + box[1] * ps, w: box[2] * ps, h: box[3] * ps }, scale / ps, ink), { mode: 'line', chars });
+    return { id, alliance, y, ox, ps, read };
   }
   /* City power and Furnace */
   async function readNumbers(img, lines, ocr, s, ref) {
     const d = img.data;
     const place = profileAt(img, lines, ocr, s);
     if (!place) return null;
-    const { y, read } = place;
+    const { y, ox, ps, read } = place;
     const out = { power: null, fc: null, level: null };
-    const power = (await read([400, 32, 126, 44], white(d))).text.replace(/\s/g, '').match(/\d{1,3}\.\d[KMB]/);
-    if (power) out.power = Core.powerFrom(power[0]);
-    /* Furnace: the orange badge shows a Fire Crystal level, before that the game writes "Lv. 27" */
-    let orange = 0;
-    const bx = around(749 * s, y + 55 * s, 40, 40, s);
-    for (let yy = Math.floor(bx.y); yy < bx.y + bx.h; yy += 1) for (let xx = Math.floor(bx.x); xx < bx.x + bx.w; xx += 1) { const i = (yy * img.width + xx) * 4; if (d[i] > 120 && d[i] - d[i + 2] > 60) orange += 1; }
-    if (orange > 0.25 * bx.w * bx.h) out.fc = await badge(img, around(749 * s, y + 54 * s, 36, 34, s), ocr, s, ref);
-    else {
-      const lv = (await read([718, 32, 110, 44], white(d))).text.match(/(\d{1,2})\s*$/);
-      if (lv && +lv[1] >= 1 && +lv[1] <= 30) out.level = +lv[1];
+    /* Own profile shows white power next to a magnifying glass; another player's profile shows ice-blue (lilac) power with no icon.
+       lilac() captures both colors cleanly on the dark navy card. */
+    const pickPower = text => {
+      const m = String(text || '').replace(/\s/g, '').match(/\d{1,4}(?:[.,]\d{1,2})?[KMB]/i);
+      return m ? Core.powerFrom(m[0]) : null;
+    };
+    const row = lines.find(l => Math.abs((l.y0 + l.y1) / 2 - (y + 52 * ps)) < 22 * ps && l.x0 > ox + 340 * ps && l.x0 < ox + 560 * ps);
+    const seenPower = [];
+    const fromRow = row ? pickPower(row.text) : null;
+    if (fromRow !== null) seenPower.push(fromRow);
+    const bright = i => clamp((Math.max(d[i], d[i + 1], d[i + 2]) - 140) / 90);
+    for (const [box, ink, scale] of [[[396, 26, 134, 52], lilac(d), 3], [[396, 26, 134, 52], lilac(d), 4], [[396, 26, 134, 52], bright, 4], [[396, 26, 134, 52], white(d), 4], [[396, 26, 170, 52], lilac(d), 4]]) {
+      const p = pickPower((await read(box, ink, '0123456789.KMB', scale)).text);
+      if (p === null) continue;
+      if (seenPower.includes(p)) { out.power = p; break; }
+      seenPower.push(p);
+    }
+    if (out.power === null && seenPower.length) [out.power] = seenPower;
+    /* Furnace: find the orange Fire Crystal badge centroid in the right half of the power row; before FC, the game writes "Lv. 27" */
+    let [orange, sumX, sumY] = [0, 0, 0];
+    const search = { x: Math.max(0, Math.floor(ox + 712 * ps)), y: Math.max(0, Math.floor(y + 26 * ps)), x1: Math.min(img.width, Math.ceil(ox + 792 * ps)), y1: Math.min(img.height, Math.ceil(y + 82 * ps)) };
+    for (let yy = search.y; yy < search.y1; yy += 1) for (let xx = search.x; xx < search.x1; xx += 1) {
+      const i = (yy * img.width + xx) * 4;
+      if (d[i] > 120 && d[i] - d[i + 2] > 60) { orange += 1; sumX += xx; sumY += yy; }
+    }
+    if (orange > 0.22 * (40 * ps) * (40 * ps)) {
+      const [cx, cy] = [sumX / orange, sumY / orange];
+      for (const [bw, bh] of [[36, 34], [40, 38], [32, 30], [38, 36]]) {
+        out.fc = await badge(img, around(cx, cy, bw, bh, ps), ocr, ps, ref);
+        if (out.fc) break;
+      }
+    } else {
+      for (const ink of [lilac(d), white(d)]) {
+        const lv = (await read([714, 28, 120, 48], ink)).text.match(/(\d{1,2})\s*$/);
+        if (lv && +lv[1] >= 1 && +lv[1] <= 30) { out.level = +lv[1]; break; }
+      }
     }
     return out;
   }
@@ -83,17 +132,23 @@
     const d = img.data;
     const place = profileAt(img, lines, ocr, s);
     if (!place) return null;
-    const { id, read } = place;
+    const { id, alliance, read } = place;
     const out = { kind: 'profile', id: null, name: '', tag: '', power: null, fc: null, level: null, gear: {} };
-    const idText = (await read([357, -22, 260, 44], lilac(d))).text;
+    const idText = (await read([355, -24, 265, 48], lilac(d), 'ID:0123456789', 4)).text;
     const found = idText.match(/(\d{6,12})/);
     const other = id && id.text.match(/(\d{6,12})/);
     if (found && (!other || other[1] === found[1])) out.id = found[1];
-    const who = Core.splitName((await read([362, -108, 410, 70], white(d))).text, []);
+    else if (other) out.id = other[1];
+    const who = Core.splitName((await read([360, -110, 415, 74], white(d))).text, []);
     out.tag = who.tag;
     out.name = who.name;
+    /* Fallback to the dedicated "Alliance: TAG" row when decorated names obscure [TAG] */
+    if (!out.tag) {
+      const tagFrom = text => (String(text || '').match(/Alliance\s*[:;.]?\s*([A-Za-z0-9]{3})\b/i) || [])[1] || '';
+      out.tag = (alliance && tagFrom(alliance.text)) || tagFrom((await read([355, 130, 260, 46], lilac(d))).text);
+    }
     Object.assign(out, await readNumbers(img, lines, ocr, s, ref));
-    out.gear = await readGearRow(img, ocr, s);
+    out.gear = await readGearRow(img, ocr, place.ps, place.ox);
     return out;
   }
 
@@ -112,14 +167,14 @@
 
   /* The six gear pictures around the chief. Only Mythic, with its orange frame, is known from real screens. */
   const PLACES = { helm: [152, 0], watch: [767, 0], coat: [92, 1], pants: [828, 1], ring: [152, 2], cane: [767, 2] };
-  async function readGearRow(img, ocr, s) {
+  async function readGearRow(img, ocr, s, ox = 0) {
     const d = img.data;
     const frames = R.build.frames(img, [245, 156, 96], 34)
       /* The red dot and the T cut the frame's upper edge, so the lower edge gives the place */
       .filter(c => Math.abs(c.w / (132 * s) - 1) < 0.1 && c.h > 0.8 * c.w && c.h < 1.1 * c.w).map(c => ({ x: c.x, w: c.w, y: c.y + c.h - 131 * s }));
     const out = {};
     for (const [piece, [x]] of Object.entries(PLACES)) {
-      const mine = frames.filter(c => Math.abs(c.x + c.w / 2 - x * s) < 12 * s).sort((a, b) => a.y - b.y);
+      const mine = frames.filter(c => Math.abs(c.x + c.w / 2 - (ox + x * s)) < 14 * s).sort((a, b) => a.y - b.y);
       const twins = Object.values(PLACES).filter(p => p[0] === x).length;
       if (mine.length !== twins) continue; // one is hidden, so it isn't certain which one this is
       const c = mine[PLACES[piece][1] === 2 ? 1 : 0];
@@ -149,6 +204,8 @@
      in the order Helm, Watch, Coat (row 1) and Pants, Ring, Cane (row 2). */
   const COMP_PIECES = ['helm', 'watch', 'coat', 'pants', 'ring', 'cane'];
   const COMP_COLS = { left: [49.2, 175.5, 301.7], right: [516.6, 642.9, 769.1] };
+  const COMP_ALL_COLS = [...COMP_COLS.left, ...COMP_COLS.right];
+  const FRAME_COLORS = [[[245, 156, 96], 38], [[225, 78, 72], 40], [[168, 92, 215], 42], [[86, 158, 238], 42], [[88, 188, 102], 40]];
   function frameRarity(img, x, y, s) {
     const { data: d, width: W, height: H } = img;
     let [r, g, b, n] = [0, 0, 0, 0];
@@ -170,36 +227,118 @@
     if (g > 150 && g - r > 25 && g - b > 25) return 'uncommon';
     return null;
   }
+  /* Locate the two 3x2 gear rows directly from the frames themselves, giving exact scale and origin on any crop or size. */
+  function findComparisonGrid(img, head, hero, s) {
+    const mid = l => (l.y0 + l.y1) / 2;
+    const median = list => { const a = list.slice().sort((u, v) => u - v); return a[Math.floor(a.length / 2)]; };
+    const collect = (rgb, tol) => R.build.frames(img, rgb, tol).filter(c => c.h > 0.8 * c.w && c.h < 1.15 * c.w && c.w >= 24 && c.w < 0.28 * img.width);
+    let raw = collect(FRAME_COLORS[0][0], FRAME_COLORS[0][1]);
+    if (raw.length < 4) {
+      for (const [rgb, tol] of FRAME_COLORS.slice(1)) raw = raw.concat(collect(rgb, tol));
+    }
+    if (!raw.length) return null;
+    const est0 = head ? mid(head) + 75 * s : hero ? hero.y0 - 380 * s : 0;
+    const band = est0 ? raw.filter(c => c.y > est0 - 70 * s && c.y < est0 + 310 * s) : raw;
+    const pool = band.length >= 2 ? band : raw;
+    /* Group frames into horizontal rows of similar square size */
+    const rows = [];
+    for (const c of pool.slice().sort((a, b) => a.y - b.y)) {
+      const hit = rows.find(r => Math.abs(c.y + c.h - (r.y + r.w)) < 0.25 * r.w && Math.abs(c.w / r.w - 1) < 0.16);
+      if (hit) { hit.items.push(c); hit.w = median(hit.items.map(o => o.w)); hit.y = median(hit.items.map(o => o.y + o.h - hit.w)); }
+      else rows.push({ y: c.y + c.h - c.w, w: c.w, items: [c] });
+    }
+    /* Look for a pair of rows matching the exact 170.5 / 105 = 1.624 vertical spacing */
+    let bestPair = null;
+    for (let i = 0; i < rows.length; i += 1) {
+      for (let j = i + 1; j < rows.length; j += 1) {
+        const w = median([...rows[i].items, ...rows[j].items].map(o => o.w));
+        if (Math.abs(rows[i].w / w - 1) > 0.14 || Math.abs(rows[j].w / w - 1) > 0.14) continue;
+        const ratio = (rows[j].y - rows[i].y) / w;
+        if (ratio < 1.45 || ratio > 1.82) continue;
+        const count = rows[i].items.length + rows[j].items.length;
+        const score = count * 10 - Math.abs(ratio - 170.5 / 105) * 20;
+        if (!bestPair || score > bestPair.score) bestPair = { r1: rows[i], r2: rows[j], w, score };
+      }
+    }
+    let r1Items = [];
+    let r2Items = [];
+    let cs0 = 0;
+    let row1Y = 0;
+    let row2Y = 0;
+    if (bestPair) {
+      r1Items = bestPair.r1.items;
+      r2Items = bestPair.r2.items;
+      cs0 = bestPair.w / 105;
+      row1Y = median(r1Items.map(c => c.y + c.h - 105 * cs0));
+      row2Y = median(r2Items.map(c => c.y + c.h - 105 * cs0));
+    } else if (head || hero) {
+      const topRow = rows.slice().sort((a, b) => b.items.length - a.items.length)[0];
+      if (!topRow) return null;
+      cs0 = topRow.w / 105;
+      const estY = head ? mid(head) + 75 * cs0 : hero.y0 - 380 * cs0;
+      if (Math.abs(topRow.y - estY) < 60 * cs0) { r1Items = topRow.items; row1Y = topRow.y; row2Y = row1Y + 170.5 * cs0; }
+      else { r2Items = topRow.items; row2Y = topRow.y; row1Y = row2Y - 170.5 * cs0; }
+    } else {
+      return null;
+    }
+    const items = [...r1Items, ...r2Items];
+    /* Match frames to the 6 known columns (even if cropped horizontally) and fit exact (cs, ox) */
+    let bestFit = null;
+    for (const anchor of items) {
+      for (let k = 0; k < COMP_ALL_COLS.length; k += 1) {
+        const ox0 = anchor.x - COMP_ALL_COLS[k] * cs0;
+        const pairs = [];
+        let err = 0;
+        for (const c of items) {
+          let bestCol = -1;
+          let bestD = Infinity;
+          for (let j = 0; j < COMP_ALL_COLS.length; j += 1) {
+            const dist = Math.abs(c.x - (ox0 + COMP_ALL_COLS[j] * cs0));
+            if (dist < bestD) { bestD = dist; bestCol = j; }
+          }
+          if (bestD < 18 * cs0) { pairs.push([COMP_ALL_COLS[bestCol], c.x]); err += bestD; }
+        }
+        const colsHit = new Set(pairs.map(p => p[0])).size;
+        /* Prefer assignments that cover more items, more distinct columns, smaller residual, and plausible origin */
+        const originPenalty = Math.abs(ox0) < 12 * cs0 ? 0 : 0.25;
+        const score = pairs.length * 10 + colsHit * 2 - err / (10 * cs0) - originPenalty;
+        if (!bestFit || score > bestFit.score) bestFit = { pairs, colsHit, ox0, score };
+      }
+    }
+    if (!bestFit || bestFit.pairs.length < 2) return null;
+    let cs = cs0;
+    let ox = bestFit.ox0;
+    if (bestFit.colsHit >= 2) {
+      const f = straight(bestFit.pairs);
+      if (f.s > 0.2 && f.s < 4 && Math.abs(f.s / cs0 - 1) < 0.14) { cs = f.s; ox = f.x; }
+    }
+    if (r1Items.length) row1Y = median(r1Items.map(c => c.y + c.h - 105 * cs));
+    if (r2Items.length) row2Y = median(r2Items.map(c => c.y + c.h - 105 * cs));
+    if (!r2Items.length) row2Y = row1Y + 170.5 * cs;
+    if (!r1Items.length) row1Y = row2Y - 170.5 * cs;
+    return { cs, ox, row1Y, row2Y };
+  }
   async function readComparison(img, lines, ocr, s) {
     const d = img.data;
-    const mid = l => (l.y0 + l.y1) / 2;
-    const head = lines.find(l => /Chief\s+Gear\s+Comparison/i.test(l.text));
-    const estY = head ? mid(head) + 60 * s : 0;
-    const orange = R.build.frames(img, [245, 156, 96], 38)
-      .filter(c => Math.abs(c.w / (105 * s) - 1) < 0.14 && c.h > 0.8 * c.w && c.h < 1.15 * c.w && (!estY || (c.y > estY - 28 * s && c.y < estY + 230 * s)))
-      .map(c => ({ x: c.x, y: c.y + c.h - 105 * s }));
-    const median = list => { const a = list.slice().sort((u, v) => u - v); return a[Math.floor(a.length / 2)]; };
-    const row1Hits = orange.filter(c => (estY ? Math.abs(c.y - estY) < 24 * s : c.y < Math.min(...orange.map(o => o.y)) + 25 * s));
-    const row1Y = row1Hits.length ? median(row1Hits.map(c => c.y)) : estY;
-    if (!row1Y) return { kind: null };
-    const row2Hits = orange.filter(c => Math.abs(c.y - (row1Y + 170.5 * s)) < 24 * s);
-    const row2Y = row2Hits.length ? median(row2Hits.map(c => c.y)) : row1Y + 170.5 * s;
-    const allCols = [...COMP_COLS.left, ...COMP_COLS.right];
-    const dxs = orange.map(c => { const near = allCols.map(nx => c.x - nx * s).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; return Math.abs(near) < 18 * s ? near : null; }).filter(v => v !== null);
-    const dx = dxs.length ? median(dxs) : 0;
+    const head = lines.find(l => /Chief.{0,3}Gear.{0,3}Comparison/i.test(l.text));
+    const hero = lines.find(l => /Hero.{0,3}Comparison/i.test(l.text));
+    const grid = findComparisonGrid(img, head, hero, s);
+    if (!grid) return { kind: null };
+    const { cs, ox, row1Y, row2Y } = grid;
+    const darkInk = i => clamp((160 - (d[i] + d[i + 1] + d[i + 2]) / 3) / 70);
     const sides = [];
     for (const side of ['left', 'right']) {
       const gear = {};
       const cols = COMP_COLS[side];
       for (let idx = 0; idx < COMP_PIECES.length; idx += 1) {
         const piece = COMP_PIECES[idx];
-        const x = cols[idx % 3] * s + dx;
+        const x = ox + cols[idx % 3] * cs;
         const y = idx < 3 ? row1Y : row2Y;
-        if (x < 0 || y < 0 || x + 105 * s > img.width || y + 105 * s > img.height) continue;
-        const rarity = frameRarity(img, x, y, s);
+        if (x < -2 * cs || y < -2 * cs || x + 105 * cs > img.width + 2 * cs || y + 105 * cs > img.height + 2 * cs) continue;
+        const rarity = frameRarity(img, x, y, cs);
         if (!rarity) continue;
-        const corner = { x: Math.max(0, x - 2 * s), y: Math.max(0, y + 1 * s), w: 42 * s, h: 28 * s };
-        const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, 5 / s, yellow(d));
+        const corner = { x: Math.max(0, x - 2 * cs), y: Math.max(0, y + 1 * cs), w: 42 * cs, h: 28 * cs };
+        const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, 5 / cs, yellow(d));
         const marks = letters(m, 90, 0.5);
         let tier = 0;
         if (marks.length) {
@@ -209,18 +348,28 @@
           const hit = text.match(/^T([1-6])$/);
           tier = marks.length !== 2 ? null : slim && (text === 'T1' || text === 'TT' || text === 'T' || text === '1') ? 1 : hit && !slim && +hit[1] >= 2 ? +hit[1] : null;
         }
-        const lit = [89, 66, 43].map(off => yellowShare(img, x + 15.5 * s, y + off * s, 7.5 * s));
+        const lit = [89, 66, 43].map(off => yellowShare(img, x + 15.5 * cs, y + off * cs, 7.5 * cs));
         const star = lit.findIndex(v => v < 0.25);
         const stars = star < 0 ? 3 : star;
         if (tier === null || lit.some((v, k) => (k < stars ? v < 0.45 : v > 0.25))) continue;
         const id = `${rarity}-${tier}-${stars}`;
         if (Core.gearOf(id)) gear[piece] = id;
       }
-      /* Player name above the grid, under Our / Enemy Bonus Source */
-      const half = side === 'left' ? l => (l.x0 + l.x1) / 2 < 460 * s : l => (l.x0 + l.x1) / 2 >= 460 * s;
-      const topY = head ? head.y0 : row1Y - 60 * s;
-      const cand = lines.filter(l => half(l) && l.y1 < topY - 12 * s && l.y0 > topY - 260 * s && !/Bonus\s+Source/i.test(l.text)).sort((a, b) => b.y1 - a.y1);
-      const raw = cand[0] ? cand[0].text.trim() : '';
+      /* Player name sits cleanly between row1Y - 186*cs and row1Y - 144*cs, below the avatar and above the header bar */
+      let raw = '';
+      if (row1Y > 190 * cs) {
+        const bx = ox + (side === 'left' ? 40 : 490) * cs;
+        const x0 = Math.max(0, bx);
+        const w = Math.min(img.width - x0, 390 * cs);
+        const box = { x: x0, y: Math.max(0, row1Y - 186 * cs), w, h: 42 * cs };
+        if (box.w > 80 * cs) raw = (await ocr(clean(img, box, 3 / cs, darkInk), { mode: 'line' })).text.trim();
+      }
+      if (!raw && row1Y > 150 * cs) {
+        const midX = ox + 460 * cs;
+        const half = side === 'left' ? l => (l.x0 + l.x1) / 2 < midX : l => (l.x0 + l.x1) / 2 >= midX;
+        const cand = lines.filter(l => half(l) && l.y1 < row1Y - 135 * cs && l.y0 > row1Y - 210 * cs && !/Bonus.{0,4}Source/i.test(l.text)).sort((a, b) => b.y1 - a.y1);
+        raw = cand[0] ? cand[0].text.trim() : '';
+      }
       const who = Core.splitName(raw);
       sides.push({ side, tag: who.tag, name: who.name || raw, raw, gear });
     }
@@ -551,6 +700,183 @@
     return out;
   }
 
+  /* ---- Scout Report: troop rows in the middle of Mail at any scroll height or crop ----
+     Two columns of troops on a warm cream card (left name at x=165.9, right at x=589.8, rows 133 apart,
+     count 39 below name as 2.0M / 450.2K / 12,345, FC badge at (-24, -18) relative to name). */
+  const SCOUT_TIER = Object.keys(TIERS).join('|');
+  const SCOUT_TROOP = new RegExp(`\\b(${SCOUT_TIER})\\s+(Infantry|Lancer|Marksman)\\b`, 'i');
+  function parseScoutCount(text) {
+    const t = String(text || '').replace(/\s/g, '').replace(/,/g, '');
+    const km = t.match(/^(\d{1,4}(?:\.\d{1,2})?)([KM])$/i);
+    if (km) {
+      const unit = km[2].toUpperCase() === 'M' ? 1e6 : 1e3;
+      const n = Math.round(+km[1] * unit);
+      return n > 0 && n <= 1e9 ? { n, dot: km[1].includes('.') } : null;
+    }
+    const raw = String(text || '').replace(/\s/g, '').match(/^(\d{1,3}(?:,\d{3})+|\d{1,6})$/);
+    if (raw) {
+      const n = +raw[1].replace(/,/g, '');
+      return n > 0 && n <= 1e9 ? { n, dot: false } : null;
+    }
+    return null;
+  }
+  async function readScoutTroops(img, lines, words, ocr, s, ref) {
+    const { data: d, width: W, height: H } = img;
+    const mid = o => (o.y0 + o.y1) / 2;
+    const isCream = (xx, yy) => {
+      const x = Math.round(xx);
+      const y = Math.round(yy);
+      if (x < 0 || y < 0 || x >= W || y >= H) return false;
+      const i = (y * W + x) * 4;
+      return d[i] > 218 && d[i + 1] > 198 && d[i + 2] > 184 && d[i] - d[i + 2] > 10 && d[i] - d[i + 2] < 48;
+    };
+    const creamShare = (x0, y0, x1, y1) => {
+      let ok = 0;
+      let all = 0;
+      const step = Math.max(1, Math.round(3 * s));
+      for (let yy = Math.max(0, Math.round(y0)); yy < Math.min(H, Math.round(y1)); yy += step) {
+        for (let xx = Math.max(0, Math.round(x0)); xx < Math.min(W, Math.round(x1)); xx += step) {
+          all += 1;
+          if (isCream(xx, yy)) ok += 1;
+        }
+      }
+      return all ? ok / all : 0;
+    };
+    /* Pair tier word + troop type word directly so badge artifacts merged into a line don't shift x0 or y */
+    const ws = (words || []).filter(w => w.sure > 20).map(w => ({ ...w, low: plain(w.text), cy: mid(w) }));
+    const hits = [];
+    for (const tw of ws) {
+      const t = TIERS[tw.low];
+      if (!t) continue;
+      const kw = ws.find(o => TYPES[o.low] && o.x0 >= tw.x1 - 4 * s && o.x0 - tw.x1 < 34 * s && Math.abs(o.cy - tw.cy) < 16 * s);
+      if (!kw) continue;
+      hits.push({ x: tw.x0, y: (tw.cy + kw.cy) / 2, t, k: TYPES[kw.low] });
+    }
+    /* Line fallback if words were split unusually */
+    for (const l of lines) {
+      const m = l.text.match(SCOUT_TROOP);
+      if (!m) continue;
+      const ly = mid(l);
+      if (hits.some(h => Math.abs(h.y - ly) < 28 * s && Math.abs(h.x - l.x0) < 120 * s)) continue;
+      hits.push({ x: l.x0, y: ly, t: TIERS[m[1].toLowerCase()], k: TYPES[m[2].toLowerCase()] });
+    }
+    /* Confirm warm Scout Report cream background right behind the detected troop cards */
+    const warm = hits.filter(h => creamShare(h.x, h.y + 10 * s, h.x + 190 * s, h.y + 52 * s) > 0.35 || creamShare(h.x + 140 * s, h.y - 24 * s, h.x + 240 * s, h.y + 20 * s) > 0.4);
+    if (!warm.length) return null;
+    /* Infer exact scale (ss) and horizontal origin (ox) from left/right column gap (423.9) or row gap (133) */
+    const xs = warm.map(h => h.x).sort((a, b) => a - b);
+    let ss = s;
+    const xSpan = xs[xs.length - 1] - xs[0];
+    const hasTwoCols = xSpan > 260 * s && xSpan < 580 * s;
+    if (hasTwoCols) {
+      const split = (xs[0] + xs[xs.length - 1]) / 2;
+      const lx = warm.filter(h => h.x < split).map(h => h.x).sort((a, b) => a - b);
+      const rx = warm.filter(h => h.x >= split).map(h => h.x).sort((a, b) => a - b);
+      const med = a => a[Math.floor(a.length / 2)];
+      const sx = (med(rx) - med(lx)) / 423.9;
+      if (sx > 0.2 && sx < 4 && Math.abs(sx / s - 1) > 0.04) ss = sx;
+    } else {
+      const ys = warm.map(h => h.y).sort((a, b) => a - b);
+      const dy = ys[ys.length - 1] - ys[0];
+      if (dy > 90 * s) {
+        const steps = Math.max(1, Math.round(dy / (133 * s)));
+        const sy = dy / (steps * 133);
+        if (sy > 0.2 && sy < 4 && Math.abs(sy / s - 1) > 0.05) ss = sy;
+      }
+    }
+    const splitX = hasTwoCols ? (xs[0] + xs[xs.length - 1]) / 2 : 400 * ss;
+    const colOf = x => (hasTwoCols ? (x >= splitX ? 1 : 0) : Math.abs(x - 589.8 * ss) < Math.abs(x - 165.9 * ss) ? 1 : 0);
+    const oxs = warm.map(h => h.x - (colOf(h.x) ? 589.8 : 165.9) * ss).sort((a, b) => a - b);
+    const ox = oxs[Math.floor(oxs.length / 2)];
+    const colX = c => ox + (c ? 589.8 : 165.9) * ss;
+    const darkInk = i => clamp((180 - (d[i] + d[i + 1] + d[i + 2]) / 3) / 75);
+    const darkerInk = i => clamp((155 - (d[i] + d[i + 1] + d[i + 2]) / 3) / 65);
+    /* Refine vertical text center of a troop name from its dark brown ink rows */
+    const textCenter = (y, c) => {
+      const x0 = Math.max(0, Math.round(colX(c)));
+      const x1 = Math.min(W, Math.round(colX(c) + 195 * ss));
+      const rows = [];
+      for (let yy = Math.max(0, Math.round(y - 26 * ss)); yy < Math.min(H, Math.round(y + 26 * ss)); yy += 1) {
+        let n = 0;
+        for (let xx = x0; xx < x1; xx += 1) {
+          const i = (yy * W + xx) * 4;
+          if ((d[i] + d[i + 1] + d[i + 2]) / 3 < 135) n += 1;
+        }
+        if (n < 5 * ss) continue;
+        const b = rows[rows.length - 1];
+        if (b && yy - b[1] < 3) b[1] = yy;
+        else rows.push([yy, yy]);
+      }
+      const fit = rows.filter(b => b[1] - b[0] > 7 * ss && b[1] - b[0] < 32 * ss).map(b => b[0] + 11 * ss);
+      return fit.sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0] || null;
+    };
+    const cells = new Map();
+    const firstY = Math.min(...warm.map(h => textCenter(h.y, colOf(h.x)) || h.y));
+    const slotKey = (r, c) => `${r} ${c}`;
+    for (const h of warm) {
+      const c = colOf(h.x);
+      const y = textCenter(h.y, c) || h.y;
+      const r = Math.round((y - firstY) / (133 * ss));
+      if (!cells.has(slotKey(r, c))) cells.set(slotKey(r, c), { r, c, y, t: h.t, k: h.k });
+    }
+    /* Probe empty grid slots on the same rows (and 1 row above/below) so a card skipped by full-page OCR isn't lost */
+    const rs = [...cells.values()].map(o => o.r);
+    const minR = Math.min(...rs) - 1;
+    const maxR = Math.max(...rs) + 1;
+    for (let r = minR; r <= maxR; r += 1) {
+      for (const c of [0, 1]) {
+        if (cells.has(slotKey(r, c))) continue;
+        const ry = firstY + r * 133 * ss;
+        const cx = colX(c);
+        if (cx < -10 * ss || cx + 190 * ss > W + 10 * ss || ry - 20 * ss < 0 || ry + 45 * ss > H) continue;
+        if (creamShare(cx, ry + 12 * ss, cx + 180 * ss, ry + 50 * ss) < 0.45) continue;
+        const y = textCenter(ry, c);
+        if (!y) continue;
+        const text = (await ocr(clean(img, { x: Math.max(0, cx - 6 * ss), y: Math.max(0, y - 22 * ss), w: 255 * ss, h: 42 * ss }, 3 / ss, darkInk), { mode: 'line' })).text;
+        const m = text.match(SCOUT_TROOP);
+        if (m) cells.set(slotKey(r, c), { r, c, y, t: TIERS[m[1].toLowerCase()], k: TYPES[m[2].toLowerCase()] });
+      }
+    }
+    const bare = (x, y) => {
+      let n = 0;
+      for (let k = -8; k <= 8; k += 1) if (isCream(x, y + k * ss)) n += 1;
+      return n > 14;
+    };
+    const readCount = async (cx, cy) => {
+      const box = { x: Math.max(0, cx - 6 * ss), y: Math.max(0, cy + 18 * ss), w: Math.min(W - Math.max(0, cx - 6 * ss), 210 * ss), h: 44 * ss };
+      const seen = [];
+      for (const [ink, sc] of [[darkInk, 3], [darkInk, 4], [darkerInk, 4], [darkInk, 5]]) {
+        const parsed = parseScoutCount((await ocr(clean(img, box, sc / ss, ink), { mode: 'line', chars: '0123456789.,KM' })).text);
+        if (!parsed) continue;
+        if (seen.some(o => o.n === parsed.n)) return parsed.n;
+        seen.push(parsed);
+      }
+      const withDot = seen.find(o => o.dot);
+      return withDot ? withDot.n : seen.length ? seen[0].n : null;
+    };
+    const readBadge = async (cx, cy) => {
+      const bx = cx - 24 * ss;
+      const by = cy - 18 * ss;
+      if (by - 18 * ss < 0 || bx - 18 * ss < 0) return null;
+      if (bare(bx + 14 * ss, by)) return 0;
+      for (const [n, dx, dy] of [[30, 0, 0], [30, 0, 3], [30, 0, -3], [32, 0, 0], [34, 0, 0], [30, 2, 2], [28, 0, 0]]) {
+        const v = await badge(img, around(bx + dx * ss, by + dy * ss, n, n, ss), ocr, ss, ref);
+        if (v) return v;
+      }
+      return null;
+    };
+    const out = { kind: 'troops', source: 'scout', tab: null, list: [], cut: false, lost: 0, total: null };
+    const ordered = [...cells.values()].sort((a, b) => a.r - b.r || a.c - b.c);
+    for (const cell of ordered) {
+      const cx = colX(cell.c);
+      if (cell.y + 56 * ss > H || cell.y - 32 * ss < 0) { out.cut = true; continue; }
+      const n = await readCount(cx, cell.y);
+      const fc = await readBadge(cx, cell.y);
+      out.list.push({ k: cell.k, t: cell.t, fc, n });
+    }
+    return out.list.length ? out : null;
+  }
+
   /* ---- Rows of a label and a number: Bonus Overview, and Stat Bonuses in a battle report ---- */
   const TROOP = { troops: 'all', infantry: 'inf', lancer: 'lan', marksman: 'mrk' };
   const STAT = { attack: 'Atk', defense: 'Def', lethality: 'Let', health: 'Hea' };
@@ -761,22 +1087,40 @@
       seen = await ocr(large, {});
       const back = list => (list || []).map(l => ({ ...l, x0: l.x0 / k, x1: l.x1 / k, y0: l.y0 / k, y1: l.y1 / k }));
       seen = { lines: back(seen.lines), words: back(seen.words) };
-    } else if (!place && picture.width > picture.height) return { kind: 'lost' };
+    }
+    const allLines = seen.lines || [];
+    const allRaw = allLines.map(l => l.text).join('\n');
+    const compHint = /Chief.{0,3}Gear.{0,3}Comparison/i.test(allRaw) || /Hero.{0,3}Comparison/i.test(allRaw) || (/(Losses|Injured|Survivors)/i.test(allRaw) && /Source/i.test(allRaw));
+    const knownWide = /(Gear|Charm)\s?Stats|\bID\s?[:;.]?\s?\d{5}|(Kills|Alliance)\s?:/i.test(allRaw) || compHint || SCOUT_TROOP.test(allRaw);
+    if (!place && picture.width > picture.height && !knownWide) {
+      const compWide = await readComparison(img, allLines, ocr, img.width / 920);
+      if (compWide.kind) return compWide;
+      return { kind: 'lost' };
+    }
     const s = img.width / 920;
-    const lines = seen.lines.filter(l => l.sure > 35);
+    const lines = allLines.filter(l => l.sure > 35);
     const all = lines.map(l => l.text).join('\n');
+    const gear = /(Gear|Charm)\s?Stats/i.test(all);
+    const preview = /Troops\s+Preview/i.test(all) || (/March\s+Queue/i.test(all) && /Injured/i.test(all));
+    /* Scout Report troop rows can appear above Stat Bonuses at any scroll height, so check them before Stat Bonuses */
+    if (!gear && !preview && SCOUT_TROOP.test(allRaw)) {
+      const scout = await readScoutTroops(img, allLines, seen.words, ocr, s, ref);
+      if (scout) return scout;
+    }
     const rows = (all.match(/(Infantry|Lancer|Marksman)\s+(Attack|Defense|Lethality|Health)/gi) || []).length;
     const types = new Set((all.match(/(Infantry|Lancer|Marksman)(?=\s+(Attack|Defense|Lethality|Health))/gi) || []).map(t => t.toLowerCase())).size;
     /* A report has a number on both sides of each label */
     if (rows >= 3 && lines.filter(l => /^\+\d+\.\d%/.test(l.text) && l.x0 > 560 * s).length >= 3) return readRows(img, lines, ocr, s, true);
     if (/Overpowered/i.test(all)) return { kind: 'power' };
     /* The window of a Legendary piece also has a Deployment Capacity, so its headings come first */
-    const gear = /(Gear|Charm)\s?Stats/i.test(all);
     if ((!gear && /Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all)) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
     if (gear) return readGear(img, lines, ocr, s, ref, seen.words);
-    if (/Chief\s+Gear\s+Comparison/i.test(all) || (/Bonus\s+Source/i.test(all) && /Hero\s+Comparison/i.test(all))) return readComparison(img, lines, ocr, s);
+    if (compHint) {
+      const comp = await readComparison(img, allLines, ocr, s);
+      if (comp.kind) return comp;
+    }
     if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/(Kills|Alliance)\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
-    if (/Troops\s+Preview/i.test(all) || (/March\s+Queue/i.test(all) && /Injured/i.test(all))) return readPreview(img, lines, ocr, s, ref);
+    if (preview) return readPreview(img, lines, ocr, s, ref);
     const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];
     let title = titles(lines);
     if (!title && /\bCamp\b/i.test(all)) {
@@ -786,6 +1130,9 @@
       title = titles((await ocr(top, {})).lines.map(l => ({ ...l, y0: (l.y0 - 20) / k, y1: (l.y1 - 20) / k })));
     }
     if (title) return campFrom(img, title.text, { s, x: 0 }, (title.y0 + title.y1) / 2, ocr, ref);
+    /* Fallback: tightly cropped Chief Gear Comparison with no text headers at all */
+    const compFallback = await readComparison(img, allLines, ocr, s);
+    if (compFallback.kind) return compFallback;
     return { kind: null };
   }
 

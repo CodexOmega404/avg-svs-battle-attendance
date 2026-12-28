@@ -1,0 +1,14 @@
+{
+  "name": "state-2931-svs-battle-attendance-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check app.js && node --check core.js",
+    "lint": "node --check server.js && node tools/check_core.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

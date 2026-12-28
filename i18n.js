@@ -9,7 +9,7 @@
   let words = {};
   let code = 'en';
   let spoken = 'en'; // the language that `words` holds: another one than `code` while that one is still loading
-  const LOCALES = { en: 'en-US', zh: 'zh-CN', pt: 'pt-BR', ar: 'ar-u-nu-latn-ca-gregory' };
+  const LOCALES = { en: 'en-US', zh: 'zh-CN', pt: 'pt-BR', ar: 'ar-u-nu-latn-ca-gregory', ru: 'ru-RU' };
   const KINDS = ['zero', 'one', 'two', 'few', 'many', 'other'];
   const loaded = {};
   const fill = (text, parts) => text.replace(/\{(\d)\}/g, (all, i) => parts[i]);
@@ -21,7 +21,10 @@
   const P = (n, ...parts) => ([key]) => {
     const forms = (words[key] || key).split('|');
     const kind = new Intl.PluralRules(words[key] ? spoken : 'en').select(n);
-    return fill(forms.length === KINDS.length ? forms[KINDS.indexOf(kind)] : kind === 'one' ? forms[0] : forms[forms.length - 1], [n, ...parts]);
+    const pick = forms.length === KINDS.length ? forms[KINDS.indexOf(kind)]
+      : forms.length === 3 ? forms[kind === 'one' ? 0 : kind === 'few' ? 1 : 2]
+      : kind === 'one' ? forms[0] : forms[forms.length - 1];
+    return fill(pick, [n, ...parts]);
   };
   /* What the Sheet answers is English. Texts with changing parts are recognized by the words around them. */
   function say(text) {

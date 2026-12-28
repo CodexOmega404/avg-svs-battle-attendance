@@ -12,7 +12,8 @@ const TEXT = {
   id: { langDesc: 'Anda dapat mengubahnya kapan saja di bagian atas.', turtlePrep: 'Persiapan SvS Hari {n}: SEKARANG boleh dipakai! Cek dulu Panduan Acara.' },
   de: { langDesc: 'Du kannst sie jederzeit oben ändern.', turtlePrep: 'SvS-Vorbereitung, Tag {n}: JETZT darfst du ausgeben! Schau zuerst in den Event-Guide.' },
   fr: { langDesc: 'Vous pouvez changer à tout moment en haut.', turtlePrep: 'Préparation SvS, jour {n} : MAINTENANT, dépense ! Regarde d’abord le Guide des Événements.' },
-  it: { langDesc: 'Puoi cambiarla in qualsiasi momento in alto.', turtlePrep: 'Preparazione SvS, giorno {n}: ORA puoi spendere! Prima guarda la Guida agli Eventi.' }
+  it: { langDesc: 'Puoi cambiarla in qualsiasi momento in alto.', turtlePrep: 'Preparazione SvS, giorno {n}: ORA puoi spendere! Prima guarda la Guida agli Eventi.' },
+  ru: { langDesc: 'Язык можно изменить в любой момент в верхней панели.', turtlePrep: 'Подготовка к SvS, день {n}: ТЕПЕРЬ можно тратить! Сначала загляните в руководство по событиям.' }
 };
 let currentLang = 'en';
 const t = key => [TEXT[currentLang], SHARED_TEXT[currentLang], TEXT.en, SHARED_TEXT.en].map(words => words && words[key]).find(Boolean) || '';

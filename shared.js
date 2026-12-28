@@ -299,6 +299,31 @@
   "guestMascot": "Mascotte",
   "langPick": "Seleziona lingua",
   "langClose": "Chiudi selettore lingua"
+ },
+ "ru": {
+  "newVersion": "Доступна новая версия. Нажмите, чтобы обновить.",
+  "timeUtc": "UTC (время игры)",
+  "timeLocal": "Моё время ({z})",
+  "timeSwitch": "Часовой пояс",
+  "closeBtn": "Закрыть",
+  "continueBtn": "Продолжить",
+  "langTitle": "Выберите язык",
+  "recommended": "Рекомендуемый",
+  "langChangedToast": "Язык изменён на русский",
+  "turtleAsk": "День {n}: прошу вас копить ресурсы для SvS",
+  "turtlePrep": "Подготовка к SvS, день {n}: ТЕПЕРЬ можно тратить! Но только сегодняшнее «{b}».",
+  "turtleBattle": "Сегодня день битвы SvS! Спасибо, что копили!",
+  "turtleLeave": "Ладно-ладно, ухожу… не спеша. Завтра вернусь!",
+  "turtleSend": "Прогнать черепашку до завтра",
+  "turtleBack": "Я вернулась! Скучали?",
+  "mascotHi": "Привет! Я просто в гости.",
+  "mascotBye": "Отправить домой",
+  "mascotGone": "Пока! Талисманы вернутся завтра!",
+  "guests": "Черепашка и талисман",
+  "guestTurtle": "Черепашка",
+  "guestMascot": "Талисман",
+  "langPick": "Выбрать язык",
+  "langClose": "Закрыть выбор языка"
  }
 };
 
@@ -317,10 +342,11 @@
     id: '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="24" height="8" fill="#CE1126"/><rect y="8" width="24" height="8" fill="#FFF"/></svg>',
     de: '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="24" height="5.33" fill="#000"/><rect y="5.33" width="24" height="5.34" fill="#DD0000"/><rect y="10.67" width="24" height="5.33" fill="#FFCE00"/></svg>',
     fr: '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="8" height="16" fill="#002395"/><rect x="8" width="8" height="16" fill="#FFF"/><rect x="16" width="8" height="16" fill="#ED2939"/></svg>',
-    it: '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="8" height="16" fill="#009246"/><rect x="8" width="8" height="16" fill="#FFF"/><rect x="16" width="8" height="16" fill="#CE2B37"/></svg>'
+    it: '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="8" height="16" fill="#009246"/><rect x="8" width="8" height="16" fill="#FFF"/><rect x="16" width="8" height="16" fill="#CE2B37"/></svg>',
+    ru: '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="24" height="5.33" fill="#FFF"/><rect y="5.33" width="24" height="5.34" fill="#0039A6"/><rect y="10.67" width="24" height="5.33" fill="#D52B1E"/></svg>'
   };
 
-  /* Supported Languages (12 Languages) */
+  /* Supported Languages (13 Languages) */
   const LANGUAGES = [
     { code: 'en', flag: FLAG_SVGS.en, native: 'English', label: 'English' },
     { code: 'ko', flag: FLAG_SVGS.ko, native: '한국어', label: 'Korean' },
@@ -333,7 +359,8 @@
     { code: 'id', flag: FLAG_SVGS.id, native: 'Bahasa Indonesia', label: 'Indonesian' },
     { code: 'de', flag: FLAG_SVGS.de, native: 'Deutsch', label: 'German' },
     { code: 'fr', flag: FLAG_SVGS.fr, native: 'Français', label: 'French' },
-    { code: 'it', flag: FLAG_SVGS.it, native: 'Italiano', label: 'Italian' }
+    { code: 'it', flag: FLAG_SVGS.it, native: 'Italiano', label: 'Italian' },
+    { code: 'ru', flag: FLAG_SVGS.ru, native: 'Русский', label: 'Russian' }
   ];
 
   function renderLangModalOptions() {

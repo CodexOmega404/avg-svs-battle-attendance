@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
-const CODES = ['ko', 'zh', 'ja', 'es', 'pt', 'tr', 'ar', 'id', 'de', 'fr', 'it'];
+const CODES = ['ko', 'zh', 'ja', 'es', 'pt', 'tr', 'ar', 'id', 'de', 'fr', 'it', 'ru'];
 const PAGES = ['app.js', 'roster.js', 'came.js', 'popup.js', 'core.js', 'guests.js'];
 const file = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
 const problems = [];
@@ -70,7 +70,7 @@ if (process.argv.includes('--missing')) { const have = JSON.parse(file('lang/de.
 const marks = t => (t.match(/\{\d\}|<\/?b>/g) || []).sort().join(' ');
 const NAMES = /FC10 T11 \(Helios\)|FC9 T11 \(Helios\)|512\.5M|1\.4B|Ctrl\+V|PNG|JPEG|Google Sheets?|"ID:"|T11 \(Helios\)|Helios|Exalted|Code\.gs|docs\/SETUP\.md|Rally Expansion|wosunraveled\.com|SvS|UTC|TRUE|FALSE|Marks Troops|⚑|✓/g; // these stay as they are everywhere
 /* How many forms a text with a number can have: one for all numbers, one for 1 and one for the rest, or Arabic's six */
-const formsOf = { ko: [1], zh: [1], ja: [1], id: [1], tr: [1, 2], ar: [1, 6] };
+const formsOf = { ko: [1], zh: [1], ja: [1], id: [1], tr: [1, 2], ar: [1, 6], ru: [1, 3] };
 CODES.forEach(code => {
   const words = JSON.parse(file(`lang/${code}.json`));
   keys.forEach(k => {

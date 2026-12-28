@@ -782,4 +782,63 @@ test('the page and the Sheet agree on which names are the same', b => {
   const all = [...FANCY, ' ༺FROST_FOX༻\u200e', 'c\u0327ılgın_ayı', 'S p a c e', 'Fox', 'ısa'];
   all.forEach(x => all.forEach(y => assert.strictEqual(C.sameName({ tag: 'AVG', name: x }, { tag: 'avg', name: y }), b.box.sameName_({ tag: 'AVG', name: x }, { tag: 'avg', name: y }), `${x} ${y}`)));
 });
+test('admin updates a player profile and troops, player is notified and can confirm or self-correct', b => {
+  const t = pair(b);
+  t.chief(); t.troops();
+  const rep = join(b, '100000003', 'BLS');
+  const planner = join(b, '100000004', 'AVG');
+  b.call({ action: 'setRole', token: t.boss.token, id: '100000003', role: 'rep', roleTag: 'BLS' });
+  b.call({ action: 'setRole', token: t.boss.token, id: '100000004', role: 'planner' });
+  b.call({ action: 'setSettings', token: t.boss.token, seeAll: true });
+  const updatedChief = { ...CHIEF, power: 600, gear: { ...CHIEF.gear, helm: 'mythic-1-1' }, charms: { ...CHIEF.charms, helm: [4, 4, 4] } };
+  const updatedTroops = { ...TROOP, inf: { fc: 10, t: 11, n: 650000 } };
+  /* Only admins can update another player; stamp mismatch is rejected */
+  for (const tok of [t.m.token, rep.token, planner.token]) {
+    code(b.call({ action: 'adminSave', token: tok, id: '100000002', stamp: stamp(t.list()), chief: updatedChief, troops: updatedTroops }), 'denied');
+  }
+  code(b.call({ action: 'adminSave', token: t.boss.token, id: '100000002', stamp: 'stale', chief: updatedChief, troops: updatedTroops }), 'changed');
+  /* Admin saves update: player is verified, notified with before/after, and edits flag is exposed */
+  t.later();
+  const res = b.call({ action: 'adminSave', token: t.boss.token, id: '100000002', stamp: stamp(t.list()), chief: updatedChief, troops: updatedTroops });
+  assert.ok(res.ok && res.member.check.result === 'ok');
+  assert.strictEqual(b.call({ action: 'list', token: t.boss.token }).edits, true);
+  const me1 = b.call({ action: 'me', token: t.m.token }).me;
+  assert.strictEqual(me1.adminEdit.by, 'Player 100000001');
+  const diff1 = C.adminDiff(me1.adminEdit);
+  assert.deepStrictEqual([diff1.hasChief, diff1.hasTroops], [true, true]);
+  assert.ok(diff1.fresh.some(f => f.label === 'City power' && f.was === 512.5 && f.v === 600));
+  assert.ok(diff1.fresh.some(f => f.label === 'Helm' && f.v === 'mythic-1-1'));
+  assert.ok(diff1.fresh.some(f => f.label === 'Infantry'));
+  /* Representative of another alliance never sees troop counts inside adminEdit */
+  const repView = JSON.stringify(b.call({ action: 'list', token: rep.token }).members.find(x => x.id === '100000002').adminEdit);
+  assert.ok(!/650000|500000|40000/.test(repView), repView);
+  /* Repeated admin edit before player confirms preserves the original before snapshot */
+  t.later();
+  const res2 = b.call({ action: 'adminSave', token: t.boss.token, id: '100000002', stamp: stamp(t.list()), chief: { ...updatedChief, power: 625 }, troops: updatedTroops });
+  assert.ok(res2.ok);
+  const diff2 = C.adminDiff(b.call({ action: 'me', token: t.m.token }).me.adminEdit);
+  assert.ok(diff2.fresh.some(f => f.label === 'City power' && f.was === 512.5 && f.v === 625));
+  /* Player updating chief clears the chief portion of adminEdit while keeping troops notice */
+  t.chief({ power: 630 });
+  const afterChief = C.adminDiff(b.call({ action: 'me', token: t.m.token }).me.adminEdit);
+  assert.deepStrictEqual([afterChief.hasChief, afterChief.hasTroops], [false, true]);
+  /* Player updating troops clears the remaining adminEdit notice completely */
+  t.troops({ inf: { fc: 10, t: 11, n: 660000 } });
+  assert.strictEqual(b.call({ action: 'me', token: t.m.token }).me.adminEdit, undefined);
+  /* Admin updates tag and rank, invalid tag/rank rejected, player saving account clears account notice */
+  t.later();
+  code(b.call({ action: 'adminSave', token: t.boss.token, id: '100000002', stamp: stamp(t.list()), tag: 'TOOLONG', rank: 'R4' }), 'bad');
+  code(b.call({ action: 'adminSave', token: t.boss.token, id: '100000002', stamp: stamp(t.list()), tag: 'DAZ', rank: 'R9' }), 'bad');
+  assert.ok(b.call({ action: 'adminSave', token: t.boss.token, id: '100000002', stamp: stamp(t.list()), tag: 'DAZ', rank: 'R4', chief: { ...CHIEF, power: 640 } }).ok);
+  const meTag = b.call({ action: 'me', token: t.m.token }).me;
+  assert.deepStrictEqual([meTag.tag, meTag.rank], ['DAZ', 'R4']);
+  const diffTag = C.adminDiff(meTag.adminEdit);
+  assert.deepStrictEqual([diffTag.hasAccount, diffTag.hasChief, diffTag.hasTroops], [true, true, false]);
+  t.account({ tag: 'DAZ', rank: 'R4' });
+  const afterAcct = C.adminDiff(b.call({ action: 'me', token: t.m.token }).me.adminEdit);
+  assert.deepStrictEqual([afterAcct.hasAccount, afterAcct.hasChief], [false, true]);
+  const ack = b.call({ action: 'ackAdminEdit', token: t.m.token });
+  assert.ok(ack.ok && !ack.me.adminEdit);
+  assert.strictEqual(b.call({ action: 'me', token: t.m.token }).me.adminEdit, undefined);
+});
 console.log(`${n} checks passed`);

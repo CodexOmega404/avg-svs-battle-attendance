@@ -653,8 +653,22 @@
     }
     if (result === 'fix') m.asked = { note, by, at }; else delete m.asked;
   }
+  /* What an admin changed in a player's Alliance/Rank, Chief Profile or Troops, in the same form as sinceVerified. */
+  function adminDiff(edit) {
+    if (!edit || !edit.before || !edit.after) return { fresh: [], hasAccount: false, hasChief: false, hasTroops: false };
+    const keep = f => ['tag', 'rank', 'power', 'furnace', 'troop', 'gear', 'charms'].includes(f.k);
+    const old = shown(edit.before).filter(keep);
+    const now = shown(edit.after).filter(keep);
+    const fresh = now.map((f, i) => ({ ...f, was: old[i].v })).filter(f => JSON.stringify(f.v) !== JSON.stringify(f.was));
+    return {
+      fresh,
+      hasAccount: fresh.some(f => f.k === 'tag' || f.k === 'rank'),
+      hasChief: fresh.some(f => !['tag', 'rank', 'troop'].includes(f.k)),
+      hasTroops: fresh.some(f => f.k === 'troop')
+    };
+  }
 
-  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

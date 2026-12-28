@@ -144,6 +144,90 @@
     return out;
   }
 
+  /* ---- Battle Report: Chief Gear Comparison ----
+     Two 3x2 grids side by side (Our Bonus Source on the left, Enemy Bonus Source on the right), each with 105x105 gear frames
+     in the order Helm, Watch, Coat (row 1) and Pants, Ring, Cane (row 2). */
+  const COMP_PIECES = ['helm', 'watch', 'coat', 'pants', 'ring', 'cane'];
+  const COMP_COLS = { left: [49.2, 175.5, 301.7], right: [516.6, 642.9, 769.1] };
+  function frameRarity(img, x, y, s) {
+    const { data: d, width: W, height: H } = img;
+    let [r, g, b, n] = [0, 0, 0, 0];
+    const sample = (xx, yy) => {
+      if (xx < 0 || yy < 0 || xx >= W || yy >= H) return;
+      const i = (yy * W + xx) * 4;
+      r += d[i]; g += d[i + 1]; b += d[i + 2]; n += 1;
+    };
+    const by = Math.round(y + 102.5 * s);
+    for (let xx = Math.round(x + 40 * s); xx <= Math.round(x + 85 * s); xx += 1) sample(xx, by);
+    const rx = Math.round(x + 102.5 * s);
+    for (let yy = Math.round(y + 30 * s); yy <= Math.round(y + 75 * s); yy += 1) sample(rx, yy);
+    if (!n) return null;
+    r /= n; g /= n; b /= n;
+    if (r > 195 && g > 115 && g < 195 && b < 135 && r - b > 75) return 'mythic';
+    if (r > 180 && g < 115 && b < 115 && r - g > 65) return 'legendary';
+    if (r > 120 && b > 165 && b - g > 30 && r - g > 15) return 'epic';
+    if (b > 165 && r < 145 && b - r > 40) return 'rare';
+    if (g > 150 && g - r > 25 && g - b > 25) return 'uncommon';
+    return null;
+  }
+  async function readComparison(img, lines, ocr, s) {
+    const d = img.data;
+    const mid = l => (l.y0 + l.y1) / 2;
+    const head = lines.find(l => /Chief\s+Gear\s+Comparison/i.test(l.text));
+    const estY = head ? mid(head) + 60 * s : 0;
+    const orange = R.build.frames(img, [245, 156, 96], 38)
+      .filter(c => Math.abs(c.w / (105 * s) - 1) < 0.14 && c.h > 0.8 * c.w && c.h < 1.15 * c.w && (!estY || (c.y > estY - 28 * s && c.y < estY + 230 * s)))
+      .map(c => ({ x: c.x, y: c.y + c.h - 105 * s }));
+    const median = list => { const a = list.slice().sort((u, v) => u - v); return a[Math.floor(a.length / 2)]; };
+    const row1Hits = orange.filter(c => (estY ? Math.abs(c.y - estY) < 24 * s : c.y < Math.min(...orange.map(o => o.y)) + 25 * s));
+    const row1Y = row1Hits.length ? median(row1Hits.map(c => c.y)) : estY;
+    if (!row1Y) return { kind: null };
+    const row2Hits = orange.filter(c => Math.abs(c.y - (row1Y + 170.5 * s)) < 24 * s);
+    const row2Y = row2Hits.length ? median(row2Hits.map(c => c.y)) : row1Y + 170.5 * s;
+    const allCols = [...COMP_COLS.left, ...COMP_COLS.right];
+    const dxs = orange.map(c => { const near = allCols.map(nx => c.x - nx * s).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; return Math.abs(near) < 18 * s ? near : null; }).filter(v => v !== null);
+    const dx = dxs.length ? median(dxs) : 0;
+    const sides = [];
+    for (const side of ['left', 'right']) {
+      const gear = {};
+      const cols = COMP_COLS[side];
+      for (let idx = 0; idx < COMP_PIECES.length; idx += 1) {
+        const piece = COMP_PIECES[idx];
+        const x = cols[idx % 3] * s + dx;
+        const y = idx < 3 ? row1Y : row2Y;
+        if (x < 0 || y < 0 || x + 105 * s > img.width || y + 105 * s > img.height) continue;
+        const rarity = frameRarity(img, x, y, s);
+        if (!rarity) continue;
+        const corner = { x: Math.max(0, x - 2 * s), y: Math.max(0, y + 1 * s), w: 42 * s, h: 28 * s };
+        const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, 5 / s, yellow(d));
+        const marks = letters(m, 90, 0.5);
+        let tier = 0;
+        if (marks.length) {
+          const text = (await ocr(page(m), { mode: 'line', chars: 'T123456' })).text.replace(/\s/g, '');
+          const wide = marks[marks.length - 1];
+          const slim = (wide.x1 - wide.x0) / (wide.y1 - wide.y0) < 0.55;
+          const hit = text.match(/^T([1-6])$/);
+          tier = marks.length !== 2 ? null : slim && (text === 'T1' || text === 'TT' || text === 'T' || text === '1') ? 1 : hit && !slim && +hit[1] >= 2 ? +hit[1] : null;
+        }
+        const lit = [89, 66, 43].map(off => yellowShare(img, x + 15.5 * s, y + off * s, 7.5 * s));
+        const star = lit.findIndex(v => v < 0.25);
+        const stars = star < 0 ? 3 : star;
+        if (tier === null || lit.some((v, k) => (k < stars ? v < 0.45 : v > 0.25))) continue;
+        const id = `${rarity}-${tier}-${stars}`;
+        if (Core.gearOf(id)) gear[piece] = id;
+      }
+      /* Player name above the grid, under Our / Enemy Bonus Source */
+      const half = side === 'left' ? l => (l.x0 + l.x1) / 2 < 460 * s : l => (l.x0 + l.x1) / 2 >= 460 * s;
+      const topY = head ? head.y0 : row1Y - 60 * s;
+      const cand = lines.filter(l => half(l) && l.y1 < topY - 12 * s && l.y0 > topY - 260 * s && !/Bonus\s+Source/i.test(l.text)).sort((a, b) => b.y1 - a.y1);
+      const raw = cand[0] ? cand[0].text.trim() : '';
+      const who = Core.splitName(raw);
+      sides.push({ side, tag: who.tag, name: who.name || raw, raw, gear });
+    }
+    if (!sides.some(o => Object.keys(o.gear).length)) return { kind: null };
+    return { kind: 'comparison', sides };
+  }
+
   /* ---- One piece of gear with its charms ---- */
   async function readGear(img, lines, ocr, s, ref, words) {
     const d = img.data;
@@ -690,6 +774,7 @@
     const gear = /(Gear|Charm)\s?Stats/i.test(all);
     if ((!gear && /Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all)) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
     if (gear) return readGear(img, lines, ocr, s, ref, seen.words);
+    if (/Chief\s+Gear\s+Comparison/i.test(all) || (/Bonus\s+Source/i.test(all) && /Hero\s+Comparison/i.test(all))) return readComparison(img, lines, ocr, s);
     if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/(Kills|Alliance)\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
     if (/Troops\s+Preview/i.test(all) || (/March\s+Queue/i.test(all) && /Injured/i.test(all))) return readPreview(img, lines, ocr, s, ref);
     const titles = list => list.filter(l => l.y0 < 0.16 * img.height && /\w+\s+(Infantry|Lancer|Marksman)\b(?!\s+Camp)/i.test(l.text)).sort((a, b) => a.y0 - b.y0)[0];

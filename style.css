@@ -292,6 +292,7 @@ html.popup-open { overflow: hidden !important; overscroll-behavior: contain; }
 html.popup-open .scroll-viewport { padding-right: var(--bar, 0px); }
 #popup { align-items: flex-start; padding: calc(var(--above, var(--site-top, 0px)) + 8px) 8px calc(var(--below, 0px) + 8px); touch-action: pinch-zoom; }
 #popup .modal-card { max-width: 660px; max-height: min(860px, 100%); background: #fff; border-radius: 14px; touch-action: auto; }
+#popup.wide-edit .modal-card { max-width: 780px; }
 #popup .modal-card:focus { outline: none; }
 #popup .modal-head { align-items: center; touch-action: pinch-zoom; }
 #popup .modal-close { min-width: 44px; min-height: 44px; }
@@ -375,10 +376,18 @@ section.army { padding-top: 12px; border-top: 1px solid var(--border); }
 @media (max-width: 560px) { .army .trow { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.5fr) 44px; } .army .trow input { grid-column: 2 / -2; grid-row: 2; } }
 table.army { width: 100%; }
 /* My profile on the Account page: the pieces two by two on a phone */
-#profile h4 { margin: 0; font-size: 1rem; }
+#profile h4, .admin-edit h4 { margin: 0; font-size: 1rem; }
 #profile hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
-#profile .facts { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
-#profile .facts .fc { width: 28px; height: 30px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+.facts .fc { width: 28px; height: 30px; }
+.admin-notice { border-color: var(--gold-border); background: #FFFDF8; }
+.admin-notice .when { margin: 2px 0 0; }
+.admin-notice .diff th, .admin-notice .diff td { white-space: normal; vertical-align: middle; padding: 7px 6px; }
+.admin-notice .diff .gi { width: 40px; height: 40px; }
+.admin-notice .diff .glv { flex-wrap: wrap; gap: 2px 8px; }
+.admin-edit .drop { background: var(--teal-soft); }
+.admin-edit .shot select { margin-top: 6px; }
+.shot select { margin-top: 6px; }
 .kits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); gap: 14px 10px; }
 .kits li { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
 .kits li > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: .84rem; line-height: 1.25; }

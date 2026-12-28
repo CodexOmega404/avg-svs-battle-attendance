@@ -221,4 +221,26 @@ assert.ok(!found('눈사람', 'teddy') && !found('🐻', 'x'));
 assert.deepStrictEqual(['꧁Zed꧂', 'Bob', '༺Frost_Fox༻', '『ᴀɴɴ』'].map(name => ({ name })).sort(C.byName).map(m => m.name), ['『ᴀɴɴ』', 'Bob', '༺Frost_Fox༻', '꧁Zed꧂']);
 /* Pasted from the state's sheet: letter by letter, and never half an emoji */
 assert.deepStrictEqual(C.rowsFrom(`AAA\n\t༺Frost_Fox༻\tFull Battle\n\t${'x'.repeat(59)}🐻\n\tملك الثلج\tUnsure`, '').players.map(p => p.name), ['༺Frost_Fox༻', 'x'.repeat(59), 'ملك الثلج']);
+/* Admin updates on behalf of a player: diff facts and section flags */
+{
+  assert.deepStrictEqual(C.adminDiff(null), { fresh: [], hasAccount: false, hasChief: false, hasTroops: false });
+  const diff = C.adminDiff({
+    by: 'Frost', at: '2026-12-27T12:00:00.000Z',
+    before: { tag: 'AVG', rank: 'R2', chief: { power: 500, fc: 9, gear: { helm: 'mythic-1-0' }, charms: { helm: [3, 3, 3] } }, troops: { inf: { fc: 9, t: 10, n: 50000 } } },
+    after: { tag: 'DAZ', rank: 'R4', chief: { power: 520, fc: 10, gear: { helm: 'mythic-1-1' }, charms: { helm: [4, 4, 4] } }, troops: { inf: { fc: 10, t: 11, n: 120000 } } }
+  });
+  assert.deepStrictEqual([diff.hasAccount, diff.hasChief, diff.hasTroops, diff.fresh.map(f => f.label)], [true, true, true, ['Alliance', 'Rank', 'City power', 'Furnace', 'Infantry', 'Helm', 'Helm charms']]);
+  const accountOnly = C.adminDiff({
+    by: 'Frost', at: '2026-12-27T12:00:00.000Z',
+    before: { tag: 'AVG', rank: 'R2', chief: { power: 500 }, troops: null },
+    after: { tag: 'DAZ', rank: 'R2', chief: { power: 500 }, troops: null }
+  });
+  assert.deepStrictEqual([accountOnly.hasAccount, accountOnly.hasChief, accountOnly.hasTroops, accountOnly.fresh.length], [true, false, false, 1]);
+  const same = C.adminDiff({
+    by: 'Frost', at: '2026-12-27T12:00:00.000Z',
+    before: { tag: 'AVG', rank: 'R3', chief: { power: 500 }, troops: null },
+    after: { tag: 'AVG', rank: 'R3', chief: { power: 500 }, troops: null }
+  });
+  assert.deepStrictEqual([same.hasAccount, same.hasChief, same.hasTroops, same.fresh.length], [false, false, false, 0]);
+}
 console.log('Passed.');

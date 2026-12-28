@@ -120,10 +120,12 @@ var ACTIONS = {
   saveTroops: { write: true, run: saveTroops_ },
   saveBattle: { write: true, run: saveBattle_ },
   saveRally: { write: true, run: saveRally_ },
+  ackAdminEdit: { write: true, run: ackAdminEdit_ },
   changePin: { write: true, run: changePin_ },
   deleteMe: { write: true, run: deleteMe_ },
   list: { run: list_ },
   verify: { write: true, run: verify_ },
+  adminSave: { write: true, run: adminSave_ },
   resetPin: { write: true, run: resetPin_ },
   savePlan: { write: true, run: savePlan_ },
   assign: { write: true, run: assign_ },
@@ -230,7 +232,7 @@ function saveAccount_(q) {
   if (who.name === name_(rec.m.name)) who.name = rec.m.name; // registered before invisible characters were taken out: nothing has changed
   var ended = rec.m.fixed;
   if (ended && ended.of === who.name) ended = null;
-  update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; if (ended) delete m.fixed; }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
+  update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; if (ended) delete m.fixed; clearAdminEdit_(m, 'account'); }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
   if (ended) noteName_('ended', rec.m, ended.name, who.name, 'The player');
   return mine_(rec);
 }
@@ -316,10 +318,9 @@ function update_(rec, change, same) {
   store_(rec);
   if (was !== 'ok' && !same && m.check) log_('The tracker', 'verified again, the details are back to what ' + m.verified.by + ' verified', m);
 }
-function saveChief_(q) {
-  var rec = session_(q);
-  var c = q.chief || {};
-  var out = { power: null, fc: null, level: null, gear: {}, charms: {}, from: source_(c.from), at: new Date().toISOString() };
+function parseChief_(c, now) {
+  c = c || {};
+  var out = { power: null, fc: null, level: null, gear: {}, charms: {}, from: source_(c.from), at: now };
   if (filled_(c.power)) out.power = number_(c.power, 0.001, 20000, 'City power');
   if (filled_(c.fc)) out.fc = whole_(c.fc, 1, 10, 'Furnace level');
   else if (filled_(c.level)) out.level = whole_(c.level, 1, 30, 'Furnace level');
@@ -329,13 +330,11 @@ function saveChief_(q) {
     var list = (c.charms && c.charms[p]) || [];
     out.charms[p] = [0, 1, 2].map(function (i) { return filled_(list[i]) ? whole_(list[i], 0, 18, 'Charm level') : null; });
   });
-  update_(rec, function (m) { m.chief = out; });
-  return mine_(rec);
+  return out;
 }
-function saveTroops_(q) {
-  var rec = session_(q);
-  var t = q.troops || {};
-  var out = { from: source_(t.from), at: new Date().toISOString() };
+function parseTroops_(t, now) {
+  t = t || {};
+  var out = { from: source_(t.from), at: now };
   TROOPS.forEach(function (k) {
     var v = t[k];
     out[k] = v ? { fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier') } : null;
@@ -349,7 +348,49 @@ function saveTroops_(q) {
       return { k: v.k, fc: whole_(v.fc, 0, 10, 'Fire Crystal level'), t: whole_(v.t, 1, 12, 'Troop tier'), n: whole_(v.n, 0, 99999999, 'A number of troops') };
     });
   }
-  update_(rec, function (m) { m.troops = out; });
+  return out;
+}
+function profileState_(m) {
+  var c = m.chief;
+  var t = m.troops;
+  return JSON.parse(JSON.stringify({
+    tag: m.tag || '', rank: m.rank || '',
+    chief: c ? { power: c.power, fc: c.fc, level: c.level, gear: c.gear, charms: c.charms } : null,
+    troops: t ? { inf: t.inf, lan: t.lan, mrk: t.mrk, more: t.more } : null
+  }));
+}
+function profileFacts_(s) {
+  return facts_({ tag: s ? s.tag || '' : '', rank: s ? s.rank || '' : '', name: '', chief: s ? s.chief : null, troops: s ? s.troops : null, rally: null });
+}
+function clearAdminEdit_(m, part) {
+  if (!m.adminEdit) return;
+  var state = profileState_(m);
+  var keys = part === 'account' ? ['tag', 'rank'] : [part];
+  keys.forEach(function (k) {
+    if (m.adminEdit.before) m.adminEdit.before[k] = JSON.parse(JSON.stringify(state[k]));
+    if (m.adminEdit.after) m.adminEdit.after[k] = JSON.parse(JSON.stringify(state[k]));
+  });
+  if (profileFacts_(m.adminEdit.before) === profileFacts_(m.adminEdit.after)) delete m.adminEdit;
+}
+function saveChief_(q) {
+  var rec = session_(q);
+  var out = parseChief_(q.chief, new Date().toISOString());
+  update_(rec, function (m) { m.chief = out; clearAdminEdit_(m, 'chief'); });
+  return mine_(rec);
+}
+function saveTroops_(q) {
+  var rec = session_(q);
+  var out = parseTroops_(q.troops, new Date().toISOString());
+  update_(rec, function (m) { m.troops = out; clearAdminEdit_(m, 'troops'); });
+  return mine_(rec);
+}
+function ackAdminEdit_(q) {
+  var rec = session_(q);
+  if (rec.m.adminEdit) {
+    delete rec.m.adminEdit;
+    storeData_(rec);
+    log_('The member', 'confirmed the admin update', rec.m);
+  }
   return mine_(rec);
 }
 /* What helps to choose rally leads and joiners. Everything is optional. */
@@ -456,6 +497,10 @@ function list_(q) {
     m.mine = !!reaches_(staff, r.m);
     if (!plans && !m.mine && m.troops) m.troops = uncounted_(m.troops);
     if (!plans && !m.mine && m.verified && m.verified.troops) m.verified.troops = uncounted_(m.verified.troops);
+    if (!plans && !m.mine && m.adminEdit) {
+      if (m.adminEdit.before && m.adminEdit.before.troops) m.adminEdit.before.troops = uncounted_(m.adminEdit.before.troops);
+      if (m.adminEdit.after && m.adminEdit.after.troops) m.adminEdit.after.troops = uncounted_(m.adminEdit.after.troops);
+    }
     return m;
   });
   var ids = {};
@@ -464,6 +509,7 @@ function list_(q) {
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
   out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
   out.rechecks = true; // and that it remembers what was verified
+  out.edits = true; // and that admins can update a member's profile and troops
   out.seen = seen_().filter(function (s) { return plans || ids[s.id]; }); // its presence tells the page that this backend can save marks
   var plan = plan_(out.battle);
   out.words = {};
@@ -794,6 +840,43 @@ function verify_(q) {
   judge_(rec.m, q.result, note, staff.m.name, new Date().toISOString());
   store_(rec);
   log_(staff.m.name, { ok: 'verified', fix: 'asked to fix: ' + note, clear: 'took back the check of' }[q.result], rec.m);
+  return { member: open_(rec) };
+}
+function adminSave_(q) {
+  var staff = admin_(q);
+  var rec = target_(staff, q.id);
+  var m = rec.m;
+  if (q.stamp && q.stamp !== stamp_(m)) throw problem_('changed', 'This member has just changed their details. Look again before you update them.');
+  var now = new Date().toISOString();
+  var nextTag = q.tag !== undefined ? tag_(q.tag) : m.tag;
+  var nextRank = q.rank !== undefined ? String(q.rank || '') : m.rank;
+  if (q.rank !== undefined && !/^R[1-5]$/.test(nextRank)) throw problem_('bad', 'Please choose your alliance rank, R1 to R5.');
+  var nextChief = q.chief !== undefined ? parseChief_(q.chief, now) : m.chief;
+  var nextTroops = q.troops !== undefined ? parseTroops_(q.troops, now) : m.troops;
+  var wasState = profileState_(m);
+  var newState = profileState_({ tag: nextTag, rank: nextRank, chief: nextChief, troops: nextTroops });
+  if (profileFacts_(wasState) === profileFacts_(newState)) return { member: open_(rec) };
+  var tagChanged = wasState.tag !== newState.tag;
+  var rankChanged = wasState.rank !== newState.rank;
+  var chiefChanged = profileFacts_({ chief: wasState.chief, troops: null }) !== profileFacts_({ chief: newState.chief, troops: null });
+  var troopsChanged = profileFacts_({ chief: null, troops: wasState.troops }) !== profileFacts_({ chief: null, troops: newState.troops });
+  var before = m.adminEdit && m.adminEdit.before ? JSON.parse(JSON.stringify(m.adminEdit.before)) : wasState;
+  if (!before.tag) before.tag = wasState.tag;
+  if (!before.rank) before.rank = wasState.rank;
+  if (tagChanged) m.tag = nextTag;
+  if (rankChanged) m.rank = nextRank;
+  if (chiefChanged) m.chief = nextChief;
+  if (troopsChanged) m.troops = nextTroops;
+  var after = profileState_(m);
+  if (m.id === staff.m.id || profileFacts_(before) === profileFacts_(after)) delete m.adminEdit;
+  else m.adminEdit = { by: shownName_(staff.m), at: now, before: before, after: after };
+  judge_(m, 'ok', '', staff.m.name, now);
+  store_(rec);
+  if (tagChanged) {
+    var plan = plan_(battleDate_());
+    if (plan.groups) showPlan_(plan.date, plan.groups, plan.texts);
+  }
+  log_(staff.m.name, 'updated the profile of', m);
   return { member: open_(rec) };
 }
 function judge_(m, result, note, by, at) {

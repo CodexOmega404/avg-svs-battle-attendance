@@ -416,8 +416,14 @@ function saveRally_(q) {
   return mine_(rec);
 }
 function hero_(v) {
-  if (!/^[a-z]{2,20}$/.test(String(v))) throw problem_('bad', 'A hero is not valid.');
+  if (!/^[a-z][a-z0-9-]{1,24}$/.test(String(v))) throw problem_('bad', 'A hero is not valid.');
   return String(v);
+}
+function heroSlots_(list, count) {
+  var src = Array.isArray(list) ? list : [];
+  var out = [];
+  for (var i = 0; i < count; i += 1) out.push(src[i] ? hero_(src[i]) : '');
+  return out;
 }
 function line_(v, max) { return String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, ''); } // never half an emoji
 /* A chief's name with every letter and sign it has in the game. Only what nobody can see and what disturbs the text around it goes: line breaks, the marks that
@@ -510,6 +516,7 @@ function list_(q) {
   out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
   out.rechecks = true; // and that it remembers what was verified
   out.edits = true; // and that admins can update a member's profile and troops
+  out.planRules = true; // and that groups keep lead/joiner hero slots and ratios
   out.seen = seen_().filter(function (s) { return plans || ids[s.id]; }); // its presence tells the page that this backend can save marks
   var plan = plan_(out.battle);
   out.words = {};
@@ -556,8 +563,13 @@ function savePlan_(q) {
   if (Number(q.rev) !== old.rev) throw problem_('changed', (old.by || 'Someone') + ' saved the plan in the meantime. Copy your changes, then tap Refresh to see the newest plan.');
   if (!Array.isArray(q.groups) || q.groups.length > 20) throw problem_('bad', 'The plan could not be read.');
   old.groups = q.groups.map(function (g) {
+    var leadRatio = line_(g.leadRatio !== undefined ? g.leadRatio : g.ratio, 40);
+    var joinerRatio = line_(g.joinerRatio, 40);
     return {
-      name: line_(g.name, 40) || 'Group', ratio: line_(g.ratio, 40), inspector: filled_(g.inspector) ? playerId_(g.inspector) : '', note: line_(g.note, 300),
+      name: line_(g.name, 40) || 'Group', ratio: leadRatio || line_(g.ratio, 40),
+      leadRatio: leadRatio, joinerRatio: joinerRatio,
+      leadHeroes: heroSlots_(g.leadHeroes, 3), joinerHeroes: heroSlots_(g.joinerHeroes, 4),
+      inspector: filled_(g.inspector) ? playerId_(g.inspector) : '', note: line_(g.note, 300),
       leads: (g.leads || []).slice(0, 10).map(lead_), joiners: (g.joiners || []).slice(0, 60).map(joiner_)
     };
   });
@@ -595,7 +607,7 @@ function assign_(q) {
   var staff = planner_(q);
   var plan = plan_(rightDate_(q));
   if (!Array.isArray(q.changes) || !q.changes.length || q.changes.length > 100) throw problem_('bad', 'The changes could not be read.');
-  if (!plan.groups) plan.groups = GROUPS.map(function (name) { return { name: name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }; });
+  if (!plan.groups) plan.groups = GROUPS.map(function (name) { return { name: name, ratio: '', leadRatio: '', joinerRatio: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] }; });
   var names = {};
   all_().forEach(function (r) { names[r.m.id] = shownName_(r.m); });
   guests_().forEach(function (g) { names[g.id] = g.name; });
@@ -811,10 +823,12 @@ function showPlan_(date, groups, texts) {
   all_().forEach(function (r) { r.m.name = shownName_(r.m); names[r.m.id] = r.m; });
   guests_().forEach(function (g) { names[g.id] = g; });
   var rows = [];
-  var add = function (g, what, id, from, to, hero) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(g.name), what, id, cell_(m.tag), cell_(m.name), clock_(from), clock_(to), hero, cell_(g.ratio)]); };
+  var add = function (g, what, id, from, to, hero, ratio) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(g.name), what, id, cell_(m.tag), cell_(m.name), clock_(from), clock_(to), hero, cell_(ratio)]); };
   groups.forEach(function (g) {
-    g.leads.forEach(function (l) { add(g, 'Rally lead', l.id, l.from, l.to, ''); });
-    g.joiners.forEach(function (j) { add(g, j.id === g.inspector ? 'Joiner, inspector' : 'Joiner', j.id, 0, SLOTS, j.hero); });
+    var lRatio = g.leadRatio || g.ratio || '';
+    var jRatio = g.joinerRatio || g.ratio || '';
+    g.leads.forEach(function (l) { add(g, 'Rally lead', l.id, l.from, l.to, '', lRatio); });
+    g.joiners.forEach(function (j) { add(g, j.id === g.inspector ? 'Joiner, inspector' : 'Joiner', j.id, 0, SLOTS, j.hero, jRatio); });
   });
   Object.keys(texts || {}).forEach(function (id) { var m = names[id] || { tag: '', name: 'removed' }; rows.push([date, cell_(texts[id]), 'Own words', id, cell_(m.tag), cell_(m.name), '', '', '', '']); });
   var sheet = sheet_('Rally Plan');

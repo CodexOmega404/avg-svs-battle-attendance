@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planTab: 'leads', sort: 'kit', leadFind: '', joinShow: 'free', slotAt: '', form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, heroPick: null, form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -63,7 +63,7 @@
     table.forget();
     came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { wake: null, data: null, staff: null, plan: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
+    Object.assign(S, { wake: null, data: null, staff: null, plan: null, heroPick: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -255,11 +255,13 @@
     if (again) again.focus({ preventScroll: true });
     $('tip').hidden = true;
     drawChief();
+    drawHeroPopup();
     if (window.Guests) window.Guests.offerUpdate();
   }
   const roleText = m => (m.role === 'admin' ? T`Admin` : m.role === 'rep' ? T`Represents ${esc(m.roleTag)}` : m.role === 'planner' ? T`State planner` : '');
   /* The player who is open in the Roster, in a pop-up */
   function drawChief() {
+    if (S.heroPick && S.view === 'plan') return;
     const m = S.open && S.data && S.staff && S.view === 'roster' ? table.person(S.open) : null;
     if (!m) { S.open = ''; S.edit = null; if ($('popup')) $('popup').classList.remove('wide-edit'); if (window.Popup.shows('assign')) return; if (window.Popup.hide() && S.view === 'roster' && S.staff) table.back(); return; }
     const role = roleText(m);
@@ -271,6 +273,99 @@
       outside: () => !(S.act && (S.act.pin || S.act.kind === 'edit')),
       head: `<h2 id="popup-title"><bdi>${esc(m.name)}</bdi></h2><div class="row"><span class="muted">${[esc(m.tag), esc(m.rank), role].filter(Boolean).join(' · ')}</span>${checkPill(m)}</div>${m.own === undefined ? '' : `<div class="muted">✎ ${registered(m)}</div>`}`,
       body: detail(m)
+    });
+  }
+  /* Hero picker & Hero detail modal for the Rally Plan */
+  const CLASS_LABEL = { Infantry: K`Infantry`, Lancer: K`Lancer`, Marksman: K`Marksman` };
+  function heroBadge(h) {
+    const cls = T(CLASS_LABEL[h.cls] || h.cls);
+    const gen = h.gen ? T`Gen ${h.gen}` : T`Epic`;
+    return `<span class="h-tag ${h.cls.toLowerCase()}">${esc(gen)} · ${esc(cls)}</span>`;
+  }
+  function heroDetailBody(h, fromPick) {
+    const H = window.Heroes;
+    const stats = Object.entries(h.weaponStats || {}).map(([k, v]) => {
+      const label = { power: T`Power`, heroAttack: T`Hero Attack`, heroDefense: T`Hero Defense`, heroHealth: T`Hero Health`, troopLethality: T`Troop Lethality`, troopHealth: T`Troop Health` }[k] || k;
+      return `<span><small>${esc(label)}</small><b>${esc(v)}</b></span>`;
+    }).join('');
+    const weaponSec = h.weaponName ? `<div class="hd-sec"><h4>${T`Exclusive Weapon`}</h4>
+      <div class="hd-weap">${H.weaponHtml(h, 52)}<div><b>${esc(h.weaponName)}</b>${h.weaponStat ? `<p class="muted">${esc(h.weaponStat)}</p>` : ''}</div></div>
+      ${stats ? `<div class="hd-stats">${stats}</div>` : ''}
+      ${(h.weaponSkills || []).length ? `<div class="hd-skills">${h.weaponSkills.map(sk => `<div class="hd-sk">${H.skillHtml(h, sk.idx, sk.name, 36)}<div><b>${esc(sk.name)}</b><p>${esc(sk.summary)}</p></div></div>`).join('')}</div>` : ''}
+    </div>` : '';
+    const expSec = (h.expedition || []).length ? `<div class="hd-sec"><h4>${T`Expedition Skills`}</h4>
+      <div class="hd-skills">${h.expedition.map((sk, idx) => `<div class="hd-sk${idx === 0 ? ' first' : ''}">${H.skillHtml(h, sk.idx, sk.name, 36)}<div><b>${esc(sk.name)}${idx === 0 ? ` <span class="h-join-tag">${T`Joiner skill`}</span>` : ''}</b><p>${esc(sk.summary)}</p></div></div>`).join('')}</div>
+    </div>` : '';
+    const actions = fromPick ? `<div class="row" style="margin-top:12px">${btn('heroChoose', T`Choose ${h.name}`, `data-v="${esc(h.id)}"`, 'main')}${btn('heroBack', T`Back`)}</div>` : '';
+    return `<div class="hd-wrap"><div class="hd-top">${H.portraitHtml(h, 68)}<div><h3>${esc(h.name)}</h3>${heroBadge(h)}${h.roleTags && h.roleTags.length ? `<div class="hd-roles">${h.roleTags.map(r => `<span>${esc(r)}</span>`).join('')}</div>` : ''}</div></div>${weaponSec}${expSec}${actions}</div>`;
+  }
+  function heroPickerList(p) {
+    const H = window.Heroes;
+    const g = S.plan.groups[p.g];
+    const rules = C.groupRules(g);
+    const list = p.kind === 'lead' ? rules.leadHeroes : rules.joinerHeroes;
+    const current = list[p.slot] || '';
+    const q = (p.q || '').trim().toLowerCase();
+    const heroes = H.available(p.kind).filter(h => {
+      if (p.cls === 'epic') { if (h.rarity !== 'epic') return false; } else if (p.cls && h.cls.toLowerCase() !== p.cls) return false;
+      if (!q) return true;
+      return h.name.toLowerCase().includes(q) || h.cls.toLowerCase().includes(q) || (h.weaponName && h.weaponName.toLowerCase().includes(q)) || (h.expedition[0] && h.expedition[0].name.toLowerCase().includes(q));
+    });
+    if (!heroes.length) return `<p class="muted" style="padding:12px 0">${T`No heroes match this search.`}</p>`;
+    return `<div class="hp-grid">${heroes.map(h => {
+      const selected = current === h.id;
+      const usedElsewhere = !selected && list.includes(h.id);
+      const sub = p.kind === 'lead'
+        ? (h.weaponName ? `<span class="hp-sub">${H.weaponHtml(h, 20)}<span>${esc(h.weaponName)}</span></span>` : '')
+        : (h.expedition[0] ? `<span class="hp-sub"><span>${esc(h.expedition[0].name)}</span></span>` : '');
+      return `<div class="hp-card${selected ? ' on' : ''}${usedElsewhere ? ' used' : ''}">
+        <button type="button" class="hp-pick" data-act="heroChoose" data-v="${esc(h.id)}" aria-pressed="${selected}">
+          ${H.portraitHtml(h, 46)}
+          <span class="hp-meta"><b>${esc(h.name)}</b>${heroBadge(h)}${sub}</span>
+        </button>
+        <button type="button" class="hp-info" data-act="heroInfo" data-v="${esc(h.id)}" aria-label="${T`Details for ${esc(h.name)}`}" title="${T`Details for ${esc(h.name)}`}">i</button>
+      </div>`;
+    }).join('')}</div>`;
+  }
+  function drawHeroPopup() {
+    const p = S.heroPick;
+    if (!p || S.view !== 'plan' || !S.plan || !window.Heroes) {
+      if (S.heroPick) S.heroPick = null;
+      if (window.Popup.shows('hero-pick')) {
+        if ($('popup')) $('popup').classList.remove('wide-edit');
+        window.Popup.hide();
+      }
+      return;
+    }
+    const H = window.Heroes;
+    if ($('popup')) $('popup').classList.add('wide-edit');
+    if (p.detail) {
+      const h = H.byId(p.detail);
+      if (!h) { p.detail = ''; drawHeroPopup(); return; }
+      window.Popup.show({
+        id: 'hero-pick', close: () => { S.heroPick = null; drawHeroPopup(); }, outside: () => true,
+        head: `<h2 id="popup-title">${esc(h.name)}</h2>${heroBadge(h)}`,
+        body: heroDetailBody(h, p.g !== undefined)
+      });
+      return;
+    }
+    const g = S.plan.groups[p.g];
+    if (!g) { S.heroPick = null; drawHeroPopup(); return; }
+    const rules = C.groupRules(g);
+    const current = (p.kind === 'lead' ? rules.leadHeroes : rules.joinerHeroes)[p.slot] || '';
+    const slotTitle = p.kind === 'lead' ? T`Lead Hero ${p.slot + 1}` : T`Joiner Hero ${p.slot + 1}`;
+    const filters = [['', T`All`], ['infantry', T`Infantry`], ['lancer', T`Lancer`], ['marksman', T`Marksman`], ...(p.kind === 'joiner' ? [['epic', T`Epic`]] : [])];
+    window.Popup.show({
+      id: 'hero-pick', close: () => { S.heroPick = null; drawHeroPopup(); }, outside: () => true,
+      head: `<h2 id="popup-title"><bdi>${esc(g.name)}</bdi> · ${esc(slotTitle)}</h2><span class="muted">${T`Gen 1–${H.MAX_GEN}`}</span>`,
+      body: `<div class="hp-wrap">
+        <div class="hp-bar">
+          <input data-hfind value="${esc(p.q || '')}" placeholder="${T`Find a hero or weapon`}" aria-label="${T`Find a hero or weapon`}" autocomplete="off">
+          ${current ? btn('heroChoose', T`Clear slot`, 'data-v=""', 'danger') : ''}
+        </div>
+        <div class="seg" role="group" aria-label="${T`Class`}">${filters.map(([v, label]) => `<button type="button" data-act="heroCls" data-v="${esc(v)}" aria-pressed="${(p.cls || '') === v}">${esc(label)}</button>`).join('')}</div>
+        <div id="hplist">${heroPickerList(p)}</div>
+      </div>`
     });
   }
 
@@ -1329,75 +1424,85 @@
     return ok ? Promise.resolve() : navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('copy'));
   }
 
-  /* ---------- Rally Plan: a shortlist and a board. A person makes every choice. ---------- */
-  const SORTS = { kit: K`Chief Gear and charms`, troops: K`Troops`, power: K`City power` };
-  const RANKED = { kit: K`Ranked by Chief Gear and charms`, troops: K`Ranked by troops`, power: K`Ranked by city power` };
+  /* ---------- Rally Plan (streamlined: 3 lead hero slots, 4 joiner hero slots, and lead/joiner troop ratios per group) ---------- */
   const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
-  const pct = v => `${Math.round(v).toLocaleString('en-US')}%`;
-  const heroText = r => Object.entries((r && r.heroes) || {}).map(([h, v]) => `${C.HEROES[h] || h}${v.stars !== null && v.stars !== undefined ? ` ${v.stars}★` : ''}${v.widget ? ` W${v.widget}` : ''}`).join(', ');
-  const roleIn = id => { const a = C.assignment(S.plan.groups, id); return a === 'RALLY LEAD' ? T`Leads ${S.plan.groups.filter(g => g.leads.some(l => l.id === id)).map(g => g.name).join(', ')}` : a; };
+  const RATIO_PRESETS = ['50/20/30', '60/40/0', '50/50/0', '10/10/80'];
+  const planDirtyHtml = () => `<div class="note" id="plan-dirty"><b>${T`Not saved yet.`}</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main')}</div></div>`;
+  function heroSlotCard(gIdx, kind, slotIdx, heroId) {
+    const H = window.Heroes;
+    const h = H && heroId ? H.byId(heroId) : null;
+    const slotLabel = kind === 'lead' ? T`Lead Hero ${slotIdx + 1}` : T`Joiner Hero ${slotIdx + 1}`;
+    const dataAttrs = `data-g="${gIdx}" data-kind="${kind}" data-slot="${slotIdx}"`;
+    if (!h) {
+      return `<button type="button" class="rp-slot empty" data-act="openHeroPick" ${dataAttrs}>
+        <span class="rp-plus" aria-hidden="true">+</span>
+        <b>${esc(slotLabel)}</b>
+        <small>${T`Choose hero`}</small>
+      </button>`;
+    }
+    const extra = kind === 'lead'
+      ? (h.weaponName ? `<span class="rp-extra">${H.weaponHtml(h, 22)}<span>${esc(h.weaponName)}</span></span>` : '')
+      : (h.expedition[0] ? `<span class="rp-extra">${H.skillHtml(h, h.expedition[0].idx, h.expedition[0].name, 20)}<span>${esc(h.expedition[0].name)}</span></span>` : '');
+    return `<div class="rp-slot filled">
+      <button type="button" class="rp-slot-main" data-act="openHeroPick" ${dataAttrs} aria-label="${esc(`${slotLabel}: ${h.name}`)}">
+        ${H.portraitHtml(h, kind === 'lead' ? 48 : 44)}
+        <span class="rp-slot-body">
+          <small class="rp-slot-num">${esc(slotLabel)}</small>
+          <b>${esc(h.name)}</b>
+          ${heroBadge(h)}
+          ${extra}
+        </span>
+      </button>
+      <div class="rp-slot-acts">
+        <button type="button" class="rp-mini" data-act="heroInfo" data-v="${esc(h.id)}" aria-label="${T`Details for ${esc(h.name)}`}" title="${T`Details for ${esc(h.name)}`}">i</button>
+        <button type="button" class="rp-mini" data-act="clearHeroSlot" ${dataAttrs} aria-label="${T`Clear ${esc(slotLabel)}`}" title="${T`Clear slot`}">✕</button>
+      </div>
+    </div>`;
+  }
+  function ratioControl(gIdx, field, value, label, placeholder) {
+    return `<div class="rp-ratio">
+      <label class="f">${label}<input data-g="${gIdx}" data-f="${field}" maxlength="40" placeholder="${placeholder}" value="${esc(value)}"></label>
+      <div class="rp-presets" role="group" aria-label="${label}">${RATIO_PRESETS.map(p => `<button type="button" class="chip-btn${value === p ? ' active' : ''}" data-act="setRatio" data-g="${gIdx}" data-f="${field}" data-v="${p}">${p}</button>`).join('')}</div>
+    </div>`;
+  }
   const plan = needStaff(() => {
     if (!S.plan) return `<div class="card"><p>${T`The plan could not be loaded. Tap Refresh in the Roster.`}</p></div>`;
-    const { list, byId } = people();
-    const body = { leads: planLeads, joiners: planJoiners, groups: planGroups }[S.planTab](list, byId);
-    return `<div class="card"><div class="row spread"><h2>${T`Rally Plan`}</h2>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div><p class="muted">${T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`}</p>
-      ${seg('planTab', S.planTab, [['leads', T`Leads`], ['joiners', T`Joiners`], ['groups', T`Groups`]], T`Part of the plan`)}${message()}
-      ${S.plan.dirty ? `<div class="note"><b>${T`Not saved yet.`}</b> <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main')}</div></div>` : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>${body}`;
-  });
-  const toGroup = (kind, m) => `<select data-put="${kind}" data-id="${m.id}" aria-label="${T`Put ${esc(m.name)} in a group`}">${options(S.plan.groups.map((g, i) => [String(i), g.name]), '', kind === 'lead' ? T`Make lead of…` : T`Add to…`)}</select>`;
-  const free = (m, slot) => slot === null || !!(m.a && m.a.answer === 'yes' && m.a.slots[slot] === '1');
-  /* Everybody registered. The order helps to choose, and what a player hasn't entered is said, not counted against them. */
-  function planLeads(list) {
-    const slot = S.slotAt === '' ? null : +S.slotAt;
-    const word = S.leadFind.trim();
-    const all = C.candidates(list.filter(m => free(m, slot) && C.finds(m, word)), S.sort);
-    const few = S.setup === 'all' ? all : all.slice(0, 40);
-    let last = null;
-    return `<div class="card"><div class="fields"><label class="f">${T`Find a player`}<input data-find="leadFind" value="${esc(S.leadFind)}" autocomplete="off" placeholder="${T`Name, ID or alliance`}"></label><label class="f">${T`Available at`}<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, T`Any time`)}</select></label><label class="f">${T`Order by`}<select data-set="sort">${options(Object.entries(SORTS).map(([k, t]) => [k, T(t)]), S.sort)}</select></label></div>
-      <p class="muted">${players(all.length)}. ${T`You can make anyone a lead. A rally fights with the bonuses of the chief who calls it, and gear and charms are the part of those we know. Heroes, research, pets and timing are not in these numbers.`}</p></div>
-      ${few.map(x => {
-        const { m, kit } = x;
-        const title = x.known !== last ? `<h3>${x.known ? T(RANKED[S.sort]) : T`Not ranked: something is missing`}</h3>` : '';
-        last = x.known;
-        const missing = [noGear(6 - kit.pieces), noCharms(18 - kit.levels), !C.troopsKnown(m) && T`troops`, !(m.chief && m.chief.power) && T`city power`, m.shift === 'none' && T`battle time`].filter(Boolean);
-        const now = roleIn(m.id);
-        return `${title}<div class="card cand"><div class="row spread"><span><b class="rank">${x.rank ? `#${x.rank}` : '–'}</b> <b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span></span>${x.best ? `<span class="pill ok">${T`FC10, T11 (Helios) or higher in all three`}</span>` : ''}</div>
-          <div class="row nums"><span>${T`Chief Gear`} <b>${kit.pieces === 6 ? pct(kit.gear) : '–'}</b></span><span>${T`Charms`} <b>${kit.levels === 18 ? pct(kit.charms) : '–'}</b></span><span>${T`City power`} <b>${C.power(m.chief && m.chief.power)}</b></span>${m.chief && m.chief.fc ? `<span>${T`Furnace`} ${fcIcon(m.chief.fc)}</span>` : ''}</div>
-          <div><b>${T`Time:`}</b> ${m.a && m.a.answer === 'yes' ? `${strip(m.a.slots)}${when(m.a.slots)}` : esc(T(C.SHIFTS[m.shift]))}</div>
-          <div><b>${T`Troops`}:</b> ${m.troops ? TROOPS.map(([k, n]) => `${T(n)} ${troopTag(C.mainTroop(m, k))}`).join(', ') : '–'}</div>
-          ${missing.length ? `<div class="muted">${T`Missing: ${missing.join(', ')}`}.</div>` : ''}${m.check && m.check.result === 'ok' ? '' : `<div class="muted">${C.checkOf(m) === 'again' ? T`Changed since a representative verified them.` : T`Not verified by a representative yet.`}</div>`}
-          <div class="fields"><label class="f">${now ? esc(now) : T`Not in the plan`}${toGroup('lead', m)}</label></div></div>`;
-      }).join('') || `<div class="card"><p>${T`Nobody matches this.`}</p></div>`}
-      ${all.length > few.length ? `<div class="row">${btn('setup', T`Show all ${all.length} players`, 'data-v="all"')}</div>` : ''}
-      <p class="muted">${T`Chief Gear: Attack and Defense, on average for the three troop types. Charms: Lethality and Health, the same way, from their whole levels, so the game can show a little more.`}</p>`;
-  }
-  function planJoiners(list) {
-    const slot = S.slotAt === '' ? null : +S.slotAt;
-    const rest = list.filter(m => m.a && m.a.answer === 'yes' && free(m, slot) && (S.joinShow === 'all' || !roleIn(m.id))).sort((a, b) => C.troopScore(b) - C.troopScore(a));
-    const few = S.setup === 'all' ? rest : rest.slice(0, 40);
-    return `<div class="card"><div class="fields"><label class="f">${T`Available at`}<select data-set="slotAt">${options(C.SLOTS.map(i => [String(i), inOne(i)]), S.slotAt, T`Any time`)}</select></label><label class="f">${T`Show`}<select data-set="joinShow">${options([['free', T`Not in a group yet`], ['all', T`Everyone`]], S.joinShow)}</select></label></div>
-      <p class="muted">${players(rest.length)}. ${T`Strongest troops first: tier, then Fire Crystal level. Joiners fight with their own troops.`}</p></div>
-      <section class="team">${few.map(m => `<div class="join"><span><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span><br><small class="muted">${m.troops ? mainTroops(m).join(', ') : T`No troops entered`}</small><br><small class="muted">${T(C.SHIFTS[m.shift])} ${strip(m.a.slots)}</small></span>${roleIn(m.id) ? `<span class="pill">${esc(roleIn(m.id))}</span>` : toGroup('joiner', m)}</div>`).join('') || `<p style="padding:14px">${T`Nobody matches this.`}</p>`}</section>
-      ${rest.length > few.length ? `<div class="row">${btn('setup', T`Show all ${rest.length} players`, 'data-v="all"')}</div>` : ''}`;
-  }
-  function planGroups(list, byId) {
+    const H = window.Heroes;
     const { groups } = S.plan;
-    const inText = new Map([...byId].map(([id, m]) => [id, { ...m, name: C.apart(m.name) }]));
-    const who = id => (byId.get(id) ? `<b><bdi>${esc(byId.get(id).name)}</bdi></b> <span class="muted">${esc(byId.get(id).tag)}</span>` : `<b>${T`Removed player`}</b>`);
-    const pick = (g, k, field, now) => `<label class="f">${field === 'from' ? (S.local ? T`From, your time` : T`From, UTC`) : S.local ? T`Until, your time` : T`Until, UTC`}<select data-g="${g}" data-lead="${k}" data-f="${field}" aria-label="${field === 'from' ? T`Leads from` : T`Leads until`}">${options((field === 'from' ? C.SLOTS : C.SLOTS.map(i => i + 1)).map(i => [String(i), at(i)]), String(now))}</select></label>`;
-    return `${clockNote()}${groups.map((g, i) => {
-      const c = C.checkGroup(g, groups, inText, (a, b) => (S.local ? T`${ownSpan(a, b)}, your time` : `UTC ${utcSpan(a, b)}`));
-      return `<div class="card"><div class="fields"><label class="f">${T`Group`}<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label><label class="f">${T`Troop ratio`}<input data-g="${i}" data-f="ratio" maxlength="40" placeholder="60/40/0" value="${esc(g.ratio)}"></label></div>
-        <div class="scroll"><table class="cover"><thead><tr><th></th>${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody><tr><td>${T`Lead`}</td>${c.slots.map(s => `<td class="n">${s.leads.length === 1 ? '✓' : s.leads.length ? s.leads.length : '–'}</td>`).join('')}</tr><tr><td>${T`Joiners`}</td>${c.slots.map(s => `<td class="n" style="background:rgba(15,118,110,${(Math.min(1, s.joiners / 14) * 0.42).toFixed(2)})">${s.joiners}</td>`).join('')}</tr></tbody></table></div>
-        ${c.warn.length ? `<div class="note"><b>${T`Please look at:`}</b><ul>${c.warn.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join('')}${c.warn.length > 8 ? `<li>${T`${c.warn.length - 8} more`}</li>` : ''}</ul></div>` : ''}
-        ${RALLY_PAGE && c.garrison ? `<p class="muted">${c.garrison.known < c.garrison.of ? `Garrison: we know the powers of only ${c.garrison.known} of ${c.garrison.of} players here. Among those, the bonuses would come from` : 'If this group defends, the bonuses would probably come from'} <b>${esc(c.garrison.m.name)}</b>${c.garrison.isLead ? ', a lead of this group' : ', who is not a lead here'}. This uses Tech Power in place of Battle Tech Power.</p>` : ''}
-        <h3>${T`Leads`}</h3>${g.leads.map((l, k) => `<div class="lead"><span>${who(l.id)}</span>${pick(i, k, 'from', l.from)}${pick(i, k, 'to', l.to)}<button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${l.id}" data-kind="leads" aria-label="${T`Take ${esc((byId.get(l.id) || {}).name)} out`}">✕</button></div>`).join('') || `<p class="muted">${T`Nobody yet. Choose under Leads.`}</p>`}
-        <h3>${T`Joiners`} (${g.joiners.length})</h3>${g.joiners.map((j, k) => { const m = byId.get(j.id); return `<div class="lead"><span>${who(j.id)}<br><small class="muted">${m && m.troops ? mainTroops(m).join(', ') : ''} ${m && m.a && m.a.answer === 'yes' ? strip(m.a.slots) : `· ${T`no battle time`}`}</small></span><select data-g="${i}" data-joiner="${k}" data-f="hero" aria-label="${T`Priority joiner's first hero`}">${options(C.JOINER_HEROES.map(h => [h, C.HEROES[h]]), j.hero, T`No fixed hero`)}</select><button type="button" class="btn x" data-act="inspector" data-v="${i}" data-id="${j.id}" aria-pressed="${g.inspector === j.id}">${T`Inspector`}</button><button type="button" class="btn x" data-act="drop" data-v="${i}" data-id="${j.id}" data-kind="joiners" aria-label="${T`Take ${esc((m || {}).name)} out`}">✕</button></div>`; }).join('') || `<p class="muted">${T`Nobody yet. Choose under Joiners, or start from a suggestion.`}</p>`}
-        <div class="row">${btn('fill', T`Suggest joiners`, `data-v="${i}"`)}${btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}</div>
-        <label class="f">${T`Note, such as pets and hero changes`}<input data-g="${i}" data-f="note" maxlength="300" value="${esc(g.note)}"></label></div>`;
+    const saveBar = `<div id="plan-save-bar">${S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
+    const oldBackend = !S.staff.planRules
+      ? `<div class="note"><b>${T`Hero slots and separate ratios need the updated script.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>`
+      : '';
+    return `<div class="card">
+      <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
+      <p class="muted">${T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
+      ${message()}${oldBackend}${saveBar}
+    </div>
+    ${groups.map((g, i) => {
+      const r = C.groupRules(g);
+      const rosterCount = g.leads.length + g.joiners.length;
+      return `<div class="card rp-card">
+        <div class="rp-head">
+          <label class="f rp-name">${T`Group`}<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label>
+          <div class="row">
+            ${rosterCount ? `<span class="pill">${T`${rosterCount} assigned`}</span>` : ''}
+            ${btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}
+          </div>
+        </div>
+        <section class="rp-sec">
+          <div class="rp-sec-head"><h3>${T`Rally Lead`}</h3><span class="muted">${T`3 hero slots & required troop ratio`}</span></div>
+          <div class="rp-slots rp-slots-3">${[0, 1, 2].map(slot => heroSlotCard(i, 'lead', slot, r.leadHeroes[slot])).join('')}</div>
+          ${ratioControl(i, 'leadRatio', r.leadRatio, T`Rally lead ratio`, '50/20/30')}
+        </section>
+        <section class="rp-sec">
+          <div class="rp-sec-head"><h3>${T`Rally Joiner`}</h3><span class="muted">${T`4 hero slots & required troop ratio`}</span></div>
+          <div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'joiner', slot, r.joinerHeroes[slot])).join('')}</div>
+          ${ratioControl(i, 'joinerRatio', r.joinerRatio, T`Rally joiner ratio`, '60/40/0')}
+        </section>
+      </div>`;
     }).join('')}
-      <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}<p class="muted">${T`"Suggest joiners" adds the free players with the strongest troops until 14 are there in each half hour. It fills only this group and changes nobody else. The groups' names start from the December plan.`}</p></div>`;
-  }
+    <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${S.plan.dirty ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>`;
+  });
 
   /* ---------- Chief names that an admin corrected for the Roster ----------
      The profile keeps the registered name (core.js, named). Code.gs is pasted by hand, so it can be older than the page and not know this yet. */
@@ -1482,6 +1587,7 @@
       S.fix = null;
       S.edit = null;
       S.open = '';
+      S.heroPick = null;
       if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
@@ -1602,12 +1708,45 @@
       if (!out.wants && !out.joiners.length) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
       work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
-    planTab: v => { S.planTab = v; S.setup = ''; S.msg = null; draw(); },
     savePlan: () => work(async () => { const out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups }); S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false }; }, T`The plan is saved.`),
-    drop: (v, el) => { const g = S.plan.groups[+v]; g[el.dataset.kind] = g[el.dataset.kind].filter(x => x.id !== el.dataset.id); if (g.inspector === el.dataset.id && !g.joiners.some(j => j.id === g.inspector)) g.inspector = ''; changed(); },
-    inspector: (v, el) => { const g = S.plan.groups[+v]; g.inspector = g.inspector === el.dataset.id ? '' : el.dataset.id; changed(); },
-    fill: v => { const g = S.plan.groups[+v]; const ids = C.suggestJoiners(g, S.plan.groups, people().list); if (!ids.length) { S.msg = { text: T`There are no free players with troops and a battle time that would still fit in.` }; draw(); return; } ids.forEach(id => g.joiners.push({ id, hero: '' })); S.msg = { good: true, text: P(ids.length, g.name)`{0} joiner suggested for {1}. Please look through them, then save.|{0} joiners suggested for {1}. Please look through them, then save.` }; changed(); },
-    addGroup: () => { S.plan.groups.push({ name: `Group ${S.plan.groups.length + 1}`, ratio: '', inspector: '', note: '', leads: [], joiners: [] }); changed(); },
+    openHeroPick: (v, el) => { S.heroPick = { g: +el.dataset.g, kind: el.dataset.kind, slot: +el.dataset.slot, q: '', cls: '', detail: '' }; drawHeroPopup(); const inp = document.querySelector('#popup [data-hfind]'); if (inp) inp.focus({ preventScroll: true }); },
+    heroCls: v => { if (!S.heroPick) return; S.heroPick.cls = v; drawHeroPopup(); },
+    heroInfo: v => { if (S.heroPick) S.heroPick.detail = v; else S.heroPick = { detail: v }; drawHeroPopup(); },
+    heroBack: () => { if (!S.heroPick) return; S.heroPick.detail = ''; drawHeroPopup(); },
+    heroChoose: v => {
+      const p = S.heroPick;
+      if (!p || p.g === undefined) return;
+      const g = S.plan.groups[p.g];
+      if (!g) return;
+      const r = C.groupRules(g);
+      g.leadHeroes = r.leadHeroes;
+      g.joinerHeroes = r.joinerHeroes;
+      g.leadRatio = r.leadRatio;
+      g.joinerRatio = r.joinerRatio;
+      const arr = p.kind === 'lead' ? g.leadHeroes : g.joinerHeroes;
+      arr[p.slot] = v || '';
+      S.heroPick = null;
+      changed();
+    },
+    clearHeroSlot: (v, el) => {
+      const g = S.plan.groups[+el.dataset.g];
+      if (!g) return;
+      const r = C.groupRules(g);
+      g.leadHeroes = r.leadHeroes;
+      g.joinerHeroes = r.joinerHeroes;
+      g.leadRatio = r.leadRatio;
+      g.joinerRatio = r.joinerRatio;
+      (el.dataset.kind === 'lead' ? g.leadHeroes : g.joinerHeroes)[+el.dataset.slot] = '';
+      changed();
+    },
+    setRatio: (v, el) => {
+      const g = S.plan.groups[+el.dataset.g];
+      if (!g) return;
+      g[el.dataset.f] = v;
+      if (el.dataset.f === 'leadRatio') g.ratio = v;
+      changed();
+    },
+    addGroup: () => { S.plan.groups.push({ name: `Group ${S.plan.groups.length + 1}`, ratio: '', leadRatio: '', joinerRatio: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] }); changed(); },
     dropGroup: v => { if (S.setup !== `drop${v}`) { S.setup = `drop${v}`; draw(); return; } S.setup = ''; S.plan.groups.splice(+v, 1); changed(); },
     copyPlan: () => copy(C.planText(S.plan.groups, people().byId, english(() => shortDate(S.data.battle)))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); }),
     /* A note that was begun and not sent is still there when the player is opened again */
@@ -1694,21 +1833,24 @@
       }
     } else if ('newname' in el.dataset) (S.view === 'settings' ? S.fix : S.act).name = el.value;
     else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
+    else if ('hfind' in el.dataset && S.heroPick) { S.heroPick.q = el.value; const list = $('hplist'); if (list) list.innerHTML = heroPickerList(S.heroPick); }
+    else if (el.dataset.g !== undefined && el.dataset.f && S.plan) {
+      const g = S.plan.groups[+el.dataset.g];
+      if (!g) return;
+      g[el.dataset.f] = el.value;
+      if (el.dataset.f === 'leadRatio') g.ratio = el.value;
+      const box = el.closest('.rp-ratio');
+      if (box) box.querySelectorAll('.rp-presets button').forEach(b => b.classList.toggle('active', b.dataset.v === el.value.trim()));
+      if (!S.plan.dirty) { S.plan.dirty = true; const bar = $('plan-save-bar'); if (bar) bar.innerHTML = planDirtyHtml(); }
+    }
     else if ('find' in el.dataset) { S[el.dataset.find] = el.value; const at = el.selectionStart; draw(); const again = document.querySelector('[data-find]'); again.focus(); again.setSelectionRange(at, at); }
   });
   document.addEventListener('change', e => {
     const el = e.target;
     const d = el.dataset;
-    if (d.put && el.value !== '') {
-      const g = S.plan.groups[+el.value];
-      if (d.put === 'lead') { if (!g.leads.some(l => l.id === d.id)) { const used = g.leads.length ? Math.max(...g.leads.map(l => l.to)) : 0; g.leads.push({ id: d.id, from: used < 10 ? used : 0, to: 10 }); } } else if (!g.joiners.some(j => j.id === d.id)) g.joiners.push({ id: d.id, hero: '' });
-      changed();
-      return;
-    }
-    if (d.g !== undefined && d.f) {
+    if (d.g !== undefined && d.f && S.plan) {
       const g = S.plan.groups[+d.g];
-      if (d.lead !== undefined) { const l = g.leads[+d.lead]; l[d.f] = +el.value; if (l.to <= l.from) l[d.f === 'from' ? 'to' : 'from'] = d.f === 'from' ? l.from + 1 : l.to - 1; } else if (d.joiner !== undefined) g.joiners[+d.joiner].hero = el.value; else g[d.f] = el.value;
-      changed();
+      if (g) { g[d.f] = el.value; if (d.f === 'leadRatio') g.ratio = el.value; changed(); }
       return;
     }
     if ('fixwho' in el.dataset) { S.fix = el.value ? { id: el.value, name: member(el.value).name } : null; S.msg = null; draw(); return; }

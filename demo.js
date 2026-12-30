@@ -79,7 +79,10 @@
       m.fixed = { name: to, of: name, by: 'Frostbite', at };
       noted('corrected', m, name, to, 'Frostbite', at);
     });
-    let plan = { date: battle, rev: 0, groups: null, texts: {}, words: {}, by: '', at: '' };
+    const demoGroups = JSON.parse(JSON.stringify(root.Core.GROUPS));
+    Object.assign(demoGroups[0], { leadRatio: '50/20/30', ratio: '50/20/30', joinerRatio: '60/40/0', leadHeroes: ['gatot', 'sonya', 'hendrik'], joinerHeroes: ['jessie', 'jasser', 'seo-yoon', 'reina'] });
+    Object.assign(demoGroups[1], { leadRatio: '50/30/20', ratio: '50/30/20', joinerRatio: '50/20/30', leadHeroes: ['edith', 'gordon', 'bradley'], joinerHeroes: ['patrick', 'sergey', 'norah', 'mia'] });
+    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, by: 'Frostbite', at: now };
     Object.assign(members[0], { role: 'admin' });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA' });
     if (members[3] && members[3].chief) {
@@ -186,7 +189,7 @@
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, edits: true, seen: seen.filter(a => list.some(m => m.id === a.id)), words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code, names } : {}) }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, edits: true, planRules: true, seen: seen.filter(a => list.some(m => m.id === a.id)), words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code, names } : {}) }; },
       verify(q) { const [m, s] = other(q); root.Core.judge(m, q.result, q.note || '', s.name, new Date().toISOString()); return { member: m }; },
       mark(q) {
         const s = who(q);

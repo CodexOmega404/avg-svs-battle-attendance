@@ -360,13 +360,18 @@ test('rally details are checked, and the plan stays with the planners', b => {
   for (const q of [{ action: 'resetPin' }, { action: 'remove' }, { action: 'verify', result: 'clear', stamp: '' }]) code(b.call({ ...q, token: planner.token, id: '100000002' }), 'denied');
   for (const q of [{ action: 'setRole', id: '100000004', role: 'admin' }, { action: 'setSettings', closed: true }]) code(b.call({ ...q, token: planner.token }), 'denied');
   /* The plan */
-  const groups = [{ name: '=DAZ', ratio: '60/40/0', inspector: '100000002', leads: [{ id: '100000001', from: 0, to: 4 }], joiners: [{ id: '100000002', hero: 'norah' }] }];
+  const groups = [{ name: '=DAZ', ratio: '60/40/0', leadRatio: '50/20/30', joinerRatio: '60/40/0', leadHeroes: ['gatot', 'wu-ming', 'hendrik'], joinerHeroes: ['jessie', 'jasser', 'seo-yoon', ''], inspector: '100000002', leads: [{ id: '100000001', from: 0, to: 4 }], joiners: [{ id: '100000002', hero: 'norah' }] }];
   const q = { action: 'savePlan', date: boss.battle, groups };
   code(b.call({ ...q, token: rep.token, rev: 0 }), 'denied');
   assert.strictEqual(b.call({ ...q, token: planner.token, rev: 0 }).plan.rev, 1);
   code(b.call({ ...q, token: boss.token, rev: 0 }), 'changed');
   assert.strictEqual(b.call({ ...q, token: boss.token, rev: 1 }).plan.rev, 2);
-  assert.deepStrictEqual(b.call({ action: 'list', token: planner.token }).plan.groups[0].leads, [{ id: '100000001', from: 0, to: 4 }]);
+  const loadedPlan = b.call({ action: 'list', token: planner.token });
+  assert.strictEqual(loadedPlan.planRules, true);
+  assert.deepStrictEqual(loadedPlan.plan.groups[0].leads, [{ id: '100000001', from: 0, to: 4 }]);
+  assert.deepStrictEqual(loadedPlan.plan.groups[0].leadHeroes, ['gatot', 'wu-ming', 'hendrik']);
+  assert.deepStrictEqual(loadedPlan.plan.groups[0].joinerHeroes, ['jessie', 'jasser', 'seo-yoon', '']);
+  assert.deepStrictEqual([loadedPlan.plan.groups[0].leadRatio, loadedPlan.plan.groups[0].joinerRatio], ['50/20/30', '60/40/0']);
   assert.strictEqual(b.call({ action: 'list', token: rep.token }).plan, undefined);
   assert.deepStrictEqual(b.sheets['Rally Plan'].rows[1].slice(1, 9), ['=DAZ', 'Rally lead', '100000001', 'AVG', 'Player 100000001', '12:00', '14:00', '']);
   assert.strictEqual(b.sheets['Rally Plan'].rows.length, 3);

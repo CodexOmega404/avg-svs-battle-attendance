@@ -312,7 +312,7 @@
       const name = cleanGroup(raw);
       const err = groupCheck(name);
       if (err) { say(err, true); return false; }
-      const next = [...S.plan.groups, { name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }];
+      const next = [...S.plan.groups, { name, ratio: '', leadRatio: '', joinerRatio: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] }];
       const ok = await saveGroups(next, () => { say(T`Group added: ${name}.`); }, msg => { say(msg, true); });
       if (!ok) return false;
       if (all) many(ids, () => C.joinCell(name));
@@ -732,7 +732,7 @@
         const name = cleanGroup(G.grp.add);
         const err = groupCheck(name);
         if (err) { G.grp.note = err; redrawGroups(); return; }
-        const next = [...S.plan.groups, { name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }];
+        const next = [...S.plan.groups, { name, ratio: '', leadRatio: '', joinerRatio: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] }];
         saveGroups(next, () => {
           if (G.grp) { G.grp.add = ''; G.grp.note = ''; G.grp.drop = -1; }
           say(T`Group added: ${name}.`);

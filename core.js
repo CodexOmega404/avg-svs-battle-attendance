@@ -511,17 +511,38 @@
     return { cells: out, empty, noLead: draft.groups.filter(g => SLOTS.some(i => !g.leads.some(l => l.from <= i && i < l.to))).map(g => g.name) };
   }
 
+  function groupRules(g) {
+    const pad = (list, n) => Array.from({ length: n }, (_, i) => (Array.isArray(list) && list[i] ? String(list[i]) : ''));
+    return {
+      leadRatio: (g && (g.leadRatio !== undefined ? g.leadRatio : g.ratio)) || '',
+      joinerRatio: (g && g.joinerRatio) || '',
+      leadHeroes: pad(g && g.leadHeroes, 3),
+      joinerHeroes: pad(g && g.joinerHeroes, 4)
+    };
+  }
   function planText(groups, byId, date) {
     const name = id => (byId.get(id) ? byId.get(id).name : '?');
-    return [`SvS rally plan, ${date} (UTC)`, ...groups.filter(g => g.leads.length || g.joiners.length).map(g => [
-      '', `${g.name}${g.ratio ? ` [${g.ratio}]` : ''}`,
-      g.leads.length ? `- Leads: ${g.leads.slice().sort((a, b) => a.from - b.from).map(l => `${name(l.id)} UTC ${clock(l.from)}-${clock(l.to)}`).join(' > ')}` : '',
-      g.joiners.some(j => j.hero) ? `- Priority joiners: ${g.joiners.filter(j => j.hero).map(j => `${HEROES[j.hero] || j.hero} [${name(j.id)}]`).join(', ')}` : '',
-      g.joiners.length ? `- Joiners: ${g.joiners.map(j => { const s = shift(byId.get(j.id) && byId.get(j.id).a); return `${name(j.id)}${s === 'full' || s === 'none' ? '' : ` (${s === 'flex' ? `UTC ${spans(byId.get(j.id).a.slots)}` : SHIFTS[s]})`}`; }).join(', ')}` : '',
-      g.inspector ? `- Inspector: ${name(g.inspector)}` : '', g.note ? `- ${g.note}` : ''
-    ].filter((l, i) => !i || l).join('\n'))].join('\n');
+    const heroName = id => (root && root.Heroes ? root.Heroes.nameOf(id) : (HEROES[id] || id));
+    return [`SvS rally plan, ${date} (UTC)`, ...groups.filter(g => {
+      const r = groupRules(g);
+      return g.leads.length || g.joiners.length || r.leadRatio || r.joinerRatio || r.leadHeroes.some(Boolean) || r.joinerHeroes.some(Boolean);
+    }).map(g => {
+      const r = groupRules(g);
+      const lHeroes = r.leadHeroes.filter(Boolean).map(heroName);
+      const jHeroes = r.joinerHeroes.filter(Boolean).map(heroName);
+      return [
+        '', g.name,
+        lHeroes.length ? `- Lead heroes: ${lHeroes.join(', ')}` : '',
+        r.leadRatio ? `- Lead ratio: ${r.leadRatio}` : '',
+        jHeroes.length ? `- Joiner heroes: ${jHeroes.join(', ')}` : '',
+        r.joinerRatio ? `- Joiner ratio: ${r.joinerRatio}` : '',
+        g.leads.length ? `- Leads: ${g.leads.slice().sort((a, b) => a.from - b.from).map(l => `${name(l.id)} UTC ${clock(l.from)}-${clock(l.to)}`).join(' > ')}` : '',
+        g.joiners.length ? `- Joiners: ${g.joiners.map(j => { const s = shift(byId.get(j.id) && byId.get(j.id).a); return `${name(j.id)}${s === 'full' || s === 'none' ? '' : ` (${s === 'flex' ? `UTC ${spans(byId.get(j.id).a.slots)}` : SHIFTS[s]})`}`; }).join(', ')}` : '',
+        g.note ? `- ${g.note}` : ''
+      ].filter((l, i) => !i || l).join('\n');
+    })].join('\n');
   }
-  const GROUPS = ['DAZ primary', 'DAZ secondary', 'ASH GROUP 1', 'ASH GROUP 2', 'ASH GROUP 3', 'ASH GROUP 4'].map(name => ({ name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }));
+  const GROUPS = ['DAZ primary', 'DAZ secondary', 'ASH GROUP 1', 'ASH GROUP 2', 'ASH GROUP 3', 'ASH GROUP 4'].map(name => ({ name, ratio: '', leadRatio: '', joinerRatio: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] }));
 
   /* ---- The state sheet: one row per player, by alliance ---- */
   function stateRows(list, say, plan) {
@@ -668,7 +689,7 @@
     };
   }
 
-  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

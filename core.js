@@ -433,7 +433,9 @@
   function setCell(plan, id, cell) {
     plan.texts = plan.texts || {};
     plan.groups.forEach(g => {
-      g.leads = g.leads.filter(l => l.id !== id).concat(cell.leads.filter(l => l.g === g.name).map(l => ({ id, from: l.from, to: l.to })));
+      const prev = g.leads.find(l => l.id === id);
+      const timing = (prev && prev.timing) || '';
+      g.leads = g.leads.filter(l => l.id !== id).concat(cell.leads.filter(l => l.g === g.name).map(l => (timing ? { id, from: l.from, to: l.to, timing } : { id, from: l.from, to: l.to })));
       g.joiners = g.joiners.filter(j => j.id !== id).concat(cell.joins.filter(j => j.g === g.name).map(j => ({ id, hero: j.hero })));
       if (g.inspector === id && !g.joiners.some(j => j.id === id)) g.inspector = '';
     });

@@ -199,12 +199,39 @@
     return m ? m.name : val;
   }
 
+  const LEAD_TIMINGS = [
+    { group: 'Castle Hours (UTC)', v: '12:00-13:00 UTC · H1', label: '12:00–13:00 UTC (Castle Hr 1)' },
+    { group: 'Castle Hours (UTC)', v: '13:00-14:00 UTC · H2', label: '13:00–14:00 UTC (Castle Hr 2)' },
+    { group: 'Castle Hours (UTC)', v: '14:00-15:00 UTC · H3', label: '14:00–15:00 UTC (Castle Hr 3)' },
+    { group: 'Castle Hours (UTC)', v: '15:00-16:00 UTC · H4', label: '15:00–16:00 UTC (Castle Hr 4)' },
+    { group: 'Castle Hours (UTC)', v: '16:00-17:00 UTC · H5', label: '16:00–17:00 UTC (Castle Hr 5)' },
+    { group: 'Swap-in Marks', v: 'from 14:00 UTC · 2hr mark', label: 'From 14:00 UTC (2hr mark)' },
+    { group: 'Swap-in Marks', v: 'from 15:00 UTC · 3hr mark', label: 'From 15:00 UTC (3hr mark)' },
+    { group: 'Swap-in Marks', v: 'from 16:00 UTC · 4hr mark', label: 'From 16:00 UTC (4hr mark)' },
+    { group: 'Shifts & Backup', v: 'Full Battle', label: 'Full Battle (12:00–17:00 UTC)' },
+    { group: 'Shifts & Backup', v: '1st Half · 12:00-14:30', label: '1st Half (12:00–14:30 UTC)' },
+    { group: 'Shifts & Backup', v: '2nd Half · 14:30-17:00', label: '2nd Half (14:30–17:00 UTC)' },
+    { group: 'Shifts & Backup', v: 'Plan B/+', label: 'Plan B/+' },
+    { group: 'Shifts & Backup', v: 'Backup', label: 'Backup' },
+    { group: 'Shifts & Backup', v: 'Flexible', label: 'Flexible' },
+  ];
+
+  function autoLeadOrderLine(g, byId) {
+    if (!g || !g.leads || !g.leads.length) return '';
+    return g.leads
+      .map((l) => {
+        const timing = l && l.timing ? String(l.timing).trim() : '';
+        const base = playerLabel(l.id, byId, !timing);
+        return timing ? `${base} (${timing})` : base;
+      })
+      .join(' › ');
+  }
+
   function leadOrderLine(g, byId) {
-    if (g.leadNote && g.leadNote.trim()) {
+    if (g && g.leadNote && g.leadNote.trim()) {
       return g.leadNote.trim().replace(/\s*>\s*/g, ' › ');
     }
-    if (!g.leads || !g.leads.length) return '';
-    return g.leads.map((l) => playerLabel(l.id, byId, true)).join(' › ');
+    return autoLeadOrderLine(g, byId);
   }
 
   function priorityPairs(heroes, priority, byId) {
@@ -301,7 +328,7 @@
     }
 
     if (g.inspector && g.inspector.trim()) {
-      rows.push(`🔍 Inspector: ${g.inspector.trim()}`);
+      rows.push(`🔍 Inspector: ${priorityName(g.inspector.trim(), byId)}`);
     }
 
     if (g.note && g.note.trim()) {
@@ -448,7 +475,7 @@
       if (g.joiners && g.joiners.length) {
         out.push(`- **🛡️ Joiners:** ${g.joiners.map((j) => playerLabel(j.id, byId, true)).join(', ')}`);
       }
-      if (g.inspector && g.inspector.trim()) out.push(`- **🔍 Inspector:** ${g.inspector.trim()}`);
+      if (g.inspector && g.inspector.trim()) out.push(`- **🔍 Inspector:** ${priorityName(g.inspector.trim(), byId)}`);
       if (g.note && g.note.trim()) out.push(`> 📌 **Note:** ${g.note.trim()}`);
     });
     if (brief.extraLeads && brief.extraLeads.trim()) out.push('', '### 📋 Extra Leads', brief.extraLeads.trim());
@@ -539,7 +566,7 @@
       });
     });
 
-    const lead = (id) => ({ id, from: 0, to: 10 });
+    const lead = (id, timing = '') => ({ id, from: 0, to: 10, timing });
     const join = (id) => ({ id, hero: '' });
 
     const plan = {
@@ -552,7 +579,7 @@
       groups: [
         {
           name: 'DAZ Primary rally',
-          leadNote: 'Chrissy > Jorum > Sirius',
+          leadNote: '',
           ratio: '60/40/0',
           leadRatio: '60/40/0',
           joinerRatio: '60/40/0',
@@ -565,12 +592,12 @@
           altPriority: ['d-lulu', 'd-luluv', 'd-astro', 'd-milk'],
           inspector: 'Lulu',
           note: '',
-          leads: ['d-chrissy', 'd-jorum', 'd-sirius'].map(lead),
+          leads: [lead('d-chrissy'), lead('d-jorum'), lead('d-sirius')],
           joiners: ['d-goldin', 'd-ladylove', 'd-aaron', 'd-lulu', 'd-luluv', 'd-minsyub', 'd-elza', 'd-milk', 'd-astro'].map(join),
         },
         {
           name: 'DAZ Secondary rally',
-          leadNote: 'Crystal > Huin > XYZ',
+          leadNote: '',
           ratio: '50/20/30',
           leadRatio: '50/20/30',
           joinerRatio: '40/4/56',
@@ -583,12 +610,12 @@
           altPriority: ['', '', '', ''],
           inspector: 'Feral',
           note: "XYZ is flexible, based on who's available",
-          leads: ['d-crystal', 'd-huin', 'd-xyz'].map(lead),
+          leads: [lead('d-crystal'), lead('d-huin'), lead('d-xyz', 'Flexible')],
           joiners: ['d-semtyyy', 'd-ulubey', 'd-thanasis', 'd-sweetpolly', 'd-tim', 'd-nikkita', 'd-nana', 'd-feral', 'd-krit', 'd-harry'].map(join),
         },
         {
           name: 'ASH GROUP 1',
-          leadNote: 'Jorum > Chrissy (at 2hr mark)',
+          leadNote: '',
           ratio: '50/20/30',
           leadRatio: '50/20/30',
           joinerRatio: '40/4/56',
@@ -601,12 +628,12 @@
           altPriority: ['d-roger', 'd-lethal', 'd-lordo', 'd-hivi'],
           inspector: 'Ole',
           note: '',
-          leads: ['d-jorum', 'd-chrissy'].map(lead),
+          leads: [lead('d-jorum'), lead('d-chrissy', 'from 14:00 UTC · 2hr mark')],
           joiners: ['d-roger', 'd-lordo', 'd-layla', 'd-harley', 'd-avraam', 'd-hivi', 'd-lethal', 'd-ole'].map(join),
         },
         {
           name: 'ASH GROUP 2',
-          leadNote: 'Sirius > Jorum (at 4hr mark)',
+          leadNote: '',
           ratio: '50/20/30',
           leadRatio: '50/20/30',
           joinerRatio: '40/4/56',
@@ -619,12 +646,12 @@
           altPriority: ['', '', '', ''],
           inspector: 'Neenie',
           note: '',
-          leads: ['d-sirius', 'd-jorum'].map(lead),
+          leads: [lead('d-sirius'), lead('d-jorum', 'from 16:00 UTC · 4hr mark')],
           joiners: ['d-jenny', 'd-teddy', 'd-neenie', 'd-kaiser', 'd-thorrr', 'd-strap', 'd-maci', 'd-qixe', 'd-jokezilla'].map(join),
         },
         {
           name: 'ASH GROUP 3',
-          leadNote: 'Huin > Crystal (at 2hr mark)',
+          leadNote: '',
           ratio: '50/20/30',
           leadRatio: '50/20/30',
           joinerRatio: '',
@@ -637,7 +664,7 @@
           altPriority: ['', '', '', ''],
           inspector: 'Sylwestrino',
           note: '',
-          leads: ['d-huin', 'd-crystal'].map(lead),
+          leads: [lead('d-huin'), lead('d-crystal', 'from 14:00 UTC · 2hr mark')],
           joiners: ['d-watermelon', 'd-andyy', 'd-sonny', 'd-star', 'd-volvirrr', 'd-sake', 'd-ares', 'd-syl', 'd-chris'].map(join),
         },
         {
@@ -655,7 +682,7 @@
           altPriority: ['', '', '', ''],
           inspector: 'Prof Jak',
           note: '',
-          leads: ['d-crystal', 'd-semtyyy'].map(lead),
+          leads: [lead('d-crystal'), lead('d-semtyyy', 'Plan B/+')],
           joiners: ['d-turtle', 'd-mortiz', 'd-negan', 'd-nina', 'd-profjak', 'd-jonsanta', 'd-xepton', 'd-solitaire', 'd-eugene', 'd-aebydef', 'd-mando'].map(join),
         },
       ],
@@ -673,9 +700,12 @@
     CHAT_LIMIT,
     CHAT_MAX_BREAKS,
     CHAT_LINES,
+    LEAD_TIMINGS,
     gameWidth,
     joinGameLines,
     packSection,
+    autoLeadOrderLine,
+    leadOrderLine,
     buildChatMessages,
     buildDiscordText,
     buildDemoPlan,

@@ -112,6 +112,7 @@ function cleanGroups(groups) {
             id: clampStr(x.id, 30),
             from: Number.isFinite(+x.from) ? Math.max(0, Math.min(10, Math.floor(+x.from))) : 0,
             to: Number.isFinite(+x.to) ? Math.max(0, Math.min(10, Math.floor(+x.to))) : 10,
+            timing: clampStr(x.timing, 40),
           }))
       : [];
     const joiners = Array.isArray(g && g.joiners)
@@ -200,7 +201,7 @@ function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
     }
     const label = b.name || `Group ${i + 1}`;
     if (a.name !== b.name) changes.push(`Renamed "${a.name}" to "${b.name}"`);
-    if (a.leadNote !== b.leadNote) changes.push(`${label}: Lead order "${b.leadNote || 'auto'}"`);
+    if (a.leadNote !== b.leadNote) changes.push(`${label}: Lead note "${b.leadNote || 'auto'}"`);
     if (a.leadRatio !== b.leadRatio) changes.push(`${label}: Lead ratio ${a.leadRatio || 'none'} -> ${b.leadRatio || 'none'}`);
     if (a.joinerRatio !== b.joinerRatio) changes.push(`${label}: Joiner ratio ${a.joinerRatio || 'none'} -> ${b.joinerRatio || 'none'}`);
     if (a.leadHeroes.join('|') !== b.leadHeroes.join('|')) {
@@ -212,7 +213,7 @@ function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
     if (a.altLabel !== b.altLabel || a.altRatio !== b.altRatio || a.altHeroes.join('|') !== b.altHeroes.join('|') || a.altPriority.join('|') !== b.altPriority.join('|')) {
       changes.push(`${label}: ${b.altLabel || 'Alt joiners'} updated`);
     }
-    if (a.inspector !== b.inspector) changes.push(`${label}: Inspector ${b.inspector || 'cleared'}`);
+    if (a.inspector !== b.inspector) changes.push(`${label}: Inspector ${b.inspector ? who(b.inspector) : 'cleared'}`);
     if (a.note !== b.note) changes.push(`${label}: Note updated`);
     const aLeads = new Set(a.leads.map((x) => x.id));
     const bLeads = new Set(b.leads.map((x) => x.id));
@@ -220,6 +221,11 @@ function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
     const delL = [...aLeads].filter((id) => !bLeads.has(id)).map(nameOf);
     if (addL.length) changes.push(`${label}: +Lead ${addL.join(', ')}`);
     if (delL.length) changes.push(`${label}: -Lead ${delL.join(', ')}`);
+    const aSeq = a.leads.map((x) => `${x.id}:${x.timing || ''}`).join('|');
+    const bSeq = b.leads.map((x) => `${x.id}:${x.timing || ''}`).join('|');
+    if (!addL.length && !delL.length && aSeq !== bSeq) {
+      changes.push(`${label}: Lead order / timing updated`);
+    }
 
     const aJoin = new Set(a.joiners.map((x) => x.id));
     const bJoin = new Set(b.joiners.map((x) => x.id));

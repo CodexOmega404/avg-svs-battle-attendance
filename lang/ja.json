@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "確認しました。ありがとうございます！",
   "Saved. The player will be notified of your update.": "保存しました。更新内容がプレイヤーに通知されます。",
   "This member has just changed their details. Look again before you update them.": "このメンバーがたった今情報を変更しました。更新前にもう一度確認してください。",
-  "Scout Report": "偵察レポート"
+  "Scout Report": "偵察レポート",
+  "Add or edit groups": "グループを追加・編集",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "割り当てとラリー計画用のグループを追加、名前変更、削除できます。変更は全員に保存されます。",
+  "New group name, such as AVG Primary": "新しいグループ名（例: AVG Primary）",
+  "You can have up to 20 groups.": "グループは最大20個まで作成できます。",
+  "Rename": "名前を変更",
+  "Please enter a group name.": "グループ名を入力してください。",
+  "A group with that name already exists.": "その名前のグループはすでに存在します。",
+  "Group added: {0}.": "グループを追加しました: {0}。",
+  "Add group “{0}”": "グループ「{0}」を追加",
+  "Add and assign": "追加して割り当て",
+  "Group removed.": "グループを削除しました。",
+  "Group renamed to {0}.": "グループ名を {0} に変更しました。"
 }

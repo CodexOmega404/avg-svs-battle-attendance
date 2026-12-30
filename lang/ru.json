@@ -869,5 +869,17 @@
   "Please sign in again.": "Войдите снова.",
   "Please choose your own PIN first.": "Сначала задайте собственный PIN.",
   "Something went wrong on the server. Nothing was saved.": "На сервере произошла ошибка. Ничего не сохранено.",
-  "The Account ID or the PIN is wrong.": "Неверный ID аккаунта или PIN."
+  "The Account ID or the PIN is wrong.": "Неверный ID аккаунта или PIN.",
+  "Add or edit groups": "Добавить или изменить группы",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "Добавляйте, переименовывайте или удаляйте группы для назначений и плана сборов. Изменения сохраняются для всех.",
+  "New group name, such as AVG Primary": "Название новой группы, например AVG Primary",
+  "You can have up to 20 groups.": "Можно создать не более 20 групп.",
+  "Rename": "Переименовать",
+  "Please enter a group name.": "Введите название группы.",
+  "A group with that name already exists.": "Группа с таким названием уже существует.",
+  "Group added: {0}.": "Группа добавлена: {0}.",
+  "Add group “{0}”": "Добавить группу «{0}»",
+  "Add and assign": "Добавить и назначить",
+  "Group removed.": "Группа удалена.",
+  "Group renamed to {0}.": "Группа переименована в {0}."
 }

@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "Onaylandı. Teşekkürler!",
   "Saved. The player will be notified of your update.": "Kaydedildi. Güncellemeniz oyuncuya bildirilecek.",
   "This member has just changed their details. Look again before you update them.": "Bu üye bilgilerini az önce değiştirdi. Güncellemeden önce tekrar kontrol edin.",
-  "Scout Report": "Keşif Raporu"
+  "Scout Report": "Keşif Raporu",
+  "Add or edit groups": "Grupları ekle veya düzenle",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "Atama ve Ralli Planı için grup ekleyin, yeniden adlandırın veya kaldırın. Değişiklikler herkes için kaydedilir.",
+  "New group name, such as AVG Primary": "Yeni grup adı, örneğin AVG Primary",
+  "You can have up to 20 groups.": "En fazla 20 grubunuz olabilir.",
+  "Rename": "Yeniden adlandır",
+  "Please enter a group name.": "Lütfen bir grup adı girin.",
+  "A group with that name already exists.": "Bu adda bir grup zaten var.",
+  "Group added: {0}.": "Grup eklendi: {0}.",
+  "Add group “{0}”": "“{0}” grubunu ekle",
+  "Add and assign": "Ekle ve ata",
+  "Group removed.": "Grup kaldırıldı.",
+  "Group renamed to {0}.": "Grup adı {0} olarak değiştirildi."
 }

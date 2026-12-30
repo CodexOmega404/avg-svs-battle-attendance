@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "Confermato. Grazie!",
   "Saved. The player will be notified of your update.": "Salvato. Il giocatore sarà avvisato del tuo aggiornamento.",
   "This member has just changed their details. Look again before you update them.": "Questo membro ha appena modificato i suoi dati. Ricontrolla prima di aggiornarli.",
-  "Scout Report": "Rapporto di esplorazione"
+  "Scout Report": "Rapporto di esplorazione",
+  "Add or edit groups": "Aggiungi o modifica gruppi",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "Aggiungi, rinomina o rimuovi gruppi per l’assegnazione e il piano di raduno. Le modifiche vengono salvate per tutti.",
+  "New group name, such as AVG Primary": "Nome del nuovo gruppo, es. AVG Primary",
+  "You can have up to 20 groups.": "Puoi avere fino a 20 gruppi.",
+  "Rename": "Rinomina",
+  "Please enter a group name.": "Inserisci un nome per il gruppo.",
+  "A group with that name already exists.": "Esiste già un gruppo con questo nome.",
+  "Group added: {0}.": "Gruppo aggiunto: {0}.",
+  "Add group “{0}”": "Aggiungi gruppo “{0}”",
+  "Add and assign": "Aggiungi e assegna",
+  "Group removed.": "Gruppo rimosso.",
+  "Group renamed to {0}.": "Gruppo rinominato in {0}."
 }

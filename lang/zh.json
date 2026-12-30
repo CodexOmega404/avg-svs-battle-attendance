@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "已确认，谢谢！",
   "Saved. The player will be notified of your update.": "已保存。系统将通知玩家本次更新。",
   "This member has just changed their details. Look again before you update them.": "该成员刚刚修改了资料，请重新查看后再更新。",
-  "Scout Report": "侦察报告"
+  "Scout Report": "侦察报告",
+  "Add or edit groups": "添加或编辑分组",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "添加、重命名或删除用于分配和集结计划的分组。更改将对所有人保存。",
+  "New group name, such as AVG Primary": "新分组名称，例如 AVG Primary",
+  "You can have up to 20 groups.": "最多可创建 20 个分组。",
+  "Rename": "重命名",
+  "Please enter a group name.": "请输入分组名称。",
+  "A group with that name already exists.": "该名称的分组已存在。",
+  "Group added: {0}.": "已添加分组：{0}。",
+  "Add group “{0}”": "添加分组“{0}”",
+  "Add and assign": "添加并分配",
+  "Group removed.": "已删除分组。",
+  "Group renamed to {0}.": "分组已重命名为 {0}。"
 }

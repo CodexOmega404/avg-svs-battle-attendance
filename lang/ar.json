@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "تم التأكيد. شكراً لك!",
   "Saved. The player will be notified of your update.": "تم الحفظ. سيتم إشعار اللاعب بتحديثك.",
   "This member has just changed their details. Look again before you update them.": "لقد غيّر هذا العضو بياناته للتو. راجعها مجدداً قبل التحديث.",
-  "Scout Report": "تقرير الاستطلاع"
+  "Scout Report": "تقرير الاستطلاع",
+  "Add or edit groups": "إضافة المجموعات أو تعديلها",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "أضف أو أعد تسمية أو أزل المجموعات للتعيين وخطة الحشد. تُحفظ التغييرات للجميع.",
+  "New group name, such as AVG Primary": "اسم المجموعة الجديدة، مثل AVG Primary",
+  "You can have up to 20 groups.": "يمكنك إنشاء ما يصل إلى 20 مجموعة.",
+  "Rename": "إعادة التسمية",
+  "Please enter a group name.": "يرجى إدخال اسم المجموعة.",
+  "A group with that name already exists.": "توجد مجموعة بهذا الاسم بالفعل.",
+  "Group added: {0}.": "تمت إضافة المجموعة: {0}.",
+  "Add group “{0}”": "إضافة المجموعة “{0}”",
+  "Add and assign": "إضافة وتعيين",
+  "Group removed.": "تمت إزالة المجموعة.",
+  "Group renamed to {0}.": "تمت إعادة تسمية المجموعة إلى {0}."
 }

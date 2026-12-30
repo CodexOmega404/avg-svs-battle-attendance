@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "Dikonfirmasi. Terima kasih!",
   "Saved. The player will be notified of your update.": "Tersimpan. Pemain akan diberi tahu tentang pembaruan Anda.",
   "This member has just changed their details. Look again before you update them.": "Anggota ini baru saja mengubah datanya. Periksa lagi sebelum memperbarui.",
-  "Scout Report": "Laporan Pengintaian"
+  "Scout Report": "Laporan Pengintaian",
+  "Add or edit groups": "Tambah atau ubah grup",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "Tambah, ganti nama, atau hapus grup untuk penugasan dan rencana rally. Perubahan disimpan untuk semua orang.",
+  "New group name, such as AVG Primary": "Nama grup baru, misalnya AVG Primary",
+  "You can have up to 20 groups.": "Anda dapat memiliki hingga 20 grup.",
+  "Rename": "Ganti nama",
+  "Please enter a group name.": "Masukkan nama grup.",
+  "A group with that name already exists.": "Grup dengan nama itu sudah ada.",
+  "Group added: {0}.": "Grup ditambahkan: {0}.",
+  "Add group “{0}”": "Tambah grup “{0}”",
+  "Add and assign": "Tambah dan tugaskan",
+  "Group removed.": "Grup dihapus.",
+  "Group renamed to {0}.": "Nama grup diubah menjadi {0}."
 }

@@ -13,7 +13,7 @@
 
   function create(x) {
     const { S, esc, btn, options } = x;
-    const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, hints: new Map(), left: null, add: null, form: null, card: null, say: '', bad: false, sums: true };
+    const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, hints: new Map(), left: null, add: null, form: null, grp: null, card: null, say: '', bad: false, sums: true };
     /* Cells on their way to the Sheet: id -> { was: what the Sheet had, to: what it should have } */
     const wait = new Map();
     const past = [];
@@ -28,7 +28,19 @@
     const people = () => C.insights(S.staff.members, S.staff.attendance, S.date).list;
 
     /* ---------- What a row shows ---------- */
-    const side = name => (/^DAZ/i.test(name) ? 'daz' : /^ASH/i.test(name) ? 'ash' : 'own');
+    const side = name => {
+      if (/^DAZ/i.test(name)) return 'daz';
+      if (/^ASH/i.test(name)) return 'ash';
+      const prefixes = [];
+      ((S.plan && S.plan.groups) || []).forEach(g => {
+        if (/^(DAZ|ASH)/i.test(g.name)) return;
+        const p = (g.name.trim().split(/[\s\-_:/]+/)[0] || '').toUpperCase();
+        if (p && !prefixes.includes(p)) prefixes.push(p);
+      });
+      const p = (String(name || '').trim().split(/[\s\-_:/]+/)[0] || '').toUpperCase();
+      const idx = prefixes.indexOf(p);
+      return idx >= 0 ? `g${idx % 4}` : 'own';
+    };
     /* The names of the groups and RALLY LEAD are the state sheet's own words. They stay as they are in every language. */
     const tag = (name, lead, times) => `<span class="tag ${side(name)}${lead ? ' lead' : ''}">${lead ? `<b>⚑ ${T`LEAD`}</b> ` : ''}<bdi>${esc(name)}</bdi>${times ? ` <small>${times}</small>` : ''}</span>`;
     const tags = c => c.leads.map(l => tag(l.g, true, x.period(l.from, l.to))).concat(c.joins.map(j => tag(j.g)), c.text ? [`<span class="tag own"><bdi>${esc(c.text)}</bdi></span>`] : []).join(' ');
@@ -141,7 +153,7 @@
     const any = g.leads.length || g.joiners.length;
     return `<tr><td><button type="button" class="plain" data-act="rGroup" data-v="${esc(g.name)}" aria-pressed="${G.f.asg === g.name}">${tag(g.name)}</button></td><td class="leads">${!any ? '–' : gaps(s) ? `${g.leads.length || ''} <span class="nolead">${gaps(s)}</span>` : g.leads.length}</td><td class="n">${g.joiners.length || '–'}</td>${s.map(y => `<td class="n" style="${shade(y.joiners)}">${y.leads.length ? `<span class="flag" title="${T`A lead is there`}">⚑</span> ` : ''}${any ? y.joiners : '–'}</td>`).join('')}</tr>`;
   }).join('')}<tr class="lost"><td>${T`Not assigned`}</td><td></td><td class="n">${lost.length}</td>${C.SLOTS.map(i => `<td class="n">${lost.filter(m => comes(m, i)).length}</td>`).join('')}</tr></tbody></table></div>
-        <p class="muted">${T`Joiners who are there in each half hour. ⚑ means the group has a lead then. A full rally is 15 players, the lead included, once the alliance has researched all of Rally Expansion (from a player guide, wosunraveled.com). Tap a group to see only its players.`}</p></details>`;
+        <div class="row spread"><p class="muted" style="margin:0;flex:1 1 320px">${T`Joiners who are there in each half hour. ⚑ means the group has a lead then. A full rally is 15 players, the lead included, once the alliance has researched all of Rally Expansion (from a player guide, wosunraveled.com). Tap a group to see only its players.`}</p>${btn('rGroups', G.grp ? T`Close` : T`Add or edit groups`, `aria-expanded="${!!G.grp}"`, 'x')}</div></details>`;
     }
 
     /* ---------- The page ---------- */
@@ -156,7 +168,7 @@
       const hints = [...G.hints.keys()].filter(id => C.isEmpty(cell(id)));
       return `<div class="rtools">
         ${tagsNow.length > 1 ? `<div class="seg" role="group" aria-label="${T`Alliance`}">${[['', T`All`], ...tagsNow.map(t => [t, t])].map(([v, t]) => `<button type="button" data-act="rTag" data-v="${esc(v)}" aria-pressed="${(G.f.tag || '') === v}">${esc(t)}</button>`).join('')}</div>` : ''}
-        ${plans() ? btn('rSuggest', T`Suggest a roster`, '', 'x') + btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') + btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') : ''}
+        ${plans() ? btn('rSuggest', T`Suggest a roster`, '', 'x') + btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') + btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') + btn('rGroups', T`Groups`, `aria-expanded="${!!G.grp}"`, 'x') : ''}
         ${btn('rCopy', S.copied === 'roster' ? T`Copied ✓` : n ? P(n)`Copy {0} row|Copy {0} rows` : T`Copy for Google Sheets`, '', 'x')}
         <label class="check"><input type="checkbox" data-rby ${G.by ? 'checked' : ''}> ${T`By alliance`}</label>
         ${all.some(m => m.troops && TROOPS.some(([k]) => C.troopsOf(m, k).some(v => v.n !== undefined))) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
@@ -170,7 +182,7 @@
       const dates = x.dates();
       return `<div class="card rhead"><div class="row spread"><h2>${T`Roster`}</h2><div class="row"><select data-set="date" aria-label="${T`Battle`}" style="width:auto">${options(dates.map(d => [d, d === S.data.battle ? T`${x.shortDate(d)} (next)` : x.shortDate(d)]), S.date)}</select>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
         <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>` : ''}</div>
-        <div id="radd">${adding()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
+        <div id="radd">${adding()}</div><div id="rgroups">${grouping()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
         <div class="grid" id="grid"><table>${heads(all)}${body(list)}</table></div></div>`;
     }
     /* Redraws the table alone, and keeps the place in it */
@@ -180,6 +192,7 @@
       document.getElementById('rtools').innerHTML = tools(list, people());
       if (!only) {
         if (!G.add) document.getElementById('radd').innerHTML = '';
+        if (!G.grp) document.getElementById('rgroups').innerHTML = '';
         document.getElementById('rsums').innerHTML = sums();
         const now = document.activeElement;
         const inside = now && now.closest && now.closest('#grid tbody');
@@ -247,6 +260,70 @@
           : `<div class="fields"><label class="f">${T`Alliance, if the rows don't say it`}<input data-radd="tag" data-caps maxlength="3" value="${esc(G.add.tag)}" autocomplete="off"></label></div><label class="f">${T`Rows from the sheet`}<textarea data-radd="text" rows="5" spellcheck="false">${esc(G.add.text)}</textarea></label>${note(G.note)}<div id="rfound">${summary()}</div>`}</div>`;
     }
     const redraw = () => { const el = document.getElementById('radd'); if (el) el.innerHTML = adding(); };
+    /* ---------- Assignment groups (add, rename, remove directly from the Roster) ---------- */
+    const cleanGroup = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    function grouping() {
+      if (!G.grp || !plans()) return '';
+      const { groups } = S.plan;
+      const full = groups.length >= 20;
+      return `<div class="card"><div class="row spread"><h3>${T`Groups`}</h3>${btn('rGroups', T`Close`, '', 'link')}</div>
+        <p class="muted">${T`Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.`}</p>
+        <form data-form="rGroupAdd" class="rgrp-add"><input data-rgrp="add" maxlength="40" autocomplete="off" value="${esc(G.grp.add)}" placeholder="${T`New group name, such as AVG Primary`}" aria-label="${T`New group name, such as AVG Primary`}" ${G.sending || full ? 'disabled' : ''}><button class="btn main" ${G.sending || full ? 'disabled' : ''}>${T`Add a group`}</button></form>
+        ${full ? `<p class="muted">${T`You can have up to 20 groups.`}</p>` : ''}
+        ${note(G.grp.note)}
+        <div class="rgrp-list">${groups.map((g, i) => {
+    const count = g.leads.length + g.joiners.length;
+    if (G.grp.edit === i) {
+      return `<form data-form="rGroupRename" class="rgrp-item"><input data-rgrp="editName" maxlength="40" autocomplete="off" value="${esc(G.grp.editName)}" aria-label="${T`Group`}" ${G.sending ? 'disabled' : ''}><div class="row"><button class="btn main x" ${G.sending ? 'disabled' : ''}>${T`Save`}</button>${btn('rGroupCancel', T`Cancel`, G.sending ? 'disabled' : '', 'x')}</div></form>`;
+    }
+    return `<div class="rgrp-item"><span class="rgrp-name">${tag(g.name)}${count ? ` <small class="muted">${T`${count} assigned`}</small>` : ''}</span><div class="row">${btn('rGroupEdit', T`Rename`, `data-v="${i}" ${G.sending ? 'disabled' : ''}`, 'x')}${G.grp.drop === i ? btn('rGroupDrop', `${T`Tap again to remove the group`}${count ? ` (${T`${count} assigned`})` : ''}`, `data-v="${i}" ${G.sending ? 'disabled' : ''}`, 'x danger') : btn('rGroupDrop', T`Remove`, `data-v="${i}" ${G.sending ? 'disabled' : ''}`, 'x link')}</div></div>`;
+  }).join('')}</div></div>`;
+    }
+    const redrawGroups = () => { const el = document.getElementById('rgroups'); if (el) el.innerHTML = grouping(); };
+    async function saveGroups(nextGroups, onDone, onFail) {
+      if (S.plan.dirty) { onFail(T`Save the Rally Plan first.`); return false; }
+      if (wait.size || sending) { onFail(T`An Assignment is still being saved. Please try again in a moment.`); return false; }
+      G.sending = true;
+      if (G.grp) G.grp.note = '';
+      redrawGroups();
+      try {
+        const out = await x.ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: nextGroups });
+        G.sending = false;
+        if (!S.staff) return false;
+        S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false };
+        G.hints.clear();
+        onDone();
+        x.draw();
+        return true;
+      } catch (e) {
+        G.sending = false;
+        if (e.code === 'changed') await x.loadStaff();
+        onFail(sheetSays(e.message));
+        return false;
+      }
+    }
+    function groupCheck(name, skipIdx = -1) {
+      if (!name) return T`Please enter a group name.`;
+      if (skipIdx < 0 && S.plan.groups.length >= 20) return T`You can have up to 20 groups.`;
+      if (S.plan.groups.some((g, i) => i !== skipIdx && g.name.toLowerCase() === name.toLowerCase())) return T`A group with that name already exists.`;
+      return '';
+    }
+    async function addGroupAndAssign(raw, ids, all, move) {
+      const name = cleanGroup(raw);
+      const err = groupCheck(name);
+      if (err) { say(err, true); return false; }
+      const next = [...S.plan.groups, { name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }];
+      const ok = await saveGroups(next, () => { say(T`Group added: ${name}.`); }, msg => { say(msg, true); });
+      if (!ok) return false;
+      if (all) many(ids, () => C.joinCell(name));
+      else {
+        G.at = { id: ids[0], c: 'asg' };
+        change([[ids[0], C.joinCell(name)]]);
+        if (move) go(1, 0);
+        aim(true);
+      }
+      return true;
+    }
     async function save(players, after) {
       G.sending = true;
       G.note = G.oops = '';
@@ -348,12 +425,19 @@
     /* ---------- The list that opens in a cell ---------- */
     const targets = () => (G.edit && G.edit.many ? [...G.picked] : [G.edit.id]);
     function choices(text) {
+      const raw = cleanGroup(text);
       const w = text.trim().toLowerCase();
       const list = S.plan.groups.map(g => ({ label: g.name, html: tag(g.name), make: () => C.joinCell(g.name) }))
         /* "Lead: DAZ primary" can be typed in English and in the page's language */
         .concat(S.plan.groups.map(g => ({ label: `Lead: ${g.name}`, also: T`Lead: ${g.name}`, html: tag(g.name, true), make: () => C.leadCell(S.plan, g.name) })), [{ label: 'RALLY LEAD', html: `<span class="tag own"><b>⚑ RALLY LEAD</b> <small>${T`no group yet`}</small></span>`, make: () => ({ ...C.EMPTY, text: 'RALLY LEAD' }) }])
         .filter(o => !w || [o.label, o.also || ''].some(t => t.toLowerCase().includes(w)));
-      if (w && !list.some(o => [o.label, o.also || ''].some(t => t.toLowerCase() === w))) list.push({ label: text, html: T`Write “${esc(text.trim())}”`, make: () => C.cellFrom(S.plan, text) });
+      const exact = list.some(o => [o.label, o.also || ''].some(t => t.toLowerCase() === w));
+      if (w && !exact) {
+        list.push({ label: text, html: T`Write “${esc(text.trim())}”`, make: () => C.cellFrom(S.plan, text) });
+        if (raw && !/^lead\s*[:·]/i.test(raw) && raw.toLowerCase() !== 'rally lead' && S.plan.groups.length < 20 && !S.plan.groups.some(g => g.name.toLowerCase() === raw.toLowerCase())) {
+          list.push({ label: raw, addGroup: raw, html: `<b>+</b> ${T`Add group “${esc(raw)}”`}` });
+        }
+      }
       if (!w) list.push({ label: '', html: `<span class="muted">${T`Empty`}</span>`, make: () => C.EMPTY });
       return list;
     }
@@ -388,20 +472,23 @@
       function list() { el.querySelector('ul').innerHTML = choices(field.value).map((o, i) => `<li role="option" id="ro${i}" data-ro="${i}" aria-selected="${i === G.edit.on}">${o.html}</li>`).join(''); field.setAttribute('aria-activedescendant', `ro${G.edit.on}`); const li = el.querySelector('[aria-selected="true"]'); const ul = el.querySelector('ul'); if (li) { if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop; else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight; } }
     }
     /* On a touch screen the list would open a keyboard that covers it. There it is a pop-up with big buttons, and the keyboard comes only for own words. */
-    function choose(ids, all, own) {
+    function choose(ids, all, mode) {
       const cells = ids.map(cell);
       const now = cells.every(c => C.cellKey(c) === C.cellKey(cells[0])) ? cells[0] : null;
       const one = !all && S.staff.members.find(m => m.id === ids[0]);
       const pickOf = (act, v, html, on) => `<button type="button" data-act="${act}" data-v="${esc(v)}" aria-pressed="${!!on}">${html}</button>`;
+      const own = mode === 'own';
+      const add = mode === 'group';
       G.ids = { ids, all };
       window.Popup.show({
-        id: 'assign', close: () => { window.Popup.hide(); after(); }, outside: () => !(own && document.getElementById('rown').value.trim()),
+        id: 'assign', close: () => { window.Popup.hide(); after(); }, outside: () => !((own && document.getElementById('rown') && document.getElementById('rown').value.trim()) || (add && document.getElementById('rnewgrp') && document.getElementById('rnewgrp').value.trim())),
         head: `<h2 id="popup-title">${one ? `<bdi>${esc(one.name)}</bdi>` : players(ids.length)}</h2><span class="muted">${now ? T`Assignment now: ${esc(named(now))}` : T`Assignment`}</span>`,
         body: `<div class="picks"><h3>${T`Joiner in`}</h3><div>${S.plan.groups.map(g => pickOf('rJoiner', g.name, tag(g.name), now && now.joins.some(j => j.g === g.name))).join('')}</div>
           <h3>${T`Rally lead of`}</h3><div>${S.plan.groups.map(g => pickOf('rLead', g.name, `<span class="tag ${side(g.name)} lead">⚑ <bdi>${esc(g.name)}</bdi></span>`, now && now.leads.some(l => l.g === g.name))).join('')}${pickOf('rWords', 'RALLY LEAD', `<span class="tag own">⚑ ${T`No group yet`}</span>`, now && now.text === 'RALLY LEAD')}</div>
-          <h3>${T`Or`}</h3>${own ? `<form data-form="rOwn"><label class="f">${T`Your own words`}<input id="rown" maxlength="60" autocomplete="off" value="${esc(now ? now.text : '')}"></label><button class="btn main">${T`Save`}</button></form>` : ''}<div>${own ? '' : pickOf('rOwn', '', now && now.text && now.text !== 'RALLY LEAD' ? `<span class="tag own"><bdi>${esc(now.text)}</bdi></span>` : T`Type your own`, now && now.text && now.text !== 'RALLY LEAD')}${pickOf('rEmpty', '', T`Empty`, now && C.isEmpty(now))}</div></div>`
+          <h3>${T`Or`}</h3>${own ? `<form data-form="rOwn"><label class="f">${T`Your own words`}<input id="rown" maxlength="60" autocomplete="off" value="${esc(now ? now.text : '')}"></label><button class="btn main">${T`Save`}</button></form>` : ''}${add ? `<form data-form="rAddGroupPick"><label class="f">${T`New group name, such as AVG Primary`}<input id="rnewgrp" maxlength="40" autocomplete="off"></label><div class="row"><button class="btn main" ${G.sending ? 'disabled' : ''}>${T`Add and assign`}</button></div></form>` : ''}<div>${add || S.plan.groups.length >= 20 ? '' : pickOf('rNewGroup', '', `+ ${T`Add a group`}`, false)}${own ? '' : pickOf('rOwn', '', now && now.text && now.text !== 'RALLY LEAD' ? `<span class="tag own"><bdi>${esc(now.text)}</bdi></span>` : T`Type your own`, now && now.text && now.text !== 'RALLY LEAD')}${pickOf('rEmpty', '', T`Empty`, now && C.isEmpty(now))}</div></div>`
       });
       if (own) document.getElementById('rown').focus({ preventScroll: true });
+      if (add) document.getElementById('rnewgrp').focus({ preventScroll: true });
     }
     function after() { const p = G.ids; G.ids = null; if (!p) return; if (p.all) { const b = document.querySelector('[data-act="rMany"]'); if (b) b.focus({ preventScroll: true }); } else { G.at = { id: p.ids[0], c: 'asg' }; aim(true); } }
     function chosen(make, el) {
@@ -418,6 +505,7 @@
       const all = G.edit.many;
       close();
       if (!o) return;
+      if (o.addGroup) { addGroupAndAssign(o.addGroup, ids, all, move); return; }
       if (all) many(ids, o.make); else { G.at = { id: ids[0], c: 'asg' }; change([[ids[0], o.make()]]); if (move) go(1, 0); aim(true); }
     }
 
@@ -518,7 +606,24 @@
     }
 
     const acts = {
-      rAdd: () => { G.add = G.add ? null : { mode: 'one', tag: G.f.tag || '', text: '' }; G.note = ''; S.open = ''; G.form = G.add ? guestForm() : null; x.draw(); },
+      rAdd: () => { G.add = G.add ? null : { mode: 'one', tag: G.f.tag || '', text: '' }; G.grp = null; G.note = ''; S.open = ''; G.form = G.add ? guestForm() : null; x.draw(); },
+      rGroups: () => { G.grp = G.grp ? null : { add: '', edit: -1, editName: '', drop: -1, note: '' }; G.add = null; G.form = null; S.open = ''; x.draw(); if (G.grp) { const inp = document.querySelector('#rgroups [data-rgrp="add"]'); if (inp) inp.focus({ preventScroll: true }); } },
+      rGroupEdit: v => { const i = +v; const g = S.plan.groups[i]; if (!g || !G.grp) return; G.grp.edit = i; G.grp.editName = g.name; G.grp.drop = -1; G.grp.note = ''; redrawGroups(); const inp = document.querySelector('#rgroups [data-rgrp="editName"]'); if (inp) { inp.focus({ preventScroll: true }); inp.select(); } },
+      rGroupCancel: () => { if (!G.grp) return; G.grp.edit = -1; G.grp.editName = ''; G.grp.note = ''; redrawGroups(); },
+      rGroupDrop: v => {
+        const i = +v;
+        const g = S.plan.groups[i];
+        if (!g || !G.grp) return;
+        if (G.grp.drop !== i) { G.grp.drop = i; G.grp.edit = -1; G.grp.note = ''; redrawGroups(); return; }
+        const oldName = g.name;
+        const next = S.plan.groups.filter((_, idx) => idx !== i);
+        saveGroups(next, () => {
+          past.length = 0;
+          if (G.f.asg === oldName) G.f.asg = '';
+          if (G.grp) { G.grp.drop = -1; G.grp.note = ''; }
+          say(T`Group removed.`);
+        }, msg => { if (G.grp) { G.grp.note = msg; G.grp.drop = -1; redrawGroups(); } else say(msg, true); });
+      },
       rAddMode: v => { G.add.mode = v; G.note = ''; redraw(); },
       rAddOne: () => {
         let p;
@@ -549,7 +654,8 @@
       rLead: (v, el) => chosen(() => C.leadCell(S.plan, v), el),
       rWords: (v, el) => chosen(() => ({ ...C.EMPTY, text: v }), el),
       rEmpty: (v, el) => chosen(() => C.EMPTY, el),
-      rOwn: () => choose(G.ids.ids, G.ids.all, true),
+      rOwn: () => choose(G.ids.ids, G.ids.all, 'own'),
+      rNewGroup: () => choose(G.ids.ids, G.ids.all, 'group'),
       rSort: v => { if (G.sort === v) { if (G.down) { G.sort = ''; G.down = false; } else G.down = true; } else { G.sort = v; G.down = false; } x.draw(); },
       rTag: v => { G.f.tag = v; draw(); },
       rGroup: v => { G.f.asg = G.f.asg === v ? '' : v; x.draw(); },
@@ -608,15 +714,58 @@
     document.addEventListener('input', e => {
       const d = e.target.dataset || {};
       const form = e.target.closest('#popup') ? G.card : G.form;
-      if (d.rg && form) form[d.rg] = e.target.value; else if (d.radd && G.add) { G.add[d.radd] = e.target.value; document.getElementById('rfound').innerHTML = summary(); }
+      if (d.rg && form) form[d.rg] = e.target.value; else if (d.radd && G.add) { G.add[d.radd] = e.target.value; document.getElementById('rfound').innerHTML = summary(); } else if (d.rgrp && G.grp) G.grp[d.rgrp] = e.target.value;
     });
     document.addEventListener('change', e => {
       const d = e.target.dataset || {};
       if (d.rf && d.rf !== 'name') { G.f[d.rf] = e.target.value; draw(); } else if ('rcount' in d) { G.counts = e.target.checked; draw(); } else if ('rby' in d) { G.by = e.target.checked; draw(); }
     });
     document.addEventListener('toggle', e => { if (e.target.dataset && 'sums' in e.target.dataset) G.sums = e.target.open; }, true);
-    return { page, acts, aim, card, from, back, person: id => people().find(m => m.id === id), busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))), again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)), forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; G.card = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
-      own: () => { const text = document.getElementById('rown').value.trim(); if (text) chosen(() => C.cellFrom(S.plan, text)); } };
+    return {
+      page, acts, aim, card, from, back, person: id => people().find(m => m.id === id),
+      busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))) || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),
+      again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)),
+      forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; G.grp = null; G.card = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
+      own: () => { const text = document.getElementById('rown').value.trim(); if (text) chosen(() => C.cellFrom(S.plan, text)); },
+      groupAdd: () => {
+        if (!G.grp) return;
+        const name = cleanGroup(G.grp.add);
+        const err = groupCheck(name);
+        if (err) { G.grp.note = err; redrawGroups(); return; }
+        const next = [...S.plan.groups, { name, ratio: '', inspector: '', note: '', leads: [], joiners: [] }];
+        saveGroups(next, () => {
+          if (G.grp) { G.grp.add = ''; G.grp.note = ''; G.grp.drop = -1; }
+          say(T`Group added: ${name}.`);
+        }, msg => { if (G.grp) { G.grp.note = msg; redrawGroups(); } else say(msg, true); });
+      },
+      groupRename: () => {
+        if (!G.grp || G.grp.edit < 0) return;
+        const i = G.grp.edit;
+        const g = S.plan.groups[i];
+        if (!g) return;
+        const name = cleanGroup(G.grp.editName);
+        const err = groupCheck(name, i);
+        if (err) { G.grp.note = err; redrawGroups(); return; }
+        if (name === g.name) { G.grp.edit = -1; G.grp.editName = ''; G.grp.note = ''; redrawGroups(); return; }
+        const oldName = g.name;
+        const next = S.plan.groups.map((o, idx) => (idx === i ? { ...o, name } : o));
+        saveGroups(next, () => {
+          past.length = 0;
+          if (G.f.asg === oldName) G.f.asg = name;
+          if (G.grp) { G.grp.edit = -1; G.grp.editName = ''; G.grp.note = ''; }
+          say(T`Group renamed to ${name}.`);
+        }, msg => { if (G.grp) { G.grp.note = msg; redrawGroups(); } else say(msg, true); });
+      },
+      groupPick: () => {
+        const p = G.ids;
+        const inp = document.getElementById('rnewgrp');
+        if (!p || !inp) return;
+        const raw = inp.value;
+        window.Popup.hide();
+        G.ids = null;
+        addGroupAndAssign(raw, p.ids, p.all, false);
+      }
+    };
   }
   root.Roster = { create };
 }(self));

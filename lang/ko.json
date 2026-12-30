@@ -869,5 +869,17 @@
   "Confirmed. Thank you!": "확인되었습니다. 감사합니다!",
   "Saved. The player will be notified of your update.": "저장했습니다. 플레이어에게 업데이트 알림이 표시됩니다.",
   "This member has just changed their details. Look again before you update them.": "이 멤버가 방금 정보를 변경했습니다. 업데이트하기 전에 다시 확인해 주세요.",
-  "Scout Report": "정찰 보고서"
+  "Scout Report": "정찰 보고서",
+  "Add or edit groups": "그룹 추가 또는 편집",
+  "Add, rename or remove groups for Assignment and the Rally Plan. Changes save for everyone.": "배정 및 집결 계획에 사용할 그룹을 추가하거나 이름을 바꾸고 삭제할 수 있습니다. 변경 사항은 모두에게 저장됩니다.",
+  "New group name, such as AVG Primary": "새 그룹 이름 (예: AVG Primary)",
+  "You can have up to 20 groups.": "그룹은 최대 20개까지 만들 수 있습니다.",
+  "Rename": "이름 변경",
+  "Please enter a group name.": "그룹 이름을 입력해 주세요.",
+  "A group with that name already exists.": "같은 이름의 그룹이 이미 있습니다.",
+  "Group added: {0}.": "그룹이 추가되었습니다: {0}.",
+  "Add group “{0}”": "그룹 “{0}” 추가",
+  "Add and assign": "추가 및 배정",
+  "Group removed.": "그룹이 삭제되었습니다.",
+  "Group renamed to {0}.": "그룹 이름이 {0}(으)로 변경되었습니다."
 }

@@ -349,6 +349,9 @@
   const forms = {
     fixName: () => { const f = S.view === 'settings' ? S.fix : S.act; if (f) saveName(member(f.id), f.name || ' '); else document.querySelector('[data-fixwho]').focus(); },
     rOwn: () => table.own(),
+    rGroupAdd: () => table.groupAdd(),
+    rGroupRename: () => table.groupRename(),
+    rAddGroupPick: () => table.groupPick(),
     login: () => work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }),
     register: () => {
       const f = S.form;

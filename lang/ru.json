@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "Не удалось загрузить Code.gs. Попробуйте скачать файл.",
   "One-time switch needed for live sync.": "Для синхронизации в реальном времени нужна разовая настройка.",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Включите анонимный вход в Firebase Console один раз, затем нажмите Обновить.",
-  "Another admin saved a newer plan while you were editing.": "Другой администратор сохранил более новый план, пока вы редактировали."
+  "Another admin saved a newer plan while you were editing.": "Другой администратор сохранил более новый план, пока вы редактировали.",
+  "Only you are on Roster & Rally Plan right now.": "Сейчас в списке и плане сборов находитесь только вы.",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "{0} админ сейчас в списке и плане рейда|{0} админа сейчас в списке и плане рейда|{0} админов сейчас в списке и плане рейда"
 }

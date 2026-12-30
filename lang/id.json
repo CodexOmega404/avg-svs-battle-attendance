@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "Tidak dapat memuat Code.gs. Coba unduh sebagai gantinya.",
   "One-time switch needed for live sync.": "Pengaturan satu kali diperlukan untuk sinkronisasi langsung.",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Aktifkan login Anonim di Firebase Console sekali, lalu ketuk Muat ulang.",
-  "Another admin saved a newer plan while you were editing.": "Admin lain menyimpan rencana yang lebih baru saat kamu mengedit."
+  "Another admin saved a newer plan while you were editing.": "Admin lain menyimpan rencana yang lebih baru saat kamu mengedit.",
+  "Only you are on Roster & Rally Plan right now.": "Hanya kamu yang membuka Daftar & Rencana Reli saat ini.",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "{0} admin di Daftar & Rencana Reli saat ini"
 }

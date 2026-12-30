@@ -22,8 +22,8 @@
     let tries = 0;
 
     const planning = () => x.planner() && S.plan && S.date === S.data.battle;
-    /* The Assignment can change only with a backend that knows how to save it: Code.gs is pasted by hand, so it can be older than the page */
-    const plans = () => planning() && S.staff.assigns;
+    /* The Assignment can change via silent Firebase live sync or the Google Sheet backend */
+    const plans = () => planning() && (x.fbLive() || S.staff.assigns);
     const cell = id => C.cellOf(S.plan, id);
     const people = () => C.insights(S.staff.members, S.staff.attendance, S.date).list;
 
@@ -181,9 +181,9 @@
       const list = shown();
       const dates = x.dates();
       return `<div class="card rhead"><div class="row spread"><h2>${T`Roster`}</h2><div class="row"><select data-set="date" aria-label="${T`Battle`}" style="width:auto">${options(dates.map(d => [d, d === S.data.battle ? T`${x.shortDate(d)} (next)` : x.shortDate(d)]), S.date)}</select>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
-        <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>` : ''}</div>
+        <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${plans() ? `<div id="roster-editors">${x.editorsHtml('roster')}</div>` : ''}${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>` : ''}</div>
         <div id="radd">${adding()}</div><div id="rgroups">${grouping()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
-        <div class="grid" id="grid"><table>${heads(all)}${body(list)}</table></div></div>`;
+        <div class="grid" id="grid"><table>${heads(all)}${body(list)}</table></div></div>${plans() ? `<div id="roster-log-wrap">${x.logHtml()}</div>` : ''}`;
     }
     /* Redraws the table alone, and keeps the place in it */
     function draw(only) {
@@ -287,17 +287,35 @@
       if (G.grp) G.grp.note = '';
       redrawGroups();
       try {
-        const out = await x.ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: nextGroups });
+        let out;
+        if (x.fbLive() && root.FirebasePlan) {
+          const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
+          const saved = await root.FirebasePlan.savePlan(S.data.battle, {
+            expectedRev: S.plan.rev || 0,
+            prevGroups: S.plan.groups || [],
+            groups: nextGroups,
+            texts: S.plan.texts || {},
+            view: 'roster',
+            by: S.data.me.name,
+            byId: S.data.me.id,
+            tag: S.data.me.tag,
+            namesMap
+          });
+          out = { plan: saved };
+          S.fbBaseGroups = JSON.parse(JSON.stringify(saved.groups));
+        } else {
+          out = await x.ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: nextGroups });
+        }
         G.sending = false;
         if (!S.staff) return false;
-        S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false };
+        S.plan = { ...out.plan, texts: out.plan.texts || {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
         G.hints.clear();
         onDone();
         x.draw();
         return true;
       } catch (e) {
         G.sending = false;
-        if (e.code === 'changed') await x.loadStaff();
+        if (e.code === 'changed' && !x.fbLive()) await x.loadStaff();
         onFail(sheetSays(e.message));
         return false;
       }
@@ -374,6 +392,7 @@
     /* ---------- Changing and saving ---------- */
     function change(list, undo, more) {
       if (S.plan.dirty) { say(T`Save the Rally Plan first.`, true); return; }
+      const wasEmpty = wait.size === 0;
       const step = [];
       list.forEach(([id, to]) => {
         const was = cell(id);
@@ -388,6 +407,7 @@
       if (!undo) { past.push(step.map(([id, was, to]) => [id, was, to])); if (past.length > 50) past.shift(); }
       G.say = '';
       G.bad = false;
+      if (wasEmpty && wait.size) x.pingPlan({ force: true });
       if (!more) draw();
       later(400);
     }
@@ -397,13 +417,28 @@
       sending = true;
       const batch = [...wait].slice(0, 60).map(([id, w]) => ({ id, was: w.was, to: w.to }));
       try {
-        const out = await x.ask('assign', { date: S.data.battle, changes: batch });
+        let out;
+        if (x.fbLive() && root.FirebasePlan) {
+          const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
+          out = await root.FirebasePlan.assignCells(S.data.battle, {
+            changes: batch,
+            by: S.data.me.name,
+            byId: S.data.me.id,
+            tag: S.data.me.tag,
+            namesMap,
+            fallbackGroups: S.plan.groups || [],
+            fallbackTexts: S.plan.texts || {}
+          });
+          S.fbBaseGroups = JSON.parse(JSON.stringify(out.plan.groups));
+        } else {
+          out = await x.ask('assign', { date: S.data.battle, changes: batch });
+        }
         tries = 0;
         batch.forEach(b => {
           const w = wait.get(b.id);
           if (out.missed.includes(b.id) || C.cellKey(w.to) === C.cellKey(b.to)) wait.delete(b.id); else w.was = b.to;
         });
-        S.plan = { ...out.plan, texts: out.plan.texts || {}, dirty: false };
+        S.plan = { ...out.plan, texts: out.plan.texts || {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
         const lost = out.missed.map(id => { const m = S.staff.members.find(y => y.id === id); return T`${m ? C.apart(m.name) : id} has ${named(cell(id))} now`; });
         wait.forEach((w, id) => C.setCell(S.plan, id, w.to));
         G.bad = !!lost.length;
@@ -411,6 +446,7 @@
         sending = false;
         draw();
         if (wait.size) later(50);
+        else x.pingPlan({ force: true });
       } catch (e) {
         sending = false;
         tries += 1;
@@ -723,6 +759,8 @@
     document.addEventListener('toggle', e => { if (e.target.dataset && 'sums' in e.target.dataset) G.sums = e.target.open; }, true);
     return {
       page, acts, aim, card, from, back, person: id => people().find(m => m.id === id),
+      refresh: () => draw(),
+      editing: () => wait.size > 0 || !!G.sending || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),
       busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))) || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),
       again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)),
       forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; G.grp = null; G.card = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },

@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "Code.gs를 불러올 수 없습니다. 대신 다운로드를 시도하세요.",
   "One-time switch needed for live sync.": "실시간 동기화를 위해 일회성 설정이 필요합니다.",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Firebase 콘솔에서 익명 로그인을 한 번 켠 뒤 새로고침을 누르세요.",
-  "Another admin saved a newer plan while you were editing.": "편집하는 동안 다른 관리자가 더 최신 계획을 저장했습니다."
+  "Another admin saved a newer plan while you were editing.": "편집하는 동안 다른 관리자가 더 최신 계획을 저장했습니다.",
+  "Only you are on Roster & Rally Plan right now.": "지금은 로스터 및 집결 계획에 본인만 접속해 있습니다.",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "지금 로스터 및 집결 계획에 관리자 {0}명 접속 중"
 }

@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "Code.gs を読み込めませんでした。代わりにダウンロードをお試しください。",
   "One-time switch needed for live sync.": "リアルタイム同期のため、一度だけ設定が必要です。",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Firebaseコンソールで匿名ログインを一度オンにしてから、更新をタップしてください。",
-  "Another admin saved a newer plan while you were editing.": "編集している間に別の管理者が新しいプランを保存しました。"
+  "Another admin saved a newer plan while you were editing.": "編集している間に別の管理者が新しいプランを保存しました。",
+  "Only you are on Roster & Rally Plan right now.": "現在、名簿と集結プランを見ているのはあなただけです。",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "現在 {0} 人の管理者が名簿と集結プランにいます"
 }

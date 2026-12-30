@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "无法加载 Code.gs，请尝试直接下载。",
   "One-time switch needed for live sync.": "实时同步需要开启一次性开关。",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "在 Firebase 控制台中开启一次匿名登录，然后点击刷新。",
-  "Another admin saved a newer plan while you were editing.": "在你编辑时，另一位管理员保存了更新的计划。"
+  "Another admin saved a newer plan while you were editing.": "在你编辑时，另一位管理员保存了更新的计划。",
+  "Only you are on Roster & Rally Plan right now.": "目前只有你在查看花名册与集结计划。",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "当前有 {0} 位管理员在花名册与集结计划中"
 }

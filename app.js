@@ -59,7 +59,7 @@
     try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, mustChange, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
   }
   function leave() {
-    if (S.view === 'plan') pingPlan({ leave: true });
+    if (S.view === 'plan' || S.view === 'roster') pingPlan({ leave: true });
     clearPlanTimer();
     stopFirebasePlan();
     keep('');
@@ -1371,6 +1371,10 @@
     S, esc, btn, options, planner, message, strip, checkPill, gearIcon, fcIcon, TIER, withName, missing, detail, copy, ask, draw, shortDate, inOne, utcSpan, gearLabel, sheetWord, sheetWordText,
     loadStaff: () => loadStaff(), hourHead, dates: () => dates(), pct: v => `${Math.round(v).toLocaleString('en-US')}%`,
     word, byHand,
+    fbLive: () => fbLive(),
+    editorsHtml: ctx => planEditorsHtml(ctx),
+    logHtml: () => planLogHtml(),
+    pingPlan: opts => pingPlan(opts),
     period: (a, b) => (S.local ? T`${ownSpan(a, b)}, your time` : `<bdi>UTC ${utcSpan(a, b)}</bdi>`)
   });
   const roster = needStaff(table.page);
@@ -1550,7 +1554,7 @@
     if (!S.fb.connected && !S.fb.needsAnon) {
       const st = await window.FirebasePlan.connect();
       Object.assign(S.fb, st);
-      if (S.view === 'plan') draw();
+      if (S.view === 'plan' || S.view === 'roster') draw();
     }
     if (!fbLive()) return;
     const battleId = S.data.battle;
@@ -1563,13 +1567,14 @@
         S.fbRemote = remote;
         if (remote) {
           if (!S.plan || !S.plan.dirty) {
-            S.plan = { ...remote, texts: {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
+            S.plan = { ...remote, texts: remote.texts || {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
             S.fbBaseGroups = JSON.parse(JSON.stringify(remote.groups));
             S.planConflict = null;
             if (prevRev && remote.rev > prevRev && (!S.data || remote.byId !== S.data.me.id)) {
               S.msg = { good: true, text: T`Updated with changes saved by ${remote.by || T`another admin`}.` };
             }
             if (S.view === 'plan') draw();
+            else if (S.view === 'roster') { table.again(); table.refresh(); }
             else table.again();
           } else if (remote.rev > prevRev) {
             S.planConflict = { by: remote.by || '', at: remote.at || '', rev: remote.rev };
@@ -1585,18 +1590,21 @@
             S.plan.rev = 0;
           }
           S.fbBaseGroups = [];
-          if (S.view === 'plan') draw();
+          if (S.view === 'plan' || S.view === 'roster') draw();
         }
       },
       onPresence: editors => {
         S.editors = editors;
         if (S.view === 'plan') {
           const pres = $('plan-editors');
-          if (pres) pres.innerHTML = planEditorsHtml();
+          if (pres) pres.innerHTML = planEditorsHtml('plan');
           if (S.plan && S.plan.dirty) {
             const bar = $('plan-save-bar');
             if (bar) bar.innerHTML = planDirtyHtml();
           }
+        } else if (S.view === 'roster') {
+          const pres = $('roster-editors');
+          if (pres) pres.innerHTML = planEditorsHtml('roster');
         }
       },
       onLogs: logs => {
@@ -1604,6 +1612,9 @@
         if (S.plan) S.plan.log = logs;
         if (S.view === 'plan') {
           const wrap = $('plan-log-wrap');
+          if (wrap) wrap.innerHTML = planLogHtml();
+        } else if (S.view === 'roster') {
+          const wrap = $('roster-log-wrap');
           if (wrap) wrap.innerHTML = planLogHtml();
         }
       }
@@ -1616,11 +1627,12 @@
     window.FirebasePlan.onState(st => {
       Object.assign(S.fb, st);
       if (S.data && planner()) syncFirebasePlan();
-      else if (S.view === 'plan') draw();
+      else if (S.view === 'plan' || S.view === 'roster') draw();
     });
   }
+  const isCollabView = v => v === 'plan' || (v === 'roster' && planner() && S.data && S.date === S.data.battle);
   function syncPresenceTimer() {
-    const active = S.view === 'plan' && (fbLive() || (S.staff && S.staff.planRules)) && S.plan && !document.hidden;
+    const active = isCollabView(S.view) && (fbLive() || (S.view === 'plan' && S.staff && S.staff.planRules)) && S.plan && !document.hidden;
     if (active) {
       if (!planTimer) {
         pingPlan();
@@ -1634,7 +1646,13 @@
     if (!S.data || !S.plan) return;
     if (fbLive() && window.FirebasePlan) {
       if (opts.leave) { window.FirebasePlan.clearPresence(S.data.battle); return; }
-      window.FirebasePlan.setPresence(S.data.battle, { accountId: S.data.me.id, name: S.data.me.name, tag: S.data.me.tag, editing: !!S.plan.dirty });
+      window.FirebasePlan.setPresence(S.data.battle, {
+        accountId: S.data.me.id,
+        name: S.data.me.name,
+        tag: S.data.me.tag,
+        view: S.view === 'roster' ? 'roster' : 'plan',
+        editing: S.view === 'roster' ? table.editing() : !!S.plan.dirty
+      });
       return;
     }
     if (!S.token || !S.staff || !S.staff.planRules) return;
@@ -1667,16 +1685,20 @@
       planPinging = false;
     }
   }
-  function planEditorsHtml() {
-    if (!fbLive() && (!S.staff || !S.staff.planRules)) return '';
+  function planEditorsHtml(ctx = 'plan') {
+    if (!fbLive() && (ctx === 'roster' || !S.staff || !S.staff.planRules)) return '';
     const others = otherEditors();
     const editing = otherEditing();
     if (!others.length) {
-      return `<div class="rp-pres alone"><span class="rp-dot ok" aria-hidden="true"></span><span>${T`Only you are on the Rally Plan right now.`}</span></div>`;
+      const alone = ctx === 'roster' ? T`Only you are on Roster & Rally Plan right now.` : T`Only you are on the Rally Plan right now.`;
+      return `<div class="rp-pres alone"><span class="rp-dot ok" aria-hidden="true"></span><span>${alone}</span></div>`;
     }
-    const chips = others.map(e => `<span class="rp-ed${e.editing ? ' live' : ''}">${e.tag ? `<small>${esc(e.tag)}</small> ` : ''}<bdi>${esc(e.name)}</bdi> <em>${e.editing ? T`editing` : T`viewing`}</em></span>`).join('');
+    const chips = others.map(e => `<span class="rp-ed${e.editing ? ' live' : ''}">${e.tag ? `<small>${esc(e.tag)}</small> ` : ''}<bdi>${esc(e.name)}</bdi> <em>${e.view === 'roster' ? T`Roster` : T`Rally Plan`} · ${e.editing ? T`editing` : T`viewing`}</em></span>`).join('');
+    const title = ctx === 'roster'
+      ? P(others.length + 1)`{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now`
+      : P(others.length + 1)`{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now`;
     return `<div class="rp-pres ${editing.length ? 'warn' : 'info'}">
-      <div class="rp-pres-top"><span class="rp-dot ${editing.length ? 'warn' : 'info'}" aria-hidden="true"></span><b>${P(others.length + 1)`{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now`}</b></div>
+      <div class="rp-pres-top"><span class="rp-dot ${editing.length ? 'warn' : 'info'}" aria-hidden="true"></span><b>${title}</b></div>
       ${editing.length ? `<p class="rp-pres-note">${P(editing.length)`{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.`}</p>` : ''}
       <div class="rp-ed-list">${chips}</div>
     </div>`;
@@ -1898,9 +1920,12 @@
     me: () => acts.view('account'),
     view: v => {
       const leaving = S.view;
-      if (leaving === 'plan' && v !== 'plan') pingPlan({ leave: true });
+      const wasCollab = isCollabView(leaving);
+      const nextCollab = isCollabView(v);
+      if (wasCollab && !nextCollab) pingPlan({ leave: true });
       S.pasting = false;
       S.view = v;
+      if (wasCollab && nextCollab && leaving !== v) pingPlan({ force: true });
       S.msg = null;
       S.setup = '';
       S.act = null;
@@ -2052,6 +2077,8 @@
               expectedRev: S.plan.rev || 0,
               prevGroups: S.fbBaseGroups || [],
               groups: S.plan.groups,
+              texts: S.plan.texts || {},
+              view: 'plan',
               by: S.data.me.name,
               byId: S.data.me.id,
               tag: S.data.me.tag,
@@ -2064,7 +2091,7 @@
             }
             throw e;
           }
-          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, by: out.by, at: out.at, dirty: false };
+          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, by: out.by, at: out.at, dirty: false };
           S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
           S.planConflict = null;
           return;
@@ -2086,7 +2113,7 @@
     },
     reloadPlan: () => {
       if (fbLive() && S.fbRemote) {
-        S.plan = { ...S.fbRemote, texts: {}, log: S.fbLogs || [], dirty: false };
+        S.plan = { ...S.fbRemote, texts: S.fbRemote.texts || {}, log: S.fbLogs || [], dirty: false };
         S.fbBaseGroups = JSON.parse(JSON.stringify(S.fbRemote.groups));
         S.planConflict = null;
         S.setup = '';
@@ -2311,10 +2338,10 @@
   }, true);
   document.addEventListener('visibilitychange', () => {
     syncPresenceTimer();
-    if (!document.hidden && S.view === 'plan') pingPlan({ force: true });
+    if (!document.hidden && isCollabView(S.view)) pingPlan({ force: true });
   });
   window.addEventListener('pagehide', () => {
-    if (S.view === 'plan' && fbLive() && S.data && window.FirebasePlan) {
+    if (isCollabView(S.view) && fbLive() && S.data && window.FirebasePlan) {
       window.FirebasePlan.clearPresence(S.data.battle);
       return;
     }

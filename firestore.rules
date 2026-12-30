@@ -26,11 +26,12 @@ service cloud.firestore {
     // ---------- Validation Blueprints ----------
     function isValidRallyPlan(data) {
       return data.keys().hasAll(['battleId', 'rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['battleId', 'rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['battleId', 'rev', 'groups', 'texts', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
         && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.rev is int && data.rev >= 1 && data.rev <= 1000000
         && data.groups is list && data.groups.size() <= 20
         && (data.groups.size() == 0 || data.groups[0] is map)
+        && (!('texts' in data) || (data.texts is map && data.texts.size() <= 500))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
         && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
         && isValidId(data.updatedByUid)
@@ -42,13 +43,14 @@ service cloud.firestore {
 
     function isValidPresence(data) {
       return data.keys().hasAll(['uid', 'accountId', 'battleId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'accountId', 'battleId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'accountId', 'battleId', 'name', 'tag', 'view', 'editing', 'heartbeatMs', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.tag is string && data.tag.size() <= 10
+        && (!('view' in data) || data.view in ['plan', 'roster'])
         && data.editing is bool
         && data.heartbeatMs is int && data.heartbeatMs > 0
         && data.updatedAt is timestamp;
@@ -83,7 +85,7 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidId(battleId)
         && isValidRallyPlan(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'texts', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
         && incoming().battleId == existing().battleId
         && incoming().createdAt == existing().createdAt
         && incoming().rev == existing().rev + 1
@@ -105,7 +107,7 @@ service cloud.firestore {
           && isValidId(uid)
           && isOwner(uid)
           && isValidPresence(incoming())
-          && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'name', 'tag', 'view', 'editing', 'heartbeatMs', 'updatedAt'])
           && incoming().uid == existing().uid
           && incoming().battleId == existing().battleId
           && incoming().updatedAt == request.time;

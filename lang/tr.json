@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "Code.gs yüklenemedi. Bunun yerine indirmeyi deneyin.",
   "One-time switch needed for live sync.": "Canlı senkronizasyon için tek seferlik ayar gerekiyor.",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Firebase Console'da Anonim oturum açmayı bir kez açın, ardından Yenile'ye dokunun.",
-  "Another admin saved a newer plan while you were editing.": "Siz düzenlerken başka bir yönetici daha yeni bir plan kaydetti."
+  "Another admin saved a newer plan while you were editing.": "Siz düzenlerken başka bir yönetici daha yeni bir plan kaydetti.",
+  "Only you are on Roster & Rally Plan right now.": "Şu anda Liste ve Ralli Planında sadece siz varsınız.",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "Şu anda Liste ve Ralli Planında {0} yönetici var|Şu anda Liste ve Ralli Planında {0} yönetici var"
 }

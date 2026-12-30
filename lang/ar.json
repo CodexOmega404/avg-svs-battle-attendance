@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "تعذر تحميل Code.gs. جرّب تنزيله بدلاً من ذلك.",
   "One-time switch needed for live sync.": "يلزم تفعيل خيار لمرة واحدة للمزامنة المباشرة.",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "فعّل تسجيل الدخول المجهول في وحدة تحكم Firebase مرة واحدة، ثم اضغط على تحديث.",
-  "Another admin saved a newer plan while you were editing.": "قام مشرف آخر بحفظ خطة أحدث أثناء تعديلك."
+  "Another admin saved a newer plan while you were editing.": "قام مشرف آخر بحفظ خطة أحدث أثناء تعديلك.",
+  "Only you are on Roster & Rally Plan right now.": "أنت وحدك في القائمة وخطة الحشد الآن.",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "عدد المشرفين في القائمة وخطة الحشد الآن: {0}"
 }

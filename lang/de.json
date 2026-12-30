@@ -904,5 +904,7 @@
   "Could not load Code.gs. Try downloading it instead.": "Code.gs konnte nicht geladen werden. Versuche es stattdessen herunterzuladen.",
   "One-time switch needed for live sync.": "Für die Live-Synchronisierung ist eine einmalige Einstellung nötig.",
   "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Aktiviere die anonyme Anmeldung einmalig in der Firebase Console und tippe dann auf Aktualisieren.",
-  "Another admin saved a newer plan while you were editing.": "Ein anderer Admin hat während deiner Bearbeitung einen neueren Plan gespeichert."
+  "Another admin saved a newer plan while you were editing.": "Ein anderer Admin hat während deiner Bearbeitung einen neueren Plan gespeichert.",
+  "Only you are on Roster & Rally Plan right now.": "Derzeit bist nur du in der Liste und im Rallye-Plan.",
+  "{0} admin on Roster & Rally Plan right now|{0} admins on Roster & Rally Plan right now": "{0} Admin gerade in Liste & Rallye-Plan|{0} Admins gerade in Liste & Rallye-Plan"
 }

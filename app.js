@@ -2005,7 +2005,7 @@
         const shift = m && m.shift === 'first' ? ` <span class="rp-shift" title="12:00–14:30 UTC">${T`First half`}</span>` : m && m.shift === 'second' ? ` <span class="rp-shift" title="14:30–17:00 UTC">${T`Second half`}</span>` : '';
         const cur = x.timing || '';
         const move = entries.length > 1
-          ? `${idx > 0 ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move up`}" title="${T`Move up`}">↑</button>` : ''}${idx < entries.length - 1 ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move down`}" title="${T`Move down`}">↓</button>` : ''}`
+          ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move up`}" title="${T`Move up`}"${idx === 0 ? ' disabled' : ''}>↑</button><button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move down`}" title="${T`Move down`}"${idx === entries.length - 1 ? ' disabled' : ''}>↓</button>`
           : '';
         return `<div class="rp-lead-row">
           <span class="rp-lead-num">${idx + 1}</span>
@@ -2027,7 +2027,9 @@
       const shift = m && m.shift === 'first' ? ` <span class="rp-shift" title="12:00–14:30 UTC">${T`First half`}</span>` : m && m.shift === 'second' ? ` <span class="rp-shift" title="14:30–17:00 UTC">${T`Second half`}</span>` : '';
       const isTop = idx < 4;
       const move = isTop
-        ? `${idx > 0 ? `<button type="button" class="rp-jmv" data-act="moveJoiner" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move up`}" title="${T`Move up`}">↑</button>` : ''}${idx < entries.length - 1 ? `<button type="button" class="rp-jmv" data-act="moveJoiner" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move down`}" title="${T`Move down`}">↓</button>` : ''}`
+        ? (entries.length > 1
+          ? `<button type="button" class="rp-jmv" data-act="moveJoiner" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move up`}" title="${T`Move up`}"${idx === 0 ? ' disabled' : ''}>↑</button><button type="button" class="rp-jmv" data-act="moveJoiner" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move down`}" title="${T`Move down`}"${idx === entries.length - 1 ? ' disabled' : ''}>↓</button>`
+          : '')
         : `<button type="button" class="rp-jmv" data-act="moveJoiner" data-g="${gIdx}" data-i="${idx}" data-v="top" aria-label="${T`Move to Top 4`}" title="${T`Move to Top 4`}">↑</button>`;
       return `<span class="rp-pchip${isTop ? ' top' : ' rest'}"><span class="rp-jnum">${idx + 1}</span><span class="rp-jwho">${tag}<bdi>${esc(name)}</bdi>${shift}</span><span class="rp-jacts">${move}<button type="button" data-act="dropPlanPlayer" data-g="${gIdx}" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="${T`Remove ${esc(name)}`}" title="${T`Remove`}">✕</button></span></span>`;
     }).join('');

@@ -24,14 +24,23 @@ service cloud.firestore {
     }
 
     // ---------- Validation Blueprints ----------
+    function isValidBrief(b) {
+      return b is map
+        && b.keys().hasOnly(['extraLeads', 'pets', 'plans'])
+        && (!('extraLeads' in b) || (b.extraLeads is string && b.extraLeads.size() <= 400))
+        && (!('pets' in b) || (b.pets is string && b.pets.size() <= 500))
+        && (!('plans' in b) || (b.plans is string && b.plans.size() <= 800));
+    }
+
     function isValidRallyPlan(data) {
       return data.keys().hasAll(['battleId', 'rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['battleId', 'rev', 'groups', 'texts', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['battleId', 'rev', 'groups', 'texts', 'brief', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
         && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.rev is int && data.rev >= 1 && data.rev <= 1000000
         && data.groups is list && data.groups.size() <= 20
         && (data.groups.size() == 0 || data.groups[0] is map)
         && (!('texts' in data) || (data.texts is map && data.texts.size() <= 500))
+        && (!('brief' in data) || isValidBrief(data.brief))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
         && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
         && isValidId(data.updatedByUid)
@@ -85,7 +94,7 @@ service cloud.firestore {
       allow update: if isSignedIn()
         && isValidId(battleId)
         && isValidRallyPlan(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'texts', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'texts', 'brief', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
         && incoming().battleId == existing().battleId
         && incoming().createdAt == existing().createdAt
         && incoming().rev == existing().rev + 1

@@ -1,0 +1,686 @@
+/* Whiteout Survival Alliance & Group Chat Battle Plan Formatter.
+   Uses the measured in-game chat limits & wide-space (\u3000) line-wrap logic from
+   2931-wos-event-resource-guide (max 500 characters, max 10 real line breaks / 11 lines)
+   so every copied message pastes cleanly without truncation or lost line breaks. */
+(function (root) {
+  'use strict';
+
+  const CHAT_LIMIT = 500;
+  const CHAT_MAX_BREAKS = 10;
+  const CHAT_LINES = CHAT_MAX_BREAKS + 1; // 11 visual lines with real \n breaks
+  const GAME_LINE = 316;
+  const GAME_WIDE_SPACE = 17.5;
+  const GAME_LETTERS = {
+    5: " ',.Iijl",
+    6: '()-:;`f',
+    7: '!J[]rt{}•›',
+    8: 'Lcsz',
+    9: '"/?FS\\vxy▸',
+    10: '#$*+0123456789<=>CETYZ^_ek|~',
+    11: 'BKPRXabdghnopqu',
+    12: 'AV',
+    13: 'DGHNOU→',
+    14: '&Q',
+    15: '%w',
+    16: 'm',
+    18: '@MW',
+  };
+  const LETTER_WIDTH = Object.fromEntries(
+    Object.entries(GAME_LETTERS).flatMap(([w, list]) => [...list].map((c) => [c, +w]))
+  );
+
+  function gameWidth(s) {
+    const clean = String(s || '')
+      .replace(/\ufe0f/g, '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    return [...clean].reduce(
+      (sum, c) => sum + (LETTER_WIDTH[c] || (c.codePointAt(0) > 0x2000 ? 19 : 11)),
+      0
+    );
+  }
+
+  /* Fits an array of lines into one Whiteout Survival chat message (<= 500 chars, <= 10 real \n).
+     When rows.length > 11, replaces the excess line breaks on the lines needing the least padding
+     with ideographic full-width spaces (\u3000) + space so the game wraps them onto a new line
+     automatically without spending a real line break. Returns null if it cannot fit cleanly. */
+  function joinGameLines(rows) {
+    const clean = rows.map((r) => String(r || '').replace(/\r?\n/g, ' ').trim()).filter((r) => r.length > 0);
+    if (!clean.length) return { text: '', preview: '', wrapped: 0, chars: 0, breaks: 0 };
+
+    const plain = clean.join('\n');
+    const extra = clean.length - CHAT_LINES;
+    if (extra <= 0) {
+      if (plain.length > CHAT_LIMIT) return null;
+      return {
+        text: plain,
+        preview: plain,
+        wrapped: 0,
+        chars: plain.length,
+        breaks: Math.max(0, clean.length - 1),
+      };
+    }
+
+    const gaps = clean.slice(0, -1).map((row, i) => {
+      const nextWord = clean[i + 1].split(' ')[0] || '';
+      const nextW = gameWidth(nextWord);
+      const rowW = gameWidth(row);
+      const wide = Math.max(0, Math.round((GAME_LINE - nextW / 2 - rowW) / GAME_WIDE_SPACE));
+      return { i, wide: rowW < GAME_LINE - 16 ? wide : Infinity };
+    });
+
+    const chosen = [...gaps].sort((a, b) => a.wide - b.wide).slice(0, extra);
+    if (chosen.length < extra || chosen.some((g) => !Number.isFinite(g.wide))) return null;
+
+    const wrappedMap = new Map(chosen.map((g) => [g.i, g.wide]));
+    const text = clean
+      .map((row, i) => {
+        if (i === clean.length - 1) return row;
+        if (wrappedMap.has(i)) return `${row}${'\u3000'.repeat(wrappedMap.get(i))} `;
+        return `${row}\n`;
+      })
+      .join('');
+
+    const breaks = (text.match(/\n/g) || []).length;
+    if (text.length > CHAT_LIMIT || breaks > CHAT_MAX_BREAKS) return null;
+    return {
+      text,
+      preview: plain,
+      wrapped: extra,
+      chars: text.length,
+      breaks,
+    };
+  }
+
+  /* Splits a single overly-long comma-separated line (e.g. a 25-player Joiners list) into
+     smaller lines without ever cutting a player name in half. */
+  function breakLongLine(line, maxLen) {
+    const str = String(line || '').trim();
+    if (str.length <= maxLen) return [str];
+    const colon = str.indexOf(': ');
+    const prefix = colon > 0 && colon < 34 ? str.slice(0, colon + 2) : '';
+    const contPrefix = prefix ? '  ' : '';
+    const body = prefix ? str.slice(colon + 2) : str;
+    const parts = body.includes(', ') ? body.split(', ') : body.split(' ');
+    const sep = body.includes(', ') ? ', ' : ' ';
+    const out = [];
+    let cur = prefix;
+    parts.forEach((p, idx) => {
+      const lead = idx === 0 && cur === prefix ? '' : cur === contPrefix || cur === '' ? '' : sep;
+      if (cur.length + lead.length + p.length <= maxLen || cur === prefix || cur === contPrefix || !cur) {
+        cur += lead + p;
+      } else {
+        out.push(cur);
+        cur = contPrefix + p;
+      }
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  /* Packs a section's lines into 1 or more guaranteed game-chat-safe messages (<=500 chars, <=10 \n). */
+  function packSection(title, rows) {
+    const safeRows = [];
+    rows.forEach((r) => {
+      const line = String(r || '').trim();
+      if (!line) return;
+      safeRows.push(...breakLongLine(line, 360));
+    });
+    if (!safeRows.length) return [];
+
+    const single = joinGameLines(safeRows);
+    if (single) return [{ title, ...single }];
+
+    const header = safeRows[0];
+    const body = safeRows.slice(1);
+    const chunks = [];
+    let cur = [];
+
+    const flush = () => {
+      if (!cur.length) return;
+      chunks.push(cur);
+      cur = [];
+    };
+
+    body.forEach((line) => {
+      const contHead = chunks.length > 0 ? `${header} (cont.)` : header;
+      const trial = [contHead, ...cur, line];
+      if (joinGameLines(trial)) {
+        cur.push(line);
+      } else if (cur.length) {
+        flush();
+        cur = [line];
+      } else {
+        const split = breakLongLine(line, 240);
+        split.forEach((s) => {
+          const h2 = chunks.length > 0 ? `${header} (cont.)` : header;
+          if (joinGameLines([h2, ...cur, s])) cur.push(s);
+          else { flush(); cur = [s]; }
+        });
+      }
+    });
+    flush();
+
+    return chunks.map((lines, idx) => {
+      const partHead = chunks.length > 1 ? `${header} (${idx + 1}/${chunks.length})` : header;
+      const packed = joinGameLines([partHead, ...lines]) || {
+        text: [partHead, ...lines].join('\n').slice(0, CHAT_LIMIT),
+        preview: [partHead, ...lines].join('\n'),
+        wrapped: 0,
+        chars: [partHead, ...lines].join('\n').length,
+        breaks: lines.length,
+      };
+      return {
+        title: chunks.length > 1 ? `${title} (${idx + 1}/${chunks.length})` : title,
+        ...packed,
+      };
+    });
+  }
+
+  function heroName(id) {
+    if (!id) return '';
+    const H = root.Heroes;
+    const h = H && typeof H.byId === 'function' ? H.byId(id) : null;
+    return h ? h.name : id;
+  }
+
+  function playerLabel(id, byId, withShift) {
+    const m = byId && byId.get(id);
+    const name = m ? m.name : id;
+    if (!withShift || !m) return name;
+    if (m.shift === 'first') return `${name} (1st)`;
+    if (m.shift === 'second') return `${name} (2nd)`;
+    return name;
+  }
+
+  function priorityName(val, byId) {
+    if (!val) return '';
+    const m = byId && byId.get(val);
+    return m ? m.name : val;
+  }
+
+  function leadOrderLine(g, byId) {
+    if (g.leadNote && g.leadNote.trim()) {
+      return g.leadNote.trim().replace(/\s*>\s*/g, ' › ');
+    }
+    if (!g.leads || !g.leads.length) return '';
+    return g.leads.map((l) => playerLabel(l.id, byId, true)).join(' › ');
+  }
+
+  function priorityPairs(heroes, priority, byId) {
+    const list = [];
+    const hArr = Array.isArray(heroes) ? heroes : [];
+    const pArr = Array.isArray(priority) ? priority : [];
+    for (let i = 0; i < hArr.length; i += 1) {
+      const h = heroName(hArr[i]);
+      const p = priorityName(pArr[i], byId);
+      if (h && p) list.push(`${h} (${p})`);
+      else if (h) list.push(h);
+      else if (p) list.push(p);
+    }
+    return list;
+  }
+
+  /* Formats priority hero pairs as clean 2-per-line bullets when they fit inside Whiteout
+     Survival's ~316px chat bubble, automatically falling back to 1-per-line for long player
+     names so no name ever wraps awkwardly mid-line. */
+  function pairLines(pairs) {
+    if (!pairs.length) return [];
+    const out = [];
+    for (let i = 0; i < pairs.length; i += 2) {
+      const chunk = pairs.slice(i, i + 2);
+      const joined = `• ${chunk.join(' | ')}`;
+      if (chunk.length === 2 && gameWidth(joined) > GAME_LINE) {
+        chunk.forEach((item) => out.push(`• ${item}`));
+      } else {
+        out.push(joined);
+      }
+    }
+    return out;
+  }
+
+  function alliancePrefix(groupName, allGroups) {
+    const m = String(groupName || '').trim().match(/^([A-Za-z0-9]{2,5})[\s\-:]+(.+)$/);
+    if (!m) return { tag: '', rest: String(groupName || '').trim() };
+    const tag = m[1].toUpperCase();
+    const sameTagCount = (allGroups || []).filter((g) => {
+      const gm = String(g.name || '').trim().match(/^([A-Za-z0-9]{2,5})[\s\-:]+(.+)$/);
+      return gm && gm[1].toUpperCase() === tag;
+    }).length;
+    if (sameTagCount >= 2 || /^(DAZ|ASH|HOT|AVG)$/i.test(tag)) {
+      return { tag, rest: m[2].trim() };
+    }
+    return { tag: '', rest: String(groupName || '').trim() };
+  }
+
+  /* Structured, easy-to-scan Whiteout Survival chat card for one rally group (no raw markdown). */
+  function groupRows(g, allGroups, byId) {
+    const { tag, rest } = alliancePrefix(g.name, allGroups);
+    const titleBase = tag ? rest : g.name;
+    const header = tag ? `⚔️ [${tag}] ${titleBase.toUpperCase()}` : `⚔️ ${titleBase.toUpperCase()}`;
+    const leadsStr = leadOrderLine(g, byId);
+    const rows = [header];
+
+    if (leadsStr) rows.push(`👑 Leads: ${leadsStr}`);
+
+    const leadHeroes = (Array.isArray(g.leadHeroes) ? g.leadHeroes : []).filter(Boolean).map(heroName);
+    const leadRatio = String(g.leadRatio || g.ratio || '').trim();
+    if (leadHeroes.length || leadRatio) {
+      const rPart = leadRatio ? ` (${leadRatio})` : '';
+      rows.push(leadHeroes.length ? `🔥 Lead${rPart}: ${leadHeroes.join(' · ')}` : `🔥 Lead ratio: ${leadRatio}`);
+    }
+
+    const priPairs = priorityPairs(g.joinerHeroes, g.joinerPriority, byId);
+    const jRatio = String(g.joinerRatio || '').trim();
+    if (priPairs.length || jRatio) {
+      const rPart = jRatio ? ` (${jRatio})` : '';
+      if (priPairs.length) {
+        rows.push(`⭐ Priority Joiners${rPart}:`);
+        rows.push(...pairLines(priPairs));
+      } else {
+        rows.push(`⭐ Joiner ratio: ${jRatio}`);
+      }
+    }
+
+    const altPairs = priorityPairs(g.altHeroes, g.altPriority, byId);
+    const altLabel = String(g.altLabel || '').trim();
+    const altRatio = String(g.altRatio || '').trim();
+    if (altPairs.length || altLabel || altRatio) {
+      const lbl = altLabel || 'Alt Joiners';
+      const rPart = altRatio ? ` (${altRatio})` : '';
+      if (altPairs.length) {
+        rows.push(`🔄 ${lbl}${rPart}:`);
+        rows.push(...pairLines(altPairs));
+      } else {
+        rows.push(`🔄 ${lbl}${rPart}`);
+      }
+    }
+
+    if (g.joiners && g.joiners.length) {
+      rows.push(`🛡️ Joiners: ${g.joiners.map((j) => playerLabel(j.id, byId, true)).join(', ')}`);
+    }
+
+    if (g.inspector && g.inspector.trim()) {
+      rows.push(`🔍 Inspector: ${g.inspector.trim()}`);
+    }
+
+    if (g.note && g.note.trim()) {
+      rows.push(`📌 Note: ${g.note.trim()}`);
+    }
+
+    return { tag, title: tag ? `${tag} · ${rest}` : g.name, rows };
+  }
+
+  function formatBriefLines(kind, rawText) {
+    const clean = String(rawText || '').trim();
+    if (!clean) return [];
+    const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return [];
+    const heads = {
+      extraLeads: '📋 EXTRA LEADS',
+      pets: '🐾 PETS SCHEDULE',
+      plans: '🗺️ SFC BATTLE PLANS',
+    };
+    const bullet = kind === 'plans' ? '▸ ' : '• ';
+    const body = lines.map((l) => (/^[•▸\-*]/.test(l) ? l : `${bullet}${l}`));
+    return [heads[kind] || kind.toUpperCase(), ...body];
+  }
+
+  /* Builds ready-to-paste Alliance/Group Chat message cards.
+     opts.mode: 'group' (one clear card per rally group, recommended) | 'pack' (pack short groups together) */
+  function buildChatMessages(plan, byId, opts = {}) {
+    const groups = (plan && Array.isArray(plan.groups)) ? plan.groups : [];
+    const brief = (plan && plan.brief && typeof plan.brief === 'object') ? plan.brief : {};
+    const mode = opts.mode === 'pack' ? 'pack' : 'group';
+    const activeGroups = groups.filter((g) => {
+      const hasHeroes = (g.leadHeroes || []).some(Boolean) || (g.joinerHeroes || []).some(Boolean) || (g.altHeroes || []).some(Boolean);
+      const hasPlayers = (g.leads && g.leads.length) || (g.joiners && g.joiners.length);
+      return hasHeroes || hasPlayers || g.leadRatio || g.joinerRatio || g.inspector || g.note || g.leadNote;
+    });
+
+    const messages = [];
+
+    if (mode === 'pack') {
+      let curRows = [];
+      let curTitles = [];
+      const flushPacked = () => {
+        if (!curRows.length) return;
+        messages.push(...packSection(curTitles.join(' + '), curRows));
+        curRows = [];
+        curTitles = [];
+      };
+      activeGroups.forEach((g) => {
+        const built = groupRows(g, activeGroups, byId);
+        const candidate = curRows.length ? [...curRows, '━━━━━━━━━━', ...built.rows] : built.rows;
+        if (curRows.length && joinGameLines(candidate)) {
+          curRows = candidate;
+          curTitles.push(built.title);
+        } else {
+          flushPacked();
+          curRows = built.rows;
+          curTitles = [built.title];
+        }
+      });
+      flushPacked();
+    } else {
+      activeGroups.forEach((g) => {
+        const built = groupRows(g, activeGroups, byId);
+        messages.push(...packSection(built.title, built.rows));
+      });
+    }
+
+    const briefSections = [
+      ['extraLeads', 'Extra leads', brief.extraLeads],
+      ['pets', 'Pets', brief.pets],
+      ['plans', 'Plans', brief.plans],
+    ]
+      .map(([kind, title, raw]) => {
+        const rows = formatBriefLines(kind, raw);
+        return rows.length ? { title, rows } : null;
+      })
+      .filter(Boolean);
+
+    if (mode === 'pack' && briefSections.length) {
+      let curRows = [];
+      let curTitles = [];
+      const flushBrief = () => {
+        if (!curRows.length) return;
+        messages.push(...packSection(curTitles.join(' + '), curRows));
+        curRows = [];
+        curTitles = [];
+      };
+      briefSections.forEach((sec) => {
+        const candidate = curRows.length ? [...curRows, '━━━━━━━━━━', ...sec.rows] : sec.rows;
+        if (curRows.length && joinGameLines(candidate)) {
+          curRows = candidate;
+          curTitles.push(sec.title);
+        } else {
+          flushBrief();
+          curRows = sec.rows;
+          curTitles = [sec.title];
+        }
+      });
+      flushBrief();
+    } else {
+      briefSections.forEach((sec) => {
+        messages.push(...packSection(sec.title, sec.rows));
+      });
+    }
+    return messages;
+  }
+
+  /* Clean Discord-formatted Markdown export (supports headings & bold). */
+  function buildDiscordText(plan, byId, dateLabel) {
+    const groups = (plan && Array.isArray(plan.groups)) ? plan.groups : [];
+    const brief = (plan && plan.brief && typeof plan.brief === 'object') ? plan.brief : {};
+    const activeGroups = groups.filter((g) => {
+      const hasHeroes = (g.leadHeroes || []).some(Boolean) || (g.joinerHeroes || []).some(Boolean) || (g.altHeroes || []).some(Boolean);
+      const hasPlayers = (g.leads && g.leads.length) || (g.joiners && g.joiners.length);
+      return hasHeroes || hasPlayers || g.leadRatio || g.joinerRatio || g.inspector || g.note || g.leadNote;
+    });
+    const out = [dateLabel ? `## ⚔️ SvS Battle Plan (${dateLabel})` : '## ⚔️ SvS Battle Plan'];
+    activeGroups.forEach((g) => {
+      const { tag, rest } = alliancePrefix(g.name, activeGroups);
+      const titleBase = tag ? `[${tag}] ${rest}` : g.name;
+      const leadsStr = leadOrderLine(g, byId);
+      out.push('', `### ⚔️ ${titleBase}`);
+      if (leadsStr) out.push(`- **👑 Leads:** ${leadsStr}`);
+      const leadHeroes = (Array.isArray(g.leadHeroes) ? g.leadHeroes : []).filter(Boolean).map(heroName);
+      const leadRatio = String(g.leadRatio || g.ratio || '').trim();
+      if (leadHeroes.length || leadRatio) {
+        const rPart = leadRatio ? ` (${leadRatio})` : '';
+        out.push(`- **🔥 Lead${rPart}:** ${leadHeroes.length ? leadHeroes.join(', ') : leadRatio}`);
+      }
+      const priPairs = priorityPairs(g.joinerHeroes, g.joinerPriority, byId);
+      const jRatio = String(g.joinerRatio || '').trim();
+      if (priPairs.length || jRatio) {
+        const rPart = jRatio ? ` (${jRatio})` : '';
+        out.push(priPairs.length ? `- **⭐ Priority Joiners${rPart}:** ${priPairs.join(', ')}` : `- **⭐ Joiner ratio:** ${jRatio}`);
+      }
+      const altPairs = priorityPairs(g.altHeroes, g.altPriority, byId);
+      const altLabel = String(g.altLabel || '').trim();
+      const altRatio = String(g.altRatio || '').trim();
+      if (altPairs.length || altLabel || altRatio) {
+        const lbl = altLabel || 'Alt Joiners';
+        const rPart = altRatio ? ` (${altRatio})` : '';
+        out.push(altPairs.length ? `- **🔄 ${lbl}${rPart}:** ${altPairs.join(', ')}` : `- **🔄 ${lbl}${rPart}**`);
+      }
+      if (g.joiners && g.joiners.length) {
+        out.push(`- **🛡️ Joiners:** ${g.joiners.map((j) => playerLabel(j.id, byId, true)).join(', ')}`);
+      }
+      if (g.inspector && g.inspector.trim()) out.push(`- **🔍 Inspector:** ${g.inspector.trim()}`);
+      if (g.note && g.note.trim()) out.push(`> 📌 **Note:** ${g.note.trim()}`);
+    });
+    if (brief.extraLeads && brief.extraLeads.trim()) out.push('', '### 📋 Extra Leads', brief.extraLeads.trim());
+    if (brief.pets && brief.pets.trim()) out.push('', '### 🐾 Pets Schedule', brief.pets.trim());
+    if (brief.plans && brief.plans.trim()) out.push('', '### 🗺️ SFC Battle Plans', brief.plans.trim());
+    return out.join('\n');
+  }
+
+  /* Complete sample SFC Battle Plan based on the previous SvS final battle setup
+     so admins can preview both the editor layout and Alliance Chat export without
+     touching any live Firestore or Sheet data. */
+  function buildDemoPlan() {
+    const rawMembers = [
+      ['d-chrissy', 'Chrissy', 'DAZ', 'full', 10, 620],
+      ['d-jorum', 'Jorum', 'DAZ', 'full', 10, 595],
+      ['d-sirius', 'Sirius', 'DAZ', 'full', 10, 580],
+      ['d-crystal', 'Crystal', 'ASH', 'full', 10, 540],
+      ['d-huin', 'Huin', 'ASH', 'full', 10, 515],
+      ['d-xyz', 'XYZ', 'DAZ', 'full', 9, 440],
+      ['d-goldin', 'Gol din', 'DAZ', 'full', 9, 410],
+      ['d-ladylove', 'Lady Love', 'AVG', 'full', 9, 395],
+      ['d-aaron', 'Aaron', 'DAZ', 'full', 9, 380],
+      ['d-lulu', 'Lulu', 'DAZ', 'full', 10, 465],
+      ['d-luluv', 'Luluv', 'DAZ', 'full', 10, 455],
+      ['d-minsyub', 'minsyub', 'DAZ', 'full', 9, 370],
+      ['d-elza', 'Elza', 'DAZ', 'full', 9, 360],
+      ['d-milk', 'Milk', 'DAZ', 'full', 10, 445],
+      ['d-astro', 'Astro', 'DAZ', 'full', 10, 470],
+      ['d-semtyyy', 'Semtyyy', 'HOT', 'full', 10, 485],
+      ['d-ulubey', 'Ulubey', 'DAZ', 'full', 9, 420],
+      ['d-thanasis', 'Thanasis', 'DAZ', 'full', 9, 390],
+      ['d-sweetpolly', 'Sweet Polly', 'DAZ', 'full', 9, 385],
+      ['d-tim', 'Tim', 'DAZ', 'full', 9, 430],
+      ['d-nikkita', 'Nikkita', 'DAZ', 'first', 9, 375],
+      ['d-nana', 'Nana', 'DAZ', 'second', 9, 372],
+      ['d-feral', 'Feral', 'HOT', 'full', 10, 460],
+      ['d-krit', 'Krit', 'DAZ', 'full', 9, 405],
+      ['d-harry', 'Harry Da Souza', 'DAZ', 'full', 9, 415],
+      ['d-roger', 'Roger', 'ASH', 'full', 9, 412],
+      ['d-lordo', 'Lordo', 'ASH', 'full', 9, 425],
+      ['d-layla', 'Layla', 'ASH', 'full', 9, 368],
+      ['d-harley', 'Harley', 'ASH', 'full', 9, 365],
+      ['d-avraam', 'Avraam', 'ASH', 'full', 9, 362],
+      ['d-hivi', 'Hivi', 'ASH', 'full', 9, 418],
+      ['d-lethal', 'LethalSavage', 'ASH', 'full', 10, 450],
+      ['d-ole', 'Ole', 'HOT', 'full', 10, 448],
+      ['d-jenny', 'Jenny Wren', 'ASH', 'first', 9, 360],
+      ['d-teddy', 'Teddy Bear', 'ASH', 'second', 9, 358],
+      ['d-neenie', 'Neenie', 'ASH', 'full', 10, 442],
+      ['d-kaiser', 'Kaiser', 'ASH', 'full', 9, 392],
+      ['d-thorrr', 'Lady Thorrr', 'ASH', 'full', 9, 382],
+      ['d-strap', 'Strap', 'ASH', 'full', 9, 408],
+      ['d-maci', 'Maci', 'HOT', 'full', 9, 398],
+      ['d-qixe', 'Qixe', 'ASH', 'full', 9, 404],
+      ['d-jokezilla', 'Jokezilla', 'ASH', 'full', 10, 438],
+      ['d-watermelon', 'WaterMeLon', 'ASH', 'full', 9, 402],
+      ['d-andyy', 'Andyy', 'ASH', 'full', 9, 378],
+      ['d-sonny', 'Sonny', 'ASH', 'full', 9, 374],
+      ['d-star', 'Star', 'ASH', 'full', 9, 366],
+      ['d-volvirrr', 'Volvirrr', 'ASH', 'full', 9, 396],
+      ['d-sake', 'Sake', 'ASH', 'full', 9, 364],
+      ['d-ares', 'Ares', 'ASH', 'full', 9, 371],
+      ['d-syl', 'Sylwestrino', 'ASH', 'full', 10, 434],
+      ['d-chris', 'Chris', 'ASH', 'full', 9, 409],
+      ['d-turtle', 'Turtle', 'ASH', 'full', 9, 376],
+      ['d-mortiz', 'Mortiz', 'ASH', 'full', 9, 394],
+      ['d-negan', 'Negan', 'ASH', 'full', 9, 399],
+      ['d-nina', 'Nina', 'ASH', 'full', 9, 411],
+      ['d-profjak', 'Prof Jak', 'ASH', 'full', 10, 436],
+      ['d-jonsanta', 'Jon Santa Snow', 'ASH', 'first', 9, 355],
+      ['d-xepton', 'Xepton', 'ASH', 'second', 9, 352],
+      ['d-solitaire', 'Le Solitaire', 'ASH', 'first', 9, 350],
+      ['d-eugene', 'Eugene', 'ASH', 'first', 9, 348],
+      ['d-aebydef', 'AEBYDEF 123', 'ASH', 'second', 9, 346],
+      ['d-mando', 'MANDO', 'ASH', 'second', 9, 344],
+    ];
+
+    const slotStr = (sh) => (sh === 'first' ? '1111100000' : sh === 'second' ? '0000011111' : '1111111111');
+    const byId = new Map();
+    rawMembers.forEach(([id, name, tag, shift, fc, power]) => {
+      byId.set(id, {
+        id,
+        name,
+        tag,
+        shift,
+        chief: { fc, power },
+        a: { answer: 'yes', slots: slotStr(shift) },
+      });
+    });
+
+    const lead = (id) => ({ id, from: 0, to: 10 });
+    const join = (id) => ({ id, hero: '' });
+
+    const plan = {
+      rev: 0,
+      by: '',
+      at: '',
+      texts: {},
+      log: [],
+      dirty: false,
+      groups: [
+        {
+          name: 'DAZ Primary rally',
+          leadNote: 'Chrissy > Jorum > Sirius',
+          ratio: '60/40/0',
+          leadRatio: '60/40/0',
+          joinerRatio: '60/40/0',
+          leadHeroes: ['gatot', 'sonya', 'hendrik'],
+          joinerHeroes: ['mia', 'renee', 'hendrik', 'patrick'],
+          joinerPriority: ['d-astro', 'd-luluv', 'd-lulu', 'd-milk'],
+          altLabel: "Sirius' joiners",
+          altRatio: '40/10/50',
+          altHeroes: ['norah', 'reina', 'seo-yoon', 'jessie'],
+          altPriority: ['d-lulu', 'd-luluv', 'd-astro', 'd-milk'],
+          inspector: 'Lulu',
+          note: '',
+          leads: ['d-chrissy', 'd-jorum', 'd-sirius'].map(lead),
+          joiners: ['d-goldin', 'd-ladylove', 'd-aaron', 'd-lulu', 'd-luluv', 'd-minsyub', 'd-elza', 'd-milk', 'd-astro'].map(join),
+        },
+        {
+          name: 'DAZ Secondary rally',
+          leadNote: 'Crystal > Huin > XYZ',
+          ratio: '50/20/30',
+          leadRatio: '50/20/30',
+          joinerRatio: '40/4/56',
+          leadHeroes: ['gatot', 'sonya', 'hendrik'],
+          joinerHeroes: ['norah', 'norah', 'seo-yoon', 'jessie'],
+          joinerPriority: ['d-feral', 'd-harry', 'd-ulubey', 'd-krit'],
+          altLabel: '',
+          altRatio: '',
+          altHeroes: ['', '', '', ''],
+          altPriority: ['', '', '', ''],
+          inspector: 'Feral',
+          note: "XYZ is flexible, based on who's available",
+          leads: ['d-crystal', 'd-huin', 'd-xyz'].map(lead),
+          joiners: ['d-semtyyy', 'd-ulubey', 'd-thanasis', 'd-sweetpolly', 'd-tim', 'd-nikkita', 'd-nana', 'd-feral', 'd-krit', 'd-harry'].map(join),
+        },
+        {
+          name: 'ASH GROUP 1',
+          leadNote: 'Jorum > Chrissy (at 2hr mark)',
+          ratio: '50/20/30',
+          leadRatio: '50/20/30',
+          joinerRatio: '40/4/56',
+          leadHeroes: ['gatot', 'sonya', 'hendrik'],
+          joinerHeroes: ['norah', 'norah', 'seo-yoon', 'jessie'],
+          joinerPriority: ['d-lethal', 'd-lordo', 'd-hivi', 'd-roger'],
+          altLabel: 'PLAN C joiners',
+          altRatio: '460',
+          altHeroes: ['mia', 'renee', 'hendrik', 'patrick'],
+          altPriority: ['d-roger', 'd-lethal', 'd-lordo', 'd-hivi'],
+          inspector: 'Ole',
+          note: '',
+          leads: ['d-jorum', 'd-chrissy'].map(lead),
+          joiners: ['d-roger', 'd-lordo', 'd-layla', 'd-harley', 'd-avraam', 'd-hivi', 'd-lethal', 'd-ole'].map(join),
+        },
+        {
+          name: 'ASH GROUP 2',
+          leadNote: 'Sirius > Jorum (at 4hr mark)',
+          ratio: '50/20/30',
+          leadRatio: '50/20/30',
+          joinerRatio: '40/4/56',
+          leadHeroes: ['gatot', 'sonya', 'hendrik'],
+          joinerHeroes: ['norah', 'norah', 'seo-yoon', 'jessie'],
+          joinerPriority: ['d-neenie', 'd-jokezilla', 'd-strap', 'd-qixe'],
+          altLabel: '',
+          altRatio: '',
+          altHeroes: ['', '', '', ''],
+          altPriority: ['', '', '', ''],
+          inspector: 'Neenie',
+          note: '',
+          leads: ['d-sirius', 'd-jorum'].map(lead),
+          joiners: ['d-jenny', 'd-teddy', 'd-neenie', 'd-kaiser', 'd-thorrr', 'd-strap', 'd-maci', 'd-qixe', 'd-jokezilla'].map(join),
+        },
+        {
+          name: 'ASH GROUP 3',
+          leadNote: 'Huin > Crystal (at 2hr mark)',
+          ratio: '50/20/30',
+          leadRatio: '50/20/30',
+          joinerRatio: '',
+          leadHeroes: ['gatot', 'sonya', 'hendrik'],
+          joinerHeroes: ['norah', 'norah', 'patrick', 'jessie'],
+          joinerPriority: ['d-syl', 'd-chris', 'd-watermelon', 'd-volvirrr'],
+          altLabel: '',
+          altRatio: '',
+          altHeroes: ['', '', '', ''],
+          altPriority: ['', '', '', ''],
+          inspector: 'Sylwestrino',
+          note: '',
+          leads: ['d-huin', 'd-crystal'].map(lead),
+          joiners: ['d-watermelon', 'd-andyy', 'd-sonny', 'd-star', 'd-volvirrr', 'd-sake', 'd-ares', 'd-syl', 'd-chris'].map(join),
+        },
+        {
+          name: 'ASH GROUP 4',
+          leadNote: 'Crystal, then (Semtyyy/ as available) if we move to plan B/+',
+          ratio: '50/20/30',
+          leadRatio: '50/20/30',
+          joinerRatio: '',
+          leadHeroes: ['gatot', 'sonya', 'hendrik'],
+          joinerHeroes: ['norah', 'norah', 'patrick', 'jessie'],
+          joinerPriority: ['d-profjak', 'd-nina', 'd-negan', 'd-mortiz'],
+          altLabel: '',
+          altRatio: '',
+          altHeroes: ['', '', '', ''],
+          altPriority: ['', '', '', ''],
+          inspector: 'Prof Jak',
+          note: '',
+          leads: ['d-crystal', 'd-semtyyy'].map(lead),
+          joiners: ['d-turtle', 'd-mortiz', 'd-negan', 'd-nina', 'd-profjak', 'd-jonsanta', 'd-xepton', 'd-solitaire', 'd-eugene', 'd-aebydef', 'd-mando'].map(join),
+        },
+      ],
+      brief: {
+        extraLeads: 'Backup: Semtyyy [added into plan already, may be replaced by an "as available" person], Gol din, Tim\nAs available: AZ, Meeta, Dory, Dad',
+        pets: 'Pets at start: Chrissy (DAZ), Crystal (ASH)\nDAZ/ Pets at 2 hours: Jorum, Huin\nPets at 3 hours, swap in to DAZ at 4 hour mark: Sirius, Semtyyy/ as available crew',
+        plans: 'Plan A: DAZ holds SFC majority of time; pairs launch 2 waves of counter rallies from ASH\nPlan B: DAZ still to hold majority; add the secondary rally from DAZ onto the end of ASH counters (manually kick garrison if ASH captures), add Semtyyy/ as available leads to ASH\nPlan C: Split time between alliances; doubles from DAZ, quad from ASH (Jorum/Chrissy swap over to gen 8, 460)',
+      },
+    };
+
+    return { plan, byId };
+  }
+
+  const api = {
+    CHAT_LIMIT,
+    CHAT_MAX_BREAKS,
+    CHAT_LINES,
+    gameWidth,
+    joinGameLines,
+    packSection,
+    buildChatMessages,
+    buildDiscordText,
+    buildDemoPlan,
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ChatFormat = api;
+}(typeof self !== 'undefined' ? self : global));

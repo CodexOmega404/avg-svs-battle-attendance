@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, heroPick: null, playerPick: null, editors: [], planConflict: null, planLogOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -66,7 +66,7 @@
     table.forget();
     came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { wake: null, data: null, staff: null, plan: null, heroPick: null, playerPick: null, editors: [], planConflict: null, planLogOpen: false, fbRemote: null, fbBaseGroups: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
+    Object.assign(S, { wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -260,13 +260,14 @@
     drawChief();
     drawHeroPopup();
     drawPlayerPopup();
+    drawChatPopup();
     syncPresenceTimer();
     if (window.Guests) window.Guests.offerUpdate();
   }
   const roleText = m => (m.role === 'admin' ? T`Admin` : m.role === 'rep' ? T`Represents ${esc(m.roleTag)}` : m.role === 'planner' ? T`State planner` : '');
   /* The player who is open in the Roster, in a pop-up */
   function drawChief() {
-    if ((S.heroPick || S.playerPick) && S.view === 'plan') return;
+    if ((S.heroPick || S.playerPick || S.chatExport) && S.view === 'plan') return;
     const m = S.open && S.data && S.staff && S.view === 'roster' ? table.person(S.open) : null;
     if (!m) { S.open = ''; S.edit = null; if ($('popup')) $('popup').classList.remove('wide-edit'); if (window.Popup.shows('assign')) return; if (window.Popup.hide() && S.view === 'roster' && S.staff) table.back(); return; }
     const role = roleText(m);
@@ -306,12 +307,14 @@
   }
   function heroPickerList(p) {
     const H = window.Heroes;
-    const g = S.plan.groups[p.g];
+    const ap = activePlan();
+    const g = ap && ap.groups[p.g];
+    if (!g) return '';
     const rules = C.groupRules(g);
-    const list = p.kind === 'lead' ? rules.leadHeroes : rules.joinerHeroes;
+    const list = p.kind === 'lead' ? rules.leadHeroes : p.kind === 'alt' ? (Array.isArray(g.altHeroes) ? g.altHeroes : ['', '', '', '']) : rules.joinerHeroes;
     const current = list[p.slot] || '';
     const q = (p.q || '').trim().toLowerCase();
-    const heroes = H.available(p.kind).filter(h => {
+    const heroes = H.available(p.kind === 'alt' ? 'joiner' : p.kind).filter(h => {
       if (p.cls === 'epic') { if (h.rarity !== 'epic') return false; } else if (p.cls && h.cls.toLowerCase() !== p.cls) return false;
       if (!q) return true;
       return h.name.toLowerCase().includes(q) || h.cls.toLowerCase().includes(q) || (h.weaponName && h.weaponName.toLowerCase().includes(q)) || (h.expedition[0] && h.expedition[0].name.toLowerCase().includes(q));
@@ -334,7 +337,8 @@
   }
   function drawHeroPopup() {
     const p = S.heroPick;
-    if (!p || S.view !== 'plan' || !S.plan || !window.Heroes) {
+    const ap = activePlan();
+    if (!p || S.view !== 'plan' || !ap || !window.Heroes) {
       if (S.heroPick) S.heroPick = null;
       if (window.Popup.shows('hero-pick')) {
         if ($('popup')) $('popup').classList.remove('wide-edit');
@@ -343,7 +347,6 @@
       return;
     }
     const H = window.Heroes;
-    if ($('popup')) $('popup').classList.add('wide-edit');
     if (p.detail) {
       const h = H.byId(p.detail);
       if (!h) { p.detail = ''; drawHeroPopup(); return; }
@@ -352,14 +355,16 @@
         head: `<h2 id="popup-title">${esc(h.name)}</h2>${heroBadge(h)}`,
         body: heroDetailBody(h, p.g !== undefined)
       });
+      if ($('popup')) $('popup').classList.add('wide-edit');
       return;
     }
-    const g = S.plan.groups[p.g];
+    const g = ap.groups[p.g];
     if (!g) { S.heroPick = null; drawHeroPopup(); return; }
     const rules = C.groupRules(g);
-    const current = (p.kind === 'lead' ? rules.leadHeroes : rules.joinerHeroes)[p.slot] || '';
+    const list = p.kind === 'lead' ? rules.leadHeroes : p.kind === 'alt' ? (Array.isArray(g.altHeroes) ? g.altHeroes : ['', '', '', '']) : rules.joinerHeroes;
+    const current = list[p.slot] || '';
     const slotTitle = p.kind === 'lead' ? T`Lead Hero ${p.slot + 1}` : T`Joiner Hero ${p.slot + 1}`;
-    const filters = [['', T`All`], ['infantry', T`Infantry`], ['lancer', T`Lancer`], ['marksman', T`Marksman`], ...(p.kind === 'joiner' ? [['epic', T`Epic`]] : [])];
+    const filters = [['', T`All`], ['infantry', T`Infantry`], ['lancer', T`Lancer`], ['marksman', T`Marksman`], ...(p.kind !== 'lead' ? [['epic', T`Epic`]] : [])];
     window.Popup.show({
       id: 'hero-pick', close: () => { S.heroPick = null; drawHeroPopup(); }, outside: () => true,
       head: `<h2 id="popup-title"><bdi>${esc(g.name)}</bdi> · ${esc(slotTitle)}</h2><span class="muted">${T`Gen 1–${H.MAX_GEN}`}</span>`,
@@ -372,27 +377,34 @@
         <div id="hplist">${heroPickerList(p)}</div>
       </div>`
     });
+    if ($('popup')) $('popup').classList.add('wide-edit');
   }
   /* Player picker modal for selecting leads and joiners directly inside each Rally Plan group */
   function playerPickerList(p) {
-    const g = S.plan.groups[p.g];
+    const ap = activePlan();
+    const g = ap && ap.groups[p.g];
     if (!g) return '';
-    const { list } = people();
-    const sel = new Set((p.kind === 'lead' ? g.leads : g.joiners).map(x => x.id));
+    const gLeads = Array.isArray(g.leads) ? g.leads : [];
+    const gJoiners = Array.isArray(g.joiners) ? g.joiners : [];
+    const { list } = planPeople();
+    const sel = new Set((p.kind === 'lead' ? gLeads : gJoiners).map(x => x.id));
     const otherGroup = new Map();
-    S.plan.groups.forEach((og, idx) => {
+    ap.groups.forEach((og, idx) => {
       if (idx === p.g) return;
-      [...og.leads, ...og.joiners].forEach(x => {
+      [...(Array.isArray(og.leads) ? og.leads : []), ...(Array.isArray(og.joiners) ? og.joiners : [])].forEach(x => {
         if (!otherGroup.has(x.id)) otherGroup.set(x.id, og.name);
       });
     });
+    const fullWord = (S.staff && S.staff.words && S.staff.words.full && S.staff.words.full.w) || '';
     const q = (p.q || '').trim().toLowerCase();
     const rows = list.filter(m => {
-      if (p.tag && m.tag.toUpperCase() !== p.tag) return false;
-      if (p.only === 'free' && !sel.has(m.id) && (otherGroup.has(m.id) || g.leads.some(x => x.id === m.id) || g.joiners.some(x => x.id === m.id))) return false;
+      const mTag = String(m.tag || '');
+      const mName = String(m.name || '');
+      if (p.tag && mTag.toUpperCase() !== p.tag) return false;
+      if (p.only === 'free' && !sel.has(m.id) && (otherGroup.has(m.id) || gLeads.some(x => x.id === m.id) || gJoiners.some(x => x.id === m.id))) return false;
       if (p.only === 'avail' && !sel.has(m.id) && !(m.a && m.a.answer === 'yes')) return false;
       if (!q) return true;
-      return m.name.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q);
+      return mName.toLowerCase().includes(q) || mTag.toLowerCase().includes(q);
     }).sort((a, b) => {
       const sa = sel.has(a.id) ? 1 : 0;
       const sb = sel.has(b.id) ? 1 : 0;
@@ -408,8 +420,9 @@
     return `<div class="pp-list">${rows.map(m => {
       const on = sel.has(m.id);
       const elsewhere = otherGroup.get(m.id);
-      const sameOtherRole = !on && (p.kind === 'lead' ? g.joiners.some(x => x.id === m.id) : g.leads.some(x => x.id === m.id));
-      const availText = m.a && m.a.answer === 'yes' ? T(C.word(m.a, S.staff.words.full || '')) : m.a && m.a.answer === 'no' ? T`Can't join` : T`No answer`;
+      const sameOtherRole = !on && (p.kind === 'lead' ? gJoiners.some(x => x.id === m.id) : gLeads.some(x => x.id === m.id));
+      const w = m.a && m.a.answer === 'yes' ? C.word(m.a, fullWord) : '';
+      const availText = w ? T(w) : m.a && m.a.answer === 'no' ? T`Can't join` : T`No answer`;
       const meta = [m.chief && m.chief.fc ? `FC${m.chief.fc}` : '', m.chief && m.chief.power ? C.power(m.chief.power) : '', availText].filter(Boolean).join(' · ');
       const badge = on
         ? `<span class="pp-badge on">${T`In this group`}</span>`
@@ -417,7 +430,7 @@
         : elsewhere ? `<span class="pp-badge warn">${T`In ${elsewhere}`}</span>` : '';
       return `<button type="button" class="pp-row${on ? ' on' : ''}" data-act="togglePlanPlayer" data-v="${esc(m.id)}" aria-pressed="${on}">
         <span class="pp-info">
-          <span class="pp-name"><small class="pp-tag">${esc(m.tag)}</small> <b><bdi>${esc(m.name)}</bdi></b> ${badge}</span>
+          <span class="pp-name"><small class="pp-tag">${esc(m.tag || '')}</small> <b><bdi>${esc(m.name || '')}</bdi></b> ${badge}</span>
           <small class="muted">${esc(meta)}</small>
         </span>
         <span class="pp-btn">${on ? T`Added ✓` : T`Add`}</span>
@@ -426,7 +439,8 @@
   }
   function drawPlayerPopup() {
     const p = S.playerPick;
-    if (!p || S.view !== 'plan' || !S.plan || !S.staff) {
+    const ap = activePlan();
+    if (!p || S.view !== 'plan' || !ap || !S.staff) {
       if (S.playerPick) S.playerPick = null;
       if (window.Popup.shows('player-pick')) {
         if ($('popup')) $('popup').classList.remove('wide-edit');
@@ -434,12 +448,11 @@
       }
       return;
     }
-    const g = S.plan.groups[p.g];
+    const g = ap.groups[p.g];
     if (!g) { S.playerPick = null; drawPlayerPopup(); return; }
-    if ($('popup')) $('popup').classList.add('wide-edit');
-    const count = (p.kind === 'lead' ? g.leads : g.joiners).length;
+    const count = (p.kind === 'lead' ? (g.leads || []) : (g.joiners || [])).length;
     const title = p.kind === 'lead' ? T`Select lead players` : T`Select joiner players`;
-    const tags = allTags();
+    const tags = S.planDemo ? [...new Set(planPeople().list.map(m => m.tag))].sort() : allTags();
     const modes = [['', T`All`], ['free', T`Unassigned`], ['avail', T`Available`]];
     window.Popup.show({
       id: 'player-pick', close: () => { S.playerPick = null; drawPlayerPopup(); draw(); }, outside: () => true,
@@ -451,8 +464,58 @@
         </div>
         <div class="seg" role="group" aria-label="${T`Show`}">${modes.map(([v, label]) => `<button type="button" data-act="playerFilter" data-v="${esc(v)}" aria-pressed="${(p.only || '') === v}">${esc(label)}</button>`).join('')}</div>
         <div id="pplist">${playerPickerList(p)}</div>
+        <div class="row">${btn('closePlayerPick', T`Close`, '', 'main')}</div>
       </div>`
     });
+    if ($('popup')) $('popup').classList.add('wide-edit');
+  }
+  function chatCardsHtml() {
+    const CF = window.ChatFormat;
+    const ap = activePlan();
+    if (!CF || !ap || !S.chatExport) return '';
+    const msgs = CF.buildChatMessages(ap, planPeople().byId, { mode: S.chatExport.mode });
+    if (!msgs.length) return `<p class="muted">${T`No groups or notes filled in yet.`}</p>`;
+    return msgs.map((m, idx) => {
+      const done = !!(S.chatExport.copied && S.chatExport.copied[idx]);
+      return `<div class="chat-card${done ? ' done' : ''}">
+        <div class="chat-head">
+          <b><bdi>${esc(m.title)}</bdi></b>
+          <div class="chat-meta">
+            <span class="chat-pill">${m.chars} / 500 · ${m.breaks} / 10</span>
+            ${m.wrapped ? `<span class="chat-pill wrap">${T`wide-space wrap`}</span>` : ''}
+          </div>
+        </div>
+        <pre class="chat-pre">${esc(m.preview)}</pre>
+        <div class="row">${btn('copyChatCard', done ? T`Copied ✓` : T`Copy message`, `data-v="${idx}"`, done ? 'x' : 'x main')}</div>
+      </div>`;
+    }).join('');
+  }
+  function drawChatPopup() {
+    const c = S.chatExport;
+    const ap = activePlan();
+    if (!c || S.view !== 'plan' || !ap || !S.staff) {
+      if (S.chatExport) S.chatExport = null;
+      if (window.Popup.shows('chat-export')) {
+        if ($('popup')) $('popup').classList.remove('wide-edit');
+        window.Popup.hide();
+      }
+      return;
+    }
+    window.Popup.show({
+      id: 'chat-export', close: () => { S.chatExport = null; drawChatPopup(); }, outside: () => true,
+      head: `<h2 id="popup-title">${T`Alliance Chat Messages`}${S.planDemo ? ` · ${T`Demo Mode`}` : ''}</h2><span class="muted">${T`Formatted for Whiteout Survival (max 500 chars, 10 line breaks).`}</span>`,
+      body: `<div class="chat-wrap">
+        <div class="chat-bar">
+          <div class="seg" role="group" aria-label="${T`Show`}">
+            <button type="button" data-act="chatMode" data-v="group" aria-pressed="${c.mode !== 'pack'}">${T`One message per group`}</button>
+            <button type="button" data-act="chatMode" data-v="pack" aria-pressed="${c.mode === 'pack'}">${T`Combine short groups`}</button>
+          </div>
+          ${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy full plan (Discord)`, '', 'x')}
+        </div>
+        <div class="chat-cards" id="chat-cards">${chatCardsHtml()}</div>
+      </div>`
+    });
+    if ($('popup')) $('popup').classList.add('wide-edit');
   }
 
   /* ---------- After a reload ----------
@@ -1522,7 +1585,9 @@
 
   /* ---------- Rally Plan (streamlined: 3 lead hero slots, 4 joiner hero slots, lead/joiner ratios, player selection, live multi-admin guardrails, and edit log) ---------- */
   const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
-  const RATIO_PRESETS = ['50/20/30', '60/40/0', '50/50/0', '10/10/80'];
+  const activePlan = () => (S.planDemo ? S.planDemo.plan : S.plan);
+  const planPeople = () => (S.planDemo ? { list: [...S.planDemo.byId.values()], byId: S.planDemo.byId } : people());
+  const RATIO_PRESETS = ['40/4/56', '48/4/48', '60/40/0', '50/20/30', '40/10/50', '50/50/0'];
   const fbLive = () => LIVE && S.fb.available && S.fb.connected;
   const otherEditors = () => (S.editors || []).filter(e => {
     if (S.data && e.id === S.data.me.id) return false;
@@ -1567,8 +1632,9 @@
         S.fbRemote = remote;
         if (remote) {
           if (!S.plan || !S.plan.dirty) {
-            S.plan = { ...remote, texts: remote.texts || {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
+            S.plan = { ...remote, texts: remote.texts || {}, brief: remote.brief || { extraLeads: '', pets: '', plans: '' }, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
             S.fbBaseGroups = JSON.parse(JSON.stringify(remote.groups));
+            S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
             S.planConflict = null;
             if (prevRev && remote.rev > prevRev && (!S.data || remote.byId !== S.data.me.id)) {
               S.msg = { good: true, text: T`Updated with changes saved by ${remote.by || T`another admin`}.` };
@@ -1585,11 +1651,12 @@
           }
         } else {
           if (!S.plan) {
-            S.plan = { rev: 0, groups: JSON.parse(JSON.stringify(C.GROUPS)), by: '', at: '', texts: {}, log: S.fbLogs || [], dirty: false };
+            S.plan = { rev: 0, groups: JSON.parse(JSON.stringify(C.GROUPS)), by: '', at: '', texts: {}, brief: { extraLeads: '', pets: '', plans: '' }, log: S.fbLogs || [], dirty: false };
           } else if (!S.plan.dirty) {
             S.plan.rev = 0;
           }
           S.fbBaseGroups = [];
+          S.fbBaseBrief = { extraLeads: '', pets: '', plans: '' };
           if (S.view === 'plan' || S.view === 'roster') draw();
         }
       },
@@ -1719,36 +1786,52 @@
     const saveLabel = S.busy ? T`Saving…` : (editing.length && S.setup === 'saveAnyway') ? T`Tap again to save anyway` : T`Save the plan`;
     return `<div class="note" id="plan-dirty"><b>${T`Not saved yet.`}</b>${warn}<div class="row" style="margin-top:8px">${btn('savePlan', saveLabel, '', 'main')}</div></div>`;
   };
-  function heroSlotCard(gIdx, kind, slotIdx, heroId) {
+  function prioritySelectHtml(gIdx, field, slotIdx, val, g, byId) {
+    const joinerOpts = (g.joiners || []).map(x => {
+      const m = byId.get(x.id);
+      return [x.id, m ? m.name : x.id];
+    });
+    const hasVal = val && !joinerOpts.some(([id]) => id === val);
+    const valName = val && byId.get(val) ? byId.get(val).name : val;
+    const allOpts = hasVal ? [[val, valName], ...joinerOpts] : joinerOpts;
+    return `<select class="rp-pri-sel${val ? ' set' : ''}" data-g="${gIdx}" data-pri="${field}" data-slot="${slotIdx}" aria-label="${T`Priority player`}">${options(allOpts, val || '', T`Priority player`)}</select>`;
+  }
+  function heroSlotCard(gIdx, kind, slotIdx, heroId, g, byId) {
     const H = window.Heroes;
     const h = H && heroId ? H.byId(heroId) : null;
     const slotLabel = kind === 'lead' ? T`Lead Hero ${slotIdx + 1}` : T`Joiner Hero ${slotIdx + 1}`;
     const dataAttrs = `data-g="${gIdx}" data-kind="${kind}" data-slot="${slotIdx}"`;
+    const priField = kind === 'alt' ? 'altPriority' : kind === 'joiner' ? 'joinerPriority' : '';
+    const priVal = priField && g && Array.isArray(g[priField]) ? (g[priField][slotIdx] || '') : '';
+    let card;
     if (!h) {
-      return `<button type="button" class="rp-slot empty" data-act="openHeroPick" ${dataAttrs}>
+      card = `<button type="button" class="rp-slot empty" data-act="openHeroPick" ${dataAttrs}>
         <span class="rp-plus" aria-hidden="true">+</span>
         <b>${esc(slotLabel)}</b>
         <small>${T`Choose hero`}</small>
       </button>`;
+    } else {
+      const extra = kind === 'lead'
+        ? (h.weaponName ? `<span class="rp-extra">${H.weaponHtml(h, 22)}<span>${esc(h.weaponName)}</span></span>` : '')
+        : (h.expedition[0] ? `<span class="rp-extra">${H.skillHtml(h, h.expedition[0].idx, h.expedition[0].name, 20)}<span>${esc(h.expedition[0].name)}</span></span>` : '');
+      card = `<div class="rp-slot filled">
+        <button type="button" class="rp-slot-main" data-act="openHeroPick" ${dataAttrs} aria-label="${esc(`${slotLabel}: ${h.name}`)}">
+          ${H.portraitHtml(h, kind === 'lead' ? 48 : 44)}
+          <span class="rp-slot-body">
+            <small class="rp-slot-num">${esc(slotLabel)}</small>
+            <b>${esc(h.name)}</b>
+            ${heroBadge(h)}
+            ${extra}
+          </span>
+        </button>
+        <div class="rp-slot-acts">
+          <button type="button" class="rp-mini" data-act="heroInfo" data-v="${esc(h.id)}" aria-label="${T`Details for ${esc(h.name)}`}" title="${T`Details for ${esc(h.name)}`}">i</button>
+          <button type="button" class="rp-mini" data-act="clearHeroSlot" ${dataAttrs} aria-label="${T`Clear ${esc(slotLabel)}`}" title="${T`Clear slot`}">✕</button>
+        </div>
+      </div>`;
     }
-    const extra = kind === 'lead'
-      ? (h.weaponName ? `<span class="rp-extra">${H.weaponHtml(h, 22)}<span>${esc(h.weaponName)}</span></span>` : '')
-      : (h.expedition[0] ? `<span class="rp-extra">${H.skillHtml(h, h.expedition[0].idx, h.expedition[0].name, 20)}<span>${esc(h.expedition[0].name)}</span></span>` : '');
-    return `<div class="rp-slot filled">
-      <button type="button" class="rp-slot-main" data-act="openHeroPick" ${dataAttrs} aria-label="${esc(`${slotLabel}: ${h.name}`)}">
-        ${H.portraitHtml(h, kind === 'lead' ? 48 : 44)}
-        <span class="rp-slot-body">
-          <small class="rp-slot-num">${esc(slotLabel)}</small>
-          <b>${esc(h.name)}</b>
-          ${heroBadge(h)}
-          ${extra}
-        </span>
-      </button>
-      <div class="rp-slot-acts">
-        <button type="button" class="rp-mini" data-act="heroInfo" data-v="${esc(h.id)}" aria-label="${T`Details for ${esc(h.name)}`}" title="${T`Details for ${esc(h.name)}`}">i</button>
-        <button type="button" class="rp-mini" data-act="clearHeroSlot" ${dataAttrs} aria-label="${T`Clear ${esc(slotLabel)}`}" title="${T`Clear slot`}">✕</button>
-      </div>
-    </div>`;
+    if (!priField) return card;
+    return `<div class="rp-slot-col">${card}${h ? prioritySelectHtml(gIdx, priField, slotIdx, priVal, g, byId) : ''}</div>`;
   }
   function ratioControl(gIdx, field, value, label, placeholder) {
     return `<div class="rp-ratio">
@@ -1759,11 +1842,15 @@
   function groupPlayersHtml(gIdx, kind, entries, byId) {
     const label = kind === 'lead' ? T`Assigned lead players` : T`Assigned joiner players`;
     const emptyText = kind === 'lead' ? T`No lead players selected yet.` : T`No joiner players selected yet.`;
-    const chips = entries.map(x => {
+    const chips = entries.map((x, idx) => {
       const m = byId.get(x.id);
       const name = m ? m.name : x.id;
       const tag = m && m.tag ? `<small>${esc(m.tag)}</small> ` : '';
-      return `<span class="rp-pchip">${tag}<bdi>${esc(name)}</bdi><button type="button" data-act="dropPlanPlayer" data-g="${gIdx}" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="${T`Remove ${esc(name)}`}" title="${T`Remove`}">✕</button></span>`;
+      const shift = m && m.shift === 'first' ? ' <span class="rp-shift">1st</span>' : m && m.shift === 'second' ? ' <span class="rp-shift">2nd</span>' : '';
+      const move = kind === 'lead' && entries.length > 1
+        ? `${idx > 0 ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move left`}">←</button>` : ''}${idx < entries.length - 1 ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move right`}">→</button>` : ''}`
+        : '';
+      return `<span class="rp-pchip">${tag}<bdi>${esc(name)}</bdi>${shift}${move}<button type="button" data-act="dropPlanPlayer" data-g="${gIdx}" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="${T`Remove ${esc(name)}`}" title="${T`Remove`}">✕</button></span>`;
     }).join('');
     return `<div class="rp-players">
       <div class="rp-players-head">
@@ -1791,30 +1878,52 @@
     </details>`;
   }
   const plan = needStaff(() => {
-    if (!S.plan) return `<div class="card"><p>${T`The plan could not be loaded. Tap Refresh in the Roster.`}</p></div>`;
+    const ap = activePlan();
+    const isDemo = !!S.planDemo;
+    if (!ap) return `<div class="card"><p>${T`The plan could not be loaded. Tap Refresh in the Roster.`}</p></div>`;
     const H = window.Heroes;
-    const { groups } = S.plan;
-    const { byId } = people();
-    const saveBar = `<div id="plan-save-bar">${S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
-    const anonNote = LIVE && S.fb.needsAnon
+    const { groups } = ap;
+    const brief = ap.brief || { extraLeads: '', pets: '', plans: '' };
+    const hasBrief = !!(brief.extraLeads || brief.pets || brief.plans);
+    const { byId } = planPeople();
+    const demoBar = isDemo
+      ? `<div class="rp-demo-bar">
+          <div>
+            <b>${T`Demo Mode: Previous SvS Final Battle (SFC)`}</b>
+            <p>${T`Previewing how a full battle plan looks. You can test editing groups or open Alliance Chat. Nothing here is saved to your live plan.`}</p>
+          </div>
+          <div class="row">${btn('openChatExport', T`Alliance Chat`, '', 'main')}${btn('togglePlanDemo', T`Exit Demo Mode`)}</div>
+        </div>`
+      : '';
+    const saveBar = isDemo
+      ? ''
+      : `<div id="plan-save-bar">${S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
+    const anonNote = !isDemo && LIVE && S.fb.needsAnon
       ? `<div class="note"><b>${T`One-time switch needed for live sync.`}</b> ${T`Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.`}</div>`
       : '';
-    const oldBackend = !fbLive() && !anonNote && (!LIVE || (S.fb.ready && !S.fb.available)) && !S.staff.planRules
+    const oldBackend = !isDemo && !fbLive() && !anonNote && (!LIVE || (S.fb.ready && !S.fb.available)) && !S.staff.planRules
       ? `<div class="note"><b>${T`Hero slots and separate ratios need the updated script.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}${codeGsBtns()}</div>`
       : '';
     return `<div class="card">
-      <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
-      <p class="muted">${T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
-      <div id="plan-editors">${planEditorsHtml()}</div>
-      <div id="plan-guard">${planGuardHtml()}</div>
+      <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`Alliance Chat`, '', 'main')}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy for Discord`)}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
+      <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
+      ${demoBar}
+      ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
       ${message()}${anonNote}${oldBackend}${saveBar}
     </div>
     ${groups.map((g, i) => {
       const r = C.groupRules(g);
       const rosterCount = g.leads.length + g.joiners.length;
+      const autoLead = (g.leads || []).map(x => { const m = byId.get(x.id); return m ? m.name : x.id; }).join(' > ');
+      const altHeroes = Array.isArray(g.altHeroes) ? g.altHeroes : ['', '', '', ''];
+      const hasAlt = !!(g.altLabel || g.altRatio || altHeroes.some(Boolean));
+      const inspectorNames = [...new Set([...(g.joiners || []), ...(g.leads || [])].map(x => { const m = byId.get(x.id); return m ? m.name : x.id; }))];
       return `<div class="card rp-card">
         <div class="rp-head">
-          <label class="f rp-name">${T`Group`}<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label>
+          <div class="rp-head-fields">
+            <label class="f rp-name">${T`Group`}<input data-g="${i}" data-f="name" maxlength="40" value="${esc(g.name)}"></label>
+            <label class="f">${T`Lead order / timing`}<input data-g="${i}" data-f="leadNote" maxlength="100" placeholder="${esc(autoLead || T`Lead order / timing`)}" value="${esc(g.leadNote || '')}"></label>
+          </div>
           <div class="row">
             ${rosterCount ? `<span class="pill">${T`${rosterCount} assigned`}</span>` : ''}
             ${btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}
@@ -1822,20 +1931,42 @@
         </div>
         <section class="rp-sec">
           <div class="rp-sec-head"><h3>${T`Rally Lead`}</h3><span class="muted">${T`3 hero slots & required troop ratio`}</span></div>
-          <div class="rp-slots rp-slots-3">${[0, 1, 2].map(slot => heroSlotCard(i, 'lead', slot, r.leadHeroes[slot])).join('')}</div>
+          <div class="rp-slots rp-slots-3">${[0, 1, 2].map(slot => heroSlotCard(i, 'lead', slot, r.leadHeroes[slot], g, byId)).join('')}</div>
           ${ratioControl(i, 'leadRatio', r.leadRatio, T`Rally lead ratio`, '50/20/30')}
           ${groupPlayersHtml(i, 'lead', g.leads || [], byId)}
         </section>
         <section class="rp-sec">
           <div class="rp-sec-head"><h3>${T`Rally Joiner`}</h3><span class="muted">${T`4 hero slots & required troop ratio`}</span></div>
-          <div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'joiner', slot, r.joinerHeroes[slot])).join('')}</div>
-          ${ratioControl(i, 'joinerRatio', r.joinerRatio, T`Rally joiner ratio`, '60/40/0')}
+          <div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'joiner', slot, r.joinerHeroes[slot], g, byId)).join('')}</div>
+          ${ratioControl(i, 'joinerRatio', r.joinerRatio, T`Rally joiner ratio`, '40/4/56')}
           ${groupPlayersHtml(i, 'joiner', g.joiners || [], byId)}
+          <div class="rp-meta">
+            <label class="f">${T`Inspector`}<input data-g="${i}" data-f="inspector" list="rp-ins-${i}" maxlength="60" value="${esc(g.inspector || '')}"><datalist id="rp-ins-${i}">${inspectorNames.map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
+            <label class="f">${T`Group note`}<input data-g="${i}" data-f="note" maxlength="200" placeholder="${T`Optional group note`}" value="${esc(g.note || '')}"></label>
+          </div>
+          <details class="rp-alt" ${hasAlt ? 'open' : ''}>
+            <summary><span>${T`Alternate / Plan C joiners (optional)`}</span><span aria-hidden="true">▾</span></summary>
+            <div class="rp-alt-body">
+              <div class="rp-alt-row">
+                <label class="f">${T`Label`}<input data-g="${i}" data-f="altLabel" maxlength="60" placeholder="PLAN C" value="${esc(g.altLabel || '')}"></label>
+                <label class="f">${T`Ratio`}<input data-g="${i}" data-f="altRatio" maxlength="40" placeholder="40/10/50" value="${esc(g.altRatio || '')}"></label>
+              </div>
+              <div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'alt', slot, altHeroes[slot] || '', g, byId)).join('')}</div>
+            </div>
+          </details>
         </section>
       </div>`;
     }).join('')}
-    <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
-    <div id="plan-log-wrap">${planLogHtml()}</div>`;
+    <details class="card kept" ${S.briefOpen || hasBrief ? 'open' : ''} data-briefbox>
+      <summary><span>${T`SFC Battle Brief (Extra leads, Pets, Plans)`}</span></summary>
+      <div class="rp-brief-grid">
+        <label class="f">${T`Extra leads`}<textarea data-brief="extraLeads" maxlength="400" placeholder="${T`Backup and as-available leads`}">${esc(brief.extraLeads || '')}</textarea></label>
+        <label class="f">${T`Pets schedule`}<textarea data-brief="pets" maxlength="500" placeholder="${T`Pet activation and swap schedule`}">${esc(brief.pets || '')}</textarea></label>
+        <label class="f">${T`Battle plans (Plan A / B / C)`}<textarea data-brief="plans" maxlength="800" placeholder="${T`Plan A, Plan B, Plan C overview`}">${esc(brief.plans || '')}</textarea></label>
+      </div>
+    </details>
+    <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${!isDemo && S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('openChatExport', T`Alliance Chat`, '', 'main')}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy for Discord`)}${isDemo ? btn('togglePlanDemo', T`Exit Demo Mode`) : ''}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
+    ${isDemo ? '' : `<div id="plan-log-wrap">${planLogHtml()}</div>`}`;
   });
 
   /* ---------- Chief names that an admin corrected for the Roster ----------
@@ -1895,6 +2026,7 @@
   const member = id => S.staff.members.find(m => m.id === id);
   const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = C.named({ ...m, mine: S.staff.members[i].mine }); };
   const changed = () => {
+    if (S.planDemo) { S.setup = ''; draw(); return; }
     const wasDirty = S.plan.dirty;
     S.plan.dirty = true;
     S.setup = '';
@@ -1934,6 +2066,8 @@
       S.open = '';
       S.heroPick = null;
       S.playerPick = null;
+      S.chatExport = null;
+      if (leaving === 'plan' && v !== 'plan') S.planDemo = null;
       if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
@@ -2056,7 +2190,7 @@
       work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
     savePlan: () => {
-      if (S.planConflict) return;
+      if (S.planDemo || S.planConflict) return;
       if (otherEditing().length && S.setup !== 'saveAnyway') {
         S.setup = 'saveAnyway';
         S.msg = { text: T`Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.` };
@@ -2078,6 +2212,8 @@
               prevGroups: S.fbBaseGroups || [],
               groups: S.plan.groups,
               texts: S.plan.texts || {},
+              prevBrief: S.fbBaseBrief || {},
+              brief: S.plan.brief || {},
               view: 'plan',
               by: S.data.me.name,
               byId: S.data.me.id,
@@ -2091,8 +2227,9 @@
             }
             throw e;
           }
-          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, by: out.by, at: out.at, dirty: false };
+          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, dirty: false };
           S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
+          S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
           S.planConflict = null;
           return;
         }
@@ -2106,15 +2243,16 @@
           }
           throw e;
         }
-        S.plan = { ...out.plan, texts: out.plan.texts || {}, log: out.plan.log || [], dirty: false };
+        S.plan = { ...out.plan, texts: out.plan.texts || {}, brief: S.plan.brief || { extraLeads: '', pets: '', plans: '' }, log: out.plan.log || [], dirty: false };
         S.planConflict = null;
         if (Array.isArray(out.editors)) S.editors = out.editors;
       }, T`The plan is saved.`);
     },
     reloadPlan: () => {
       if (fbLive() && S.fbRemote) {
-        S.plan = { ...S.fbRemote, texts: S.fbRemote.texts || {}, log: S.fbLogs || [], dirty: false };
+        S.plan = { ...S.fbRemote, texts: S.fbRemote.texts || {}, brief: S.fbRemote.brief || { extraLeads: '', pets: '', plans: '' }, log: S.fbLogs || [], dirty: false };
         S.fbBaseGroups = JSON.parse(JSON.stringify(S.fbRemote.groups));
+        S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
         S.planConflict = null;
         S.setup = '';
         pingPlan({ force: true });
@@ -2137,13 +2275,40 @@
         .then(txt => { scriptCache = txt; return done(txt); })
         .catch(() => { S.msg = { text: T`Could not load Code.gs. Try downloading it instead.` }; draw(); });
     },
-    openPlayerPick: (v, el) => { S.heroPick = null; S.playerPick = { g: +el.dataset.g, kind: el.dataset.kind, q: '', tag: '', only: '' }; drawPlayerPopup(); const inp = document.querySelector('#popup [data-pfind]'); if (inp) inp.focus({ preventScroll: true }); },
+    togglePlanDemo: () => {
+      S.heroPick = null;
+      S.playerPick = null;
+      S.chatExport = null;
+      S.setup = '';
+      S.msg = null;
+      if (S.planDemo) {
+        S.planDemo = null;
+      } else if (window.ChatFormat && typeof window.ChatFormat.buildDemoPlan === 'function') {
+        S.planDemo = window.ChatFormat.buildDemoPlan();
+        S.briefOpen = true;
+      }
+      draw();
+    },
+    openPlayerPick: (v, el) => {
+      S.heroPick = null;
+      S.chatExport = null;
+      S.playerPick = { g: +el.dataset.g, kind: el.dataset.kind, q: '', tag: '', only: '' };
+      drawPlayerPopup();
+      if (!window.matchMedia('(pointer: coarse)').matches) {
+        const inp = document.querySelector('#popup [data-pfind]');
+        if (inp) inp.focus({ preventScroll: true });
+      }
+    },
+    closePlayerPick: () => { S.playerPick = null; drawPlayerPopup(); draw(); },
     playerFilter: v => { if (!S.playerPick) return; S.playerPick.only = v; drawPlayerPopup(); },
     togglePlanPlayer: v => {
       const p = S.playerPick;
-      if (!p || !S.plan) return;
-      const g = S.plan.groups[p.g];
+      const ap = activePlan();
+      if (!p || !ap) return;
+      const g = ap.groups[p.g];
       if (!g) return;
+      if (!Array.isArray(g.leads)) g.leads = [];
+      if (!Array.isArray(g.joiners)) g.joiners = [];
       const list = p.kind === 'lead' ? g.leads : g.joiners;
       const other = p.kind === 'lead' ? g.joiners : g.leads;
       const idx = list.findIndex(x => x.id === v);
@@ -2156,63 +2321,134 @@
         if (oIdx >= 0) other.splice(oIdx, 1);
         list.push(p.kind === 'lead' ? { id: v, from: 0, to: 10 } : { id: v, hero: '' });
       }
-      const wasDirty = S.plan.dirty;
-      S.plan.dirty = true;
       const box = $('pplist');
       if (box) box.innerHTML = playerPickerList(p);
       const cnt = $('pp-count');
       if (cnt) cnt.textContent = P(list.length)`{0} selected|{0} selected`;
-      const bar = $('plan-save-bar');
-      if (bar) bar.innerHTML = planDirtyHtml();
-      if (!wasDirty) pingPlan({ force: true });
+      if (!S.planDemo) {
+        const wasDirty = S.plan.dirty;
+        S.plan.dirty = true;
+        const bar = $('plan-save-bar');
+        if (bar) bar.innerHTML = planDirtyHtml();
+        if (!wasDirty) pingPlan({ force: true });
+      }
     },
     dropPlanPlayer: (v, el) => {
-      const g = S.plan.groups[+el.dataset.g];
+      const ap = activePlan();
+      const g = ap && ap.groups[+el.dataset.g];
       if (!g) return;
       const list = el.dataset.kind === 'lead' ? g.leads : g.joiners;
       const idx = list.findIndex(x => x.id === el.dataset.id);
       if (idx >= 0) { list.splice(idx, 1); changed(); }
     },
-    openHeroPick: (v, el) => { S.playerPick = null; S.heroPick = { g: +el.dataset.g, kind: el.dataset.kind, slot: +el.dataset.slot, q: '', cls: '', detail: '' }; drawHeroPopup(); const inp = document.querySelector('#popup [data-hfind]'); if (inp) inp.focus({ preventScroll: true }); },
+    moveLead: (v, el) => {
+      const ap = activePlan();
+      const g = ap && ap.groups[+el.dataset.g];
+      if (!g || !Array.isArray(g.leads)) return;
+      const idx = +el.dataset.i;
+      const to = idx + (+v);
+      if (idx < 0 || to < 0 || to >= g.leads.length) return;
+      const [item] = g.leads.splice(idx, 1);
+      g.leads.splice(to, 0, item);
+      changed();
+    },
+    openHeroPick: (v, el) => {
+      S.playerPick = null;
+      S.chatExport = null;
+      S.heroPick = { g: +el.dataset.g, kind: el.dataset.kind, slot: +el.dataset.slot, q: '', cls: '', detail: '' };
+      drawHeroPopup();
+      if (!window.matchMedia('(pointer: coarse)').matches) {
+        const inp = document.querySelector('#popup [data-hfind]');
+        if (inp) inp.focus({ preventScroll: true });
+      }
+    },
     heroCls: v => { if (!S.heroPick) return; S.heroPick.cls = v; drawHeroPopup(); },
     heroInfo: v => { if (S.heroPick) S.heroPick.detail = v; else S.heroPick = { detail: v }; drawHeroPopup(); },
     heroBack: () => { if (!S.heroPick) return; S.heroPick.detail = ''; drawHeroPopup(); },
     heroChoose: v => {
       const p = S.heroPick;
-      if (!p || p.g === undefined) return;
-      const g = S.plan.groups[p.g];
+      const ap = activePlan();
+      if (!p || p.g === undefined || !ap) return;
+      const g = ap.groups[p.g];
       if (!g) return;
       const r = C.groupRules(g);
       g.leadHeroes = r.leadHeroes;
       g.joinerHeroes = r.joinerHeroes;
       g.leadRatio = r.leadRatio;
       g.joinerRatio = r.joinerRatio;
-      const arr = p.kind === 'lead' ? g.leadHeroes : g.joinerHeroes;
+      if (!Array.isArray(g.altHeroes)) g.altHeroes = ['', '', '', ''];
+      const arr = p.kind === 'lead' ? g.leadHeroes : p.kind === 'alt' ? g.altHeroes : g.joinerHeroes;
       arr[p.slot] = v || '';
       S.heroPick = null;
       changed();
     },
     clearHeroSlot: (v, el) => {
-      const g = S.plan.groups[+el.dataset.g];
+      const ap = activePlan();
+      const g = ap && ap.groups[+el.dataset.g];
       if (!g) return;
       const r = C.groupRules(g);
       g.leadHeroes = r.leadHeroes;
       g.joinerHeroes = r.joinerHeroes;
       g.leadRatio = r.leadRatio;
       g.joinerRatio = r.joinerRatio;
-      (el.dataset.kind === 'lead' ? g.leadHeroes : g.joinerHeroes)[+el.dataset.slot] = '';
+      if (!Array.isArray(g.altHeroes)) g.altHeroes = ['', '', '', ''];
+      const kind = el.dataset.kind;
+      const slot = +el.dataset.slot;
+      (kind === 'lead' ? g.leadHeroes : kind === 'alt' ? g.altHeroes : g.joinerHeroes)[slot] = '';
+      if (kind === 'joiner' && Array.isArray(g.joinerPriority)) g.joinerPriority[slot] = '';
+      if (kind === 'alt' && Array.isArray(g.altPriority)) g.altPriority[slot] = '';
       changed();
     },
     setRatio: (v, el) => {
-      const g = S.plan.groups[+el.dataset.g];
+      const ap = activePlan();
+      const g = ap && ap.groups[+el.dataset.g];
       if (!g) return;
       g[el.dataset.f] = v;
       if (el.dataset.f === 'leadRatio') g.ratio = v;
       changed();
     },
-    addGroup: () => { S.plan.groups.push({ name: `Group ${S.plan.groups.length + 1}`, ratio: '', leadRatio: '', joinerRatio: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] }); changed(); },
-    dropGroup: v => { if (S.setup !== `drop${v}`) { S.setup = `drop${v}`; draw(); return; } S.setup = ''; S.plan.groups.splice(+v, 1); changed(); },
-    copyPlan: () => copy(C.planText(S.plan.groups, people().byId, english(() => shortDate(S.data.battle)))).then(() => { S.copied = 'plan'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan') draw(); }, 2500); }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); }),
+    addGroup: () => {
+      const ap = activePlan();
+      if (!ap) return;
+      ap.groups.push({ name: `Group ${ap.groups.length + 1}`, ratio: '', leadRatio: '', joinerRatio: '', leadNote: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], joinerPriority: ['', '', '', ''], altLabel: '', altRatio: '', altHeroes: ['', '', '', ''], altPriority: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] });
+      changed();
+    },
+    dropGroup: v => {
+      const ap = activePlan();
+      if (!ap) return;
+      if (S.setup !== `drop${v}`) { S.setup = `drop${v}`; draw(); return; }
+      S.setup = '';
+      ap.groups.splice(+v, 1);
+      changed();
+    },
+    openChatExport: () => { S.heroPick = null; S.playerPick = null; S.chatExport = { mode: 'group', copied: {} }; drawChatPopup(); },
+    chatMode: v => { if (!S.chatExport) return; S.chatExport.mode = v === 'pack' ? 'pack' : 'group'; S.chatExport.copied = {}; drawChatPopup(); },
+    copyChatCard: v => {
+      const CF = window.ChatFormat;
+      const ap = activePlan();
+      if (!CF || !ap || !S.chatExport) return;
+      const msgs = CF.buildChatMessages(ap, planPeople().byId, { mode: S.chatExport.mode });
+      const m = msgs[+v];
+      if (!m) return;
+      copy(m.text).then(() => {
+        if (!S.chatExport) return;
+        S.chatExport.copied[+v] = true;
+        const box = $('chat-cards');
+        if (box) box.innerHTML = chatCardsHtml();
+      }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); });
+    },
+    copyPlan: () => {
+      const ap = activePlan();
+      if (!ap) return;
+      const dateStr = S.planDemo ? 'SFC Demo' : english(() => shortDate(S.data.battle));
+      const text = window.ChatFormat ? window.ChatFormat.buildDiscordText(ap, planPeople().byId, dateStr) : C.planText(ap.groups, planPeople().byId, dateStr);
+      copy(text).then(() => {
+        S.copied = 'plan';
+        if (S.chatExport) drawChatPopup();
+        else draw();
+        setTimeout(() => { S.copied = ''; if (S.chatExport) drawChatPopup(); else if (S.view === 'plan') draw(); }, 2500);
+      }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); });
+    },
     /* A note that was begun and not sent is still there when the player is opened again */
     person: (v, el) => { const { id } = el.dataset; table.from(el); S.open = id; S.edit = null; S.act = S.notes[id] ? { id, kind: 'fix', note: S.notes[id] } : null; S.msg = null; drawChief(); },
     nameBack: (v, el) => saveName(member(el.dataset.id), ''),
@@ -2299,14 +2535,20 @@
     else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
     else if ('hfind' in el.dataset && S.heroPick) { S.heroPick.q = el.value; const list = $('hplist'); if (list) list.innerHTML = heroPickerList(S.heroPick); }
     else if ('pfind' in el.dataset && S.playerPick) { S.playerPick.q = el.value; const list = $('pplist'); if (list) list.innerHTML = playerPickerList(S.playerPick); }
-    else if (el.dataset.g !== undefined && el.dataset.f && S.plan) {
-      const g = S.plan.groups[+el.dataset.g];
+    else if (el.dataset.brief && activePlan()) {
+      const ap = activePlan();
+      if (!ap.brief) ap.brief = { extraLeads: '', pets: '', plans: '' };
+      ap.brief[el.dataset.brief] = el.value;
+      if (!S.planDemo && !S.plan.dirty) { S.plan.dirty = true; const bar = $('plan-save-bar'); if (bar) bar.innerHTML = planDirtyHtml(); pingPlan({ force: true }); }
+    }
+    else if (el.dataset.g !== undefined && el.dataset.f && activePlan()) {
+      const g = activePlan().groups[+el.dataset.g];
       if (!g) return;
       g[el.dataset.f] = el.value;
       if (el.dataset.f === 'leadRatio') g.ratio = el.value;
       const box = el.closest('.rp-ratio');
       if (box) box.querySelectorAll('.rp-presets button').forEach(b => b.classList.toggle('active', b.dataset.v === el.value.trim()));
-      if (!S.plan.dirty) { S.plan.dirty = true; const bar = $('plan-save-bar'); if (bar) bar.innerHTML = planDirtyHtml(); pingPlan({ force: true }); }
+      if (!S.planDemo && !S.plan.dirty) { S.plan.dirty = true; const bar = $('plan-save-bar'); if (bar) bar.innerHTML = planDirtyHtml(); pingPlan({ force: true }); }
     }
     else if ('find' in el.dataset) { S[el.dataset.find] = el.value; const at = el.selectionStart; draw(); const again = document.querySelector('[data-find]'); again.focus(); again.setSelectionRange(at, at); }
   });
@@ -2314,8 +2556,18 @@
     const el = e.target;
     const d = el.dataset;
     if ('ptag' in d && S.playerPick) { S.playerPick.tag = el.value; const list = $('pplist'); if (list) list.innerHTML = playerPickerList(S.playerPick); return; }
-    if (d.g !== undefined && d.f && S.plan) {
-      const g = S.plan.groups[+d.g];
+    if (d.g !== undefined && d.pri && d.slot !== undefined && activePlan()) {
+      const g = activePlan().groups[+d.g];
+      if (g) {
+        if (!Array.isArray(g[d.pri])) g[d.pri] = ['', '', '', ''];
+        g[d.pri][+d.slot] = el.value;
+        el.classList.toggle('set', !!el.value);
+        if (!S.planDemo && !S.plan.dirty) { S.plan.dirty = true; const bar = $('plan-save-bar'); if (bar) bar.innerHTML = planDirtyHtml(); pingPlan({ force: true }); }
+      }
+      return;
+    }
+    if (d.g !== undefined && d.f && activePlan()) {
+      const g = activePlan().groups[+d.g];
       if (g) { g[d.f] = el.value; if (d.f === 'leadRatio') g.ratio = el.value; changed(); }
       return;
     }
@@ -2335,6 +2587,7 @@
   document.addEventListener('toggle', e => {
     if (e.target.dataset && 'namelog' in e.target.dataset) S.namesOpen = e.target.open;
     if (e.target.dataset && 'planlog' in e.target.dataset) S.planLogOpen = e.target.open;
+    if (e.target.dataset && 'briefbox' in e.target.dataset) S.briefOpen = e.target.open;
   }, true);
   document.addEventListener('visibilitychange', () => {
     syncPresenceTimer();

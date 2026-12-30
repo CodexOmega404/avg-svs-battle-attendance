@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "다른 관리자가 지금 집결 계획을 편집 중입니다. 먼저 조율하거나, 그래도 저장하려면 저장을 다시 탭하세요.",
   "{0} selected|{0} selected": "{0}명 선택됨",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "현재 집결 계획에 관리자 {0}명 접속 중",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "다른 관리자 {0}명이 지금 편집 중입니다. 충돌을 피하려면 저장 전에 조율하세요."
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "다른 관리자 {0}명이 지금 편집 중입니다. 충돌을 피하려면 저장 전에 조율하세요.",
+  "Copy Code.gs": "Code.gs 복사",
+  "Download Code.gs": "Code.gs 다운로드",
+  "Google Sheet script (Code.gs)": "Google Sheet 스크립트 (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "트래커에 업데이트된 Google Sheet 스크립트가 필요한 새 기능이 추가될 때마다 이 버튼을 사용하세요. 시트에서 확장 프로그램 > Apps Script를 열고 전체 코드를 교체한 뒤 새 버전을 배포하세요.",
+  "Could not load Code.gs. Try downloading it instead.": "Code.gs를 불러올 수 없습니다. 대신 다운로드를 시도하세요.",
+  "One-time switch needed for live sync.": "실시간 동기화를 위해 일회성 설정이 필요합니다.",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Firebase 콘솔에서 익명 로그인을 한 번 켠 뒤 새로고침을 누르세요.",
+  "Another admin saved a newer plan while you were editing.": "편집하는 동안 다른 관리자가 더 최신 계획을 저장했습니다."
 }

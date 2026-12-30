@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "Un altro admin sta modificando il Piano raduni ora. Coordinatevi prima, oppure tocca di nuovo Salva per salvare comunque.",
   "{0} selected|{0} selected": "{0} selezionato|{0} selezionati",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "{0} admin sul Piano raduni in questo momento|{0} admin sul Piano raduni in questo momento",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} altro admin sta modificando ora. Coordinatevi prima di salvare per evitare conflitti.|Altri {0} admin stanno modificando ora. Coordinatevi prima di salvare per evitare conflitti."
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} altro admin sta modificando ora. Coordinatevi prima di salvare per evitare conflitti.|Altri {0} admin stanno modificando ora. Coordinatevi prima di salvare per evitare conflitti.",
+  "Copy Code.gs": "Copia Code.gs",
+  "Download Code.gs": "Scarica Code.gs",
+  "Google Sheet script (Code.gs)": "Script Google Sheet (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "Usa questi pulsanti ogni volta che il tracker riceve una funzione che richiede lo script Google Sheet aggiornato. Apri Estensioni > Apps Script nel tuo foglio, sostituisci tutto il codice e pubblica una nuova versione.",
+  "Could not load Code.gs. Try downloading it instead.": "Impossibile caricare Code.gs. Prova invece a scaricarlo.",
+  "One-time switch needed for live sync.": "Serve un'impostazione una tantum per la sincronizzazione live.",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Attiva una volta l'accesso anonimo nella Console Firebase, poi tocca Aggiorna.",
+  "Another admin saved a newer plan while you were editing.": "Un altro admin ha salvato un piano più recente mentre stavi modificando."
 }

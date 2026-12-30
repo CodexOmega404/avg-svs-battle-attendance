@@ -1,0 +1,552 @@
+/* Zero-build Firebase Firestore adapter for the Admin Rally Plan using silent Anonymous Auth.
+   Admins sign in ONLY with their existing Account ID + PIN (zero Google Sign-In buttons or popups).
+   Leaves the existing Google Sheet backend untouched while giving Rally Plan real-time sync,
+   live multi-admin presence, server-enforced conflict guardrails, and immutable edit logs. */
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+import {
+  getAuth,
+  signInAnonymously,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  getDocFromServer,
+  collection,
+  query,
+  orderBy,
+  limit,
+  onSnapshot,
+  setDoc,
+  deleteDoc,
+  writeBatch,
+  serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+const PRESENCE_TTL_MS = 90000;
+
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+};
+
+let app = null;
+let auth = null;
+let db = null;
+let initPromise = null;
+let connectPromise = null;
+let available = false;
+let currentUid = '';
+let lastState = { ready: false, available: false, connected: false, needsAnon: false, uid: '' };
+const listeners = [];
+
+function handleFirestoreError(error, operationType, path) {
+  const user = auth && auth.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: user ? user.uid : undefined,
+      isAnonymous: user ? user.isAnonymous : undefined,
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  const out = new Error(JSON.stringify(errInfo));
+  if (error && error.code) out.code = error.code;
+  throw out;
+}
+
+function clampStr(v, max) {
+  return String(v === null || v === undefined ? '' : v).trim().slice(0, max);
+}
+
+function safeId(v, max) {
+  const cleaned = clampStr(v, max).replace(/[^a-zA-Z0-9_-]/g, '_');
+  return cleaned || 'admin';
+}
+
+function tsToIso(ts) {
+  if (!ts) return new Date().toISOString();
+  if (typeof ts.toDate === 'function') return ts.toDate().toISOString();
+  if (ts instanceof Date) return ts.toISOString();
+  if (typeof ts === 'string') return ts;
+  return new Date().toISOString();
+}
+
+function cleanHeroSlots(arr, count) {
+  const out = [];
+  const src = Array.isArray(arr) ? arr : [];
+  for (let i = 0; i < count; i += 1) {
+    out.push(clampStr(src[i] || '', 40));
+  }
+  return out;
+}
+
+function cleanGroups(groups) {
+  if (!Array.isArray(groups)) return [];
+  return groups.slice(0, 20).map((g, idx) => {
+    const leadRatio = clampStr(g && (g.leadRatio !== undefined ? g.leadRatio : g.ratio), 40);
+    const joinerRatio = clampStr(g && g.joinerRatio, 40);
+    const leads = Array.isArray(g && g.leads)
+      ? g.leads
+          .filter((x) => x && x.id)
+          .slice(0, 10)
+          .map((x) => ({
+            id: clampStr(x.id, 30),
+            from: Number.isFinite(+x.from) ? Math.max(0, Math.min(10, Math.floor(+x.from))) : 0,
+            to: Number.isFinite(+x.to) ? Math.max(0, Math.min(10, Math.floor(+x.to))) : 10,
+          }))
+      : [];
+    const joiners = Array.isArray(g && g.joiners)
+      ? g.joiners
+          .filter((x) => x && x.id)
+          .slice(0, 60)
+          .map((x) => ({
+            id: clampStr(x.id, 30),
+            hero: clampStr(x.hero, 40),
+          }))
+      : [];
+    return {
+      name: clampStr(g && g.name, 40) || `Group ${idx + 1}`,
+      ratio: leadRatio,
+      leadRatio,
+      joinerRatio,
+      leadHeroes: cleanHeroSlots(g && g.leadHeroes, 3),
+      joinerHeroes: cleanHeroSlots(g && g.joinerHeroes, 4),
+      inspector: clampStr(g && g.inspector, 60),
+      note: clampStr(g && g.note, 200),
+      leads,
+      joiners,
+    };
+  });
+}
+
+function heroName(id) {
+  if (!id) return '';
+  const H = window.Heroes;
+  const h = H && typeof H.byId === 'function' ? H.byId(id) : null;
+  return h ? h.name : id;
+}
+
+function heroListStr(arr) {
+  return (Array.isArray(arr) ? arr : []).filter(Boolean).map(heroName).join(', ') || 'none';
+}
+
+function diffGroups(prevGroups, nextGroups, namesMap) {
+  const changes = [];
+  const oldList = cleanGroups(prevGroups || []);
+  const newList = cleanGroups(nextGroups || []);
+  const nameOf = (id) => (namesMap && namesMap.get(id)) || id;
+  const max = Math.max(oldList.length, newList.length);
+
+  for (let i = 0; i < max; i += 1) {
+    const a = oldList[i];
+    const b = newList[i];
+    if (!a && b) {
+      changes.push(`Added group "${b.name}"`);
+      continue;
+    }
+    if (a && !b) {
+      changes.push(`Removed group "${a.name}"`);
+      continue;
+    }
+    const label = b.name || `Group ${i + 1}`;
+    if (a.name !== b.name) changes.push(`Renamed "${a.name}" to "${b.name}"`);
+    if (a.leadRatio !== b.leadRatio) changes.push(`${label}: Lead ratio ${a.leadRatio || 'none'} -> ${b.leadRatio || 'none'}`);
+    if (a.joinerRatio !== b.joinerRatio) changes.push(`${label}: Joiner ratio ${a.joinerRatio || 'none'} -> ${b.joinerRatio || 'none'}`);
+    if (a.leadHeroes.join('|') !== b.leadHeroes.join('|')) {
+      changes.push(`${label}: Lead heroes ${heroListStr(a.leadHeroes)} -> ${heroListStr(b.leadHeroes)}`);
+    }
+    if (a.joinerHeroes.join('|') !== b.joinerHeroes.join('|')) {
+      changes.push(`${label}: Joiner heroes ${heroListStr(a.joinerHeroes)} -> ${heroListStr(b.joinerHeroes)}`);
+    }
+    const aLeads = new Set(a.leads.map((x) => x.id));
+    const bLeads = new Set(b.leads.map((x) => x.id));
+    const addL = [...bLeads].filter((id) => !aLeads.has(id)).map(nameOf);
+    const delL = [...aLeads].filter((id) => !bLeads.has(id)).map(nameOf);
+    if (addL.length) changes.push(`${label}: +Lead ${addL.join(', ')}`);
+    if (delL.length) changes.push(`${label}: -Lead ${delL.join(', ')}`);
+
+    const aJoin = new Set(a.joiners.map((x) => x.id));
+    const bJoin = new Set(b.joiners.map((x) => x.id));
+    const addJ = [...bJoin].filter((id) => !aJoin.has(id)).map(nameOf);
+    const delJ = [...aJoin].filter((id) => !bJoin.has(id)).map(nameOf);
+    if (addJ.length) changes.push(`${label}: +Joiner ${addJ.join(', ')}`);
+    if (delJ.length) changes.push(`${label}: -Joiner ${delJ.join(', ')}`);
+  }
+
+  const trimmed = changes.slice(0, 20).map((line) => clampStr(line, 200)).filter(Boolean);
+  return trimmed.length ? trimmed : ['Saved rally plan'];
+}
+
+function emit(next) {
+  lastState = { ...lastState, ...next };
+  listeners.forEach((fn) => {
+    try { fn(lastState); } catch (e) { console.error(e); }
+  });
+}
+
+async function testConnection() {
+  if (!db) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+async function ensureInit() {
+  if (initPromise) return initPromise;
+  initPromise = (async () => {
+    try {
+      const res = await fetch('./firebase-applet-config.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Firebase config missing');
+      const cfg = await res.json();
+      if (!cfg || !cfg.apiKey || !cfg.projectId || !cfg.firestoreDatabaseId) {
+        throw new Error('Firebase config incomplete');
+      }
+      app = initializeApp(cfg);
+      auth = getAuth(app);
+      db = getFirestore(app, cfg.firestoreDatabaseId);
+      available = true;
+      testConnection();
+
+      await new Promise((resolve) => {
+        let settled = false;
+        onAuthStateChanged(auth, (user) => {
+          currentUid = user ? user.uid : '';
+          emit({ ready: true, available: true, connected: !!user, needsAnon: false, uid: currentUid });
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        });
+      });
+    } catch (e) {
+      console.error('Firebase init skipped:', e.message);
+      available = false;
+      emit({ ready: true, available: false, connected: false, needsAnon: false, uid: '' });
+    }
+  })();
+  return initPromise;
+}
+
+const FirebasePlan = {
+  state: () => lastState,
+
+  onState(fn) {
+    if (typeof fn === 'function') listeners.push(fn);
+    return ensureInit().then(() => {
+      if (typeof fn === 'function') fn(lastState);
+      return lastState;
+    });
+  },
+
+  async connect() {
+    await ensureInit();
+    if (!available || !auth) return lastState;
+    if (auth.currentUser) {
+      currentUid = auth.currentUser.uid;
+      emit({ ready: true, available: true, connected: true, needsAnon: false, uid: currentUid });
+      return lastState;
+    }
+    if (connectPromise) return connectPromise;
+    connectPromise = (async () => {
+      try {
+        const cred = await signInAnonymously(auth);
+        currentUid = cred.user.uid;
+        emit({ ready: true, available: true, connected: true, needsAnon: false, uid: currentUid });
+      } catch (err) {
+        const code = err && err.code ? err.code : '';
+        const needsAnon = code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation';
+        if (needsAnon) {
+          console.warn('Firebase Anonymous sign-in is not enabled yet in Firebase Console.');
+        } else {
+          console.error('Firebase silent connect error:', code || err.message);
+        }
+        emit({ ready: true, available: true, connected: false, needsAnon, uid: '' });
+      } finally {
+        connectPromise = null;
+      }
+      return lastState;
+    })();
+    return connectPromise;
+  },
+
+  subscribe(battleId, callbacks) {
+    if (!db || !auth || !auth.currentUser || !battleId) return () => {};
+    const unsubs = [];
+    const safeBattle = safeId(battleId, 20);
+
+    // 1. Master Rally Plan document
+    const planPath = `rally_plans/${safeBattle}`;
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'rally_plans', safeBattle),
+        (snap) => {
+          if (!snap.exists()) {
+            if (callbacks.onPlan) callbacks.onPlan(null);
+            return;
+          }
+          const d = snap.data();
+          if (callbacks.onPlan) {
+            callbacks.onPlan({
+              rev: Number(d.rev) || 0,
+              groups: cleanGroups(d.groups),
+              by: d.updatedBy || '',
+              byId: d.updatedById || '',
+              byUid: d.updatedByUid || '',
+              byTag: d.updatedByTag || '',
+              at: tsToIso(d.updatedAt),
+              texts: {},
+            });
+          }
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.GET, planPath);
+          } catch (logged) {
+            if (callbacks.onError) callbacks.onError(logged);
+          }
+        }
+      )
+    );
+
+    // 2. Live active-editor presence (bounded to 30, deduplicated by accountId)
+    const presPath = `rally_plans/${safeBattle}/presence`;
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'rally_plans', safeBattle, 'presence'), limit(30)),
+        (snap) => {
+          const now = Date.now();
+          const byAccount = new Map();
+          snap.forEach((docSnap) => {
+            const d = docSnap.data();
+            const beat = Number(d.heartbeatMs) || 0;
+            if (now - beat <= PRESENCE_TTL_MS) {
+              const accId = d.accountId || d.uid || docSnap.id;
+              const prev = byAccount.get(accId);
+              if (!prev || d.editing || beat > prev.beat) {
+                byAccount.set(accId, {
+                  id: accId,
+                  uid: d.uid || docSnap.id,
+                  name: d.name || '',
+                  tag: d.tag || '',
+                  editing: !!(d.editing || (prev && prev.editing)),
+                  beat,
+                  at: tsToIso(d.updatedAt),
+                });
+              }
+            }
+          });
+          const editors = [...byAccount.values()].sort(
+            (a, b) => (b.editing ? 1 : 0) - (a.editing ? 1 : 0) || a.name.localeCompare(b.name)
+          );
+          if (callbacks.onPresence) callbacks.onPresence(editors);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, presPath);
+          } catch (logged) {
+            if (callbacks.onError) callbacks.onError(logged);
+          }
+        }
+      )
+    );
+
+    // 3. Immutable Edit Audit Log (newest first, bounded to 40)
+    const logsPath = `rally_plans/${safeBattle}/logs`;
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'rally_plans', safeBattle, 'logs'), orderBy('createdAt', 'desc'), limit(40)),
+        (snap) => {
+          const logs = [];
+          snap.forEach((docSnap) => {
+            const d = docSnap.data();
+            logs.push({
+              id: docSnap.id,
+              rev: Number(d.rev) || 0,
+              by: d.by || '',
+              byId: d.byId || '',
+              byUid: d.byUid || '',
+              tag: d.tag || '',
+              at: tsToIso(d.createdAt),
+              changes: Array.isArray(d.changes) ? d.changes : [],
+            });
+          });
+          if (callbacks.onLogs) callbacks.onLogs(logs);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, logsPath);
+          } catch (logged) {
+            if (callbacks.onError) callbacks.onError(logged);
+          }
+        }
+      )
+    );
+
+    return () => {
+      unsubs.forEach((fn) => {
+        try { fn(); } catch (e) { /* ignore */ }
+      });
+    };
+  },
+
+  async setPresence(battleId, { accountId, name, tag, editing }) {
+    if (!db || !auth || !auth.currentUser || !battleId) return;
+    const user = auth.currentUser;
+    const safeBattle = safeId(battleId, 20);
+    const path = `rally_plans/${safeBattle}/presence/${user.uid}`;
+    try {
+      await setDoc(doc(db, 'rally_plans', safeBattle, 'presence', user.uid), {
+        uid: user.uid,
+        accountId: safeId(accountId || user.uid, 30),
+        battleId: safeBattle,
+        name: clampStr(name || 'Admin', 60) || 'Admin',
+        tag: clampStr(tag || '', 10),
+        editing: !!editing,
+        heartbeatMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      } catch (logged) {
+        /* background presence errors should not interrupt editing */
+      }
+    }
+  },
+
+  async clearPresence(battleId) {
+    if (!db || !auth || !auth.currentUser || !battleId) return;
+    const user = auth.currentUser;
+    const safeBattle = safeId(battleId, 20);
+    const path = `rally_plans/${safeBattle}/presence/${user.uid}`;
+    try {
+      await deleteDoc(doc(db, 'rally_plans', safeBattle, 'presence', user.uid));
+    } catch (err) {
+      if (err && err.code === 'not-found') return;
+      try {
+        handleFirestoreError(err, OperationType.DELETE, path);
+      } catch (logged) {
+        /* ignore cleanup errors */
+      }
+    }
+  },
+
+  async savePlan(battleId, { expectedRev, prevGroups, groups, by, byId, tag, namesMap }) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    const user = auth && auth.currentUser;
+    if (!db || !user) throw new Error('Live sync is not connected yet.');
+    const safeBattle = safeId(battleId, 20);
+    const cleaned = cleanGroups(groups);
+    const safeBy = clampStr(by || 'Admin', 60) || 'Admin';
+    const safeById = safeId(byId || user.uid, 30);
+    const safeTag = clampStr(tag || '', 10);
+    const rev = Number(expectedRev) || 0;
+    const nextRev = rev + 1;
+    const changes = diffGroups(prevGroups || [], cleaned, namesMap);
+
+    const planRef = doc(db, 'rally_plans', safeBattle);
+    const logId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const logRef = doc(db, 'rally_plans', safeBattle, 'logs', logId);
+    const presRef = doc(db, 'rally_plans', safeBattle, 'presence', user.uid);
+
+    const batch = writeBatch(db);
+    if (rev === 0) {
+      batch.set(planRef, {
+        battleId: safeBattle,
+        rev: 1,
+        groups: cleaned,
+        updatedBy: safeBy,
+        updatedById: safeById,
+        updatedByUid: user.uid,
+        updatedByTag: safeTag,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(planRef, {
+        rev: nextRev,
+        groups: cleaned,
+        updatedBy: safeBy,
+        updatedById: safeById,
+        updatedByUid: user.uid,
+        updatedByTag: safeTag,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(logRef, {
+      battleId: safeBattle,
+      rev: nextRev,
+      byUid: user.uid,
+      byId: safeById,
+      by: safeBy,
+      tag: safeTag,
+      changes,
+      createdAt: serverTimestamp(),
+    });
+
+    batch.set(presRef, {
+      uid: user.uid,
+      accountId: safeById,
+      battleId: safeBattle,
+      name: safeBy,
+      tag: safeTag,
+      editing: false,
+      heartbeatMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+
+    try {
+      await batch.commit();
+      return {
+        rev: nextRev,
+        groups: cleaned,
+        by: safeBy,
+        byId: safeById,
+        byUid: user.uid,
+        byTag: safeTag,
+        at: new Date().toISOString(),
+        changes,
+      };
+    } catch (err) {
+      if (err && (err.code === 'permission-denied' || err.code === 'not-found' || err.code === 'failed-precondition')) {
+        try {
+          const snap = await getDoc(planRef);
+          if (snap.exists()) {
+            const remote = snap.data();
+            if ((Number(remote.rev) || 0) !== rev) {
+              const conflictErr = new Error('Another admin saved a newer plan while you were editing.');
+              conflictErr.code = 'changed';
+              conflictErr.remote = {
+                rev: Number(remote.rev) || 0,
+                by: remote.updatedBy || '',
+                at: tsToIso(remote.updatedAt),
+              };
+              throw conflictErr;
+            }
+          }
+        } catch (inner) {
+          if (inner && inner.code === 'changed') throw inner;
+        }
+      }
+      handleFirestoreError(err, rev === 0 ? OperationType.CREATE : OperationType.UPDATE, `rally_plans/${safeBattle}`);
+    }
+  },
+};
+
+window.FirebasePlan = FirebasePlan;
+window.dispatchEvent(new CustomEvent('firebase-plan-ready'));

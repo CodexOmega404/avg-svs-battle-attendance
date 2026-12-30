@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, heroPick: null, playerPick: null, editors: [], planConflict: null, planLogOpen: false, form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, heroPick: null, playerPick: null, editors: [], planConflict: null, planLogOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -61,11 +61,12 @@
   function leave() {
     if (S.view === 'plan') pingPlan({ leave: true });
     clearPlanTimer();
+    stopFirebasePlan();
     keep('');
     table.forget();
     came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { wake: null, data: null, staff: null, plan: null, heroPick: null, playerPick: null, editors: [], planConflict: null, planLogOpen: false, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
+    Object.assign(S, { wake: null, data: null, staff: null, plan: null, heroPick: null, playerPick: null, editors: [], planConflict: null, planLogOpen: false, fbRemote: null, fbBaseGroups: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -1231,15 +1232,17 @@
     await came.idle();
     const out = await ask('list', {});
     S.staff = { members: out.members.map(C.named), names: out.names || null, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, edits: !!out.edits, planRules: !!out.planRules, words: out.words || {}, seen: out.seen || null };
-    if (Array.isArray(out.editors)) S.editors = out.editors;
-    if (out.plan && !(S.plan && S.plan.dirty)) {
-      S.plan = { ...out.plan, groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), log: out.plan.log || [], dirty: false };
+    if (!fbLive() && Array.isArray(out.editors)) S.editors = out.editors;
+    if (out.plan && !(S.plan && S.plan.dirty) && !(fbLive() && S.fbRemote)) {
+      S.plan = { ...out.plan, rev: fbLive() ? 0 : (out.plan.rev || 0), groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), log: fbLive() ? (S.fbLogs || []) : (out.plan.log || []), dirty: false };
       S.planConflict = null;
     }
     if (S.plan) { S.plan.texts = S.plan.texts || {}; table.again(); }
     S.data.battle = out.battle;
     S.data.settings = out.settings;
     if (!dates().includes(S.date)) S.date = out.battle;
+    if (S.data.me.role === 'admin' || !S.staff.planRules) prefetchScript();
+    if (planner()) syncFirebasePlan();
   }
   const dates = () => [...new Set([S.data.battle, ...S.staff.attendance.map(a => a.date)])].sort().reverse();
   const allTags = () => [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort();
@@ -1516,23 +1519,125 @@
   /* ---------- Rally Plan (streamlined: 3 lead hero slots, 4 joiner hero slots, lead/joiner ratios, player selection, live multi-admin guardrails, and edit log) ---------- */
   const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
   const RATIO_PRESETS = ['50/20/30', '60/40/0', '50/50/0', '10/10/80'];
-  const otherEditors = () => (S.editors || []).filter(e => !S.data || e.id !== S.data.me.id);
+  const fbLive = () => LIVE && S.fb.available && S.fb.connected;
+  const otherEditors = () => (S.editors || []).filter(e => {
+    if (S.data && e.id === S.data.me.id) return false;
+    if (S.fb.uid && e.uid === S.fb.uid) return false;
+    return true;
+  });
   const otherEditing = () => otherEditors().filter(e => e.editing);
   let planTimer = null;
   let planPinging = false;
+  let scriptCache = '';
+  let fbUnsub = null;
+  let fbSubBattle = '';
+  let fbBooted = false;
+  function prefetchScript() {
+    if (scriptCache) return;
+    fetch('backend/Code.gs', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(txt => { if (txt) scriptCache = txt; }).catch(() => {});
+  }
+  const codeGsBtns = () => `<div class="row" style="margin-top:8px">${btn('copyScript', S.copied === 'script' ? T`Copied ✓` : T`Copy Code.gs`, '', 'main')}<a class="btn" href="backend/Code.gs" download="Code.gs">${T`Download Code.gs`}</a></div>`;
   function clearPlanTimer() { if (planTimer) { clearInterval(planTimer); planTimer = null; } }
+  function stopFirebasePlan() {
+    if (fbUnsub) { try { fbUnsub(); } catch (e) { /* ignore */ } fbUnsub = null; }
+    fbSubBattle = '';
+  }
+  async function syncFirebasePlan() {
+    if (!LIVE || !S.data || !S.data.battle || !planner() || !window.FirebasePlan) {
+      stopFirebasePlan();
+      return;
+    }
+    if (!S.fb.connected && !S.fb.needsAnon) {
+      const st = await window.FirebasePlan.connect();
+      Object.assign(S.fb, st);
+      if (S.view === 'plan') draw();
+    }
+    if (!fbLive()) return;
+    const battleId = S.data.battle;
+    if (fbUnsub && fbSubBattle === battleId) return;
+    stopFirebasePlan();
+    fbSubBattle = battleId;
+    fbUnsub = window.FirebasePlan.subscribe(battleId, {
+      onPlan: remote => {
+        const prevRev = S.plan ? (S.plan.rev || 0) : 0;
+        S.fbRemote = remote;
+        if (remote) {
+          if (!S.plan || !S.plan.dirty) {
+            S.plan = { ...remote, texts: {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
+            S.fbBaseGroups = JSON.parse(JSON.stringify(remote.groups));
+            S.planConflict = null;
+            if (prevRev && remote.rev > prevRev && (!S.data || remote.byId !== S.data.me.id)) {
+              S.msg = { good: true, text: T`Updated with changes saved by ${remote.by || T`another admin`}.` };
+            }
+            if (S.view === 'plan') draw();
+            else table.again();
+          } else if (remote.rev > prevRev) {
+            S.planConflict = { by: remote.by || '', at: remote.at || '', rev: remote.rev };
+            const guard = $('plan-guard');
+            if (guard) guard.innerHTML = planGuardHtml();
+            const bar = $('plan-save-bar');
+            if (bar) bar.innerHTML = planDirtyHtml();
+          }
+        } else {
+          if (!S.plan) {
+            S.plan = { rev: 0, groups: JSON.parse(JSON.stringify(C.GROUPS)), by: '', at: '', texts: {}, log: S.fbLogs || [], dirty: false };
+          } else if (!S.plan.dirty) {
+            S.plan.rev = 0;
+          }
+          S.fbBaseGroups = [];
+          if (S.view === 'plan') draw();
+        }
+      },
+      onPresence: editors => {
+        S.editors = editors;
+        if (S.view === 'plan') {
+          const pres = $('plan-editors');
+          if (pres) pres.innerHTML = planEditorsHtml();
+          if (S.plan && S.plan.dirty) {
+            const bar = $('plan-save-bar');
+            if (bar) bar.innerHTML = planDirtyHtml();
+          }
+        }
+      },
+      onLogs: logs => {
+        S.fbLogs = logs;
+        if (S.plan) S.plan.log = logs;
+        if (S.view === 'plan') {
+          const wrap = $('plan-log-wrap');
+          if (wrap) wrap.innerHTML = planLogHtml();
+        }
+      }
+    });
+    syncPresenceTimer();
+  }
+  function bootFirebase() {
+    if (!LIVE || fbBooted || !window.FirebasePlan) return;
+    fbBooted = true;
+    window.FirebasePlan.onState(st => {
+      Object.assign(S.fb, st);
+      if (S.data && planner()) syncFirebasePlan();
+      else if (S.view === 'plan') draw();
+    });
+  }
   function syncPresenceTimer() {
-    if (S.view === 'plan' && S.staff && S.staff.planRules && S.plan && !document.hidden) {
+    const active = S.view === 'plan' && (fbLive() || (S.staff && S.staff.planRules)) && S.plan && !document.hidden;
+    if (active) {
       if (!planTimer) {
         pingPlan();
-        planTimer = setInterval(() => pingPlan(), 20000);
+        planTimer = setInterval(() => pingPlan(), fbLive() ? 40000 : 20000);
       }
     } else {
       clearPlanTimer();
     }
   }
   async function pingPlan(opts = {}) {
-    if (!S.token || !S.data || !S.staff || !S.staff.planRules || !S.plan) return;
+    if (!S.data || !S.plan) return;
+    if (fbLive() && window.FirebasePlan) {
+      if (opts.leave) { window.FirebasePlan.clearPresence(S.data.battle); return; }
+      window.FirebasePlan.setPresence(S.data.battle, { accountId: S.data.me.id, name: S.data.me.name, tag: S.data.me.tag, editing: !!S.plan.dirty });
+      return;
+    }
+    if (!S.token || !S.staff || !S.staff.planRules) return;
     if (planPinging && !opts.leave && !opts.force) return;
     planPinging = true;
     try {
@@ -1563,7 +1668,7 @@
     }
   }
   function planEditorsHtml() {
-    if (!S.staff || !S.staff.planRules) return '';
+    if (!fbLive() && (!S.staff || !S.staff.planRules)) return '';
     const others = otherEditors();
     const editing = otherEditing();
     if (!others.length) {
@@ -1669,15 +1774,18 @@
     const { groups } = S.plan;
     const { byId } = people();
     const saveBar = `<div id="plan-save-bar">${S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
-    const oldBackend = !S.staff.planRules
-      ? `<div class="note"><b>${T`Hero slots and separate ratios need the updated script.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>`
+    const anonNote = LIVE && S.fb.needsAnon
+      ? `<div class="note"><b>${T`One-time switch needed for live sync.`}</b> ${T`Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.`}</div>`
+      : '';
+    const oldBackend = !fbLive() && !anonNote && (!LIVE || (S.fb.ready && !S.fb.available)) && !S.staff.planRules
+      ? `<div class="note"><b>${T`Hero slots and separate ratios need the updated script.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}${codeGsBtns()}</div>`
       : '';
     return `<div class="card">
       <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
       <p class="muted">${T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
       <div id="plan-editors">${planEditorsHtml()}</div>
       <div id="plan-guard">${planGuardHtml()}</div>
-      ${message()}${oldBackend}${saveBar}
+      ${message()}${anonNote}${oldBackend}${saveBar}
     </div>
     ${groups.map((g, i) => {
       const r = C.groupRules(g);
@@ -1705,7 +1813,7 @@
       </div>`;
     }).join('')}
     <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy the plan as text`)}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
-    ${planLogHtml()}`;
+    <div id="plan-log-wrap">${planLogHtml()}</div>`;
   });
 
   /* ---------- Chief names that an admin corrected for the Roster ----------
@@ -1757,6 +1865,7 @@
       <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
       <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>
       ${corrections()}
+      <div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>
       <div class="card"><h3>${T`Representatives, state planners and admins`}</h3><p class="muted">${T`To add one, open the player in the Roster and tap Change role. They have to register first.`}</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${roleText(m)}</span></div>`).join('')}</div>`;
   });
 
@@ -1909,6 +2018,7 @@
         S.plan.dirty = false;
         S.setup = '';
       }
+      if (S.fb.needsAnon) S.fb.needsAnon = false;
       loadStaff();
     },
     joiner: v => { const l = S.form.rally.joiners; if (l.includes(v)) l.splice(l.indexOf(v), 1); else l.push(v); draw(); },
@@ -1930,6 +2040,35 @@
       }
       S.setup = '';
       work(async () => {
+        if (LIVE && S.fb.available && !S.fb.connected && window.FirebasePlan) {
+          const st = await window.FirebasePlan.connect();
+          Object.assign(S.fb, st);
+        }
+        if (fbLive() && window.FirebasePlan) {
+          const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
+          let out;
+          try {
+            out = await window.FirebasePlan.savePlan(S.data.battle, {
+              expectedRev: S.plan.rev || 0,
+              prevGroups: S.fbBaseGroups || [],
+              groups: S.plan.groups,
+              by: S.data.me.name,
+              byId: S.data.me.id,
+              tag: S.data.me.tag,
+              namesMap
+            });
+          } catch (e) {
+            if (e.code === 'changed') {
+              S.planConflict = e.remote || { by: '', at: '', rev: (S.plan.rev || 0) + 1 };
+              throw Object.assign(new Error(T`Another admin saved a newer plan while you were editing.`), { code: 'changed' });
+            }
+            throw e;
+          }
+          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, by: out.by, at: out.at, dirty: false };
+          S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
+          S.planConflict = null;
+          return;
+        }
         let out;
         try {
           out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups });
@@ -1946,10 +2085,30 @@
       }, T`The plan is saved.`);
     },
     reloadPlan: () => {
+      if (fbLive() && S.fbRemote) {
+        S.plan = { ...S.fbRemote, texts: {}, log: S.fbLogs || [], dirty: false };
+        S.fbBaseGroups = JSON.parse(JSON.stringify(S.fbRemote.groups));
+        S.planConflict = null;
+        S.setup = '';
+        pingPlan({ force: true });
+        draw();
+        return;
+      }
       S.plan.dirty = false;
       S.planConflict = null;
       S.setup = '';
       loadStaff();
+    },
+    copyScript: () => {
+      const done = txt => copy(txt).then(
+        () => { S.copied = 'script'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan' || S.view === 'settings') draw(); }, 2500); },
+        () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); }
+      );
+      if (scriptCache) { done(scriptCache); return; }
+      fetch('backend/Code.gs', { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('load'); return r.text(); })
+        .then(txt => { scriptCache = txt; return done(txt); })
+        .catch(() => { S.msg = { text: T`Could not load Code.gs. Try downloading it instead.` }; draw(); });
     },
     openPlayerPick: (v, el) => { S.heroPick = null; S.playerPick = { g: +el.dataset.g, kind: el.dataset.kind, q: '', tag: '', only: '' }; drawPlayerPopup(); const inp = document.querySelector('#popup [data-pfind]'); if (inp) inp.focus({ preventScroll: true }); },
     playerFilter: v => { if (!S.playerPick) return; S.playerPick.only = v; drawPlayerPopup(); },
@@ -2155,6 +2314,10 @@
     if (!document.hidden && S.view === 'plan') pingPlan({ force: true });
   });
   window.addEventListener('pagehide', () => {
+    if (S.view === 'plan' && fbLive() && S.data && window.FirebasePlan) {
+      window.FirebasePlan.clearPresence(S.data.battle);
+      return;
+    }
     if (S.view === 'plan' && S.token && S.staff && S.staff.planRules && S.plan && LIVE && navigator.sendBeacon) {
       navigator.sendBeacon(window.SVS_BACKEND, JSON.stringify({ action: 'planPresence', token: S.token, date: S.data.battle, rev: S.plan.rev, editing: false, leave: true }));
     }
@@ -2194,6 +2357,8 @@
     draw();
   }
   window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
+  window.addEventListener('firebase-plan-ready', bootFirebase);
+  if (window.FirebasePlan) bootFirebase();
   S.token = saved;
   if (saved) wake(); else draw();
 }());

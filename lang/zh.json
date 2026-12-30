@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "另一位管理员正在编辑集结计划。请先沟通，或再次点击保存以强制保存。",
   "{0} selected|{0} selected": "已选 {0} 人",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "当前有 {0} 位管理员在集结计划页面",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "另有 {0} 位管理员正在编辑，保存前请先协调以免冲突。"
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "另有 {0} 位管理员正在编辑，保存前请先协调以免冲突。",
+  "Copy Code.gs": "复制 Code.gs",
+  "Download Code.gs": "下载 Code.gs",
+  "Google Sheet script (Code.gs)": "Google Sheet 脚本 (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "当追踪器新增需要更新 Google Sheet 脚本的功能时，使用这些按钮。在表格中打开 扩展程序 > Apps Script，替换全部代码并部署新版本。",
+  "Could not load Code.gs. Try downloading it instead.": "无法加载 Code.gs，请尝试直接下载。",
+  "One-time switch needed for live sync.": "实时同步需要开启一次性开关。",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "在 Firebase 控制台中开启一次匿名登录，然后点击刷新。",
+  "Another admin saved a newer plan while you were editing.": "在你编辑时，另一位管理员保存了更新的计划。"
 }

@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Hardened Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidRallyPlan(data) {
+      return data.keys().hasAll(['battleId', 'rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['battleId', 'rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.rev is int && data.rev >= 1 && data.rev <= 1000000
+        && data.groups is list && data.groups.size() <= 20
+        && (data.groups.size() == 0 || data.groups[0] is map)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
+        && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByTag is string && data.updatedByTag.size() <= 10
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll(['uid', 'accountId', 'battleId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'accountId', 'battleId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.tag is string && data.tag.size() <= 10
+        && data.editing is bool
+        && data.heartbeatMs is int && data.heartbeatMs > 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanLog(data) {
+      return data.keys().hasAll(['battleId', 'rev', 'byUid', 'byId', 'by', 'tag', 'changes', 'createdAt'])
+        && data.keys().hasOnly(['battleId', 'rev', 'byUid', 'byId', 'by', 'tag', 'changes', 'createdAt'])
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.rev is int && data.rev >= 1 && data.rev <= 1000000
+        && isValidId(data.byUid)
+        && data.byUid == request.auth.uid
+        && data.byId is string && data.byId.size() >= 1 && data.byId.size() <= 30 && data.byId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.by is string && data.by.size() >= 1 && data.by.size() <= 60
+        && data.tag is string && data.tag.size() <= 10
+        && data.changes is list && data.changes.size() >= 1 && data.changes.size() <= 20
+        && data.changes[0] is string && data.changes[0].size() >= 1 && data.changes[0].size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- Collections ----------
+    match /rally_plans/{battleId} {
+      allow get: if isValidId(battleId) && isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(battleId)
+        && isValidRallyPlan(incoming())
+        && incoming().battleId == battleId
+        && incoming().rev == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(battleId)
+        && isValidRallyPlan(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
+        && incoming().battleId == existing().battleId
+        && incoming().createdAt == existing().createdAt
+        && incoming().rev == existing().rev + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      match /presence/{uid} {
+        allow get: if isValidId(battleId) && isValidId(uid) && isSignedIn();
+        allow list: if isValidId(battleId) && isSignedIn();
+        allow create: if isSignedIn()
+          && isValidId(battleId)
+          && isValidId(uid)
+          && isOwner(uid)
+          && isValidPresence(incoming())
+          && incoming().battleId == battleId
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(battleId)
+          && isValidId(uid)
+          && isOwner(uid)
+          && isValidPresence(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().battleId == existing().battleId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(battleId) && isValidId(uid) && isOwner(uid);
+      }
+
+      match /logs/{logId} {
+        allow get: if isValidId(battleId) && isValidId(logId) && isSignedIn();
+        allow list: if isValidId(battleId) && isSignedIn();
+        allow create: if isSignedIn()
+          && isValidId(battleId)
+          && isValidId(logId)
+          && isValidPlanLog(incoming())
+          && incoming().battleId == battleId
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/rally_plans/$(battleId));
+        allow update, delete: if false;
+      }
+    }
+  }
+}

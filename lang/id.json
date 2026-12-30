@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "Admin lain sedang mengedit Rencana Reli saat ini. Koordinasikan dulu, atau ketuk Simpan lagi untuk tetap menyimpan.",
   "{0} selected|{0} selected": "{0} dipilih",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "{0} admin di Rencana Reli saat ini",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} admin lain sedang mengedit sekarang. Koordinasikan sebelum menyimpan agar tidak bentrok."
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} admin lain sedang mengedit sekarang. Koordinasikan sebelum menyimpan agar tidak bentrok.",
+  "Copy Code.gs": "Salin Code.gs",
+  "Download Code.gs": "Unduh Code.gs",
+  "Google Sheet script (Code.gs)": "Skrip Google Sheet (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "Gunakan tombol ini setiap kali pelacak mendapat fitur baru yang membutuhkan skrip Google Sheet terbaru. Buka Ekstensi > Apps Script di Sheet Anda, ganti semua kode, lalu terapkan versi baru.",
+  "Could not load Code.gs. Try downloading it instead.": "Tidak dapat memuat Code.gs. Coba unduh sebagai gantinya.",
+  "One-time switch needed for live sync.": "Pengaturan satu kali diperlukan untuk sinkronisasi langsung.",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Aktifkan login Anonim di Firebase Console sekali, lalu ketuk Muat ulang.",
+  "Another admin saved a newer plan while you were editing.": "Admin lain menyimpan rencana yang lebih baru saat kamu mengedit."
 }

@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "Outro admin está editando o Plano de Rali agora. Coordene antes ou toque em Salvar novamente para salvar mesmo assim.",
   "{0} selected|{0} selected": "{0} selecionado|{0} selecionados",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "{0} admin no Plano de Rali agora|{0} admins no Plano de Rali agora",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} outro admin está editando agora. Coordene antes de salvar para evitar conflitos.|Outros {0} admins estão editando agora. Coordene antes de salvar para evitar conflitos."
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} outro admin está editando agora. Coordene antes de salvar para evitar conflitos.|Outros {0} admins estão editando agora. Coordene antes de salvar para evitar conflitos.",
+  "Copy Code.gs": "Copiar Code.gs",
+  "Download Code.gs": "Baixar Code.gs",
+  "Google Sheet script (Code.gs)": "Script do Google Sheet (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "Use estes botões sempre que o rastreador ganhar um recurso que precise do script atualizado do Google Sheet. Abra Extensões > Apps Script na sua planilha, substitua todo o código e implante uma nova versão.",
+  "Could not load Code.gs. Try downloading it instead.": "Não foi possível carregar Code.gs. Tente baixar o arquivo.",
+  "One-time switch needed for live sync.": "É necessário ativar uma opção única para a sincronização ao vivo.",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Ative o login anônimo no Console do Firebase uma vez e toque em Atualizar.",
+  "Another admin saved a newer plan while you were editing.": "Outro administrador salvou um plano mais recente enquanto você editava."
 }

@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "Otro administrador está editando el Plan de incursión ahora mismo. Coordina primero o toca Guardar de nuevo para guardar igualmente.",
   "{0} selected|{0} selected": "{0} seleccionado|{0} seleccionados",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "{0} administrador en el Plan de incursión ahora|{0} administradores en el Plan de incursión ahora",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} otro administrador está editando ahora. Coordina antes de guardar para evitar conflictos.|Otros {0} administradores están editando ahora. Coordina antes de guardar para evitar conflictos."
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "{0} otro administrador está editando ahora. Coordina antes de guardar para evitar conflictos.|Otros {0} administradores están editando ahora. Coordina antes de guardar para evitar conflictos.",
+  "Copy Code.gs": "Copiar Code.gs",
+  "Download Code.gs": "Descargar Code.gs",
+  "Google Sheet script (Code.gs)": "Script de Google Sheet (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "Usa estos botones cuando el rastreador reciba una función que necesite el script actualizado de Google Sheet. Abre Extensiones > Apps Script en tu hoja, reemplaza todo el código e implementa una nueva versión.",
+  "Could not load Code.gs. Try downloading it instead.": "No se pudo cargar Code.gs. Intenta descargarlo.",
+  "One-time switch needed for live sync.": "Se necesita un ajuste único para la sincronización en vivo.",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "Activa el inicio de sesión anónimo en Firebase Console una vez y luego toca Actualizar.",
+  "Another admin saved a newer plan while you were editing.": "Otro administrador guardó un plan más reciente mientras editabas."
 }

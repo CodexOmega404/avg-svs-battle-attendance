@@ -896,5 +896,13 @@
   "Another admin is editing the Rally Plan right now. Coordinate first, or tap Save again to save anyway.": "مشرف آخر يعدّل خطة الحشد الآن. نسّقوا أولاً، أو اضغط حفظ مرة أخرى للحفظ على أي حال.",
   "{0} selected|{0} selected": "تم اختيار {0}",
   "{0} admin on the Rally Plan right now|{0} admins on the Rally Plan right now": "عدد المشرفين في خطة الحشد الآن: {0}",
-  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "يوجد {0} من المشرفين الآخرين يعدّلون الخطة الآن. نسّقوا قبل الحفظ لتجنب التعارض."
+  "{0} other admin is editing right now. Coordinate before saving so edits don't conflict.|{0} other admins are editing right now. Coordinate before saving so edits don't conflict.": "يوجد {0} من المشرفين الآخرين يعدّلون الخطة الآن. نسّقوا قبل الحفظ لتجنب التعارض.",
+  "Copy Code.gs": "نسخ Code.gs",
+  "Download Code.gs": "تنزيل Code.gs",
+  "Google Sheet script (Code.gs)": "نص Google Sheet البرمجي (Code.gs)",
+  "Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.": "استخدم هذه الأزرار كلما أضيفت ميزة تتطلب تحديث نص Google Sheet البرمجي. افتح Extensions > Apps Script في جدولك، استبدل كل الكود، وانشر إصداراً جديداً.",
+  "Could not load Code.gs. Try downloading it instead.": "تعذر تحميل Code.gs. جرّب تنزيله بدلاً من ذلك.",
+  "One-time switch needed for live sync.": "يلزم تفعيل خيار لمرة واحدة للمزامنة المباشرة.",
+  "Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.": "فعّل تسجيل الدخول المجهول في وحدة تحكم Firebase مرة واحدة، ثم اضغط على تحديث.",
+  "Another admin saved a newer plan while you were editing.": "قام مشرف آخر بحفظ خطة أحدث أثناء تعديلك."
 }

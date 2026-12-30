@@ -80,9 +80,10 @@
       noted('corrected', m, name, to, 'Frostbite', at);
     });
     const demoGroups = JSON.parse(JSON.stringify(root.Core.GROUPS));
-    Object.assign(demoGroups[0], { leadRatio: '50/20/30', ratio: '50/20/30', joinerRatio: '60/40/0', leadHeroes: ['gatot', 'sonya', 'hendrik'], joinerHeroes: ['jessie', 'jasser', 'seo-yoon', 'reina'] });
+    Object.assign(demoGroups[0], { leadRatio: '50/20/30', ratio: '50/20/30', joinerRatio: '60/40/0', leadHeroes: ['gatot', 'sonya', 'hendrik'], joinerHeroes: ['jessie', 'jasser', 'seo-yoon', 'reina'], leads: [{ id: members[0].id, from: 0, to: 10 }], joiners: [{ id: members[2].id, hero: '' }, { id: members[3].id, hero: '' }] });
     Object.assign(demoGroups[1], { leadRatio: '50/30/20', ratio: '50/30/20', joinerRatio: '50/20/30', leadHeroes: ['edith', 'gordon', 'bradley'], joinerHeroes: ['patrick', 'sergey', 'norah', 'mia'] });
-    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, by: 'Frostbite', at: now };
+    const planEditors = {};
+    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, log: [{ at: new Date(Date.now() - 2 * 36e5).toISOString(), by: 'Frostbite', tag: 'AVG', changes: ['DAZ primary: Lead heroes gatot, sonya, hendrik', 'DAZ primary: Lead ratio 50/20/30', 'DAZ primary: Joiner ratio 60/40/0'] }], by: 'Frostbite', at: now };
     Object.assign(members[0], { role: 'admin' });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA' });
     if (members[3] && members[3].chief) {
@@ -176,20 +177,69 @@
         return { member: m };
       },
       saveRally(q) { const m = who(q); change(m, { rally: { ...q.rally, at: new Date().toISOString() } }); return mine(m); },
-      savePlan(q) { plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, texts: plan.texts || {}, words: plan.words, by: who(q).name, at: new Date().toISOString() }; return { plan }; },
+      savePlan(q) {
+        const s = who(q);
+        if (q.rev !== undefined && Number(q.rev) !== plan.rev) fail('changed', `${plan.by || 'Someone'} saved the plan in the meantime. Copy your changes, then tap Refresh to see the newest plan.`);
+        const prev = plan.groups || [];
+        const whoId = id => { const m = [...members, ...guests].find(x => x.id === id); return m ? `[${m.tag}] ${nameOf(m)}` : id; };
+        const diff = [];
+        q.groups.forEach((g, idx) => {
+          const old = prev.find(x => x.name === g.name) || (prev[idx] && !q.groups.some(x => x.name === prev[idx].name) ? prev[idx] : null);
+          if (!old) { diff.push(`Added group "${g.name}"`); return; }
+          if (old.name !== g.name) diff.push(`Renamed group "${old.name}" -> "${g.name}"`);
+          if ((old.leadRatio || '') !== (g.leadRatio || '')) diff.push(`${g.name}: Lead ratio ${old.leadRatio || 'none'} -> ${g.leadRatio || 'none'}`);
+          if ((old.joinerRatio || '') !== (g.joinerRatio || '')) diff.push(`${g.name}: Joiner ratio ${old.joinerRatio || 'none'} -> ${g.joinerRatio || 'none'}`);
+          const sh = a => (a || []).filter(Boolean).join(', ') || 'none';
+          if (sh(old.leadHeroes) !== sh(g.leadHeroes)) diff.push(`${g.name}: Lead heroes ${sh(g.leadHeroes)}`);
+          if (sh(old.joinerHeroes) !== sh(g.joinerHeroes)) diff.push(`${g.name}: Joiner heroes ${sh(g.joinerHeroes)}`);
+          const oL = (old.leads || []).map(x => x.id), nL = (g.leads || []).map(x => x.id);
+          const aL = nL.filter(id => !oL.includes(id)), rL = oL.filter(id => !nL.includes(id));
+          if (aL.length) diff.push(`${g.name}: +Lead ${aL.map(whoId).join(', ')}`);
+          if (rL.length) diff.push(`${g.name}: -Lead ${rL.map(whoId).join(', ')}`);
+          const oJ = (old.joiners || []).map(x => x.id), nJ = (g.joiners || []).map(x => x.id);
+          const aJ = nJ.filter(id => !oJ.includes(id)), rJ = oJ.filter(id => !nJ.includes(id));
+          if (aJ.length) diff.push(`${g.name}: +Joiner ${aJ.map(whoId).join(', ')}`);
+          if (rJ.length) diff.push(`${g.name}: -Joiner ${rJ.map(whoId).join(', ')}`);
+        });
+        prev.forEach(old => { if (!q.groups.some(g => g.name === old.name) && !diff.some(d => d.startsWith(`Renamed group "${old.name}"`))) diff.push(`Removed group "${old.name}"`); });
+        const log = [{ at: new Date().toISOString(), by: nameOf(s), tag: s.tag, changes: diff.length ? diff : [`Saved rally plan for ${q.date}`] }, ...(plan.log || [])].slice(0, 40);
+        plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, texts: plan.texts || {}, words: plan.words, log, by: s.name, at: new Date().toISOString() };
+        planEditors[s.id] = { id: s.id, name: nameOf(s), tag: s.tag, editing: false, at: Date.now() };
+        return { plan, editors: Object.values(planEditors) };
+      },
+      planPresence(q) {
+        const s = who(q);
+        const nowMs = Date.now();
+        Object.keys(planEditors).forEach(id => { if (nowMs - planEditors[id].at > 90000) delete planEditors[id]; });
+        if (q.leave) delete planEditors[s.id];
+        else planEditors[s.id] = { id: s.id, name: nameOf(s), tag: s.tag, editing: !!q.editing, at: nowMs };
+        const editors = Object.values(planEditors);
+        const out = { editors, rev: plan.rev, by: plan.by, at: plan.at };
+        if (q.rev !== undefined && Number(q.rev) !== plan.rev) out.plan = plan;
+        return out;
+      },
       assign(q) {
         const s = who(q);
         if (!['admin', 'planner'].includes(s.role)) fail('denied', 'Only admins and state planners can do this.');
         const next = JSON.parse(JSON.stringify({ groups: plan.groups || root.Core.GROUPS, texts: plan.texts || {} }));
         const missed = [];
-        q.changes.forEach(c => { if (root.Core.cellKey(root.Core.cellOf(next, c.id)) !== root.Core.cellKey(c.was)) missed.push(c.id); else root.Core.setCell(next, c.id, c.to); });
-        plan = { date: q.date, rev: plan.rev + 1, ...next, words: plan.words, by: s.name, at: new Date().toISOString() };
+        const did = [];
+        q.changes.forEach(c => {
+          if (root.Core.cellKey(root.Core.cellOf(next, c.id)) !== root.Core.cellKey(c.was)) missed.push(c.id);
+          else {
+            root.Core.setCell(next, c.id, c.to);
+            const m = [...members, ...guests].find(x => x.id === c.id);
+            did.push(`Assigned ${m ? nameOf(m) : c.id} = ${c.to.leads.map(l => `Lead ${l.g}`).concat(c.to.joins.map(j => j.g), c.to.text || []).join(', ') || 'empty'}`);
+          }
+        });
+        const log = did.length ? [{ at: new Date().toISOString(), by: nameOf(s), tag: s.tag, changes: did }, ...(plan.log || [])].slice(0, 40) : (plan.log || []);
+        plan = { date: q.date, rev: plan.rev + 1, ...next, words: plan.words, log, by: s.name, at: new Date().toISOString() };
         return { plan, missed };
       },
       saveBattle(q) { const m = who(q); attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
       deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
-      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, edits: true, planRules: true, seen: seen.filter(a => list.some(m => m.id === a.id)), words: plan.words, ...(s.role === 'rep' ? {} : { plan }), ...(s.role === 'admin' ? { code, names } : {}) }; },
+      list(q) { const s = who(q); const list = members.filter(m => settings.seeAll || s.role === 'planner' || reach(s, m)).map(m => ({ ...m, mine: reach(s, m) })); if (s.role !== 'rep') list.push(...guests); return { members: list, attendance: attendance.filter(a => list.some(m => m.id === a.id)), battle, settings, assigns: true, rechecks: true, edits: true, planRules: true, seen: seen.filter(a => list.some(m => m.id === a.id)), words: plan.words, ...(s.role === 'rep' ? {} : { plan, editors: Object.values(planEditors) }), ...(s.role === 'admin' ? { code, names } : {}) }; },
       verify(q) { const [m, s] = other(q); root.Core.judge(m, q.result, q.note || '', s.name, new Date().toISOString()); return { member: m }; },
       mark(q) {
         const s = who(q);

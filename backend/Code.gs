@@ -128,6 +128,7 @@ var ACTIONS = {
   adminSave: { write: true, run: adminSave_ },
   resetPin: { write: true, run: resetPin_ },
   savePlan: { write: true, run: savePlan_ },
+  planPresence: { write: true, run: planPresence_ },
   assign: { write: true, run: assign_ },
   setWord: { write: true, run: setWord_ },
   saveGuests: { write: true, run: saveGuests_ },
@@ -523,6 +524,7 @@ function list_(q) {
   Object.keys(plan.words).forEach(function (id) { if (plans || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
   if (plans) {
     out.plan = plan;
+    out.editors = activeEditors_();
     guests_().forEach(function (g) {
       members.push(guest_(g));
       if (g.answer) rows.push({ date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at });
@@ -544,17 +546,90 @@ function planner_(q) {
 function plan_(date) {
   var sheet = sheet_('_plan');
   var at = rowOf_(sheet, date);
-  if (!at) return { date: date, rev: 0, groups: null, texts: {}, words: {}, by: '', at: '' };
+  if (!at) return { date: date, rev: 0, groups: null, texts: {}, words: {}, log: [], by: '', at: '' };
   var r = sheet.getRange(at, 1, 1, 5).getValues()[0];
   var kept = JSON.parse(r[2]);
   /* Until version 8 there were only groups */
-  return { date: date, rev: Number(r[1]), groups: Array.isArray(kept) ? kept : kept.groups, texts: kept.texts || {}, words: kept.words || {}, by: String(r[3]), at: String(r[4]) };
+  return { date: date, rev: Number(r[1]), groups: Array.isArray(kept) ? kept : kept.groups, texts: kept.texts || {}, words: kept.words || {}, log: Array.isArray(kept.log) ? kept.log : [], by: String(r[3]), at: String(r[4]) };
 }
 function storePlan_(staff, plan, quiet) {
-  var text = JSON.stringify({ groups: plan.groups, texts: plan.texts, words: plan.words });
+  var log = Array.isArray(plan.log) ? plan.log.slice(0, 40) : [];
+  var text = JSON.stringify({ groups: plan.groups, texts: plan.texts, words: plan.words, log: log });
+  if (text.length > 48000) {
+    text = JSON.stringify({ groups: plan.groups, texts: plan.texts, words: plan.words, log: log.slice(0, 15) });
+  }
   if (text.length > 48000) throw problem_('bad', 'The plan is too long for one cell of the Sheet.');
   put_(sheet_('_plan'), [plan.date, quiet ? plan.rev : plan.rev + 1, text, cell_(staff), quiet ? plan.at : new Date().toISOString()]);
   if (!quiet) showPlan_(plan.date, plan.groups, plan.texts);
+}
+function namesMap_() {
+  var names = {};
+  all_().forEach(function (r) { names[r.m.id] = (r.m.tag ? '[' + r.m.tag + '] ' : '') + shownName_(r.m); });
+  guests_().forEach(function (g) { names[g.id] = (g.tag ? '[' + g.tag + '] ' : '') + g.name; });
+  return names;
+}
+function planDiff_(before, after, names) {
+  var out = [];
+  var prev = Array.isArray(before) ? before : [];
+  var next = Array.isArray(after) ? after : [];
+  var byName = {};
+  prev.forEach(function (g, i) { byName[g.name] = { g: g, i: i }; });
+  var matched = {};
+  var who = function (id) { return names[id] || id; };
+  var slotStr = function (arr) { return (arr || []).filter(Boolean).join(', ') || 'none'; };
+  var idList = function (arr) { return (arr || []).map(function (x) { return x.id; }); };
+  next.forEach(function (g, idx) {
+    var old = byName[g.name] ? byName[g.name].g : null;
+    if (!old && prev[idx] && !next.some(function (x) { return x.name === prev[idx].name; })) {
+      old = prev[idx];
+      matched[old.name] = true;
+      out.push('Renamed group "' + old.name + '" -> "' + g.name + '"');
+    } else if (old) {
+      matched[old.name] = true;
+    } else {
+      out.push('Added group "' + g.name + '"');
+      return;
+    }
+    var oLR = old.leadRatio !== undefined ? old.leadRatio : (old.ratio || '');
+    var nLR = g.leadRatio || '';
+    if (oLR !== nLR) out.push(g.name + ': Lead ratio ' + (oLR || 'none') + ' -> ' + (nLR || 'none'));
+    var oJR = old.joinerRatio || '';
+    var nJR = g.joinerRatio || '';
+    if (oJR !== nJR) out.push(g.name + ': Joiner ratio ' + (oJR || 'none') + ' -> ' + (nJR || 'none'));
+    var oLH = slotStr(old.leadHeroes);
+    var nLH = slotStr(g.leadHeroes);
+    if (oLH !== nLH) out.push(g.name + ': Lead heroes ' + nLH);
+    var oJH = slotStr(old.joinerHeroes);
+    var nJH = slotStr(g.joinerHeroes);
+    if (oJH !== nJH) out.push(g.name + ': Joiner heroes ' + nJH);
+    var oL = idList(old.leads);
+    var nL = idList(g.leads);
+    var addL = nL.filter(function (id) { return oL.indexOf(id) < 0; });
+    var remL = oL.filter(function (id) { return nL.indexOf(id) < 0; });
+    if (addL.length) out.push(g.name + ': +Lead ' + addL.map(who).join(', '));
+    if (remL.length) out.push(g.name + ': -Lead ' + remL.map(who).join(', '));
+    var oJ = idList(old.joiners);
+    var nJ = idList(g.joiners);
+    var addJ = nJ.filter(function (id) { return oJ.indexOf(id) < 0; });
+    var remJ = oJ.filter(function (id) { return nJ.indexOf(id) < 0; });
+    if (addJ.length) out.push(g.name + ': +Joiner ' + addJ.map(who).join(', '));
+    if (remJ.length) out.push(g.name + ': -Joiner ' + remJ.map(who).join(', '));
+  });
+  prev.forEach(function (g) {
+    if (!matched[g.name]) out.push('Removed group "' + g.name + '"');
+  });
+  return out.slice(0, 20).map(function (s) { return line_(s, 180); });
+}
+function pushPlanLog_(plan, staff, changes) {
+  if (!changes || !changes.length) return;
+  if (!Array.isArray(plan.log)) plan.log = [];
+  plan.log.unshift({
+    at: new Date().toISOString(),
+    by: shownName_(staff.m),
+    tag: staff.m.tag || '',
+    changes: changes.slice(0, 20)
+  });
+  if (plan.log.length > 40) plan.log = plan.log.slice(0, 40);
 }
 function savePlan_(q) {
   var staff = planner_(q);
@@ -562,6 +637,7 @@ function savePlan_(q) {
   /* Two planners at once: the second one must not wipe out the first one's work */
   if (Number(q.rev) !== old.rev) throw problem_('changed', (old.by || 'Someone') + ' saved the plan in the meantime. Copy your changes, then tap Refresh to see the newest plan.');
   if (!Array.isArray(q.groups) || q.groups.length > 20) throw problem_('bad', 'The plan could not be read.');
+  var prevGroups = old.groups;
   old.groups = q.groups.map(function (g) {
     var leadRatio = line_(g.leadRatio !== undefined ? g.leadRatio : g.ratio, 40);
     var joinerRatio = line_(g.joinerRatio, 40);
@@ -573,9 +649,52 @@ function savePlan_(q) {
       leads: (g.leads || []).slice(0, 10).map(lead_), joiners: (g.joiners || []).slice(0, 60).map(joiner_)
     };
   });
+  var changes = planDiff_(prevGroups, old.groups, namesMap_());
+  if (!changes.length) changes = ['Saved rally plan for ' + old.date];
+  pushPlanLog_(old, staff, changes);
   storePlan_(staff.m.name, old);
-  log_(staff.m.name, 'saved the rally plan for ' + old.date, { id: '', tag: '', name: '' });
-  return { plan: plan_(old.date) };
+  touchEditor_(staff.m, false, false);
+  log_(staff.m.name, line_('Rally plan (' + old.date + '): ' + changes.join('; '), 1000), { id: '', tag: staff.m.tag || '', name: '' });
+  return { plan: plan_(old.date), editors: activeEditors_() };
+}
+var PLAN_EDITOR_TTL = 90000;
+function readEditors_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('plan_editors');
+  var map = {};
+  if (raw) { try { map = JSON.parse(raw) || {}; } catch (e) { map = {}; } }
+  var now = Date.now();
+  var clean = {};
+  Object.keys(map).forEach(function (id) {
+    var e = map[id];
+    if (e && now - Number(e.at || 0) <= PLAN_EDITOR_TTL) clean[id] = e;
+  });
+  return clean;
+}
+function activeEditors_() {
+  var map = readEditors_();
+  return Object.keys(map).map(function (id) {
+    var e = map[id];
+    return { id: id, name: String(e.name || ''), tag: String(e.tag || ''), editing: !!e.editing, at: Number(e.at || 0) };
+  }).sort(function (a, b) { return (b.editing ? 1 : 0) - (a.editing ? 1 : 0) || a.name.localeCompare(b.name); });
+}
+function touchEditor_(member, editing, leave) {
+  var map = readEditors_();
+  if (leave) delete map[member.id];
+  else map[member.id] = { name: shownName_(member), tag: member.tag || '', editing: !!editing, at: Date.now() };
+  PropertiesService.getScriptProperties().setProperty('plan_editors', JSON.stringify(map));
+  return Object.keys(map).map(function (id) {
+    var e = map[id];
+    return { id: id, name: String(e.name || ''), tag: String(e.tag || ''), editing: !!e.editing, at: Number(e.at || 0) };
+  }).sort(function (a, b) { return (b.editing ? 1 : 0) - (a.editing ? 1 : 0) || a.name.localeCompare(b.name); });
+}
+function planPresence_(q) {
+  var staff = planner_(q);
+  var date = rightDate_(q);
+  var editors = touchEditor_(staff.m, !!q.editing, !!q.leave);
+  var cur = plan_(date);
+  var out = { editors: editors, rev: cur.rev, by: cur.by, at: cur.at };
+  if (q.rev !== undefined && q.rev !== null && Number(q.rev) !== cur.rev) out.plan = cur;
+  return out;
 }
 /* A word for the Availability column that an admin chose by hand. It counts only while the player's times stay the same. The id "full" is the word
    for everybody who comes the whole time. */
@@ -622,8 +741,9 @@ function assign_(q) {
     did.push(names[id] + ' = ' + (to.leads.map(function (l) { return 'Lead ' + l.g; }).concat(to.joins.map(function (j) { return j.g; }), to.text || []).join(', ') || 'empty'));
   });
   if (did.length) {
+    pushPlanLog_(plan, staff, did.map(function (d) { return 'Assigned ' + d; }));
     storePlan_(staff.m.name, plan);
-    log_(staff.m.name, line_('assigned ' + did.join('; '), 1000), { id: '', tag: '', name: '' });
+    log_(staff.m.name, line_('assigned ' + did.join('; '), 1000), { id: '', tag: staff.m.tag || '', name: '' });
   }
   return { plan: plan_(plan.date), missed: missed };
 }

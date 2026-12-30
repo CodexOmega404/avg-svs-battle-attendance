@@ -846,4 +846,57 @@ test('admin updates a player profile and troops, player is notified and can conf
   assert.ok(ack.ok && !ack.me.adminEdit);
   assert.strictEqual(b.call({ action: 'me', token: t.m.token }).me.adminEdit, undefined);
 });
+test('rally plan tracks active editors, blocks stale overwrites, and logs exact edit changes', b => {
+  const a1 = join(b, '100000001', 'AVG', { name: 'AdminOne' });
+  const a2 = join(b, '100000002', 'DAZ', { name: 'AdminTwo' });
+  const p3 = join(b, '100000003', 'AVG', { name: 'FighterThree' });
+  b.admin('100000001');
+  b.call({ action: 'setRole', token: a1.token, id: '100000002', role: 'planner' });
+  const date = a1.battle;
+  const baseNow = Date.now();
+  b.clock.now = baseNow;
+  /* Both admins enter Rally Plan; AdminOne is actively editing */
+  const pr1 = b.call({ action: 'planPresence', token: a1.token, date, rev: 0, editing: true });
+  assert.strictEqual(pr1.editors.length, 1);
+  assert.strictEqual(pr1.editors[0].editing, true);
+  const pr2 = b.call({ action: 'planPresence', token: a2.token, date, rev: 0, editing: false });
+  assert.strictEqual(pr2.editors.length, 2);
+  assert.ok(pr2.editors.some(e => e.name === 'AdminOne' && e.editing));
+  assert.ok(pr2.editors.some(e => e.name === 'AdminTwo' && !e.editing));
+  /* Regular member cannot call planPresence */
+  code(b.call({ action: 'planPresence', token: p3.token, date, rev: 0 }), 'denied');
+  /* AdminOne saves heroes, ratios, and players -> logged in plan.log and Sheet Log */
+  const g0 = { name: 'DAZ primary', leadRatio: '50/20/30', joinerRatio: '60/40/0', leadHeroes: ['gatot', 'sonya', 'hendrik'], joinerHeroes: ['jessie', 'jasser', 'seo-yoon', ''], leads: [{ id: '100000001', from: 0, to: 10 }], joiners: [{ id: '100000003', hero: '' }] };
+  const s1 = b.call({ action: 'savePlan', token: a1.token, date, rev: 0, groups: [g0] });
+  assert.strictEqual(s1.ok, true);
+  assert.strictEqual(s1.plan.rev, 1);
+  assert.strictEqual(s1.plan.log.length, 1);
+  assert.strictEqual(s1.plan.log[0].by, 'AdminOne');
+  assert.strictEqual(s1.plan.log[0].tag, 'AVG');
+  assert.ok(s1.plan.log[0].changes.some(c => c.includes('Added group "DAZ primary"')));
+  const logRow = b.sheets.Log.rows[b.sheets.Log.rows.length - 1];
+  assert.strictEqual(logRow[1], 'AdminOne');
+  assert.ok(logRow[2].includes('Added group "DAZ primary"'));
+  /* AdminTwo heartbeat with old rev=0 detects newer rev=1 and receives the newest plan */
+  const pr2After = b.call({ action: 'planPresence', token: a2.token, date, rev: 0, editing: true });
+  assert.strictEqual(pr2After.rev, 1);
+  assert.strictEqual(pr2After.by, 'AdminOne');
+  assert.ok(pr2After.plan && pr2After.plan.rev === 1);
+  /* AdminTwo trying to save with stale rev=0 is blocked */
+  code(b.call({ action: 'savePlan', token: a2.token, date, rev: 0, groups: [{ ...g0, leadRatio: '10/10/80' }] }), 'changed');
+  /* AdminTwo saves with current rev=1, editing ratio + adding a joiner -> exact diff logged */
+  const s2 = b.call({ action: 'savePlan', token: a2.token, date, rev: 1, groups: [{ ...g0, leadRatio: '50/50/0', joiners: [{ id: '100000003', hero: '' }, { id: '100000002', hero: '' }] }] });
+  assert.strictEqual(s2.ok, true);
+  assert.strictEqual(s2.plan.rev, 2);
+  assert.strictEqual(s2.plan.log[0].by, 'AdminTwo');
+  assert.ok(s2.plan.log[0].changes.some(c => c.includes('Lead ratio 50/20/30 -> 50/50/0')));
+  assert.ok(s2.plan.log[0].changes.some(c => c.includes('+Joiner [DAZ] AdminTwo')));
+  /* Leaving removes editor; advancing clock >90s expires stale editor */
+  const left = b.call({ action: 'planPresence', token: a2.token, date, rev: 2, leave: true });
+  assert.strictEqual(left.editors.some(e => e.id === '100000002'), false);
+  b.clock.now = baseNow + 95000;
+  const expired = b.call({ action: 'list', token: a1.token });
+  assert.strictEqual(expired.editors.length, 0);
+});
 console.log(`${n} checks passed`);
+

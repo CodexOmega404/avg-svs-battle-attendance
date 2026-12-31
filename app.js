@@ -478,18 +478,26 @@
     if (!CF || !ap || !S.chatExport) return '';
     const msgs = CF.buildChatMessages(ap, planPeople().byId, { mode: S.chatExport.mode });
     if (!msgs.length) return `<p class="muted">${T`No groups or notes filled in yet.`}</p>`;
+    const isDiscord = S.chatExport.target === 'discord';
     return msgs.map((m, idx) => {
-      const done = !!(S.chatExport.copied && S.chatExport.copied[idx]);
+      const st = (S.chatExport.copied && S.chatExport.copied[idx]) || {};
+      const doneGame = !!st.game;
+      const doneDiscord = !!st.discord;
+      const done = doneGame || doneDiscord;
       return `<div class="chat-card${done ? ' done' : ''}">
         <div class="chat-head">
           <b><bdi>${esc(m.title)}</bdi></b>
           <div class="chat-meta">
-            <span class="chat-pill">${m.chars} / 500 · ${m.breaks} / 10</span>
-            ${m.wrapped ? `<span class="chat-pill wrap">${T`wide-space wrap`}</span>` : ''}
+            ${isDiscord
+              ? `<span class="chat-pill discord">${T`Discord Markdown`}</span>`
+              : `<span class="chat-pill">${m.chars} / 500 · ${m.breaks} / 10</span>${m.wrapped ? `<span class="chat-pill wrap">${T`wide-space wrap`}</span>` : ''}`}
           </div>
         </div>
-        <pre class="chat-pre">${esc(m.preview)}</pre>
-        <div class="row">${btn('copyChatCard', done ? T`Copied ✓` : T`Copy message`, `data-v="${idx}"`, done ? 'x' : 'x main')}</div>
+        <pre class="chat-pre${isDiscord ? ' discord' : ''}">${esc(isDiscord ? (m.discord || m.preview) : m.preview)}</pre>
+        <div class="row chat-actions">
+          ${btn('copyChatCard', doneGame ? T`Copied for In-Game ✓` : T`Copy for In-Game Message`, `data-v="${idx}"`, doneGame ? 'x' : 'x main')}
+          ${btn('copyChatDiscord', doneDiscord ? T`Copied for Discord ✓` : T`Copy for Discord Message`, `data-v="${idx}"`, doneDiscord ? 'x' : 'x chat-discord')}
+        </div>
       </div>`;
     }).join('');
   }
@@ -506,14 +514,20 @@
     }
     window.Popup.show({
       id: 'chat-export', close: () => { S.chatExport = null; drawChatPopup(); }, outside: () => true,
-      head: `<h2 id="popup-title">${T`Alliance Chat Messages`}${S.planDemo ? ` · ${T`Demo Mode`}` : ''}</h2><span class="muted">${T`Formatted for Whiteout Survival (max 500 chars, 10 line breaks).`}</span>`,
+      head: `<h2 id="popup-title">${T`Alliance Chat Messages`}${S.planDemo ? ` · ${T`Demo Mode`}` : ''}</h2><span class="muted">${T`In-game messages fit Whiteout Survival limits (max 500 chars, 10 line breaks). Discord uses Markdown formatting.`}</span>`,
       body: `<div class="chat-wrap">
         <div class="chat-bar">
-          <div class="seg" role="group" aria-label="${T`Show`}">
-            <button type="button" data-act="chatMode" data-v="group" aria-pressed="${c.mode !== 'pack'}">${T`One message per group`}</button>
-            <button type="button" data-act="chatMode" data-v="pack" aria-pressed="${c.mode === 'pack'}">${T`Combine short groups`}</button>
+          <div class="chat-controls">
+            <div class="seg" role="group" aria-label="${T`Preview`}">
+              <button type="button" data-act="chatTarget" data-v="game" aria-pressed="${c.target !== 'discord'}">${T`In-Game preview`}</button>
+              <button type="button" data-act="chatTarget" data-v="discord" aria-pressed="${c.target === 'discord'}">${T`Discord preview`}</button>
+            </div>
+            <div class="seg" role="group" aria-label="${T`Show`}">
+              <button type="button" data-act="chatMode" data-v="group" aria-pressed="${c.mode !== 'pack'}">${T`One message per group`}</button>
+              <button type="button" data-act="chatMode" data-v="pack" aria-pressed="${c.mode === 'pack'}">${T`Combine short groups`}</button>
+            </div>
           </div>
-          ${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy full plan (Discord)`, '', 'x')}
+          ${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy full plan (Discord)`, '', 'x chat-discord')}
         </div>
         <div class="chat-cards" id="chat-cards">${chatCardsHtml()}</div>
       </div>`
@@ -2070,7 +2084,7 @@
             <b>${T`Demo Mode: Previous SvS Final Battle (SFC)`}</b>
             <p>${T`Previewing how a full battle plan looks. You can test editing groups or open Alliance Chat. Nothing here is saved to your live plan.`}</p>
           </div>
-          <div class="row">${btn('openChatExport', T`Alliance Chat`, '', 'main')}${btn('togglePlanDemo', T`Exit Demo Mode`)}</div>
+          <div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', T`Exit Demo Mode`)}</div>
         </div>`
       : '';
     const saveBar = isDemo
@@ -2084,7 +2098,7 @@
       : '';
     const stepHead = (n, title, right = '') => `<div class="rp-step-head"><span class="rp-step-l"><span class="rp-step-num">${T`Step ${n}`}</span><span class="rp-step-title">${title}</span></span>${right}</div>`;
     return `<div class="card">
-      <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`Alliance Chat`, '', 'main')}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy for Discord`)}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
+      <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
       <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
       ${demoBar}
       ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
@@ -2172,7 +2186,7 @@
         <label class="f">${T`Battle plans (Plan A / B / C)`}<textarea data-brief="plans" maxlength="800" placeholder="${T`Plan A, Plan B, Plan C overview`}">${esc(brief.plans || '')}</textarea></label>
       </div>
     </details>
-    <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${!isDemo && S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('openChatExport', T`Alliance Chat`, '', 'main')}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy for Discord`)}${isDemo ? btn('togglePlanDemo', T`Exit Demo Mode`) : ''}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
+    <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${!isDemo && S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${isDemo ? btn('togglePlanDemo', T`Exit Demo Mode`) : ''}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
     ${isDemo ? '' : `<div id="plan-log-wrap">${planLogHtml()}</div>`}`;
   });
 
@@ -2696,7 +2710,8 @@
       ap.groups.splice(+v, 1);
       changed();
     },
-    openChatExport: () => { S.heroPick = null; S.playerPick = null; S.chatExport = { mode: 'group', copied: {} }; drawChatPopup(); },
+    openChatExport: () => { S.heroPick = null; S.playerPick = null; S.chatExport = { mode: 'group', target: 'game', copied: {} }; drawChatPopup(); },
+    chatTarget: v => { if (!S.chatExport) return; S.chatExport.target = v === 'discord' ? 'discord' : 'game'; drawChatPopup(); },
     chatMode: v => { if (!S.chatExport) return; S.chatExport.mode = v === 'pack' ? 'pack' : 'group'; S.chatExport.copied = {}; drawChatPopup(); },
     copyChatCard: v => {
       const CF = window.ChatFormat;
@@ -2707,7 +2722,21 @@
       if (!m) return;
       copy(m.text).then(() => {
         if (!S.chatExport) return;
-        S.chatExport.copied[+v] = true;
+        S.chatExport.copied[+v] = { ...(S.chatExport.copied[+v] || {}), game: true };
+        const box = $('chat-cards');
+        if (box) box.innerHTML = chatCardsHtml();
+      }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); });
+    },
+    copyChatDiscord: v => {
+      const CF = window.ChatFormat;
+      const ap = activePlan();
+      if (!CF || !ap || !S.chatExport) return;
+      const msgs = CF.buildChatMessages(ap, planPeople().byId, { mode: S.chatExport.mode });
+      const m = msgs[+v];
+      if (!m) return;
+      copy(m.discord || m.preview).then(() => {
+        if (!S.chatExport) return;
+        S.chatExport.copied[+v] = { ...(S.chatExport.copied[+v] || {}), discord: true };
         const box = $('chat-cards');
         if (box) box.innerHTML = chatCardsHtml();
       }, () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); });

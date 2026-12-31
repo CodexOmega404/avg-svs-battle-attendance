@@ -353,7 +353,104 @@
     return [heads[kind] || kind.toUpperCase(), ...body];
   }
 
-  /* Builds ready-to-paste Alliance/Group Chat message cards.
+  function discordPriorityLines(heroes, priority, byId) {
+    const out = [];
+    const hArr = Array.isArray(heroes) ? heroes : [];
+    const pArr = Array.isArray(priority) ? priority : [];
+    for (let i = 0; i < Math.max(hArr.length, pArr.length); i += 1) {
+      const h = heroName(hArr[i]);
+      const p = priorityName(pArr[i], byId);
+      if (h && p) out.push(`  - **${h}** — ${p}`);
+      else if (h) out.push(`  - **${h}**`);
+      else if (p) out.push(`  - ${p}`);
+    }
+    return out;
+  }
+
+  /* Rich Discord Markdown block for one rally group (headings, bold, inline code ratios, sub-bullets, quote notes). */
+  function formatDiscordGroup(g, allGroups, byId) {
+    const { tag, rest } = alliancePrefix(g.name, allGroups);
+    const titleBase = tag ? `[${tag}] ${rest}` : g.name;
+    const leadsStr = leadOrderLine(g, byId);
+    const out = [`### ⚔️ ${titleBase}`];
+
+    if (leadsStr) out.push(`- **👑 Leads:** ${leadsStr}`);
+
+    const leadHeroes = (Array.isArray(g.leadHeroes) ? g.leadHeroes : []).filter(Boolean).map(heroName);
+    const leadRatio = String(g.leadRatio || g.ratio || '').trim();
+    if (leadHeroes.length || leadRatio) {
+      const rPart = leadRatio ? ` \`${leadRatio}\`` : '';
+      if (leadHeroes.length) {
+        out.push(`- **🔥 Lead**${rPart}: ${leadHeroes.map((h) => `**${h}**`).join(' · ')}`);
+      } else {
+        out.push(`- **🔥 Lead Ratio:** \`${leadRatio}\``);
+      }
+    }
+
+    const priLines = discordPriorityLines(g.joinerHeroes, g.joinerPriority, byId);
+    const jRatio = String(g.joinerRatio || '').trim();
+    if (priLines.length || jRatio) {
+      const rPart = jRatio ? ` \`${jRatio}\`` : '';
+      if (priLines.length) {
+        out.push(`- **⭐ Priority Joiners**${rPart}:`);
+        out.push(...priLines);
+      } else {
+        out.push(`- **⭐ Joiner Ratio:** \`${jRatio}\``);
+      }
+    }
+
+    const altLines = discordPriorityLines(g.altHeroes, g.altPriority, byId);
+    const altLabel = String(g.altLabel || '').trim();
+    const altRatio = String(g.altRatio || '').trim();
+    if (altLines.length || altLabel || altRatio) {
+      const lbl = altLabel || 'Alt Joiners';
+      const rPart = altRatio ? ` \`${altRatio}\`` : '';
+      if (altLines.length) {
+        out.push(`- **🔄 ${lbl}**${rPart}:`);
+        out.push(...altLines);
+      } else {
+        out.push(`- **🔄 ${lbl}**${rPart}`);
+      }
+    }
+
+    if (g.joiners && g.joiners.length) {
+      out.push(`- **🛡️ Joiners (${g.joiners.length}):** ${g.joiners.map((j) => playerLabel(j.id, byId, true)).join(', ')}`);
+    }
+
+    if (g.inspector && g.inspector.trim()) {
+      out.push(`- **🔍 Inspector:** ${priorityName(g.inspector.trim(), byId)}`);
+    }
+
+    if (g.note && g.note.trim()) {
+      out.push(`> 📌 **Note:** ${g.note.trim()}`);
+    }
+
+    return out.join('\n');
+  }
+
+  function formatDiscordBrief(kind, rawText) {
+    const clean = String(rawText || '').trim();
+    if (!clean) return '';
+    const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    const heads = {
+      extraLeads: '### 📋 Extra Leads',
+      pets: '### 🐾 Pets Schedule',
+      plans: '### 🗺️ SFC Battle Plans',
+    };
+    const body = lines.map((l) => {
+      const stripped = l.replace(/^[•▸\-*]\s*/, '');
+      const colon = stripped.indexOf(': ');
+      if (colon > 0 && colon <= 44 && !stripped.startsWith('**')) {
+        return `- **${stripped.slice(0, colon)}:** ${stripped.slice(colon + 2)}`;
+      }
+      return `- ${stripped}`;
+    });
+    return [heads[kind] || `### ${kind}`, ...body].join('\n');
+  }
+
+  /* Builds ready-to-paste Alliance/Group Chat message cards, each containing both
+     in-game text (<= 500 chars, <= 10 line breaks) and rich Discord Markdown (.discord).
      opts.mode: 'group' (one clear card per rally group, recommended) | 'pack' (pack short groups together) */
   function buildChatMessages(plan, byId, opts = {}) {
     const groups = (plan && Array.isArray(plan.groups)) ? plan.groups : [];
@@ -366,33 +463,44 @@
     });
 
     const messages = [];
+    const pushWithDiscord = (packedCards, discordText) => {
+      packedCards.forEach((card) => {
+        messages.push({ ...card, discord: discordText });
+      });
+    };
 
     if (mode === 'pack') {
       let curRows = [];
       let curTitles = [];
+      let curDiscord = [];
       const flushPacked = () => {
         if (!curRows.length) return;
-        messages.push(...packSection(curTitles.join(' + '), curRows));
+        pushWithDiscord(packSection(curTitles.join(' + '), curRows), curDiscord.join('\n\n'));
         curRows = [];
         curTitles = [];
+        curDiscord = [];
       };
       activeGroups.forEach((g) => {
         const built = groupRows(g, activeGroups, byId);
+        const dBlock = formatDiscordGroup(g, activeGroups, byId);
         const candidate = curRows.length ? [...curRows, '━━━━━━━━━━', ...built.rows] : built.rows;
         if (curRows.length && joinGameLines(candidate)) {
           curRows = candidate;
           curTitles.push(built.title);
+          curDiscord.push(dBlock);
         } else {
           flushPacked();
           curRows = built.rows;
           curTitles = [built.title];
+          curDiscord = [dBlock];
         }
       });
       flushPacked();
     } else {
       activeGroups.forEach((g) => {
         const built = groupRows(g, activeGroups, byId);
-        messages.push(...packSection(built.title, built.rows));
+        const dBlock = formatDiscordGroup(g, activeGroups, byId);
+        pushWithDiscord(packSection(built.title, built.rows), dBlock);
       });
     }
 
@@ -403,40 +511,44 @@
     ]
       .map(([kind, title, raw]) => {
         const rows = formatBriefLines(kind, raw);
-        return rows.length ? { title, rows } : null;
+        return rows.length ? { title, rows, discord: formatDiscordBrief(kind, raw) } : null;
       })
       .filter(Boolean);
 
     if (mode === 'pack' && briefSections.length) {
       let curRows = [];
       let curTitles = [];
+      let curDiscord = [];
       const flushBrief = () => {
         if (!curRows.length) return;
-        messages.push(...packSection(curTitles.join(' + '), curRows));
+        pushWithDiscord(packSection(curTitles.join(' + '), curRows), curDiscord.join('\n\n'));
         curRows = [];
         curTitles = [];
+        curDiscord = [];
       };
       briefSections.forEach((sec) => {
         const candidate = curRows.length ? [...curRows, '━━━━━━━━━━', ...sec.rows] : sec.rows;
         if (curRows.length && joinGameLines(candidate)) {
           curRows = candidate;
           curTitles.push(sec.title);
+          curDiscord.push(sec.discord);
         } else {
           flushBrief();
           curRows = sec.rows;
           curTitles = [sec.title];
+          curDiscord = [sec.discord];
         }
       });
       flushBrief();
     } else {
       briefSections.forEach((sec) => {
-        messages.push(...packSection(sec.title, sec.rows));
+        pushWithDiscord(packSection(sec.title, sec.rows), sec.discord);
       });
     }
     return messages;
   }
 
-  /* Clean Discord-formatted Markdown export (supports headings & bold). */
+  /* Clean Discord-formatted Markdown export for the full plan (headings, bold, inline ratios, nested bullets). */
   function buildDiscordText(plan, byId, dateLabel) {
     const groups = (plan && Array.isArray(plan.groups)) ? plan.groups : [];
     const brief = (plan && plan.brief && typeof plan.brief === 'object') ? plan.brief : {};
@@ -445,43 +557,17 @@
       const hasPlayers = (g.leads && g.leads.length) || (g.joiners && g.joiners.length);
       return hasHeroes || hasPlayers || g.leadRatio || g.joinerRatio || g.inspector || g.note || g.leadNote;
     });
-    const out = [dateLabel ? `## ⚔️ SvS Battle Plan (${dateLabel})` : '## ⚔️ SvS Battle Plan'];
+    const sections = [dateLabel ? `## ⚔️ SvS Battle Plan (${dateLabel})` : '## ⚔️ SvS Battle Plan'];
     activeGroups.forEach((g) => {
-      const { tag, rest } = alliancePrefix(g.name, activeGroups);
-      const titleBase = tag ? `[${tag}] ${rest}` : g.name;
-      const leadsStr = leadOrderLine(g, byId);
-      out.push('', `### ⚔️ ${titleBase}`);
-      if (leadsStr) out.push(`- **👑 Leads:** ${leadsStr}`);
-      const leadHeroes = (Array.isArray(g.leadHeroes) ? g.leadHeroes : []).filter(Boolean).map(heroName);
-      const leadRatio = String(g.leadRatio || g.ratio || '').trim();
-      if (leadHeroes.length || leadRatio) {
-        const rPart = leadRatio ? ` (${leadRatio})` : '';
-        out.push(`- **🔥 Lead${rPart}:** ${leadHeroes.length ? leadHeroes.join(', ') : leadRatio}`);
-      }
-      const priPairs = priorityPairs(g.joinerHeroes, g.joinerPriority, byId);
-      const jRatio = String(g.joinerRatio || '').trim();
-      if (priPairs.length || jRatio) {
-        const rPart = jRatio ? ` (${jRatio})` : '';
-        out.push(priPairs.length ? `- **⭐ Priority Joiners${rPart}:** ${priPairs.join(', ')}` : `- **⭐ Joiner ratio:** ${jRatio}`);
-      }
-      const altPairs = priorityPairs(g.altHeroes, g.altPriority, byId);
-      const altLabel = String(g.altLabel || '').trim();
-      const altRatio = String(g.altRatio || '').trim();
-      if (altPairs.length || altLabel || altRatio) {
-        const lbl = altLabel || 'Alt Joiners';
-        const rPart = altRatio ? ` (${altRatio})` : '';
-        out.push(altPairs.length ? `- **🔄 ${lbl}${rPart}:** ${altPairs.join(', ')}` : `- **🔄 ${lbl}${rPart}**`);
-      }
-      if (g.joiners && g.joiners.length) {
-        out.push(`- **🛡️ Joiners:** ${g.joiners.map((j) => playerLabel(j.id, byId, true)).join(', ')}`);
-      }
-      if (g.inspector && g.inspector.trim()) out.push(`- **🔍 Inspector:** ${priorityName(g.inspector.trim(), byId)}`);
-      if (g.note && g.note.trim()) out.push(`> 📌 **Note:** ${g.note.trim()}`);
+      sections.push(formatDiscordGroup(g, activeGroups, byId));
     });
-    if (brief.extraLeads && brief.extraLeads.trim()) out.push('', '### 📋 Extra Leads', brief.extraLeads.trim());
-    if (brief.pets && brief.pets.trim()) out.push('', '### 🐾 Pets Schedule', brief.pets.trim());
-    if (brief.plans && brief.plans.trim()) out.push('', '### 🗺️ SFC Battle Plans', brief.plans.trim());
-    return out.join('\n');
+    const extraD = formatDiscordBrief('extraLeads', brief.extraLeads);
+    if (extraD) sections.push(extraD);
+    const petsD = formatDiscordBrief('pets', brief.pets);
+    if (petsD) sections.push(petsD);
+    const plansD = formatDiscordBrief('plans', brief.plans);
+    if (plansD) sections.push(plansD);
+    return sections.join('\n\n');
   }
 
   /* Complete sample SFC Battle Plan based on the previous SvS final battle setup

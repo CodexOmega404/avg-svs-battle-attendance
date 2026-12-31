@@ -44,7 +44,7 @@ let initPromise = null;
 let connectPromise = null;
 let available = false;
 let currentUid = '';
-let lastState = { ready: false, available: false, connected: false, needsAnon: false, uid: '' };
+let lastState = { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' };
 const listeners = [];
 
 function handleFirestoreError(error, operationType, path) {
@@ -292,7 +292,7 @@ async function ensureInit() {
         let settled = false;
         onAuthStateChanged(auth, (user) => {
           currentUid = user ? user.uid : '';
-          emit({ ready: true, available: true, connected: !!user, needsAnon: false, uid: currentUid });
+          emit({ ready: true, available: true, connected: !!user, needsAnon: user ? false : lastState.needsAnon, failed: user ? false : lastState.failed, uid: currentUid });
           if (!settled) {
             settled = true;
             resolve();
@@ -300,9 +300,9 @@ async function ensureInit() {
         });
       });
     } catch (e) {
-      console.error('Firebase init skipped:', e.message);
+      console.warn('Firebase init skipped:', e.message);
       available = false;
-      emit({ ready: true, available: false, connected: false, needsAnon: false, uid: '' });
+      emit({ ready: true, available: false, connected: false, needsAnon: false, failed: true, uid: '' });
     }
   })();
   return initPromise;
@@ -319,32 +319,46 @@ const FirebasePlan = {
     });
   },
 
-  async connect() {
+  resetConnect() {
+    lastState = { ...lastState, needsAnon: false, failed: false };
+  },
+
+  async connect(opts) {
     await ensureInit();
     if (!available || !auth) return lastState;
     if (auth.currentUser) {
       currentUid = auth.currentUser.uid;
-      emit({ ready: true, available: true, connected: true, needsAnon: false, uid: currentUid });
+      emit({ ready: true, available: true, connected: true, needsAnon: false, failed: false, uid: currentUid });
       return lastState;
     }
+    const retry = !!(opts && opts.retry);
+    if (!retry && (lastState.needsAnon || lastState.failed)) return lastState;
     if (connectPromise) return connectPromise;
     connectPromise = (async () => {
+      let nextState;
       try {
         const cred = await signInAnonymously(auth);
         currentUid = cred.user.uid;
-        emit({ ready: true, available: true, connected: true, needsAnon: false, uid: currentUid });
+        nextState = { ready: true, available: true, connected: true, needsAnon: false, failed: false, uid: currentUid };
       } catch (err) {
         const code = err && err.code ? err.code : '';
-        const needsAnon = code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation';
+        const msg = err && err.message ? err.message : '';
+        const needsAnon =
+          code === 'auth/operation-not-allowed' ||
+          code === 'auth/admin-restricted-operation' ||
+          msg.includes('ADMIN_ONLY_OPERATION');
         if (needsAnon) {
           console.warn('Firebase Anonymous sign-in is not enabled yet in Firebase Console.');
+        } else if (code === 'auth/permission-denied-on-the-service') {
+          console.warn('Firebase Auth blocked for this domain (API key referrer restriction). Live sync still works on allowed domains.');
         } else {
-          console.error('Firebase silent connect error:', code || err.message);
+          console.warn('Firebase live sync unavailable, falling back to Sheet backend:', code || msg);
         }
-        emit({ ready: true, available: true, connected: false, needsAnon, uid: '' });
+        nextState = { ready: true, available: true, connected: false, needsAnon, failed: true, uid: '' };
       } finally {
         connectPromise = null;
       }
+      emit(nextState);
       return lastState;
     })();
     return connectPromise;

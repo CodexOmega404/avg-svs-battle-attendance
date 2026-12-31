@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
 
   /* ---------- Talking to the Sheet ---------- */
   const demo = LIVE ? null : window.Demo.create();
@@ -1657,7 +1657,7 @@
       stopFirebasePlan();
       return;
     }
-    if (!S.fb.connected && !S.fb.needsAnon) {
+    if (!S.fb.connected && !S.fb.needsAnon && !S.fb.failed) {
       const st = await window.FirebasePlan.connect();
       Object.assign(S.fb, st);
       if (S.view === 'plan' || S.view === 'roster') draw();
@@ -1734,7 +1734,7 @@
     fbBooted = true;
     window.FirebasePlan.onState(st => {
       Object.assign(S.fb, st);
-      if (S.data && planner()) syncFirebasePlan();
+      if (S.data && planner() && (st.connected || (!st.needsAnon && !st.failed))) syncFirebasePlan();
       else if (S.view === 'plan' || S.view === 'roster') draw();
     });
   }
@@ -2384,7 +2384,11 @@
         S.plan.dirty = false;
         S.setup = '';
       }
-      if (S.fb.needsAnon) S.fb.needsAnon = false;
+      if (S.fb.needsAnon || S.fb.failed) {
+        S.fb.needsAnon = false;
+        S.fb.failed = false;
+        if (window.FirebasePlan && typeof window.FirebasePlan.resetConnect === 'function') window.FirebasePlan.resetConnect();
+      }
       loadStaff();
     },
     joiner: v => { const l = S.form.rally.joiners; if (l.includes(v)) l.splice(l.indexOf(v), 1); else l.push(v); draw(); },
@@ -2406,7 +2410,7 @@
       }
       S.setup = '';
       work(async () => {
-        if (LIVE && S.fb.available && !S.fb.connected && window.FirebasePlan) {
+        if (LIVE && S.fb.available && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed && window.FirebasePlan) {
           const st = await window.FirebasePlan.connect();
           Object.assign(S.fb, st);
         }

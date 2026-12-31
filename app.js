@@ -16,12 +16,82 @@
   const RALLY_PAGE = false;
   const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
 
+  /* ---------- Lazy-loaded scripts (admin Rally Plan, Firebase sync, local Demo) ---------- */
+  const LAZY_VER = Object.fromEntries(
+    String(document.documentElement.dataset.lazy || '')
+      .split(',')
+      .map(s => s.split(':'))
+      .filter(p => p.length === 2 && p[0] && p[1])
+  );
+  const lazyUrl = name => (LAZY_VER[name] ? `${name}?v=${LAZY_VER[name]}` : name);
+  const lazyLoaded = new Map();
+  function loadLazyScript(name, isModule) {
+    if (!lazyLoaded.has(name)) {
+      lazyLoaded.set(name, new Promise((done, bad) => {
+        const s = document.createElement('script');
+        if (isModule) s.type = 'module';
+        s.src = lazyUrl(name);
+        s.onload = done;
+        s.onerror = () => { lazyLoaded.delete(name); bad(new Error('load')); };
+        document.head.appendChild(s);
+      }));
+    }
+    return lazyLoaded.get(name);
+  }
+  let demoClient = null;
+  async function getDemo() {
+    if (LIVE) return null;
+    if (!demoClient) {
+      if (!window.Demo) await loadLazyScript('demo.js');
+      demoClient = window.Demo.create();
+    }
+    return demoClient;
+  }
+  let planAssetsJob = null;
+  function ensurePlanAssets() {
+    if (window.Heroes && window.ChatFormat) return Promise.resolve();
+    if (!planAssetsJob) {
+      planAssetsJob = Promise.all([
+        window.Heroes ? Promise.resolve() : loadLazyScript('heroes.js'),
+        window.ChatFormat ? Promise.resolve() : loadLazyScript('chat-format.js')
+      ]).then(() => {
+        if (S.view === 'plan') {
+          draw();
+          if (S.heroPick) drawHeroPopup();
+          if (S.chatExport) drawChatPopup();
+        }
+      }).catch(() => {
+        planAssetsJob = null;
+      });
+    }
+    return planAssetsJob;
+  }
+  let fbModuleJob = null;
+  function ensureFirebasePlan() {
+    if (!LIVE) return Promise.resolve(null);
+    if (window.FirebasePlan) { bootFirebase(); return Promise.resolve(window.FirebasePlan); }
+    if (!fbModuleJob) {
+      fbModuleJob = loadLazyScript('firebase-plan.js', true).then(() => {
+        if (window.FirebasePlan) { bootFirebase(); return window.FirebasePlan; }
+        lazyLoaded.delete('firebase-plan.js');
+        fbModuleJob = null;
+        return null;
+      }).catch(() => {
+        fbModuleJob = null;
+        return null;
+      });
+    }
+    return fbModuleJob;
+  }
+
   /* ---------- Talking to the Sheet ---------- */
-  const demo = LIVE ? null : window.Demo.create();
   const wait = ms => new Promise(done => setTimeout(done, ms));
   async function ask(action, body) {
     const q = { ...body, action, token: S.token };
-    if (demo) return check(await demo(q));
+    if (!LIVE) {
+      const demo = await getDemo();
+      return check(await demo(q));
+    }
     let last = null;
     for (let n = 0; n < 4; n += 1) {
       /* When many save at once, everyone waits a different time before trying again */
@@ -45,7 +115,7 @@
   }
   function check(out, token) {
     if (out.ok) return out;
-    if (out.code === 'signin' && S.token && (demo || token === S.token)) leave(); // a late answer about an older sign-in must not end this one
+    if (out.code === 'signin' && S.token && (!LIVE || token === S.token)) leave(); // a late answer about an older sign-in must not end this one
     throw Object.assign(new Error((out.error || K`Something went wrong.`).replace('such as AVG', 'such as ABC')), { code: out.code });
   }
   function keep(token) {
@@ -562,7 +632,10 @@
         enter(out);
         const [own, more] = tabs(out.me).map(list => list.some(([v]) => v === S.view));
         start(own || more ? S.view : 'time');
-        if (more) loadStaff(); else draw();
+        if (more) {
+          if (planner()) { ensurePlanAssets(); ensureFirebasePlan(); }
+          loadStaff();
+        } else draw();
         return;
       } catch (e) {
         if (e.code === 'signin' && !S.token) { S.msg = { text: serverSays(e.message) }; draw(); return; }
@@ -588,7 +661,7 @@
       ${seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
       <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
         ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
-        ${dropBox('door', f.got ? `<img src="${f.got.url}" alt="">` : `<img src="images/sample-profile.webp" alt="${T`1. Your Chief Profile`}">`, T`Fill this in for me`, f.got ? `${f.got.filled.length ? `<b>✓ ${T`Filled in: ${f.got.filled.map(k => T(FOUND[k])).join(', ')}.`}</b> ` : ''}${f.got.missing.length ? T`Not found, please type: ${f.got.missing.map(k => T(FOUND[k])).join(', ')}.` : ''}` : T`Take a screenshot of your Chief Profile. Your Account ID, name and tag are filled in below.`, f.reading, f.got ? T`Choose another screenshot` : T`Choose a screenshot`)}
+        ${dropBox('door', f.got ? `<img src="${f.got.url}" alt="">` : `<img src="images/sample-profile.webp" alt="${T`1. Your Chief Profile`}" loading="lazy" decoding="async">`, T`Fill this in for me`, f.got ? `${f.got.filled.length ? `<b>✓ ${T`Filled in: ${f.got.filled.map(k => T(FOUND[k])).join(', ')}.`}</b> ` : ''}${f.got.missing.length ? T`Not found, please type: ${f.got.missing.map(k => T(FOUND[k])).join(', ')}.` : ''}` : T`Take a screenshot of your Chief Profile. Your Account ID, name and tag are filled in below.`, f.reading, f.got ? T`Choose another screenshot` : T`Choose a screenshot`)}
         <div class="or"><span>${T`Or type it in yourself`}</span></div>` : ''}
         <div class="fields">
           ${long ? input('key', T`Your long code`, 'inputmode="numeric" autocomplete="off" maxlength="24" required', T`16 digits`)
@@ -795,8 +868,8 @@
   }
   /* Pictures of the way to the Account ID, with a made-up player */
   const findId = () => `<details class="find"><summary>${T`Where do I find my Account ID?`}</summary><div class="samples">
-      <figure><img src="images/guide-avatar.webp" alt=""><span>${T`1. In the game, tap your avatar at the top left.`}</span></figure>
-      <figure><img src="images/guide-id.webp" alt=""><span>${T`2. Your Account ID is the number after "ID:". The icon beside it copies it.`}</span></figure></div></details>`;
+      <figure><img src="images/guide-avatar.webp" alt="" loading="lazy" decoding="async"><span>${T`1. In the game, tap your avatar at the top left.`}</span></figure>
+      <figure><img src="images/guide-id.webp" alt="" loading="lazy" decoding="async"><span>${T`2. Your Account ID is the number after "ID:". The icon beside it copies it.`}</span></figure></div></details>`;
   /* The charms show only in the window of each piece, so six screenshots are needed */
   function pieces(admin) {
     const f = ctx(admin).form;
@@ -812,7 +885,7 @@
   }
   function uploads(kind) {
     return `<div class="card">${englishOnly()}
-      <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="${esc(T(t))}" loading="lazy"><b>${T(t)}</b><span class="muted">${T(text)}</span></figure>`).join('')}</div>
+      <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="${esc(T(t))}" loading="lazy" decoding="async"><b>${T(t)}</b><span class="muted">${T(text)}</span></figure>`).join('')}</div>
       ${kind === 'chief' ? pieces() : ''}
       ${dropBox(kind, '', T`Upload your screenshots`, T`Choose one or several. Then check the values below and save.`, S.reading, T`Choose screenshots`)}
       ${shotsHtml(S.shots, false)}</div>`;
@@ -1322,7 +1395,10 @@
     S.data.settings = out.settings;
     if (!dates().includes(S.date)) S.date = out.battle;
     if (S.data.me.role === 'admin' || !S.staff.planRules) prefetchScript();
-    if (planner()) syncFirebasePlan();
+    if (planner()) {
+      ensurePlanAssets();
+      ensureFirebasePlan().then(() => syncFirebasePlan());
+    }
   }
   const dates = () => [...new Set([S.data.battle, ...S.staff.attendance.map(a => a.date)])].sort().reverse();
   const allTags = () => [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort();
@@ -2072,6 +2148,7 @@
     const ap = activePlan();
     const isDemo = !!S.planDemo;
     if (!ap) return `<div class="card"><p>${T`The plan could not be loaded. Tap Refresh in the Roster.`}</p></div>`;
+    if (!window.Heroes || !window.ChatFormat) ensurePlanAssets();
     const H = window.Heroes;
     const { groups } = ap;
     const brief = ap.brief || { extraLeads: '', pets: '', plans: '' };
@@ -2292,6 +2369,8 @@
       if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
+      if (v === 'plan') ensurePlanAssets();
+      if (isCollabView(v) && planner()) ensureFirebasePlan().then(() => syncFirebasePlan());
       if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff && !S.wake) loadStaff();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -2424,6 +2503,7 @@
       }
       S.setup = '';
       work(async () => {
+        if (LIVE && !window.FirebasePlan) await ensureFirebasePlan();
         if (LIVE && S.fb.available && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed && window.FirebasePlan) {
           const st = await window.FirebasePlan.connect();
           Object.assign(S.fb, st);
@@ -2501,6 +2581,10 @@
         .catch(() => { S.msg = { text: T`Could not load Code.gs. Try downloading it instead.` }; draw(); });
     },
     togglePlanDemo: () => {
+      if (!S.planDemo && !window.ChatFormat) {
+        ensurePlanAssets().then(() => { if (S.view === 'plan' && !S.planDemo && window.ChatFormat) acts.togglePlanDemo(); });
+        return;
+      }
       S.heroPick = null;
       S.playerPick = null;
       S.chatExport = null;
@@ -2598,17 +2682,33 @@
       changed();
     },
     openHeroPick: (v, el) => {
-      S.playerPick = null;
-      S.chatExport = null;
-      S.heroPick = { g: +el.dataset.g, kind: el.dataset.kind, slot: +el.dataset.slot, q: '', cls: '', detail: '' };
-      drawHeroPopup();
-      if (!window.matchMedia('(pointer: coarse)').matches) {
-        const inp = document.querySelector('#popup [data-hfind]');
-        if (inp) inp.focus({ preventScroll: true });
-      }
+      const g = +el.dataset.g;
+      const kind = el.dataset.kind;
+      const slot = +el.dataset.slot;
+      const open = () => {
+        if (S.view !== 'plan' || !window.Heroes) return;
+        S.playerPick = null;
+        S.chatExport = null;
+        S.heroPick = { g, kind, slot, q: '', cls: '', detail: '' };
+        drawHeroPopup();
+        if (!window.matchMedia('(pointer: coarse)').matches) {
+          const inp = document.querySelector('#popup [data-hfind]');
+          if (inp) inp.focus({ preventScroll: true });
+        }
+      };
+      if (!window.Heroes) { ensurePlanAssets().then(open); return; }
+      open();
     },
     heroCls: v => { if (!S.heroPick) return; S.heroPick.cls = v; drawHeroPopup(); },
-    heroInfo: v => { if (S.heroPick) S.heroPick.detail = v; else S.heroPick = { detail: v }; drawHeroPopup(); },
+    heroInfo: v => {
+      const open = () => {
+        if (!window.Heroes) return;
+        if (S.heroPick) S.heroPick.detail = v; else S.heroPick = { detail: v };
+        drawHeroPopup();
+      };
+      if (!window.Heroes) { ensurePlanAssets().then(open); return; }
+      open();
+    },
     heroBack: () => { if (!S.heroPick) return; S.heroPick.detail = ''; drawHeroPopup(); },
     heroChoose: v => {
       const p = S.heroPick;
@@ -2710,7 +2810,13 @@
       ap.groups.splice(+v, 1);
       changed();
     },
-    openChatExport: () => { S.heroPick = null; S.playerPick = null; S.chatExport = { mode: 'group', target: 'game', copied: {} }; drawChatPopup(); },
+    openChatExport: () => {
+      S.heroPick = null;
+      S.playerPick = null;
+      S.chatExport = { mode: 'group', target: 'game', copied: {} };
+      if (!window.ChatFormat) { ensurePlanAssets().then(() => { if (S.chatExport && S.view === 'plan') drawChatPopup(); }); return; }
+      drawChatPopup();
+    },
     chatTarget: v => { if (!S.chatExport) return; S.chatExport.target = v === 'discord' ? 'discord' : 'game'; drawChatPopup(); },
     chatMode: v => { if (!S.chatExport) return; S.chatExport.mode = v === 'pack' ? 'pack' : 'group'; S.chatExport.copied = {}; drawChatPopup(); },
     copyChatCard: v => {

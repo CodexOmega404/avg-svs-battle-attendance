@@ -68,7 +68,7 @@ async function applyLanguage(code, notify) {
   window.Tracker.redraw();
   renderTimeBar();
   renderTurtle();
-  renderMascot();
+  if (mascotStarted) renderMascot();
   if (notify) showToast(t('langChangedToast'));
 }
 function detectBrowserLang() {
@@ -92,13 +92,14 @@ mascotSpots = () => {
    the versions in its own index.html with the live one, past every kept copy. On opening, and when someone comes back to
    it, it moves on to the new version by itself. While it is in use it only offers that. Something unsaved is never lost:
    then it waits. tools/stamp.js writes those versions. */
-const versionsIn = text => (text.match(/data-(?:version|words)="\w+"|(?:href|src)="[\w-]+\.(?:css|js)\?v=\w+"/g) || []).join(' ');
-const { version, words } = document.documentElement.dataset;
-const versionsHere = versionsIn([`<html data-version="${version}" data-words="${words}">`, ...[...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(e => e.outerHTML)].join('\n'));
+const versionsIn = text => (text.match(/data-(?:version|words)="\w+"|data-lazy="[^"]*"|(?:href|src)="[\w-]+\.(?:css|js)\?v=\w+"/g) || []).join(' ');
+const { version, words, lazy } = document.documentElement.dataset;
+const versionsHere = versionsIn([`<html data-version="${version}" data-words="${words}" data-lazy="${lazy || ''}">`, ...[...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(e => e.outerHTML)].join('\n'));
 const asked = new URLSearchParams(window.location.search); // v: the version we were sent to, at: when, in minutes
 const minute = () => Math.floor(Date.now() / 60000);
 let newer = '';
 let lastCheck = 0;
+let mascotStarted = false;
 /* A new address, because of the kept copy */
 const moveOn = () => window.location.replace(`${window.location.pathname}?v=${newer}&at=${minute()}`);
 async function checkForUpdate(arriving) {
@@ -163,8 +164,11 @@ window.Guests = {
   window.addEventListener('pageshow', () => checkForUpdate(true));
   document.addEventListener('visibilitychange', () => checkForUpdate(true));
   document.addEventListener('input', offerUpdate);
+  const whenIdle = (fn, delay) => (window.requestIdleCallback
+    ? window.requestIdleCallback(fn, { timeout: delay })
+    : setTimeout(fn, delay));
   setInterval(() => checkForUpdate(), 300000);
-  checkForUpdate(true);
+  setTimeout(() => whenIdle(() => checkForUpdate(true), 2000), 1500);
   get('version').textContent = `v${version}`;
 
   let saved = null;
@@ -172,8 +176,12 @@ window.Guests = {
   applyLanguage(TEXT[saved] ? saved : detectBrowserLang());
   if (!TEXT[saved] && canRemember()) openLangModal(); // never asks when the answer can't be saved
   setupGuests();
-  setupMascot();
-  loadSvsDates();
+  whenIdle(() => {
+    mascotStarted = true;
+    setupMascot();
+    renderMascot();
+    loadSvsDates();
+  }, 1200);
 
   /* A new game day brings a new count, and brings back whoever was sent home */
   let shownDay = today();

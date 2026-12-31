@@ -26,12 +26,28 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use((req, res, next) => {
+  const p = req.path;
+  if (p === '/' || p === '/index.html' || p === '/config.js' || p === '/firebase-applet-config.json') {
+    res.setHeader('Cache-Control', 'no-cache');
+  } else if (req.query && typeof req.query.v === 'string' && /^[a-f0-9]{6,}$/i.test(req.query.v)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (/\.(?:webp|png|jpg|jpeg|svg|woff2?|wasm|gz)$/i.test(p) || p.startsWith('/vendor/') || p.startsWith('/images/') || p.startsWith('/data/')) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+  } else if (/\.(?:css|js|json)$/i.test(p)) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+  }
+  next();
+});
+
 app.use(express.static(__dirname, {
   dotfiles: 'ignore',
   index: 'index.html',
+  cacheControl: false,
 }));
 
 app.get('/', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 

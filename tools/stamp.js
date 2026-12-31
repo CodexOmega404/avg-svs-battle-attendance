@@ -8,13 +8,19 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
+const LAZY_FILES = ['demo.js', 'heroes.js', 'chat-format.js', 'firebase-plan.js'];
 const page = path.join(ROOT, 'index.html');
 const before = fs.readFileSync(page, 'utf8');
 const hash = files => files.reduce((sum, f) => sum.update(fs.readFileSync(f)), crypto.createHash('sha256')).digest('hex').slice(0, 8);
 const words = hash(fs.readdirSync(path.join(ROOT, 'lang')).sort().map(n => path.join(ROOT, 'lang', n)));
+const lazy = LAZY_FILES.filter(f => fs.existsSync(path.join(ROOT, f))).map(f => `${f}:${hash([path.join(ROOT, f)])}`).join(',');
 const number = process.argv.slice(2).find(a => /^\d+$/.test(a));
-const after = before.replace(/data-version="\d+"/, all => (number ? `data-version="${number}"` : all)).replace(/data-words="\w*"/, `data-words="${words}"`).replace(/(href|src)="([\w-]+\.(?:css|js))(?:\?v=\w*)?"/g, (all, attr, name) => (name === 'config.js' ? all
-  : `${attr}="${name}?v=${hash([path.join(ROOT, name)])}"`));
+const after = before
+  .replace(/data-version="\d+"/, all => (number ? `data-version="${number}"` : all))
+  .replace(/data-words="\w*"/, `data-words="${words}"`)
+  .replace(/data-lazy="[^"]*"/, `data-lazy="${lazy}"`)
+  .replace(/(href|src)="([\w-]+\.(?:css|js))(?:\?v=\w*)?"/g, (all, attr, name) => (name === 'config.js' ? all
+    : `${attr}="${name}?v=${hash([path.join(ROOT, name)])}"`));
 if (process.argv.includes('--check')) {
   if (before !== after) { console.error('index.html has old versions: run node tools/stamp.js'); process.exit(1); }
 } else fs.writeFileSync(page, after);

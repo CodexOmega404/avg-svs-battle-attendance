@@ -24,10 +24,6 @@
           "type": "object",
           "description": "Optional map of playerId to custom Roster assignment text (e.g. RALLY LEAD or custom note, up to 500 entries)."
         },
-        "brief": {
-          "type": "object",
-          "description": "Optional state-wide SFC Battle Brief notes (extraLeads, pets, plans) for Alliance Chat and Discord export."
-        },
         "updatedBy": {
           "type": "string",
           "minLength": 1,

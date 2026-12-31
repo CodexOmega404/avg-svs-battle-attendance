@@ -90,6 +90,15 @@ function cleanHeroSlots(arr, count) {
   return out;
 }
 
+function cleanPrioritySlots(arr, count) {
+  const out = [];
+  const src = Array.isArray(arr) ? arr : [];
+  for (let i = 0; i < count; i += 1) {
+    out.push(clampStr(src[i] || '', 60));
+  }
+  return out;
+}
+
 function cleanGroups(groups) {
   if (!Array.isArray(groups)) return [];
   return groups.slice(0, 20).map((g, idx) => {
@@ -103,6 +112,7 @@ function cleanGroups(groups) {
             id: clampStr(x.id, 30),
             from: Number.isFinite(+x.from) ? Math.max(0, Math.min(10, Math.floor(+x.from))) : 0,
             to: Number.isFinite(+x.to) ? Math.max(0, Math.min(10, Math.floor(+x.to))) : 10,
+            timing: clampStr(x.timing, 40),
           }))
       : [];
     const joiners = Array.isArray(g && g.joiners)
@@ -119,14 +129,29 @@ function cleanGroups(groups) {
       ratio: leadRatio,
       leadRatio,
       joinerRatio,
+      leadNote: clampStr(g && g.leadNote, 100),
       leadHeroes: cleanHeroSlots(g && g.leadHeroes, 3),
       joinerHeroes: cleanHeroSlots(g && g.joinerHeroes, 4),
+      joinerPriority: cleanPrioritySlots(g && g.joinerPriority, 4),
+      altLabel: clampStr(g && g.altLabel, 60),
+      altRatio: clampStr(g && g.altRatio, 40),
+      altHeroes: cleanHeroSlots(g && g.altHeroes, 4),
+      altPriority: cleanPrioritySlots(g && g.altPriority, 4),
       inspector: clampStr(g && g.inspector, 60),
       note: clampStr(g && g.note, 200),
       leads,
       joiners,
     };
   });
+}
+
+function cleanBrief(brief) {
+  const b = brief && typeof brief === 'object' ? brief : {};
+  return {
+    extraLeads: String(b.extraLeads || '').trim().slice(0, 400),
+    pets: String(b.pets || '').trim().slice(0, 500),
+    plans: String(b.plans || '').trim().slice(0, 800),
+  };
 }
 
 function cleanTexts(texts) {
@@ -156,7 +181,7 @@ function heroListStr(arr) {
   return (Array.isArray(arr) ? arr : []).filter(Boolean).map(heroName).join(', ') || 'none';
 }
 
-function diffGroups(prevGroups, nextGroups, namesMap) {
+function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
   const changes = [];
   const oldList = cleanGroups(prevGroups || []);
   const newList = cleanGroups(nextGroups || []);
@@ -176,20 +201,31 @@ function diffGroups(prevGroups, nextGroups, namesMap) {
     }
     const label = b.name || `Group ${i + 1}`;
     if (a.name !== b.name) changes.push(`Renamed "${a.name}" to "${b.name}"`);
+    if (a.leadNote !== b.leadNote) changes.push(`${label}: Lead note "${b.leadNote || 'auto'}"`);
     if (a.leadRatio !== b.leadRatio) changes.push(`${label}: Lead ratio ${a.leadRatio || 'none'} -> ${b.leadRatio || 'none'}`);
     if (a.joinerRatio !== b.joinerRatio) changes.push(`${label}: Joiner ratio ${a.joinerRatio || 'none'} -> ${b.joinerRatio || 'none'}`);
     if (a.leadHeroes.join('|') !== b.leadHeroes.join('|')) {
       changes.push(`${label}: Lead heroes ${heroListStr(a.leadHeroes)} -> ${heroListStr(b.leadHeroes)}`);
     }
-    if (a.joinerHeroes.join('|') !== b.joinerHeroes.join('|')) {
-      changes.push(`${label}: Joiner heroes ${heroListStr(a.joinerHeroes)} -> ${heroListStr(b.joinerHeroes)}`);
+    if (a.joinerHeroes.join('|') !== b.joinerHeroes.join('|') || a.joinerPriority.join('|') !== b.joinerPriority.join('|')) {
+      changes.push(`${label}: Priority joiners updated`);
     }
+    if (a.altLabel !== b.altLabel || a.altRatio !== b.altRatio || a.altHeroes.join('|') !== b.altHeroes.join('|') || a.altPriority.join('|') !== b.altPriority.join('|')) {
+      changes.push(`${label}: ${b.altLabel || 'Alt joiners'} updated`);
+    }
+    if (a.inspector !== b.inspector) changes.push(`${label}: Inspector ${b.inspector ? who(b.inspector) : 'cleared'}`);
+    if (a.note !== b.note) changes.push(`${label}: Note updated`);
     const aLeads = new Set(a.leads.map((x) => x.id));
     const bLeads = new Set(b.leads.map((x) => x.id));
     const addL = [...bLeads].filter((id) => !aLeads.has(id)).map(nameOf);
     const delL = [...aLeads].filter((id) => !bLeads.has(id)).map(nameOf);
     if (addL.length) changes.push(`${label}: +Lead ${addL.join(', ')}`);
     if (delL.length) changes.push(`${label}: -Lead ${delL.join(', ')}`);
+    const aSeq = a.leads.map((x) => `${x.id}:${x.timing || ''}`).join('|');
+    const bSeq = b.leads.map((x) => `${x.id}:${x.timing || ''}`).join('|');
+    if (!addL.length && !delL.length && aSeq !== bSeq) {
+      changes.push(`${label}: Lead order / timing updated`);
+    }
 
     const aJoin = new Set(a.joiners.map((x) => x.id));
     const bJoin = new Set(b.joiners.map((x) => x.id));
@@ -198,6 +234,12 @@ function diffGroups(prevGroups, nextGroups, namesMap) {
     if (addJ.length) changes.push(`${label}: +Joiner ${addJ.join(', ')}`);
     if (delJ.length) changes.push(`${label}: -Joiner ${delJ.join(', ')}`);
   }
+
+  const ob = cleanBrief(prevBrief);
+  const nb = cleanBrief(nextBrief);
+  if (ob.extraLeads !== nb.extraLeads) changes.push('Updated Extra leads');
+  if (ob.pets !== nb.pets) changes.push('Updated Pets schedule');
+  if (ob.plans !== nb.plans) changes.push('Updated Battle plans (A/B/C)');
 
   const trimmed = changes.slice(0, 20).map((line) => clampStr(line, 200)).filter(Boolean);
   return trimmed.length ? trimmed : ['Saved rally plan'];
@@ -329,6 +371,7 @@ const FirebasePlan = {
               rev: Number(d.rev) || 0,
               groups: cleanGroups(d.groups),
               texts: cleanTexts(d.texts),
+              brief: cleanBrief(d.brief),
               by: d.updatedBy || '',
               byId: d.updatedById || '',
               byUid: d.updatedByUid || '',
@@ -472,7 +515,7 @@ const FirebasePlan = {
     }
   },
 
-  async savePlan(battleId, { expectedRev, prevGroups, groups, texts, view, by, byId, tag, namesMap }) {
+  async savePlan(battleId, { expectedRev, prevGroups, groups, texts, prevBrief, brief, view, by, byId, tag, namesMap }) {
     await ensureInit();
     if (!auth || !auth.currentUser) await FirebasePlan.connect();
     const user = auth && auth.currentUser;
@@ -480,13 +523,14 @@ const FirebasePlan = {
     const safeBattle = safeId(battleId, 20);
     const cleaned = cleanGroups(groups);
     const cleanedTexts = cleanTexts(texts);
+    const cleanedBrief = cleanBrief(brief);
     const safeBy = clampStr(by || 'Admin', 60) || 'Admin';
     const safeById = safeId(byId || user.uid, 30);
     const safeTag = clampStr(tag || '', 10);
     const safeView = view === 'roster' ? 'roster' : 'plan';
     const rev = Number(expectedRev) || 0;
     const nextRev = rev + 1;
-    const changes = diffGroups(prevGroups || [], cleaned, namesMap);
+    const changes = diffGroups(prevGroups || [], cleaned, namesMap, prevBrief, cleanedBrief);
 
     const planRef = doc(db, 'rally_plans', safeBattle);
     const logId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -500,6 +544,7 @@ const FirebasePlan = {
         rev: 1,
         groups: cleaned,
         texts: cleanedTexts,
+        brief: cleanedBrief,
         updatedBy: safeBy,
         updatedById: safeById,
         updatedByUid: user.uid,
@@ -512,6 +557,7 @@ const FirebasePlan = {
         rev: nextRev,
         groups: cleaned,
         texts: cleanedTexts,
+        brief: cleanedBrief,
         updatedBy: safeBy,
         updatedById: safeById,
         updatedByUid: user.uid,
@@ -549,6 +595,7 @@ const FirebasePlan = {
         rev: nextRev,
         groups: cleaned,
         texts: cleanedTexts,
+        brief: cleanedBrief,
         by: safeBy,
         byId: safeById,
         byUid: user.uid,
@@ -604,6 +651,7 @@ const FirebasePlan = {
         const serverPlan = {
           groups: cleanGroups(existed ? remote.groups : (fallbackGroups && fallbackGroups.length ? fallbackGroups : C.GROUPS)),
           texts: cleanTexts(existed ? remote.texts : (fallbackTexts || {})),
+          brief: cleanBrief(existed ? remote.brief : {}),
         };
 
         const missed = [];
@@ -637,6 +685,7 @@ const FirebasePlan = {
               rev: 1,
               groups: cleanedGroups,
               texts: cleanedTexts,
+              brief: serverPlan.brief,
               updatedBy: safeBy,
               updatedById: safeById,
               updatedByUid: user.uid,
@@ -684,6 +733,7 @@ const FirebasePlan = {
               rev: nextRev,
               groups: cleanedGroups,
               texts: cleanedTexts,
+              brief: serverPlan.brief,
               by: safeBy,
               byId: safeById,
               byUid: user.uid,
@@ -699,6 +749,7 @@ const FirebasePlan = {
             rev: curRev,
             groups: cleanedGroups,
             texts: cleanedTexts,
+            brief: serverPlan.brief,
             by: existed ? (remote.updatedBy || '') : '',
             byId: existed ? (remote.updatedById || '') : '',
             byUid: existed ? (remote.updatedByUid || '') : '',

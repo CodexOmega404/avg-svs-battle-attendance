@@ -295,6 +295,8 @@
             prevGroups: S.plan.groups || [],
             groups: nextGroups,
             texts: S.plan.texts || {},
+            prevBrief: S.plan.brief || {},
+            brief: S.plan.brief || {},
             view: 'roster',
             by: S.data.me.name,
             byId: S.data.me.id,

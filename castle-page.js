@@ -1,0 +1,199 @@
+/* The page Castle Map: loads the map of castle.js from the private Sheet, saves every change by itself, and brings in what other admins change.
+   Loaded when somebody opens the page. Who may see or change it is decided by backend/Code.gs; what this page hides is for comfort only.
+   Two admins at once: each change says what was there before. If the Sheet holds something else by then, the first one counts, and the second one is told who was faster. */
+(function (root) {
+  'use strict';
+  const { T, K } = root.I18N;
+  void K`Your role does not allow editing the castle map.`; // what Code.gs says, for the language files
+  const EVERY = 20000; // how often to ask what others changed, while the page is open
+  const AGAIN = 15000; // after a lost connection
+  const COLORS = ['#1D4ED8', '#0E7490', '#7C3AED', '#BE185D', '#B45309', '#4D7C0F', '#9F1239', '#166534', '#6B21A8', '#1E3A8A'];
+  const SIGNS = { DAZ: '🔵', ASH: '🔶' };
+
+  /* o: { S, C, ask, esc, draw, serverSays, members(), sees(page), edits(), master(), planKnown(), shortDate } */
+  function create(o) {
+    const { S, C, esc } = o;
+    const R = root.Castle.rules;
+    const node = document.createElement('div');
+    node.className = 'stack';
+    node.innerHTML = '<section class="card" data-part="head"></section><div data-part="map"></div>';
+    const head = node.querySelector('[data-part="head"]');
+    const field = node.querySelector('[data-part="map"]');
+    let M; // everything about the map of one battle and one sign-in
+    const clear = () => { if (M) clearTimeout(M.timer); M = { battle: S.data ? S.data.battle : '', token: S.token, rev: '', open: false, map: null, people: {}, queue: [], sending: false, asking: false, turn: 0, fail: '', retry: false, error: '', told: '', app: null, key: '', timer: 0, flip: false }; field.innerHTML = ''; };
+    clear();
+    const current = m => m === M && S.data && M.battle === S.data.battle && M.token === S.token;
+    const here = () => S.view === 'castle' && node.isConnected && !document.hidden;
+
+    /* ---------- What to show ---------- */
+    /* The Sheet's map with the changes on top that are still on their way */
+    const now = () => M.queue.reduce((s, set) => R.apply(s, set).state || s, R.fresh(M.map));
+    /* With the Rally Plan, everybody is listed with their group. Without it, only who has a spot, with the group that was saved with it. */
+    const whole = () => !!(S.staff && S.plan && S.plan.groups && o.sees('plan') && o.sees('castle'));
+    const byGroup = list => { const at = n => { const i = C.GROUPS.findIndex(g => g.name === n); return i < 0 ? 99 : i; }; return list.sort((a, b) => at(a) - at(b) || a.localeCompare(b)); };
+    function cast() {
+      const own = {};
+      const all = whole();
+      if (all) S.plan.groups.forEach(g => { (g.leads || []).forEach(l => { if (!own[l.id] || !own[l.id][1]) own[l.id] = [g.name, true]; }); (g.joiners || []).forEach(j => { own[j.id] = own[j.id] || [g.name, false]; }); });
+      const group = id => (all ? own[id] : M.people[id] && [M.people[id].group, M.people[id].lead]) || ['', false];
+      const players = (all ? o.members() : []).map(m => ({ id: m.id, name: m.name, tag: m.tag, fc: (m.chief && m.chief.fc) || 0 }));
+      const known = new Set(players.map(p => p.id));
+      Object.entries(M.people).forEach(([id, p]) => { if (!known.has(id)) players.push({ id, name: p.name, tag: p.tag, fc: p.fc }); });
+      players.forEach(p => { [p.group, p.lead] = group(p.id); });
+      const names = all ? S.plan.groups.map(g => g.name) : byGroup([...new Set(players.map(p => p.group).filter(Boolean))]);
+      const tags = [...new Set(players.map(p => String(p.tag).toUpperCase()))];
+      const colors = {};
+      names.forEach((n, i) => { const at = C.GROUPS.findIndex(g => g.name === n); colors[n] = COLORS[(at < 0 ? C.GROUPS.length + i : at) % COLORS.length]; });
+      const groups = names.map(name => ({ name, alliance: C.allianceOfGroup(name, tags), color: colors[name] }));
+      const tints = {};
+      groups.forEach(g => { if (g.alliance && !tints[g.alliance]) tints[g.alliance] = g.alliance === 'ASH' ? COLORS[2] : g.color; });
+      return { state: now(), players, groups, tints };
+    }
+    const edits = () => o.edits() && whole() && !S.assume;
+
+    function show(note) {
+      if (!M.map) { top(); return; }
+      const c = cast();
+      const key = [document.documentElement.lang, edits(), whole()].join();
+      if (!M.app || M.key !== key) {
+        field.innerHTML = '';
+        if (!node.isConnected) { M.app = null; return; }
+        M.key = key;
+        const m = M;
+        const box = document.createElement('div'); // a new one each time, so that the listeners of the old map go with it
+        field.append(box);
+        M.app = root.Castle.mount(box, {
+          ...c.state, players: c.players, groups: c.groups, tints: c.tints, signs: SIGNS, edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
+          changed: set => { if (!current(m)) return; m.queue.push(set); m.fail = ''; send(); }
+        });
+      }
+      if (M.app) M.app.update({ ...c, note });
+      top();
+    }
+    /* The card above the map. Its switch keeps the keyboard's place. */
+    function top() {
+      const inside = head.contains(document.activeElement) && document.activeElement.dataset.cm;
+      const me = S.data && S.data.me;
+      const spot = me && M.map && M.map.spots[me.id];
+      const edit = edits();
+      const state = M.fail ? `<div class="note bad" role="alert"><b>${T`Not saved yet.`}</b> ${esc(M.fail)}<div class="row" style="margin-top:8px"><button type="button" class="btn main" data-cm="again">${T`Try again`}</button></div></div>`
+        : M.error ? `<div class="note bad" role="alert">${esc(M.error)}<div class="row" style="margin-top:8px"><button type="button" class="btn" data-cm="load">${T`Try again`}</button></div></div>`
+          : !M.map ? `<p class="muted">${T`Loading…`}</p>`
+            : edit ? `<p class="cm-state" role="status">${M.queue.length || M.sending ? T`Saving…` : T`All changes are saved.`}</p>` : '';
+      const text = !M.map ? '' : edit ? T`Every change is saved by itself. What other admins change appears here within about 20 seconds.`
+        : o.sees('castle') ? T`You can look at the map. Only admins who may edit it can change it.`
+          : spot ? T`Your spot: ${`<b><bdi>X:${spot[0]} Y:${spot[1]}</bdi></b>`}.` : T`No spot is set for you. Take any free spot in the quadrant of the alliance you play for.`;
+      const flip = o.master() && !S.assume && M.map ? `<label class="acc-switch"><span>${T`Show the map to players`}</span><input type="checkbox" role="switch" data-cm="open" ${M.open ? 'checked' : ''} ${M.flip ? 'disabled' : ''}></label><p class="muted">${M.open ? T`Every signed-in player can see the whole map now, but not change it. After this battle it is hidden again.` : T`Players can't see it. Turn this on when the plan is ready.`}</p>` : '';
+      head.innerHTML = `<div class="row spread"><h2>${T`Castle Map`}</h2><span class="muted">${S.data ? esc(o.shortDate(S.data.battle)) : ''}</span></div>${text ? `<p>${text}</p>` : ''}${state}${flip}`;
+      if (inside) { const again = head.querySelector(`[data-cm="${inside}"]`); if (again) again.focus({ preventScroll: true }); }
+    }
+
+    /* ---------- The Sheet ---------- */
+    function take(out) {
+      M.rev = out.rev;
+      M.open = !!out.open;
+      if (S.data && S.data.castle) S.data.castle.open = M.open;
+      if (out.map) { M.map = R.fresh(out.map); M.people = out.people || {}; }
+    }
+    /* The groups of the placed players, for those who can't see the Rally Plan. Null when the Sheet has them already, or the plan is not known for sure. */
+    function labels(state) {
+      if (!edits() || !o.planKnown() || S.plan.dirty) return null;
+      const list = {};
+      cast().players.forEach(p => { if (state.spots[p.id]) list[p.id] = [p.group.trim().slice(0, 40), p.lead ? 1 : 0]; });
+      const text = JSON.stringify(list);
+      const old = Object.keys(list).every(id => M.people[id] && M.people[id].group === list[id][0] && !!M.people[id].lead === !!list[id][1]);
+      return old || text === M.told ? null : { list, text };
+    }
+    async function send() {
+      const m = M;
+      if (m.sending || !m.map || S.assume) return;
+      const sets = [];
+      let size = 0;
+      for (const set of m.queue) { size += JSON.stringify(set).length; if (sets.length && (sets.length >= 40 || size > 30000)) break; sets.push(set); }
+      const who = labels(now());
+      if (!sets.length && !who) return;
+      clearTimeout(m.timer);
+      m.sending = true; m.turn += 1; m.fail = '';
+      top();
+      let note = '';
+      try {
+        const out = await o.ask('saveCastle', { date: m.battle, sets, ...(who ? { who: who.list } : {}) });
+        if (!current(m)) return;
+        if (who) m.told = who.text;
+        m.queue.splice(0, sets.length);
+        take(out);
+        if (out.missed.length) { const by = (out.missed.find(x => x.by) || {}).by; note = by ? T`Not saved: ${esc(by)} was faster with this spot or player. The map shows what counts now.` : T`Not saved: another admin was faster with this spot or player. The map shows what counts now.`; }
+      } catch (e) {
+        if (!current(m)) return;
+        const text = o.serverSays(e.message);
+        if (!e.code) console.error(e);
+        if (!sets.length) m.told = who.text; // only the groups: they go along with the next change
+        else if (['offline', 'busy'].includes(e.code)) { m.fail = text; m.timer = setTimeout(() => { if (current(m) && m.fail) send(); }, AGAIN); } else if (e.code === 'error' || !e.code) m.fail = text;
+        else { m.queue = []; note = esc(text); m.rev = ''; }
+      }
+      m.sending = false;
+      show(note);
+      if (m.queue.length && !m.fail) send();
+      else if (!m.queue.length && !m.rev) load();
+    }
+    async function load() {
+      if (!S.data) return;
+      if (!current(M)) clear();
+      const m = M;
+      if (m.asking || m.sending || m.queue.length) return;
+      const turn = m.turn;
+      m.asking = true;
+      try {
+        const out = await o.ask('castle', { date: m.battle, rev: m.rev || undefined });
+        if (!current(m)) return;
+        m.asking = false;
+        if (m.turn !== turn) return; // saved something meanwhile: that answer is newer
+        const was = m.open;
+        m.error = '';
+        take(out);
+        if (out.map || was !== m.open || !m.app) show(); else top();
+        send(); // the groups, when they differ
+      } catch (e) {
+        if (!current(m)) return;
+        m.asking = false;
+        if (!e.code) console.error(e);
+        if (e.code === 'closed' || e.code === 'denied') { m.map = null; m.app = null; m.rev = ''; field.innerHTML = ''; if (S.data.castle) S.data.castle.open = false; }
+        if (!m.map || e.code !== 'offline') m.error = o.serverSays(e.message);
+        top();
+      }
+    }
+    async function flip(on) {
+      const m = M;
+      m.flip = true; m.turn += 1;
+      top();
+      try { const out = await o.ask('openCastle', { date: m.battle, open: on }); if (!current(m)) return; m.open = out.open; m.error = ''; if (S.data.castle) S.data.castle.open = out.open; } catch (e) { if (!current(m)) return; m.error = o.serverSays(e.message); }
+      m.flip = false;
+      top();
+    }
+    head.addEventListener('click', e => { const b = e.target.closest('[data-cm]'); if (!b) return; if (b.dataset.cm === 'again') send(); else if (b.dataset.cm === 'load') { M.error = ''; top(); load(); } });
+    head.addEventListener('change', e => { if (e.target.dataset.cm === 'open') flip(e.target.checked); });
+    /* The fields of the map have their own listeners; the tracker's would take them for its own */
+    ['change', 'input'].forEach(t => node.addEventListener(t, e => e.stopPropagation()));
+    setInterval(() => { if (here()) load(); }, EVERY);
+    document.addEventListener('visibilitychange', () => { if (here()) load(); });
+    window.addEventListener('beforeunload', e => { if (busy()) { e.preventDefault(); e.returnValue = ''; } });
+    const busy = () => M.queue.length > 0;
+
+    return {
+      html: () => '<div id="castle"></div>',
+      /* After every redraw of the tracker: back into the page */
+      placed() {
+        const box = document.getElementById('castle');
+        if (!box) return;
+        const first = !current(M) || !M.map;
+        if (!current(M)) clear();
+        box.append(node);
+        show();
+        if (first || Date.now() - (M.seen || 0) > EVERY) { M.seen = Date.now(); load(); }
+      },
+      changed: () => { if (current(M) && M.map && node.isConnected) { show(); send(); } },
+      busy, forget: clear
+    };
+  }
+  root.CastlePage = { create };
+})(window);

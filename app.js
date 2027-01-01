@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
 
   /* ---------- Lazy-loaded scripts (admin Rally Plan, Firebase sync, local Demo) ---------- */
   const LAZY_VER = Object.fromEntries(
@@ -69,6 +69,25 @@
     }
     return planAssetsJob;
   }
+  /* The castle map, when somebody opens it: castle.js draws it, castle-page.js loads and saves it */
+  let castle = null;
+  let castleJob = null;
+  let castleFail = false;
+  function ensureCastle() {
+    if (castle || castleJob) return;
+    castleFail = false;
+    castleJob = Promise.all([window.Castle ? null : loadLazyScript('castle.js'), window.ChatFormat ? null : loadLazyScript('chat-format.js')])
+      .then(() => window.CastlePage || loadLazyScript('castle-page.js'))
+      .then(() => {
+        castle = window.CastlePage.create({
+          S, C, ask, esc, serverSays, shortDate, members: visibleMembers, sees: canPage, edits: () => can('editCastle'), master: isMasterAdmin,
+          /* Who leads and joins may be told to players only from the plan that counts: Firebase's, or the Sheet's when Firebase is not to be had */
+          planKnown: () => !LIVE || (fbLive() ? S.fbKnown === S.data.battle : !!S.fb.failed)
+        });
+      })
+      .catch(e => { console.error(e); castleFail = true; })
+      .then(() => { castleJob = null; if (S.view === 'castle') draw(); });
+  }
   let fbModuleJob = null;
   function ensureFirebasePlan() {
     if (!LIVE) return Promise.resolve(null);
@@ -90,7 +109,7 @@
   /* ---------- Talking to the Sheet ---------- */
   const wait = ms => new Promise(done => setTimeout(done, ms));
   async function ask(action, body) {
-    if (S.assume && !['list', 'me'].includes(action)) {
+    if (S.assume && !['list', 'me', 'castle'].includes(action)) {
       throw Object.assign(new Error(T`Preview mode is active. Exit preview to save real changes.`), { code: 'preview' });
     }
     const q = { ...body, action, token: S.token };
@@ -132,8 +151,8 @@
   function remember() {
     if (!LIVE || !S.token) return;
     const { tag, name, role, roleTag, access, mustChange, chief } = S.data.me;
-    const { versions } = S.data;
-    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, versions, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
+    const { versions, castle: map } = S.data;
+    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, versions, castle: map, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
   }
   let fbMySyncKey = '';
   async function syncMyFirebaseExtras() {
@@ -224,12 +243,13 @@
     keep('');
     table.forget();
     came.forget();
+    if (castle) castle.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
-    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions };
+    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions, castle: out.castle || null };
     S.vers = null; // what was just saved is a new version
     S.date = S.date || out.battle;
     if (LIVE) syncMyFirebaseExtras();
@@ -383,6 +403,8 @@
   const meAccess = () => (S.assume ? S.assume.access : realAccess());
   const can = perm => !!(meAccess() && meAccess()[perm]);
   const canPage = page => !!(meAccess() && meAccess().pages && meAccess().pages[page]);
+  /* A staff page, or the castle map while it is shown to players. An older Code.gs has no castle map, and then it stays away. */
+  const mayOpen = page => (page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
   const isMasterAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'all');
   const isScriptOwner = () => !S.assume && !!(S.data && S.data.me && C.isScriptOwner(S.data.me));
   const isAllianceAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'own');
@@ -428,7 +450,7 @@
     S.msg = null;
     if (next) {
       if (!next.access) S.view = 'time';
-      else if (C.ACCESS_PAGES.includes(S.view) && !next.access.pages[S.view]) {
+      else if (C.ACCESS_PAGES.includes(S.view) && !mayOpen(S.view)) {
         S.view = C.ACCESS_PAGES.find(p => next.access.pages[p]) || 'time';
       }
     }
@@ -484,6 +506,7 @@
     const isSelf = !!(S.data && me === S.data.me);
     const a = isSelf ? (!me.mustChange ? meAccess() : null) : (me.role && !me.mustChange ? C.accessOf(me, S.data && S.data.settings, S.staff && S.staff.members) : null);
     const pages = (a && a.pages) || {};
+    const map = (isSelf ? S.data : me).castle;
     const adminLabel = a && a.manageAdmins ? T`Admin` : T`Settings`;
     const staffTabs = a ? [
       ...(pages.roster ? [['roster', T`Roster`]] : []),
@@ -491,9 +514,10 @@
       ...(pages.history ? [['history', T`History`]] : []),
       ...(pages.sheet ? [['sheet', T`State Sheet`]] : []),
       ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
+      ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
       ...(pages.settings ? [['settings', adminLabel]] : [])
     ] : [];
-    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ...((isSelf ? S.data : me).versions ? [['progress', T`My Progress`]] : []), ['account', T`Account`]], staffTabs];
+    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ...((isSelf ? S.data : me).versions ? [['progress', T`My Progress`]] : []), ...(map && map.open && !pages.castle && !me.mustChange ? [['castle', T`Castle Map`]] : []), ['account', T`Account`]], staffTabs];
   }
   /* The signed-in player in the header: Furnace sign (or a figure), alliance and name. It opens My Account, but not while a new PIN has to be
      chosen or saved first. Its own act, "me", keeps the keyboard's place apart from the Account tab's. */
@@ -506,14 +530,14 @@
   function draw() {
     const d = S.data;
     const me = d ? d.me : S.wake && S.wake.me;
-    if (d && !d.me.mustChange && !S.made && C.ACCESS_PAGES.includes(S.view) && !canPage(S.view)) {
+    if (d && !d.me.mustChange && !S.made && C.ACCESS_PAGES.includes(S.view) && !mayOpen(S.view)) {
       S.view = 'time';
     }
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
-    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, settings }[S.view];
+    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, settings }[S.view];
     if (d) remember();
     $('main').lang = document.documentElement.lang;
     $('main').dir = document.documentElement.dir || 'ltr';
@@ -524,6 +548,7 @@
     $('main').innerHTML = testNote + assumeBanner() + page();
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
     if ($('grid')) table.aim();
+    if (castle && S.view === 'castle') castle.placed();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */
     const same = spot.bind ? `[data-bind="${CSS.escape(spot.bind)}"]` : spot.ebind ? `[data-ebind="${CSS.escape(spot.ebind)}"]` : spot.act ? `[data-act="${CSS.escape(spot.act)}"]${spot.v !== undefined ? `[data-v="${CSS.escape(spot.v)}"]` : ''}${spot.id !== undefined ? `[data-id="${CSS.escape(spot.id)}"]` : ''}` : '';
@@ -1033,7 +1058,7 @@
   function unsaved() {
     const f = S.form;
     if (S.wake) return false;
-    if (S.busy || table.busy() || came.busy() || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act, S.fix].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
+    if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act, S.fix].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
     if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
     const plain = o => JSON.stringify(o).toUpperCase();
     return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
@@ -2144,6 +2169,7 @@ ${standing(now)}
       onPlan: remote => {
         const prevRev = S.plan ? (S.plan.rev || 0) : 0;
         S.fbRemote = remote;
+        S.fbKnown = battleId;
         if (remote) {
           if (!S.plan || !S.plan.dirty) {
             S.plan = { ...remote, texts: remote.texts || {}, brief: remote.brief || { extraLeads: '', pets: '', plans: '' }, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
@@ -2173,6 +2199,7 @@ ${standing(now)}
           S.fbBaseBrief = { extraLeads: '', pets: '', plans: '' };
           if (S.view === 'plan' || S.view === 'roster') draw();
         }
+        if (castle) castle.changed();
       },
       onPresence: editors => {
         S.editors = editors;
@@ -2678,6 +2705,13 @@ ${standing(now)}
     ${isDemo ? '' : `<div id="plan-log-wrap">${planLogHtml()}</div>`}`;
   });
 
+  /* ---------- Castle map: castle-page.js ---------- */
+  function castleMap() {
+    if (canPage('castle') && !S.staff) return needStaff(() => '')();
+    if (!castle && !castleFail) ensureCastle();
+    return castle ? castle.html() : `<div class="card"><h2>${T`Castle Map`}</h2>${castleFail ? `<p>${T`This page could not be loaded. Check your connection.`}</p><div class="row">${btn('castleAgain', T`Try again`)}</div>` : `<p class="muted">${T`Loading…`}</p>`}</div>`;
+  }
+
   /* ---------- Chief names that an admin corrected for the Roster ----------
      The profile keeps the registered name (core.js, named). Code.gs is pasted by hand, so it can be older than the page and not know this yet. */
   const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b>${isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
@@ -2742,9 +2776,11 @@ ${standing(now)}
   function roleFor(a) {
     if (a.manageAdmins) return 'admin';
     if (a.scope !== 'all') return 'rep';
-    const plans = a.editPlan && !a.verify && !a.editProfile && !a.manageMembers && !a.manageSettings;
+    const plans = (a.editPlan || a.editCastle) && !a.verify && !a.editProfile && !a.manageMembers && !a.manageSettings;
     return plans || !C.ACCESS_FUNCS.some(k => a[k]) ? 'planner' : 'admin';
   }
+  /* An older Code.gs knows no castle map, so its two switches don't show and follow those of the Rally Plan */
+  function withoutCastle(a) { if (!S.data.castle) { a.editCastle = a.editPlan; a.pages.castle = a.pages.plan || a.editPlan; } }
   function detectPreset(ed) {
     const a = ed.access;
     for (const [id, p] of Object.entries(C.ROLE_PRESETS)) {
@@ -2772,6 +2808,8 @@ ${standing(now)}
     if (a.manageAdmins) parts.push(a.scope === 'all' ? T`Manage all roles` : T`Create alliance roles`);
     if (a.editPlan) parts.push(T`Edit Rally Plan & roster assignments`);
     else if (a.pages.plan) parts.push(T`View Rally Plan`);
+    if (S.data.castle && a.editCastle) parts.push(T`Edit the castle map`);
+    else if (S.data.castle && a.pages.castle) parts.push(T`View the castle map`);
     if (a.editProfile) parts.push(T`Add & edit profiles`);
     if (a.verify) parts.push(T`Verify`);
     if (a.manageMembers) parts.push(T`PIN & Remove`);
@@ -2841,12 +2879,19 @@ ${standing(now)}
       ${master ? `<div class="acc-box stack">
         <span class="acc-lbl">${T`Rally Plan`}</span>
         <div class="acc-switches">
-          <label class="acc-switch"><span>${T`View Rally Plan`}</span><input type="checkbox" role="switch" data-accpage="plan" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages.plan ? 'checked' : ''} ${a.editPlan ? 'disabled' : ''}></label>
+          <label class="acc-switch"><span>${T`View Rally Plan`}</span><input type="checkbox" role="switch" data-accpage="plan" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages.plan ? 'checked' : ''} ${a.editPlan || a.editCastle ? 'disabled' : ''}></label>
           <label class="acc-switch"><span>${T`Edit Rally Plan & roster assignments`}</span><input type="checkbox" role="switch" data-accfunc="editPlan" data-in="${inPopup ? 'popup' : 'page'}" ${a.editPlan ? 'checked' : ''}></label>
         </div>
         ${a.editPlan ? `<p class="muted" style="margin:0">${T`Editing includes viewing.`}</p>` : ''}
         ${a.pages.plan && isOwn && !a.viewAll ? `<p class="muted" style="margin:0">${T`Players of other alliances show there as Account IDs, unless this person can view other alliances.`}</p>` : ''}
-      </div>` : ''}
+      </div>${S.data.castle ? `<div class="acc-box stack">
+        <span class="acc-lbl">${T`Castle Map`}</span>
+        <div class="acc-switches">
+          <label class="acc-switch"><span>${T`View the castle map`}</span><input type="checkbox" role="switch" data-accpage="castle" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages.castle ? 'checked' : ''} ${a.editCastle ? 'disabled' : ''}></label>
+          <label class="acc-switch"><span>${T`Edit the castle map`}</span><input type="checkbox" role="switch" data-accfunc="editCastle" data-in="${inPopup ? 'popup' : 'page'}" ${a.editCastle ? 'checked' : ''}></label>
+        </div>
+        ${a.editCastle ? `<p class="muted" style="margin:0">${T`Editing includes viewing, and seeing the Rally Plan, because the map takes the leads and joiners from there.`}</p>` : ''}
+      </div>` : ''}` : ''}
       <div class="acc-box stack">
         <span class="acc-lbl">${T`Pages they can view`}</span>
         <div class="acc-grid">${pageLabels.map(([k, label]) => {
@@ -2998,6 +3043,7 @@ ${standing(now)}
     wake: () => { wake(); },
     paste: v => pasteFrom(v),
     me: () => acts.view('account'),
+    castleAgain: () => { castleFail = false; draw(); },
     view: v => {
       const leaving = S.view;
       const wasCollab = isCollabView(leaving);
@@ -3024,7 +3070,7 @@ ${standing(now)}
       window.scrollTo(0, 0);
       if (v === 'plan') ensurePlanAssets();
       if (isCollabView(v) && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
-      if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff && !S.wake) loadStaff();
+      if (C.ACCESS_PAGES.includes(v) && canPage(v) && !S.staff && !S.wake) loadStaff();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
     quick: v => { S.form.slots = v.split(''); S.form.answer = v.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -3630,6 +3676,8 @@ ${standing(now)}
         const was = ed.id && member(ed.id) ? accessOfMember(member(ed.id)) : null;
         ed.access.editPlan = !!(was && was.editPlan);
         ed.access.pages.plan = !!(was && was.pages.plan);
+        ed.access.editCastle = !!(was && was.editCastle); // and so does the castle map
+        ed.access.pages.castle = !!(was && was.pages.castle);
         ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
         ed.preset = detectPreset(ed);
       }
@@ -3877,6 +3925,7 @@ ${standing(now)}
       const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
       if (ed) {
         ed.access.pages[el.dataset.accpage] = el.checked;
+        withoutCastle(ed.access);
         ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
         ed.preset = detectPreset(ed);
         draw();
@@ -3888,6 +3937,7 @@ ${standing(now)}
       if (ed) {
         const k = el.dataset.accfunc;
         ed.access[k] = el.checked;
+        withoutCastle(ed.access);
         if (k === 'manageAdmins') {
           ed.role = el.checked ? 'admin' : (ed.access.scope === 'own' ? 'rep' : ed.role);
           if (!isMasterAdmin() && !el.checked) ed.access.pages.settings = false;

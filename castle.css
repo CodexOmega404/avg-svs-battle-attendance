@@ -29,6 +29,7 @@
 .cp-lv text { fill: #fff; }
 .cp-lv.fc circle { fill: #B3261E; }
 .cp-fc { padding: 2px 8px; border-radius: 6px; background: #B3261E; color: #fff; font-size: .76rem; font-weight: 700; }
+.cp-fc.none { background: #E5E7EB; color: #374151; }
 .cp-dir circle { fill: #1C1917; stroke: #fff; }
 .cp-dir text { fill: #fff; }
 .cp-name { fill: #fff; stroke: #26242E; stroke-width: 3; paint-order: stroke; }

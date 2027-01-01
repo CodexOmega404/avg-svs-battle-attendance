@@ -36,7 +36,7 @@
       const all = whole();
       if (all) S.plan.groups.forEach(g => { (g.leads || []).forEach(l => { if (!own[l.id] || !own[l.id][1]) own[l.id] = [g.name, true]; }); (g.joiners || []).forEach(j => { own[j.id] = own[j.id] || [g.name, false]; }); });
       const group = id => (all ? own[id] : M.people[id] && [M.people[id].group, M.people[id].lead]) || ['', false];
-      const players = (all ? o.members() : []).map(m => ({ id: m.id, name: m.name, tag: m.tag, fc: (m.chief && m.chief.fc) || 0 }));
+      const players = (all ? o.members() : []).map(m => ({ id: m.id, name: m.name, tag: m.tag, fc: (m.chief && m.chief.fc) || 0, lv: (m.chief && m.chief.level) || 0, nofc: !(m.chief && (m.chief.fc || m.chief.level)) }));
       const known = new Set(players.map(p => p.id));
       Object.entries(M.people).forEach(([id, p]) => { if (!known.has(id)) players.push({ id, name: p.name, tag: p.tag, fc: p.fc }); });
       players.forEach(p => { [p.group, p.lead] = group(p.id); });
@@ -47,7 +47,7 @@
       const groups = names.map(name => ({ name, alliance: C.allianceOfGroup(name, tags), color: colors[name] }));
       const tints = {};
       groups.forEach(g => { if (g.alliance && !tints[g.alliance]) tints[g.alliance] = g.alliance === 'ASH' ? COLORS[2] : g.color; });
-      return { state: now(), players, groups, tints };
+      return { state: now(), players, groups, tints, waits: all && !o.planKnown() };
     }
     const edits = () => o.edits() && whole() && !S.assume;
 
@@ -63,7 +63,7 @@
         const box = document.createElement('div'); // a new one each time, so that the listeners of the old map go with it
         field.append(box);
         M.app = root.Castle.mount(box, {
-          ...c.state, players: c.players, groups: c.groups, tints: c.tints, signs: SIGNS, edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
+          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, signs: SIGNS, edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
           changed: set => { if (!current(m)) return; m.queue.push(set); m.fail = ''; send(); }
         });
       }

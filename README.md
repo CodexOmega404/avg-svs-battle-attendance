@@ -150,7 +150,7 @@ The answers say who meant to come. Who was there, a State Admin marks by hand: *
 
 ## Before publishing a change
 
-1. `node tools/stamp.js <pull request number>` writes the versions into `index.html`. Open pages compare them with the live ones and move on to the new version by themselves, unless something is unsaved. The number shows at the end of the page.
+1. `node tools/stamp.js 34.2.0` writes the versions into `index.html`, with the next number in place of 34.2.0. Every change to the live page gets one, by its size: the last part for a fix, the middle one for something new, the first one for a big change. Open pages compare them with the live ones and move on to the new version by themselves, unless something is unsaved. The number shows beside the title and at the end of the page.
 2. A change to `backend/Code.gs` also has to be pasted into the Sheet (docs/SETUP.md, "Later").
 
 Names of data fields and what is typed into them are in capitals (`style.css`, "Data fields in capitals", and `data-caps` in `app.js`). Chief names stay as in the game.

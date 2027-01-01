@@ -115,7 +115,7 @@
     return capital(s).replace(/^Registration closed$/, 'Closed the registration').replace(/^Registration open$/, 'Opened the registration').replace(/^Next battle moved/, 'Moved the next battle').replace(/^Older representatives see/, 'Older representatives now see');
   }
   /* "Ember = X:606 Y:590", "NW = enemy", "base = {"bonus":5,"pet":8}": how Code.gs notes a change on the castle map.
-     Since 34.14.0 a place or a sphere says what was there before: ", new" or ", was X:600 Y:590" */
+     Since 34.15.0 a place or a sphere says what was there before: ", new" or ", was X:600 Y:590" */
   function spot(s) {
     const speed = s.match(/^(.*) = (\{.*\}|null)$/s);
     if (speed) {

@@ -69,6 +69,14 @@ A player often has several tiers of one troop type. **For each type, the highest
 
 The Account page, which the name badge in the header opens, shows players what is saved about them: city power, Furnace, the six pieces with their charm levels, all troops with the tier that counts, and what is still missing (`profile` in `app.js`). It is for looking only; "Change" leads to Chief Profile and Troops. The table of troops is the one from the Roster's pop-up (`army`).
 
+### The six pieces, placed as in the game
+
+Chief Profile, the Account page, a player's details and the admins' editor show the gear where the game's Chief Profile has it: Helm and Watch at the top, Coat and Pants in the middle, Ring and Cane at the bottom (asked by JP, 1 January 2027; `stage` in `app.js`). Under each piece stand its three charms. Their shape and color are the troop type, and the number is the level.
+
+- **Changing:** every picture has the real box (`<select>`) over it, invisible, so a tap opens the device's own list. `paintStage` keeps the pictures in step. What was read from a screenshot has a green edge, what is empty a dashed one.
+- **In the middle** stand the Furnace's sign and the city power. The city pictures of the Castle Map are too small for it: enlarged they looked blurred (JP, 1 January 2027).
+- It stays left to right in Arabic too, because the game's places do.
+
 ### Clear, earlier versions and My Progress
 
 Members can clear their own Chief Profile or troops, bring an earlier version back, and see what they upgraded from one SvS to the next. One list in the Sheet serves all of it (`_versions`, one row per player; the rules stand in `Code.gs`, "Earlier versions").
@@ -112,7 +120,7 @@ One list of what staff changed, newest first, with who, what, and the time as `J
 - **Who sees it:** Super Admins. They can turn on **View Logs** for others in the access editor. The Sheet checks it too. Whoever has it sees the edits of all alliances.
 - **Stays up to date:** while the page is open and seen, it looks for new entries after 5 seconds, then every 30, and when one comes back to it. It also notices a script that was deployed meanwhile.
 - **Alliance chips:** who made the edit, and who it was about. Castle Map and Roster entries keep the name alone, so there the alliance is the one the player is in now, and only when one player has that name.
-- **New, Edited, Deleted, Restored:** each line starts with what happened, and then says it as a sentence. Where an entry can't tell whether something was there before, such as a place on the Castle Map from before 34.14.0, it says Edited. Since 34.14.0 `Code.gs` notes the earlier place and sphere too (", was X:600 Y:590" or ", new"). The page reads both.
+- **New, Edited, Deleted, Restored:** each line starts with what happened, and then says it as a sentence. Where an entry can't tell whether something was there before, such as a place on the Castle Map from before 34.15.0, it says Edited. Since 34.15.0 `Code.gs` notes the earlier place and sphere too (", was X:600 Y:590" or ", new"). The page reads both.
 - Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
 - PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
 - The Sheet's part can be trusted, because the script knows who is signed in. In Firebase anybody could write an entry (see `firestore.rules`).

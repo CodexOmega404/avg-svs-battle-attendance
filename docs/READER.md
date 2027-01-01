@@ -81,4 +81,4 @@ Gear percentages come from outof.games, charm percentages from wiki.wosforge.org
 
 The pictures come from the game's Gear Guide. There, a padlock covers the middle of every piece that the chief doesn't own. For Legendary to T3 and for the T5 and T6 Helm, Watch, Pants and Cane, the middle comes from the Chief Profile. For all six T4 pieces and the T5 and T6 Coat and Ring it is **redrawn by hand**, until a Chief Profile with those pieces is at hand. A new sheet needs a new file name, because the style sheet and the picture are cached apart.
 
-`images/fire-crystal.webp` has FC1 to FC10 in a row.
+`images/fire-crystal.webp` has FC1 to FC10 in a row. `node tools/draw_fire_crystals.js` draws it, three times as large as the largest place on the page. When the drawing changes, raise its `?v=` in `style.css`.

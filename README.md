@@ -18,7 +18,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `came.js` | History, and the list where State Admins mark who came |
 | `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
 | `demo.js` | Made-up players for the demo |
-| `config.js` | Address of the backend |
+| `config.js` | Address of the backend, and which addresses are test pages |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
 
@@ -175,6 +175,16 @@ The answers say who meant to come. Who was there, a State Admin marks by hand: *
 - **History** shows four numbers for each battle: said they'd come and seen, said they'd come but not seen, came without saying so, said they'd come but not marked. A battle without marks shows only what players said, and says so. **Always there** needs two battles with marks, and means seen in every one of them.
 - Marks are kept in the tab `Who came`, with who marked and when. A removed player's marks go too. The marks of a row added by hand move to the player when they register, unless they have a mark of their own.
 
+## The beta page
+
+https://beta.wos-svs-2931.pages.dev shows the branch `beta`, so a change can be tried before members get it. Cloudflare builds it by itself after every push. The live page shows `gemini`.
+
+- **No test can touch real data.** `config.js` goes by the address: every address that ends in `.wos-svs-2931.pages.dev` is the demo with made-up players. It never asks the Sheet or Firebase for anything. `node tools/check_beta.js` proves it. Branches from before this change don't have it, and their preview pages still use the real Sheet: bring them up to date before you share their links.
+- **No sign-in there.** Testers pick one of three made-up players. Real accounts don't work, and the page never asks for a PIN to sign in. The registration form can be tried as practice.
+- **What it can't show:** what you change there is gone after a reload, two testers don't see each other's changes, and a change to `backend/Code.gs` or to saving in Firebase needs its own checks.
+- **To try a change:** merge its branch into `beta`, give it the next version with `tools/stamp.js`, and push. The page shows BETA and that version beside its title.
+- **To go live:** open a pull request from the change's own branch to `gemini`, not from `beta`, which can hold other changes that aren't ready. Afterwards merge `gemini` into `beta`.
+
 ## Before publishing a change
 
 1. `node tools/stamp.js 34.2.0` writes the versions into `index.html`, with the next number in place of 34.2.0. Every change to the live page gets one, by its size: the last part for a fix, the middle one for something new, the first one for a big change. Open pages compare them with the live ones and move on to the new version by themselves, unless something is unsaved. The number shows beside the title and at the end of the page.
@@ -195,7 +205,8 @@ node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Fir
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
+node tools/check_beta.js         # the beta page never reaches the real Sheet or Firebase, and the live page still does; needs Playwright
 node tools/check_page.js [folder for screenshots] [live | came | own | demo | guests | languages | admin]
 ```
 
-The last two need Playwright. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.
+`check_embed.js` and `check_page.js` need Playwright too. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.

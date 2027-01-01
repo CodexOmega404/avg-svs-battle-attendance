@@ -9,7 +9,7 @@
  *   Who came     one row per player and battle that an admin marked as seen or not seen in the game
  *   Rally Plan   who leads and joins which group, for reading
  *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
- *   Log          who verified, sent back, reset or removed what
+ *   Log          everything that staff changed: when, who, what, and for whom. The page Logs shows it to Super Admins, and to staff whom they allow.
  *   _versions    hidden: earlier Chief Profiles and troops of each player, for going back and for their own progress page
  *   _castle      hidden: who stands where around Sunfire Castle, one row per battle, and each player's Frost Sphere and march speed
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
@@ -32,12 +32,12 @@ var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
 var STATS = ['Atk', 'Def', 'Let', 'Hea'];
 var GEAR = /^(uncommon-0-[01]|rare-0-[0-3]|epic-[01]-[0-3]|mythic-[0-2]-[0-3]|legendary-[0-6]-[0-3])$/;
 var FOUNDER_ADMINS = ['xpro', 'ladylove'];
-var ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'castle', 'settings'];
+var ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'castle', 'settings', 'logs'];
 var ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'editCastle', 'markAttendance', 'manageSettings', 'manageAdmins'];
 var ROLE_PRESETS = {
   site_admin: {
     role: 'admin', scope: 'all', viewAll: true,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true, logs: true },
     verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: true
   },
   alliance_admin: {
@@ -63,8 +63,8 @@ var ROLE_PRESETS = {
 };
 var LEGACY_STATE_ADMIN = {
   role: 'admin', scope: 'all', viewAll: true,
-  pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
-  verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: false
+  pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: false },
+  verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: false, manageAdmins: false
 };
 
 /* ---------- The Sheet's own menu ---------- */
@@ -84,18 +84,18 @@ function setUp() {
 }
 function makeAdmin() {
   var ui = SpreadsheetApp.getUi();
-  var answer = ui.prompt('Make someone a Master Admin', 'Their Account ID. They have to be registered in the tracker first.', ui.ButtonSet.OK_CANCEL);
+  var answer = ui.prompt('Make someone a Super Admin', 'Their Account ID. They have to be registered in the tracker first.', ui.ButtonSet.OK_CANCEL);
   if (answer.getSelectedButton() !== ui.Button.OK) return;
   var id = answer.getResponseText().replace(/\D/g, '');
   var rec = find_(id);
   if (!rec) { ui.alert('No member with Account ID ' + id + ' yet. Register on the page first.'); return; }
-  var sure = ui.alert('Make ' + rec.m.name + ' [' + rec.m.tag + '] a Master Admin?', 'A Master Admin has full access and can manage all admins, alliance roles, and settings.', ui.ButtonSet.YES_NO);
+  var sure = ui.alert('Make ' + rec.m.name + ' [' + rec.m.tag + '] a Super Admin?', 'A Super Admin has full access and can manage all admins, alliance roles, and settings.', ui.ButtonSet.YES_NO);
   if (sure !== ui.Button.YES) return;
   rec.m.role = 'admin';
   rec.m.roleTag = '';
   rec.m.access = sanitizeAccess_('admin', ROLE_PRESETS.site_admin, settings_());
   store_(rec);
-  log_('Sheet owner', 'made Master Admin', rec.m);
+  log_('Sheet owner', 'made Super Admin', rec.m);
   ui.alert('Done. They see the admin pages the next time they open the tracker.');
 }
 
@@ -209,6 +209,7 @@ var ACTIONS = {
   changePin: { write: true, run: changePin_ },
   deleteMe: { write: true, run: deleteMe_ },
   list: { run: list_ },
+  logs: { run: logs_ },
   verify: { write: true, run: verify_ },
   adminSave: { write: true, run: adminSave_ },
   resetPin: { write: true, run: resetPin_ },
@@ -324,7 +325,10 @@ function saveAccount_(q) {
   var ended = rec.m.fixed;
   if (ended && ended.of === who.name) ended = null;
   update_(rec, function (m) { m.tag = who.tag; m.rank = who.rank; m.name = who.name; if (ended) delete m.fixed; clearAdminEdit_(m, 'account'); }, who.tag === rec.m.tag && who.rank === rec.m.rank && who.name === rec.m.name);
-  if (ended) noteName_('ended', rec.m, ended.name, who.name, 'The player');
+  if (ended) {
+    noteName_('ended', rec.m, ended.name, who.name, 'The player');
+    log_('The member', 'changed their own name, so the corrected name ' + ended.name + ' ended', rec.m);
+  }
   return mine_(rec);
 }
 
@@ -337,7 +341,7 @@ function fixName_(q) {
   var allList = all_();
   var staff = needPerm_(q, 'fixNames', 'You do not have permission to correct chief names.', allList);
   var rec = target_(staff, q.id, allList);
-  if (isSiteAdmin_(rec.m, allList) && !isSiteAdmin_(staff.m, allList) && rec.m.id !== staff.m.id) throw problem_('denied', 'Only a Master Admin can edit a Master Admin.');
+  if (isSiteAdmin_(rec.m, allList) && !isSiteAdmin_(staff.m, allList) && rec.m.id !== staff.m.id) throw problem_('denied', 'Only a Super Admin can edit a Super Admin.');
   var m = rec.m;
   var was = shownName_(m);
   /* The player or another admin may have changed it after this admin opened it */
@@ -684,12 +688,18 @@ function sanitizeAccess_(role, raw, set) {
   if (a.editCastle === undefined) out.editCastle = out.editPlan;
   if (!a.pages || a.pages.castle === undefined) out.pages.castle = out.pages.plan || out.editPlan;
   if (role !== 'admin') out.manageAdmins = false;
-  if (out.manageAdmins) out.pages.settings = true;
+  /* Site settings and the registration code belong to Super Admins. Others have them only when a Super Admin turned them on for that person since 34.12.0
+     (`settingsGiven`). Before that, every State Admin had them by default, and what was saved can't tell the two apart. */
+  var top = out.manageAdmins && out.scope === 'all';
+  out.manageSettings = top || (out.manageSettings && a.settingsGiven === true);
+  if (out.manageSettings && !top) out.settingsGiven = true;
+  /* Super Admins always see the Logs, others only with their own switch. A role from before the Logs has none. */
+  out.pages.logs = top || !!(a.pages && a.pages.logs);
   if (out.scope === 'all') out.viewAll = true;
   if (out.editPlan) { out.pages.plan = true; out.pages.roster = true; }
   if (out.editCastle) { out.pages.castle = true; out.pages.plan = true; } // whoever places the players has to see who leads and joins
   if (out.markAttendance) out.pages.history = true;
-  if (out.manageSettings) out.pages.settings = true;
+  out.pages.settings = out.manageAdmins || out.manageSettings; // nobody else has anything to do there
   if (!ACCESS_PAGES.some(function (p) { return out.pages[p]; })) out.pages.roster = true;
   return out;
 }
@@ -730,7 +740,7 @@ function needPerm_(q, perm, msg, allList) {
 function admin_(q) {
   return needPerm_(q, 'manageSettings', 'Only an admin can do this.');
 }
-/* Alliance-scoped staff reach their assigned alliance only (roleTag). State/Site Admins reach every alliance. */
+/* Alliance-scoped staff reach their assigned alliance only (roleTag). State/Super Admins reach every alliance. */
 function reaches_(staff, m, allList) {
   var a = staff.access || accessOf_(staff.m, allList);
   if (!a) return false;
@@ -777,6 +787,7 @@ function list_(q) {
   out.edits = true; // and that permitted staff can update a member's profile and troops
   out.planRules = true; // and that groups keep lead/joiner hero slots and ratios
   out.rbac = true; // and that this backend enforces role presets and granular guardrails
+  out.logs = true; // and that it can show the log, and keeps who may see it
   out.seen = seen_().filter(function (s) { return everyone || ids[s.id]; }); // its presence tells the page that this backend can save marks
   var plan = plan_(out.battle);
   out.words = {};
@@ -1185,8 +1196,8 @@ function saveCastle_(q) {
   return out;
 }
 function openCastle_(q) {
-  var staff = needPerm_(q, 'manageAdmins', 'Only a Master Admin can show the castle map to players.');
-  if (staff.access.scope !== 'all') throw problem_('denied', 'Only a Master Admin can show the castle map to players.');
+  var staff = needPerm_(q, 'manageAdmins', 'Only a Super Admin can show the castle map to players.');
+  if (staff.access.scope !== 'all') throw problem_('denied', 'Only a Super Admin can show the castle map to players.');
   var s = settings_();
   s.castle = q.open ? rightDate_(q) : '';
   PropertiesService.getScriptProperties().setProperty('settings', JSON.stringify(s));
@@ -1445,7 +1456,7 @@ function adminSave_(q) {
   var staff = needPerm_(q, 'editProfile', 'You do not have permission to edit member profiles.', allList);
   var rec = target_(staff, q.id, allList);
   var m = rec.m;
-  if (isSiteAdmin_(m, allList) && !isSiteAdmin_(staff.m, allList) && m.id !== staff.m.id) throw problem_('denied', 'Only a Master Admin can edit a Master Admin.');
+  if (isSiteAdmin_(m, allList) && !isSiteAdmin_(staff.m, allList) && m.id !== staff.m.id) throw problem_('denied', 'Only a Super Admin can edit a Super Admin.');
   if (q.stamp && q.stamp !== stamp_(m)) throw problem_('changed', 'This member has just changed their details. Look again before you update them.');
   var now = new Date().toISOString();
   var nextTag = q.tag !== undefined ? tag_(q.tag) : m.tag;
@@ -1481,8 +1492,36 @@ function adminSave_(q) {
     var plan = plan_(battleDate_());
     if (plan.groups) showPlan_(plan.date, plan.groups, plan.texts);
   }
-  log_(staff.m.name, 'updated the profile of', m);
+  log_(staff.m.name, line_('updated the profile: ' + profileDiff_(wasState, newState).join('; '), 1000), m);
   return { member: open_(rec, allList) };
+}
+/* What an admin changed in a profile, for the log: "Furnace: FC8 → FC9". Gear stands with its id, which the page Logs puts into words. */
+function profileDiff_(was, now) {
+  var out = [];
+  var add = function (what, a, b) { if (a !== b) out.push(what + ': ' + (a || 'empty') + ' → ' + (b || 'empty')); };
+  var text = function (v) { return filled_(v) ? String(v) : ''; };
+  var furnace = function (c) { return filled_(c.fc) ? 'FC' + c.fc : filled_(c.level) ? 'level ' + c.level : ''; };
+  var charms = function (c, p) { var l = (c.charms || {})[p] || []; return l.some(filled_) ? [0, 1, 2].map(function (i) { return filled_(l[i]) ? l[i] : '-'; }).join('/') : ''; };
+  var troop = function (v) { return v ? 'FC' + v.fc + ' T' + v.t + (filled_(v.n) ? ' (' + v.n + ')' : '') : ''; };
+  add('Alliance', was.tag, now.tag);
+  add('Rank', was.rank, now.rank);
+  var c = was.chief || {};
+  var d = now.chief || {};
+  add('City power', text(c.power), text(d.power));
+  add('Furnace', furnace(c), furnace(d));
+  PIECES.forEach(function (p) {
+    var name = p.charAt(0).toUpperCase() + p.slice(1);
+    add(name, (c.gear || {})[p], (d.gear || {})[p]);
+    add(name + ' charms', charms(c, p), charms(d, p));
+  });
+  var t = was.troops || {};
+  var u = now.troops || {};
+  add('Infantry', troop(t.inf), troop(u.inf));
+  add('Lancer', troop(t.lan), troop(u.lan));
+  add('Marksman', troop(t.mrk), troop(u.mrk));
+  var more = function (x) { return (x.more || []).map(function (v) { return { inf: 'Infantry', lan: 'Lancer', mrk: 'Marksman' }[v.k] + ' ' + troop(v); }).sort().join(', '); };
+  add('Other troops', more(t), more(u));
+  return out.length ? out : ['the same values, entered again'];
 }
 function judge_(m, result, note, by, at) {
   remember_(m);
@@ -1515,10 +1554,10 @@ function resetPin_(q) {
   var staff = needPerm_(q, 'manageMembers', 'You do not have permission to reset PINs.', allList);
   var rec = target_(staff, q.id, allList);
   var targetAcc = accessOf_(rec.m, allList);
-  /* Only a Master Admin can reset a Master Admin or state-wide staff PIN; Alliance Admin can reset own-alliance reps */
+  /* Only a Super Admin can reset a Super Admin or state-wide staff PIN; Alliance Admin can reset own-alliance reps */
   if (rec.m.role) {
     if (!staff.access.manageAdmins) throw problem_('denied', 'Only an admin with role management can reset the PIN of a staff member.');
-    if (staff.access.scope === 'own' && targetAcc && targetAcc.scope === 'all') throw problem_('denied', 'Only a Master Admin can reset the PIN of a state-wide admin or planner.');
+    if (staff.access.scope === 'own' && targetAcc && targetAcc.scope === 'all') throw problem_('denied', 'Only a Super Admin can reset the PIN of a state-wide admin or planner.');
   }
   var pin = newPin_(rec);
   log_(staff.m.name, 'reset the PIN of', rec.m);
@@ -1543,11 +1582,11 @@ function remove_(q) {
   var targetAcc = accessOf_(rec.m, allList);
   if (rec.m.role) {
     if (!staff.access.manageAdmins) throw problem_('denied', 'Only an admin with role management can remove a staff member.');
-    if (staff.access.scope === 'own' && targetAcc && targetAcc.scope === 'all') throw problem_('denied', 'Only a Master Admin can remove a state-wide admin or planner.');
+    if (staff.access.scope === 'own' && targetAcc && targetAcc.scope === 'all') throw problem_('denied', 'Only a Super Admin can remove a state-wide admin or planner.');
   }
   if (isSiteAdmin_(rec.m, allList)) {
     var otherSiteAdmins = allList.filter(function (r) { return r.m.id !== rec.m.id && isSiteAdmin_(r.m, allList); });
-    if (!otherSiteAdmins.length) throw problem_('denied', 'At least one Master Admin must remain.');
+    if (!otherSiteAdmins.length) throw problem_('denied', 'At least one Super Admin must remain.');
   }
   erase_(rec);
   log_(staff.m.name, 'removed', rec.m);
@@ -1555,29 +1594,30 @@ function remove_(q) {
 }
 function setRole_(q) {
   var allList = all_();
-  var staff = needPerm_(q, 'manageAdmins', 'Only a Master Admin or Alliance Admin can manage roles.', allList);
+  var staff = needPerm_(q, 'manageAdmins', 'Only a Super Admin or Alliance Admin can manage roles.', allList);
   var rec = target_(staff, q.id, allList);
   if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot change your own role.');
   var isAllianceOnly = staff.access.scope === 'own';
   var targetAcc = accessOf_(rec.m, allList);
   if (isAllianceOnly && targetAcc && targetAcc.scope === 'all') {
-    throw problem_('denied', 'Only a Master Admin can change a state-wide admin or planner.');
+    throw problem_('denied', 'Only a Super Admin can change a state-wide admin or planner.');
   }
   var preset = q.preset && Object.prototype.hasOwnProperty.call(ROLE_PRESETS, q.preset) ? ROLE_PRESETS[q.preset] : null;
   var role = q.role !== undefined ? String(q.role) : (preset ? preset.role : '');
   if (['', 'rep', 'planner', 'admin'].indexOf(role) < 0) throw problem_('bad', 'Unknown role.');
-  if (isAllianceOnly && role === 'planner') throw problem_('denied', 'Only a Master Admin can assign Rally Planner or state-wide roles.');
+  if (isAllianceOnly && role === 'planner') throw problem_('denied', 'Only a Super Admin can assign Rally Planner or state-wide roles.');
   var set = settings_();
   var rawAccess = q.access && typeof q.access === 'object' ? JSON.parse(JSON.stringify(q.access)) : (preset ? JSON.parse(JSON.stringify(preset)) : null);
   if (isAllianceOnly && role) {
     rawAccess = rawAccess || {};
     rawAccess.scope = 'own';
     rawAccess.manageSettings = false;
-    rawAccess.editPlan = !!(targetAcc && targetAcc.editPlan); // the Rally Plan stays as a Master Admin set it
+    rawAccess.editPlan = !!(targetAcc && targetAcc.editPlan); // the Rally Plan stays as a Super Admin set it
     rawAccess.pages = rawAccess.pages || {};
     rawAccess.pages.plan = !!(targetAcc && targetAcc.pages.plan);
     rawAccess.editCastle = !!(targetAcc && targetAcc.editCastle); // and so does the castle map
     rawAccess.pages.castle = !!(targetAcc && targetAcc.pages.castle);
+    rawAccess.pages.logs = !!(targetAcc && targetAcc.pages.logs); // and the Logs
     if (!rawAccess.manageAdmins) rawAccess.pages.settings = false;
   }
   /* A page from before the castle map says nothing about it. Then nobody gets more there than they had. */
@@ -1586,26 +1626,47 @@ function setRole_(q) {
     rawAccess.editCastle = !!(rawAccess.editPlan && targetAcc.editCastle);
     rawAccess.pages.castle = !!((rawAccess.pages.plan || rawAccess.editPlan) && targetAcc.pages.castle);
   }
+  /* A page from before the Logs says nothing about them either */
+  if (targetAcc && rawAccess && rawAccess.pages && rawAccess.pages.logs === undefined) rawAccess.pages.logs = targetAcc.pages.logs && !isSiteAdmin_(rec.m, allList);
   var nextAccess = role ? sanitizeAccess_(role, rawAccess, set) : null;
   if (nextAccess && nextAccess.manageAdmins) role = 'admin';
   else if (isAllianceOnly && role === 'admin') role = 'rep';
   if (isSiteAdmin_(rec.m, allList) && (!nextAccess || !nextAccess.manageAdmins || nextAccess.scope !== 'all')) {
     var otherSiteAdmins = allList.filter(function (r) { return r.m.id !== rec.m.id && isSiteAdmin_(r.m, allList); });
-    if (!otherSiteAdmins.length) throw problem_('denied', 'At least one Master Admin must remain.');
+    if (!otherSiteAdmins.length) throw problem_('denied', 'At least one Super Admin must remain.');
   }
+  var oldLabel = roleLabel_(rec.m, allList);
   rec.m.role = role;
   rec.m.roleTag = role && nextAccess && nextAccess.scope === 'own' ? tag_(isAllianceOnly ? (staff.m.roleTag || staff.m.tag) : (q.roleTag || rec.m.tag)) : '';
   if (role && (rawAccess || isAllianceOnly)) rec.m.access = nextAccess;
   else delete rec.m.access;
   store_(rec);
-  var label = !role ? 'took the role from' : ('set access (' + roleLabel_(rec.m, allList) + ') for');
-  log_(staff.m.name, label, rec.m);
+  log_(staff.m.name, line_(accessDiff_(oldLabel, targetAcc, role ? roleLabel_(rec.m, allList) : '', role ? accessOf_(rec.m, allList) : null), 1000), rec.m);
   return { member: open_(rec, allList) };
+}
+/* What changed in somebody's access, for the log */
+var ACCESS_WORDS = {
+  roster: 'see Roster', insights: 'see Insights', history: 'see History', sheet: 'see State Sheet', plan: 'see Rally Plan', castle: 'see Castle Map', settings: 'see Settings', logs: 'see Logs',
+  viewAll: 'see every alliance', verify: 'verify members', editProfile: 'update profiles', manageMembers: 'reset PINs and remove members', fixNames: 'correct names', editPlan: 'edit Rally Plan', editCastle: 'edit Castle Map',
+  markAttendance: 'mark who came', manageSettings: 'change settings', manageAdmins: 'manage roles'
+};
+function accessDiff_(oldLabel, was, label, now) {
+  if (!now) return 'took the role away, which was ' + (oldLabel || 'none');
+  var has = function (a, k) { return !!(a && (ACCESS_PAGES.indexOf(k) >= 0 ? a.pages[k] : a[k])); };
+  var out = ['set the access: ' + (was ? oldLabel === label ? label : oldLabel + ' → ' + label : label + ', new')];
+  if (was) {
+    var on = [];
+    var off = [];
+    Object.keys(ACCESS_WORDS).forEach(function (k) { if (has(now, k) !== has(was, k)) (has(now, k) ? on : off).push(ACCESS_WORDS[k]); });
+    if (on.length) out.push('may now ' + on.join(', '));
+    if (off.length) out.push('may no longer ' + off.join(', '));
+  }
+  return out.join('; ');
 }
 function roleLabel_(m, allList) {
   if (!m || !m.role) return '';
   var a = accessOf_(m, allList);
-  if (a && a.manageAdmins && a.scope === 'all') return 'Master Admin';
+  if (a && a.manageAdmins && a.scope === 'all') return 'Super Admin';
   if (a && a.manageAdmins && a.scope === 'own') return 'Alliance Admin (' + (m.roleTag || m.tag) + ')';
   if (m.role === 'admin') return 'State Admin';
   if (m.role === 'planner') return 'Rally Planner';
@@ -1615,6 +1676,8 @@ function roleLabel_(m, allList) {
 function setSettings_(q) {
   var staff = needPerm_(q, 'manageSettings', 'Only an admin with settings permission can do this.');
   var s = settings_();
+  var was = settings_();
+  var wasDate = battleDate_();
   if (q.closed !== undefined) s.closed = !!q.closed;
   if (q.seeAll !== undefined) s.seeAll = !!q.seeAll; // default for legacy representatives without individual visibility settings
   if (q.date !== undefined) {
@@ -1622,7 +1685,11 @@ function setSettings_(q) {
     s.date = q.date || '';
   }
   PropertiesService.getScriptProperties().setProperty('settings', JSON.stringify(s));
-  log_(staff.m.name, 'changed the settings: ' + JSON.stringify(s), { id: '', tag: '', name: '' });
+  var did = [];
+  if (!!s.closed !== !!was.closed) did.push(s.closed ? 'registration closed' : 'registration open');
+  if (!!s.seeAll !== !!was.seeAll) did.push('older representatives see ' + (s.seeAll ? 'every alliance' : 'their own alliance only'));
+  if ((s.date || '') !== (was.date || '')) did.push('next battle moved from ' + wasDate + ' to ' + battleDate_() + (s.date ? '' : ', back to every 28 days'));
+  if (did.length) log_(staff.m.name, 'changed the settings: ' + did.join('; '), { id: '', tag: '', name: '' });
   return { battle: battleDate_(), settings: publicSettings_() };
 }
 
@@ -1866,6 +1933,22 @@ function attendance_() {
     var ah = r.length > 17 && (String(r[17]) === 'yes' || String(r[17]) === 'no') ? String(r[17]) : '';
     return { date: key[0], id: key[1], answer: String(r[5]), slots: slots, at: String(r[16]), autoHelp: ah };
   });
+}
+/* The log for the page Logs, newest first, 1,000 rows at a time. `before` is the row where the last answer stopped. Rows are only ever added, so it stays right. */
+var LOG_ROWS = 1000;
+function logs_(q) {
+  if (!accessOf_(staff_(q).m).pages.logs) throw problem_('denied', 'Your role does not allow seeing the Logs.');
+  var sheet = sheet_('Log');
+  var to = sheet.getLastRow();
+  if (filled_(q.before)) to = Math.min(to, whole_(q.before, 2, 10000000, 'A row') - 1);
+  var from = Math.max(2, to - LOG_ROWS + 1);
+  var rows = to < from ? [] : sheet.getRange(from, 1, to - from + 1, 6).getValues();
+  return {
+    before: from > 2 ? from : 0,
+    log: rows.reverse().filter(function (r) { return r[0]; }).map(function (r) {
+      return { at: r[0].toISOString ? r[0].toISOString() : String(r[0]), by: String(r[1]), did: String(r[2]), id: String(r[3]), tag: String(r[4]), name: String(r[5]) };
+    })
+  };
 }
 function log_(who, did, m) {
   sheet_('Log').appendRow([new Date().toISOString(), cell_(String(who)), cell_(String(did)), m.id, cell_(m.tag), cell_(m.name)]);

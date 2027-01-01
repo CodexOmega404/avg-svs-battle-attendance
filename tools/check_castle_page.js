@@ -216,7 +216,7 @@ const server = http.createServer((req, res) => {
       assert.strictEqual(sheet().people[PLANNER].group, 'ASH GROUP 2');
     });
     const player = await enter(LEAD, 390, 844);
-    await step('players see nothing until a Master Admin shows the map, and then can only look', async () => {
+    await step('players see nothing until a Super Admin shows the map, and then can only look', async () => {
       assert.strictEqual(await player.locator(tab).count(), 0);
       assert.strictEqual(await fox.locator('[data-cm="open"]').count(), 0, 'a planner can show the map to players');
       await boss.click('[data-cm="open"]');

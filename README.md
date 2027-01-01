@@ -16,6 +16,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
 | `castle.js`, `castle.css`, `castle-page.js` | The Castle Map: its rules and drawing, and loading and saving it |
+| `logs.js` | Logs: who changed what, and when |
 | `came.js` | History, and the list where State Admins mark who came |
 | `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
 | `demo.js` | Made-up players for the demo |
@@ -88,7 +89,7 @@ A name is kept letter by letter as the player typed or pasted it, with every sig
 - **Among other words** a name stands in `<bdi>`, or in `apart(name)` where only text fits. Otherwise a name from right to left, or one that starts with ༺, disturbs the words around it.
 - The screenshot reader often misreads decorated names. The player checks and corrects them.
 
-**An admin can correct a name for the Roster**, in the player's details or under **Settings > Corrected chief names**. There is also the log: what changed, when, and who did it.
+**An admin can correct a name for the Roster**, in the player's details. The page Logs lists every correction: what changed, when, and who did it.
 
 | Where | Name |
 |---|---|
@@ -100,8 +101,25 @@ A name is kept letter by letter as the player typed or pasted it, with every sig
 - **When the player saves another name themselves**, that one counts and the correction ends. The log says so. Their alliance or rank can change without ending it.
 - An admin can take a correction back at any time.
 - **Two admins at once**, or a player who was faster: a correction made from an old view is refused, and the page shows the name as it is now.
-- The tab `Name corrections` in the Sheet keeps every step, and the page shows the newest 300. A removed player's rows go too.
+- The tab `Name corrections` in the Sheet keeps every step. A removed player's rows go too.
 - With an older script in the Sheet the page says that names can't be corrected yet.
+
+### Logs
+
+One list of what staff changed, newest first, with who, what, and the time as `Jan 1, 2027 - 3:51 PM [UTC]` (the seconds show under the mouse). It can be filtered by category and searched (asked by JP, 1 January 2027).
+
+- **Two sources:** the Sheet's tab `Log`, which `Code.gs` writes with every change and the page reads 1,000 rows at a time (`logs_`), and the Rally Plan's own log in Firebase (`planLogs`), for the newest three battles. Assignments saved there stand under Roster.
+- **Who sees it:** Super Admins. They can turn on **View Logs** for others in the access editor. The Sheet checks it too. Whoever has it sees the edits of all alliances.
+- Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
+- PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
+- The Sheet's part can be trusted, because the script knows who is signed in. In Firebase anybody could write an entry (see `firestore.rules`).
+- With an older script in the Sheet, only the Rally Plan's part shows, and the page says so.
+
+### Super Admins and site settings
+
+"Super Admin" was called Master Admin until 34.12.0. In the code it is still `site_admin` and `isMasterAdmin`.
+
+The battle date, closing the registration, the default for older representatives and the registration code are for Super Admins only. For anybody else a Super Admin has to turn on "Manage site settings & registration code". Until 34.12.0 every State Admin had that by default, and the saved records couldn't tell a default from a choice. So it counts only together with `settingsGiven`, which the switch sets since then.
 
 ### First and later checks
 
@@ -189,8 +207,8 @@ The page **Castle Map** (`castle.js` draws it, `castle-page.js` loads and saves 
 - **Saving:** placements are battle plans, so they stay in the private Sheet (hidden tab `_castle`) and never go to Firebase, which outsiders can read. One row per battle holds the map, so the next battle starts empty. The row `players` holds each player's Frost Sphere and march speed, which stay.
 - **Two admins at once:** every change saves by itself and says what the page showed before. If the Sheet holds something else by then, or somebody else stands there, that change is left out and the page names who was faster. Changes that belong together, such as two players who swap, count whole or not at all. Undo takes back only the own last change, and not once somebody else has changed it. Open pages ask for news every 20 seconds.
 - **Lost connection:** changes wait in the page, in order, and are sent again. The page says so, and the browser asks before it closes.
-- **Who may what:** View and Edit are two switches of their own in the access editor, for Master Admins only. Roles from before the map have the same rights there as for the Rally Plan. Editing includes seeing the Rally Plan, because the leads and joiners come from it.
-- **Players** see nothing, and the script sends them nothing, until a Master Admin turns on **Show the map to players**. Then every signed-in player sees the whole map and can't change it. This counts for one battle. Their groups come along with each save, because the script can't read a plan that is in Firebase.
+- **Who may what:** View and Edit are two switches of their own in the access editor, for Super Admins only. Roles from before the map have the same rights there as for the Rally Plan. Editing includes seeing the Rally Plan, because the leads and joiners come from it.
+- **Players** see nothing, and the script sends them nothing, until a Super Admin turns on **Show the map to players**. Then every signed-in player sees the whole map and can't change it. This counts for one battle. Their groups come along with each save, because the script can't read a plan that is in Firebase.
 - **With an older Code.gs** the tab stays away and everything else works as before.
 
 ## History and who really came
@@ -241,6 +259,7 @@ node tools/check_rules.js <folder>   # the same with Google's Firestore emulator
 node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with that emulator; also needs Playwright
 node tools/check_castle_page.js  # the Castle Map page: saving, two admins at once, a lost connection, what players see; needs Playwright
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
+node tools/check_logs.js         # Logs, who may see them, the battle date and the site settings; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
 node tools/check_beta_login.js   # the login in front of the beta page; needs Playwright

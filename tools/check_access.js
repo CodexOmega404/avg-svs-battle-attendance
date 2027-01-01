@@ -165,6 +165,36 @@ const server = http.createServer((req, res) => {
     assert.strictEqual(role(), 'planner');
     await sees('view');
   });
+  await step('the staff list goes by role, highest first', async () => {
+    const heads = await boss.locator('.acc-group h3').allInnerTexts();
+    const order = ['Super Admin', 'State Admin', 'Alliance Admin', 'Rally Planner', 'Alliance Rep (R4)', 'Alliance Rep', 'Alliance Rep (View only)'];
+    const names = heads.map(h => h.replace(/\s*\d+$/, ''));
+    assert(heads.length > 1 && names[0] === 'Super Admin', heads.join());
+    assert.deepStrictEqual(names, order.filter(n => names.includes(n)));
+    const rows = await boss.locator('.acc-group').evaluateAll(all => all.map(g => [g.querySelector('.acc-count').textContent, String(g.querySelectorAll('.acc-item').length)]));
+    rows.forEach(([said, is]) => assert.strictEqual(said, is));
+  });
+  await step('Add staff is a pop-up, and what was chosen is not lost by accident', async () => {
+    const pop = boss.locator('#popup .acc-editor');
+    await boss.click('[data-act="openAccessAdd"]');
+    await pop.waitFor();
+    assert.strictEqual(await boss.locator('#main .acc-editor').count(), 0);
+    await boss.mouse.click(3, 3); // nothing chosen yet: a tap beside it closes it
+    await pop.waitFor({ state: 'detached' });
+    await boss.click('[data-act="openAccessAdd"]');
+    await boss.click('#popup [data-accfunc="verify"]');
+    assert(await boss.locator('#popup [data-accfunc="verify"]').evaluate(x => x === document.activeElement), 'the keyboard lost its place');
+    if (shots) await boss.screenshot({ path: path.join(shots, 'add-staff.png') });
+    await boss.mouse.click(3, 3);
+    assert(await pop.isVisible());
+    await boss.keyboard.press('Escape');
+    await boss.waitForSelector('#popup >> text=These choices are not saved.');
+    assert(await pop.isVisible());
+    await boss.click('#popup .modal-close');
+    await pop.waitFor({ state: 'detached' });
+    assert.strictEqual(await boss.locator('#msg').count(), 0);
+    if (shots) await boss.locator('#access').screenshot({ path: path.join(shots, 'staff-list.png') });
+  });
   await step('an Alliance Admin does not get the switches', async () => {
     await boss.selectOption('[data-assumepreset]', 'alliance_admin');
     await boss.selectOption('[data-assumetags]', 'CCC');

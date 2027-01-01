@@ -1330,5 +1330,7 @@
   "Search the log": "ログを検索",
   "Name, alliance or change": "名前、同盟、変更内容",
   "Category": "カテゴリ",
-  "Your role does not allow seeing the Logs.": "あなたのロールではログを見られません。"
+  "Your role does not allow seeing the Logs.": "あなたのロールではログを見られません。",
+  "These choices are not saved. Close again to drop them.": "この選択は保存されていません。破棄するにはもう一度閉じてください。",
+  "As of {0}. New entries appear by themselves.": "{0} 時点。新しい記録は自動で表示されます。"
 }

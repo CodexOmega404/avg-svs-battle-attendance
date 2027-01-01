@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const { T, K, P, say: serverSays, english, locale } = window.I18N;
+  const { T, K, P, say: serverSays, dated, english, locale } = window.I18N;
   const LIVE = !!window.SVS_BACKEND;
   const KEY = 'svs-tracker-session';
   const SEEN = 'svs-tracker-seen';
@@ -113,7 +113,7 @@
   /* ---------- Talking to the Sheet ---------- */
   const wait = ms => new Promise(done => setTimeout(done, ms));
   async function ask(action, body) {
-    if (S.assume && !['list', 'me', 'castle'].includes(action)) {
+    if (S.assume && !['list', 'me', 'castle', 'logs'].includes(action)) {
       throw Object.assign(new Error(T`Preview mode is active. Exit preview to save real changes.`), { code: 'preview' });
     }
     const q = { ...body, action, token: S.token };
@@ -247,6 +247,7 @@
     keep('');
     table.forget();
     came.forget();
+    logs.forget();
     if (castle) castle.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
     Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
@@ -288,6 +289,7 @@
   /* ---------- Dates ---------- */
   const longDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const capsDate = d => shortDate(d).toLocaleUpperCase(locale()); // JAN 2, 2027, for a data field
   /* A moment in the past, such as when somebody saved something, by both clocks: Game Time: UTC 13:05, Dec 27, 2026 */
   const past = iso => {
     const at = new Date(iso);
@@ -468,7 +470,7 @@
     if (isOwn) a.viewAll = !!viewAll;
     const ownTag = isOwn ? String(tag || (S.data && S.data.me.tag) || '').toUpperCase() : '';
     const titles = {
-      site_admin: T`Master Admin`,
+      site_admin: T`Super Admin`,
       alliance_admin: T`Alliance Admin`,
       planner: T`Rally Planner`,
       rep_editor: T`Alliance Rep (R4)`,
@@ -482,7 +484,7 @@
     const all = S.staff ? [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort() : [String(S.data.me.tag || '').toUpperCase()];
     const isOwn = !!(S.assume.access && S.assume.access.scope === 'own');
     const presets = [
-      ['site_admin', T`Master Admin`],
+      ['site_admin', T`Super Admin`],
       ['alliance_admin', T`Alliance Admin`],
       ['planner', T`Rally Planner`],
       ['rep_editor', T`Alliance Rep (R4)`],
@@ -519,7 +521,8 @@
       ...(pages.sheet ? [['sheet', T`State Sheet`]] : []),
       ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
       ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
-      ...(pages.settings ? [['settings', adminLabel]] : [])
+      ...(pages.settings ? [['settings', adminLabel]] : []),
+      ...(pages.logs ? [['logs', T`Logs`]] : [])
     ] : [];
     return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ...((isSelf ? S.data : me).versions ? [['progress', T`My Progress`]] : []), ...(map && map.open && !pages.castle && !me.mustChange ? [['castle', T`Castle Map`]] : []), ['account', T`Account`]], staffTabs];
   }
@@ -541,7 +544,7 @@
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
-    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, settings }[S.view];
+    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, settings, logs: logsPage }[S.view];
     if (d) remember();
     $('main').lang = document.documentElement.lang;
     $('main').dir = document.documentElement.dir || 'ltr';
@@ -551,7 +554,7 @@
     const cards = [...$('main').querySelectorAll('.card')];
     $('main').innerHTML = testNote + assumeBanner() + page();
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
-    if ($('grid')) table.aim();
+    if ($('grid')) table.drawn();
     if (castle && S.view === 'castle') castle.placed();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */
@@ -571,7 +574,7 @@
   function roleShort(m) {
     if (!m || !m.role) return '';
     const a = accessOfMember(m);
-    if (a && a.manageAdmins && a.scope === 'all') return T`Master Admin`;
+    if (a && a.manageAdmins && a.scope === 'all') return T`Super Admin`;
     if (a && a.manageAdmins && a.scope === 'own') return T`Alliance Admin`;
     if (m.role === 'admin') return T`State Admin`;
     if (m.role === 'planner') return T`Rally Planner`;
@@ -984,7 +987,7 @@
       </form></div>`;
   }
   const forms = {
-    fixName: () => { const f = S.view === 'settings' ? S.fix : S.act; if (f) saveName(member(f.id), f.name || ' '); else document.querySelector('[data-fixwho]').focus(); },
+    fixName: () => { const f = S.act; if (f) saveName(member(f.id), f.name || ' '); },
     rOwn: () => table.own(),
     rGroupAdd: () => table.groupAdd(),
     rGroupRename: () => table.groupRename(),
@@ -1104,7 +1107,7 @@
   function unsaved() {
     const f = S.form;
     if (S.wake) return false;
-    if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act, S.fix].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
+    if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
     if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
     const plain = o => JSON.stringify(o).toUpperCase();
     return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
@@ -1808,7 +1811,7 @@ ${standing(now)}
   async function getStaff() {
     await came.idle();
     const out = await ask('list', {});
-    S.staff = { members: out.members.map(C.named), names: out.names || null, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, edits: !!out.edits, planRules: !!out.planRules, rbac: !!out.rbac, words: out.words || {}, seen: out.seen || null };
+    S.staff = { members: out.members.map(C.named), names: out.names || null, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, edits: !!out.edits, planRules: !!out.planRules, rbac: !!out.rbac, logs: !!out.logs, words: out.words || {}, seen: out.seen || null };
     if (!fbLive() && Array.isArray(out.editors)) S.editors = out.editors;
     if (out.plan && !(S.plan && S.plan.dirty) && !(fbLive() && S.fbRemote)) {
       S.plan = { ...out.plan, rev: fbLive() ? 0 : (out.plan.rev || 0), groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), log: fbLive() ? (S.fbLogs || []) : (out.plan.log || []), dirty: false };
@@ -2684,7 +2687,7 @@ ${standing(now)}
       ${copies ? `<p class="muted">${S.view === 'plan' ? T`Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.` : T`To bring back an earlier plan, open the Edit log on the Rally Plan page.`}</p>` : ''}
       <div class="rp-log">${entries.map((e, i) => `<div class="rp-log-row">
         <div class="rp-log-head"><b>${e.tag ? `<small class="pp-tag">${esc(e.tag)}</small> ` : ''}<bdi>${esc(e.by || '')}</bdi></b><span class="muted">${esc(when(e.at))}${past(e.at)}</span></div>
-        <ul>${(e.changes || []).map(c => `<li><bdi>${esc(c)}</bdi></li>`).join('')}</ul>
+        <ul>${(e.changes || []).map(c => `<li><bdi>${esc(dated(c))}</bdi></li>`).join('')}</ul>
         ${copies && S.view === 'plan' && e.id ? noCopy(e, i) ? `<p class="muted">${T`No copy: this was saved before copies were kept.`}</p>` : `<div class="row">${btn('seeCopy', T`See this version`, `data-v="${esc(e.id)}"`, 'link')}</div>` : ''}
       </div>`).join('') || `<p class="muted">${T`No edits logged yet.`}</p>`}</div>
       ${more ? `<div class="row">${btn('olderLogs', S.busy ? T`Loading…` : T`Show earlier edits`)}</div>` : ''}
@@ -2832,25 +2835,10 @@ ${standing(now)}
   const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b>${isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
   const registered = m => T`Registered as ${`<b><bdi>${esc(C.ownName(m))}</bdi></b>`}.`;
   const newName = value => `<label class="f">${T`Name in the Roster`}<input data-newname dir="auto" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(value)}"><small>${T`Exactly as in the game. You can copy and paste it.`}</small></label>`;
-  const WHAT = { corrected: K`Corrected`, 'taken back': K`Taken back`, ended: K`The player changed their own name` };
-  function corrections() {
-    const head = `<h3>${T`Corrected chief names`}</h3><p class="muted">${T`The Roster, the State Sheet and the Rally Plan show the corrected name, and so does what you copy from them. The player's own profile keeps the name they registered. When they save another name there, that one counts and the correction ends.`}</p>${S.about === 'names' ? message() : ''}`;
-    if (!S.staff.names) return `<div class="card" id="names">${head}${noNames()}</div>`;
-    const real = S.staff.members.filter(m => !m.manual && m.mine !== false).sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b));
-    const now = real.filter(m => m.own !== undefined);
-    const f = S.fix && real.find(m => m.id === S.fix.id);
-    const ownTag = ownScopeTag();
-    const log = ownTag ? S.staff.names.filter(n => String(n.tag || '').toUpperCase() === ownTag) : S.staff.names;
-    return `<div class="card" id="names">${head}
-      <form data-form="fixName" class="stack" novalidate><label class="f" style="max-width:420px">${T`Player`}<select data-fixwho>${options(real.map(m => [m.id, `[${m.tag}] ${C.apart(m.name)}`]), f ? f.id : '', T`Choose a player`)}</select></label>
-      ${f ? `<div style="max-width:420px">${newName(S.fix.name)}</div><p class="muted">${registered(f)}</p><div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('fixOff', T`Cancel`)}</div>` : ''}</form>
-      <h4>${T`Corrected now`} (${now.length})</h4>${now.map(m => `<div class="fixed"><div><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span><div class="muted">${registered(m)}</div><div class="muted">${T`Corrected by ${`<bdi>${esc(m.fixed.by)}</bdi>`}`}${past(m.fixed.at)}</div></div><div class="row">${btn('fixAgain', T`Change`, `data-id="${m.id}"`)}${btn('nameBack', T`Take back`, `data-id="${m.id}"`)}</div></div>`).join('') || `<p class="muted">${T`None. Every player shows with the name they registered.`}</p>`}
-      <details class="kept" ${S.namesOpen ? 'open' : ''} data-namelog><summary><span>${T`Log of all corrections`} (${log.length})</span></summary>${log.map(n => `<div class="fixed"><div><b>${WHAT[n.what] ? T(WHAT[n.what]) : esc(n.what)}</b> <span class="muted">${esc(n.tag)} · ${esc(n.id)}</span><div>${T`Before: ${`<bdi>${esc(n.before)}</bdi>`}`}</div><div>${T`After: ${`<b><bdi>${esc(n.after)}</bdi></b>`}`}</div><div class="muted">${n.what === 'ended' ? T`By the player` : T`By ${`<bdi>${esc(n.by)}</bdi>`}`}${past(n.at)}</div></div></div>`).join('') || `<p class="muted">${T`Nothing yet.`}</p>`}</details></div>`;
-  }
   /* An empty name takes the correction back */
   function saveName(m, name) {
     const to = name.trim();
-    S.about = 'names';
+    S.about = '';
     if (name && !to) { S.msg = { text: T`Please enter the Chief Name.` }; draw(); return; }
     if (to === m.name) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
     work(async () => {
@@ -2859,11 +2847,10 @@ ${standing(now)}
       replace(out.member);
       S.staff.names = out.names;
       S.act = null;
-      S.fix = null;
       const is = member(m.id);
       const twin = S.staff.members.some(y => y.manual && C.sameName(y, is));
       return `${is.own === undefined ? T`The registered name shows again: ${C.apart(is.name)}` : T`Saved. The Roster now shows ${C.apart(is.name)}`}${twin ? `. ${T`A row added by hand has the same name. Open that row in the Roster and choose who it is, so that the player is not there twice.`}` : ''}`;
-    }, '', 'names');
+    });
   }
 
   /* ---------- Admin & Access Control (RBAC presets & guardrails) ---------- */
@@ -2925,6 +2912,7 @@ ${standing(now)}
     else if (a.pages.plan) parts.push(T`View Rally Plan`);
     if (S.data.castle && a.editCastle) parts.push(T`Edit the castle map`);
     else if (S.data.castle && a.pages.castle) parts.push(T`View the castle map`);
+    if (a.pages.logs) parts.push(T`View Logs`);
     if (a.editProfile) parts.push(T`Add & edit profiles`);
     if (a.verify) parts.push(T`Verify`);
     if (a.manageMembers) parts.push(T`PIN & Remove`);
@@ -2937,7 +2925,7 @@ ${standing(now)}
     const ownTag = ownScopeTag();
     const target = ed.id ? member(ed.id) : null;
     const allPresets = [
-      ['site_admin', T`Master Admin`, T`Full access to every page, setting & role`],
+      ['site_admin', T`Super Admin`, T`Full access to every page, setting & role`],
       ['alliance_admin', T`Alliance Admin`, T`Full control & create roles for own alliance`],
       ['planner', T`Rally Planner`, T`Roster, State Sheet & Rally Plan (all alliances)`],
       ['rep_editor', T`Alliance Rep (R4)`, T`Own alliance: verify, add & edit player accounts`],
@@ -2964,7 +2952,7 @@ ${standing(now)}
       ['fixNames', T`Correct chief names`],
       ['markAttendance', T`Mark battle attendance`],
       ...(master ? [['manageSettings', T`Manage site settings & registration code`]] : []),
-      ['manageAdmins', isOwn ? T`Create & manage roles for own alliance` : T`Manage all admins & roles (Master Admin)`]
+      ['manageAdmins', isOwn ? T`Create & manage roles for own alliance` : T`Manage all admins & roles (Super Admin)`]
     ];
     const masterCount = S.staff.members.filter(m => C.isMasterAdmin(m, S.data.settings, S.staff.members)).length;
     const lastMaster = !!(target && C.isMasterAdmin(target, S.data.settings, S.staff.members) && masterCount <= 1);
@@ -3006,11 +2994,17 @@ ${standing(now)}
           <label class="acc-switch"><span>${T`Edit the castle map`}</span><input type="checkbox" role="switch" data-accfunc="editCastle" data-in="${inPopup ? 'popup' : 'page'}" ${a.editCastle ? 'checked' : ''}></label>
         </div>
         ${a.editCastle ? `<p class="muted" style="margin:0">${T`Editing includes viewing, and seeing the Rally Plan, because the map takes the leads and joiners from there.`}</p>` : ''}
+      </div>` : ''}${S.staff.logs ? `<div class="acc-box stack">
+        <span class="acc-lbl">${T`Logs`}</span>
+        <div class="acc-switches">
+          <label class="acc-switch"><span>${T`View Logs`}</span><input type="checkbox" role="switch" data-accpage="logs" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages.logs ? 'checked' : ''} ${a.manageAdmins && !isOwn ? 'disabled' : ''}></label>
+        </div>
+        <p class="muted" style="margin:0">${a.manageAdmins && !isOwn ? T`Super Admins always see the Logs.` : T`The Logs show the edits of all alliances.`}</p>
       </div>` : ''}` : ''}
       <div class="acc-box stack">
         <span class="acc-lbl">${T`Pages they can view`}</span>
         <div class="acc-grid">${pageLabels.map(([k, label]) => {
-          const locked = (k === 'settings' && (a.manageAdmins || a.manageSettings)) || (k === 'history' && a.markAttendance) || (!master && k === 'settings' && !a.manageAdmins);
+          const locked = k === 'settings' || (k === 'history' && a.markAttendance); // Settings comes with managing roles or site settings
           return `<label class="check"><input type="checkbox" data-accpage="${k}" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages[k] ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${label}</label>`;
         }).join('')}</div>
       </div>
@@ -3024,7 +3018,7 @@ ${standing(now)}
         ${!ed.isNew && target && target.role ? btn('revokeAccess', T`Remove staff role`, `data-id="${esc(ed.id)}" data-in="${inPopup ? 'popup' : 'page'}" ${lastMaster || S.busy ? 'disabled' : ''}`, 'danger') : ''}
         ${btn(cancelAct, T`Cancel`, cancelAttr)}
       </div>
-      ${lastMaster ? `<p class="muted" style="margin:0">${T`At least one Master Admin must remain.`}</p>` : ''}
+      ${lastMaster ? `<p class="muted" style="margin:0">${T`At least one Super Admin must remain.`}</p>` : ''}
     </div>`;
   }
   function accessPanel() {
@@ -3056,7 +3050,7 @@ ${standing(now)}
       const tags = allTags();
       const curTag = p.tag && tags.includes(p.tag) ? p.tag : (S.data.me.tag ? S.data.me.tag.toUpperCase() : tags[0] || '');
       const presets = [
-        ['site_admin', T`Master Admin`],
+        ['site_admin', T`Super Admin`],
         ['alliance_admin', T`Alliance Admin`],
         ['planner', T`Rally Planner`],
         ['rep_editor', T`Alliance Rep (R4)`],
@@ -3108,18 +3102,20 @@ ${standing(now)}
     const s = S.data.settings;
     const canAdmin = can('manageAdmins');
     const canSet = can('manageSettings');
-    const canFix = can('fixNames') || canSet;
     return `${canAdmin ? accessPanel() : ''}
-      ${canSet ? `<div class="card"><h2>${T`Settings`}</h2>${S.about === 'names' || S.about === 'access' ? '' : message()}
-      <label class="f" style="max-width:280px">${T`Next battle`}<input type="date" data-date value="${esc(S.data.battle)}"><small>${T`SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.`}</small></label>
+      ${canSet ? `<div class="card"><h2>${T`Settings`}</h2>${S.about === 'access' ? '' : message()}
+      <label class="f" style="max-width:280px">${T`Next battle`}<span class="datebox"><b data-dateshown>${esc(capsDate(S.data.battle))}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2.5v4M16 2.5v4"/></svg><input type="date" data-date value="${esc(S.data.battle)}"></span><small>${T`SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.`}</small></label>
       <div class="row">${btn('setDate', T`Save the date`)}${s.date ? btn('setDate', T`Back to every 28 days`, 'data-v="auto"', 'link') : ''}</div>
       <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> ${T`Close registration. Registered players can still sign in.`}</label>
       <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Default for older representatives without custom visibility: allow viewing every alliance.`}</label></div>
       <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
       <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>` : ''}
-      ${canFix ? corrections() : ''}
       ${canSet && isScriptOwner() ? `<div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>` : ''}`;
   });
+
+  /* ---------- Logs: logs.js ---------- */
+  const logs = window.Logs.create({ S, esc, btn, ask, draw, isScriptOwner, codeGsBtns, shortDate, serverSays, live: LIVE, firebase: () => ensureFirebasePlan(), dates: () => dates() });
+  const logsPage = needStaff(logs.page);
 
   /* ---------- What the buttons do ---------- */
   const member = id => S.staff.members.find(m => m.id === id);
@@ -3144,6 +3140,7 @@ ${standing(now)}
   const acts = {
     ...table.acts,
     ...came.acts,
+    ...logs.acts,
     door: v => { S.door = v; S.pasting = false; S.msg = null; draw(); },
     how: v => { S.form.how = v; S.msg = null; draw(); },
     long: v => { S.long = !!v; S.msg = null; draw(); },
@@ -3170,7 +3167,6 @@ ${standing(now)}
       S.msg = null;
       S.setup = '';
       S.act = null;
-      S.fix = null;
       S.edit = null;
       S.accessEdit = null;
       S.open = '';
@@ -3186,6 +3182,7 @@ ${standing(now)}
       if (v === 'plan') ensurePlanAssets();
       if (isCollabView(v) && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
       if (C.ACCESS_PAGES.includes(v) && canPage(v) && !S.staff && !S.wake) loadStaff();
+      if (v === 'logs') logs.load();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
     quick: v => { S.form.slots = v.split(''); S.form.answer = v.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -3831,8 +3828,6 @@ ${standing(now)}
     /* A note that was begun and not sent is still there when the player is opened again */
     person: (v, el) => { const { id } = el.dataset; table.from(el); S.open = id; S.edit = null; S.act = S.notes[id] ? { id, kind: 'fix', note: S.notes[id] } : null; S.msg = null; drawChief(); },
     nameBack: (v, el) => saveName(member(el.dataset.id), ''),
-    fixAgain: (v, el) => { S.fix = { id: el.dataset.id, name: member(el.dataset.id).name }; S.msg = null; draw(); const t = document.querySelector('[data-newname]'); t.focus({ preventScroll: true }); show(t); },
-    fixOff: () => { S.fix = null; S.msg = null; draw(); },
     shut: () => { S.open = ''; S.act = null; S.edit = null; S.pasting = false; S.msg = null; draw(); },
     staffAct: (v, el) => {
       const { id } = el.dataset;
@@ -3865,12 +3860,13 @@ ${standing(now)}
       ed.role = p.role;
       ed.access = C.sanitizeAccess(p.role, JSON.parse(JSON.stringify(p)), S.data.settings);
       if (ownScopeTag()) { ed.access.scope = 'own'; ed.roleTag = ownScopeTag(); }
-      if (!isMasterAdmin()) { // the Rally Plan stays as a Master Admin set it
+      if (!isMasterAdmin()) { // the Rally Plan stays as a Super Admin set it
         const was = ed.id && member(ed.id) ? accessOfMember(member(ed.id)) : null;
         ed.access.editPlan = !!(was && was.editPlan);
         ed.access.pages.plan = !!(was && was.pages.plan);
         ed.access.editCastle = !!(was && was.editCastle); // and so does the castle map
         ed.access.pages.castle = !!(was && was.pages.castle);
+        ed.access.pages.logs = !!(was && was.pages.logs);
         ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
         ed.preset = detectPreset(ed);
       }
@@ -4016,7 +4012,7 @@ ${standing(now)}
         if (last === 'fc') el.closest('.trow').querySelector('[data-fc]').innerHTML = fcIcon(+el.value);
         troopNotes(keys[1], admin);
       }
-    } else if ('newname' in el.dataset) (S.view === 'settings' ? S.fix : S.act).name = el.value;
+    } else if ('newname' in el.dataset) S.act.name = el.value;
     else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
     else if ('hfind' in el.dataset && S.heroPick) { S.heroPick.q = el.value; const list = $('hplist'); if (list) list.innerHTML = heroPickerList(S.heroPick); }
     else if ('pfind' in el.dataset && S.playerPick) { S.playerPick.q = el.value; const list = $('pplist'); if (list) list.innerHTML = playerPickerList(S.playerPick); }
@@ -4159,6 +4155,7 @@ ${standing(now)}
       if (ed) {
         const k = el.dataset.accfunc;
         ed.access[k] = el.checked;
+        if (k === 'manageSettings') ed.access.settingsGiven = el.checked; // turned on for this person, and not by a role's default
         withoutCastle(ed.access);
         if (k === 'manageAdmins') {
           ed.role = el.checked ? 'admin' : (ed.access.scope === 'own' ? 'rep' : ed.role);
@@ -4188,7 +4185,7 @@ ${standing(now)}
       applyAssume(buildPresetAssume(S.assume.preset, S.assume.roleTag, el.checked));
       return;
     }
-    if ('fixwho' in el.dataset) { S.fix = el.value ? { id: el.value, name: member(el.value).name } : null; S.msg = null; draw(); return; }
+    if ('date' in el.dataset) { const shown = document.querySelector('[data-dateshown]'); if (shown) shown.textContent = el.value ? capsDate(el.value) : '–'; return; }
     if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; }
     else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); if (el.dataset.set === 'date' && LIVE) syncStaffFirebaseExtras(S.date); }
     else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); draw(); }
@@ -4207,7 +4204,6 @@ ${standing(now)}
     else if (e.key === 'Escape') { e.preventDefault(); acts.closeCustomRatio(); }
   });
   document.addEventListener('toggle', e => {
-    if (e.target.dataset && 'namelog' in e.target.dataset) S.namesOpen = e.target.open;
     if (e.target.dataset && 'planlog' in e.target.dataset) S.planLogOpen = e.target.open;
     if (e.target.dataset && 'briefbox' in e.target.dataset) S.briefOpen = e.target.open;
   }, true);

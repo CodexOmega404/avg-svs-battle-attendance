@@ -909,7 +909,7 @@ test('rally plan tracks active editors, blocks stale overwrites, and logs exact 
   const expired = b.call({ action: 'list', token: a1.token });
   assert.strictEqual(expired.editors.length, 0);
 });
-test('RBAC: XPRO & LadyLove founder Master Admins, Alliance Admin, Planner, and Alliance Rep guardrails', b => {
+test('RBAC: XPRO & LadyLove founder Super Admins, Alliance Admin, Planner, and Alliance Rep guardrails', b => {
   const xpro = join(b, '200000001', 'AVG', { name: 'XPRO' });
   const lady = join(b, '200000002', 'AVG', { name: 'Lady Love' });
   const legacy = join(b, '200000003', 'AVG', { name: 'OldAdmin' });
@@ -927,7 +927,7 @@ test('RBAC: XPRO & LadyLove founder Master Admins, Alliance Admin, Planner, and 
     delete m.access;
     rec.set(m);
   });
-  /* Founders XPRO & Lady Love automatically get Master Admin; legacy non-founder admin cannot manage roles */
+  /* Founders XPRO & Lady Love automatically get Super Admin; legacy non-founder admin cannot manage roles */
   assert.strictEqual(b.call({ action: 'me', token: xpro.token }).me.access.manageAdmins, true);
   assert.strictEqual(b.call({ action: 'me', token: lady.token }).me.access.manageAdmins, true);
   assert.strictEqual(b.call({ action: 'me', token: legacy.token }).me.access.manageAdmins, false);
@@ -963,7 +963,7 @@ test('RBAC: XPRO & LadyLove founder Master Admins, Alliance Admin, Planner, and 
   assert.strictEqual(escalated.member.access.manageSettings, false);
   assert.strictEqual(escalated.member.access.editPlan, false);
   assert.strictEqual(escalated.member.access.pages.plan, false);
-  /* What a Master Admin gave for the Rally Plan stays when the Alliance Admin changes something else */
+  /* What a Super Admin gave for the Rally Plan stays when the Alliance Admin changes something else */
   const given = b.call({ action: 'setRole', token: lady.token, id: '200000005', role: 'rep', roleTag: 'AVG', access: { ...setR4.member.access, pages: { ...setR4.member.access.pages, plan: true } } });
   assert.strictEqual(given.member.access.pages.plan, true);
   assert.strictEqual(given.member.access.editPlan, false);
@@ -1006,10 +1006,10 @@ test('RBAC: XPRO & LadyLove founder Master Admins, Alliance Admin, Planner, and 
   code(b.call({ action: 'verify', token: planner.token, id: '200000008', result: 'ok', stamp: stamp(avgMem.me) }), 'denied');
   code(b.call({ action: 'setRole', token: planner.token, id: '200000008', preset: 'rep_viewer', roleTag: 'AVG' }), 'denied');
   code(b.call({ action: 'setSettings', token: planner.token, closed: true }), 'denied');
-  /* Anti-lockout: Master Admin cannot self-demote or remove the last remaining Master Admin */
+  /* Anti-lockout: Super Admin cannot self-demote or remove the last remaining Super Admin */
   code(b.call({ action: 'setRole', token: xpro.token, id: '200000001', role: '' }), 'denied');
   assert.strictEqual(b.call({ action: 'setRole', token: xpro.token, id: '200000002', role: '' }).ok, true);
-  // Now XPRO is the only Master Admin; make LadyLove Master Admin again? Wait: test trying to remove XPRO isn't allowed by self or others
+  // Now XPRO is the only Super Admin; make LadyLove Super Admin again? Wait: test trying to remove XPRO isn't allowed by self or others
   assert.strictEqual(b.call({ action: 'setRole', token: xpro.token, id: '200000002', preset: 'site_admin' }).ok, true);
   assert.strictEqual(b.call({ action: 'setRole', token: lady.token, id: '200000001', role: '' }).ok, true);
   code(b.call({ action: 'setRole', token: lady.token, id: '200000002', role: '' }), 'denied');
@@ -1293,6 +1293,59 @@ test('castle map: castle.js and Code.gs judge a thousand random changes alike, a
   R.SLOTS.forEach(([x, y], i) => { const id = String(100000000000 + i); c.state.spots[id] = [x, y]; c.who[id] = ['G'.repeat(40), 1]; });
   b.box.storeCastle_(c, 'Somebody', before);
   assert.strictEqual(Object.keys(t.ask('boss', 'castle').map.spots).length, R.SLOTS.length);
+});
+test('site settings: Super Admins only, unless one of them gives it to a person', b => {
+  const boss = join(b, '100000001', 'AVG', { name: 'XPRO' });
+  const state = join(b, '100000002');
+  const given = join(b, '100000003');
+  const own = join(b, '100000004');
+  join(b, '100000005');
+  b.admin('100000001');
+  /* One State Admin without saved access, and one whose access was saved when everybody still had the right by default */
+  const before = { scope: 'all', viewAll: true, pages: { roster: true, settings: true }, verify: true, manageSettings: true, manageAdmins: false };
+  [['100000002'], ['100000003', before]].forEach(([id, access]) => { const rec = record(b, id); const m = rec.get(); m.role = 'admin'; if (access) m.access = access; rec.set(m); });
+  const tries = [{ action: 'setSettings', closed: true }, { action: 'setCode', on: true }];
+  [state, given].forEach(who => {
+    tries.forEach(q => code(b.call({ ...q, token: who.token }), 'denied'));
+    const { access } = b.call({ action: 'me', token: who.token }).me;
+    assert.deepStrictEqual([access.manageSettings, access.pages.settings, access.pages.logs], [false, false, false]);
+    assert.strictEqual('code' in b.call({ action: 'list', token: who.token }), false);
+    code(b.call({ action: 'setRole', token: who.token, id: '100000004', role: 'admin', access: { ...before, settingsGiven: true } }), 'denied');
+  });
+  assert.strictEqual(b.call({ action: 'setSettings', token: boss.token, closed: false }).ok, true);
+  /* Given on purpose, and taken back */
+  const set = access => b.call({ action: 'setRole', token: boss.token, id: '100000003', role: 'admin', access });
+  assert.strictEqual(set({ ...before, settingsGiven: true }).member.access.manageSettings, true);
+  assert.strictEqual(b.call({ action: 'setCode', token: given.token, on: true }).ok, true);
+  assert.strictEqual(set({ ...before, manageSettings: false }).member.access.manageSettings, false);
+  code(b.call({ action: 'setCode', token: given.token, on: false }), 'denied');
+  /* An Alliance Admin has neither this nor the Logs to give */
+  assert.ok(b.call({ action: 'setRole', token: boss.token, id: '100000004', preset: 'alliance_admin', roleTag: 'AVG' }).ok);
+  const made = b.call({ action: 'setRole', token: own.token, id: '100000005', role: 'rep', access: { scope: 'own', manageSettings: true, settingsGiven: true, pages: { logs: true } } });
+  assert.ok(made.ok, made.error);
+  assert.deepStrictEqual([made.member.access.manageSettings, made.member.access.pages.logs], [false, false]);
+});
+test('logs: newest first, a thousand at a time, and only for those who may', b => {
+  const boss = join(b, '100000001', 'AVG', { name: 'XPRO' });
+  const rep = join(b, '100000002');
+  b.admin('100000001');
+  code(b.call({ action: 'logs', token: rep.token }), 'denied');
+  const log = b.sheets.Log;
+  log.max = 3000;
+  log.rows = [log.rows[0]];
+  for (let i = 1; i <= 2100; i += 1) log.appendRow([new Date(1e12 + i * 1000).toISOString(), 'XPRO', `n${i}`, '', '', '']);
+  const first = b.call({ action: 'logs', token: boss.token });
+  assert.deepStrictEqual([first.log.length, first.log[0].did, first.log[999].did], [1000, 'n2100', 'n1101']);
+  log.appendRow([new Date().toISOString(), 'XPRO', 'newer', '', '', '']); // what comes in between moves nothing
+  const second = b.call({ action: 'logs', token: boss.token, before: first.before });
+  assert.strictEqual(second.log[0].did, 'n1100');
+  const third = b.call({ action: 'logs', token: boss.token, before: second.before });
+  assert.deepStrictEqual([third.log.length, third.log[99].did, third.before], [100, 'n1', 0]);
+  b.call({ action: 'setRole', token: boss.token, id: '100000002', role: 'rep', access: { scope: 'own', pages: { roster: true, logs: true } } });
+  assert.strictEqual(b.call({ action: 'logs', token: rep.token }).ok, true);
+  /* A page from before the Logs changes something else, and the switch stays */
+  const kept = b.call({ action: 'setRole', token: boss.token, id: '100000002', role: 'rep', access: { scope: 'own', verify: true, pages: { roster: true } } });
+  assert.strictEqual(kept.member.access.pages.logs, true);
 });
 console.log(`${n} checks passed`);
 

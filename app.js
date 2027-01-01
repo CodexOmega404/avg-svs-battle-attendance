@@ -39,7 +39,10 @@
     return lazyLoaded.get(name);
   }
   /* On the beta page (config.js) and wherever else there is no backend */
-  const testNote = window.SVS_BETA ? '<div class="note"><b>BETA.</b> This page is for testing. All players here are made up and nothing is saved. The real tracker is at <a href="https://wos-svs-2931.pages.dev/">wos-svs-2931.pages.dev</a>.</div>'
+  const BETA_VIEWS = { member: ['900000004', 'Member'], rep: ['900000002', 'Alliance representative'], admin: ['900000001', 'Admin'] };
+  const betaView = window.SVS_BETA && BETA_VIEWS[window.SVS_BETA_ROLE]; // set by functions/_middleware.js after the login
+  const testNote = betaView ? `<div class="note"><b>BETA.</b> This page is for testing. You are in the ${betaView[1]} view. All players here are made up and nothing is saved. <a href="/beta-logout">Log out of the beta</a> · <a href="https://wos-svs-2931.pages.dev/">The real tracker</a></div>`
+    : window.SVS_BETA ? '<div class="note"><b>BETA.</b> This page is for testing. All players here are made up and nothing is saved. The real tracker is at <a href="https://wos-svs-2931.pages.dev/">wos-svs-2931.pages.dev</a>.</div>'
     : LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>';
   let demoClient = null;
   async function getDemo() {
@@ -880,6 +883,10 @@
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
     const fresh = S.door === 'new';
     /* Real accounts aren't known on the beta page, so it never asks for an Account ID and PIN to sign in. Registering can be tried. */
+    if (betaView && !fresh) {
+      return `<div class="card"><h2>Test the tracker</h2><p>Your beta login is for this view:</p><div class="row">${btn('demo', betaView[1], `data-v="${betaView[0]}"`, 'main')}</div>
+        ${message()}<div class="row">${btn('door', 'Try the registration form', 'data-v="new"', 'link')}</div></div>`;
+    }
     if (window.SVS_BETA && !fresh) {
       return `<div class="card"><h2>Choose a view to test</h2><p><b>Your real account doesn't work here.</b> No sign-in is needed. Tap a made-up player:</p>
         <div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div>
@@ -889,7 +896,7 @@
     const long = !fresh && S.long;
     return `${window.SVS_BETA ? '' : demoRow}<div class="card">
       <h2>${fresh ? T`Register for the SvS battle` : T`Sign in`}</h2>
-      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real PIN.</div><div class="row">${btn('door', 'Back to the views', 'data-v="in"', 'link')}</div>`
+      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real PIN.</div><div class="row">${btn('door', 'Back', 'data-v="in"', 'link')}</div>`
     : seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
       <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
         ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
@@ -4064,4 +4071,6 @@ ${standing(now)}
   if (window.FirebasePlan) bootFirebase();
   S.token = saved;
   if (saved) wake(); else draw();
+  /* After guests.js, which compares the page's files with the live ones and must not count demo.js */
+  if (betaView) document.addEventListener('DOMContentLoaded', () => acts.demo(betaView[0]));
 }());

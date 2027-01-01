@@ -181,7 +181,11 @@ The answers say who meant to come. Who was there, a State Admin marks by hand: *
 https://beta.wos-svs-2931.pages.dev shows the branch `beta`, so a change can be tried before members get it. Cloudflare builds it by itself after every push. The live page shows `gemini`.
 
 - **No test can touch real data.** `config.js` goes by the address: every address that ends in `.wos-svs-2931.pages.dev` is the demo with made-up players. It never asks the Sheet or Firebase for anything. `node tools/check_beta.js` proves it. Branches from before this change don't have it, and their preview pages still use the real Sheet: bring them up to date before you share their links.
-- **No sign-in there.** Testers pick one of three made-up players. Real accounts don't work, and the page never asks for a PIN to sign in. The registration form can be tried as practice.
+- **Its own login.** `functions/_middleware.js` runs at Cloudflare before any file is sent. Testers log in as `member`, `rep` or `admin` and get the view of a made-up player. Real accounts don't work. The registration form can be tried as practice. `node tools/check_beta_login.js` checks all this.
+  - The passwords are in Cloudflare only, never in this repository: **Settings > Variables and Secrets**, for **Preview**, as `BETA_MEMBER_PASSWORD`, `BETA_REP_PASSWORD` and `BETA_ADMIN_PASSWORD`. Each has at least 12 characters and differs from the others, or its login stays closed. A new password counts from the next deployment, and ends the old logins. Without any, the page stays locked.
+  - Under **Settings > Runtime**, **Fail open / closed** must be **Fail closed**, so that the files stay locked when the free plan's daily requests are used up.
+  - The login keeps strangers out. Between testers it only chooses the view: someone who is in can read the page's code, as on the live page.
+  - `functions/` stays on `beta`. Preview pages of other branches, and older ones of `beta`, have no login.
 - **What it can't show:** what you change there is gone after a reload, two testers don't see each other's changes, and a change to `backend/Code.gs` or to saving in Firebase needs its own checks.
 - **To try a change:** merge its branch into `beta`, give it the next version with `tools/stamp.js`, and push. The page shows BETA and that version beside its title.
 - **To go live:** open a pull request from the change's own branch to `gemini`, not from `beta`, which can hold other changes that aren't ready. Afterwards merge `gemini` into `beta`.
@@ -206,6 +210,7 @@ node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Fir
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
+node tools/check_beta_login.js   # the login in front of the beta page; needs Playwright
 node tools/check_beta.js         # the beta page never reaches the real Sheet or Firebase, and the live page still does; needs Playwright
 node tools/check_page.js [folder for screenshots] [live | came | own | demo | guests | languages | admin]
 ```

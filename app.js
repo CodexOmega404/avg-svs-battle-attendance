@@ -376,7 +376,7 @@
     const g = C.gearOf(id);
     return `${gearIcon(p, id)}<span class="cap"><b>${T(C.PIECE[p].name)}</b><span class="${g ? '' : 'gap'}">${g ? gearLabel({ ...g, star: 0 }) : '–'}</span></span>`;
   };
-  /* In the middle, in front of the game's lit gate: the Furnace's sign and the city power. Nothing is stretched: the sign is 60 pixels wide. */
+  /* In the middle, in front of the game's lit gate: the Furnace's sign and the city power. */
   const hub = (fc, level, power) => `${fc ? fcIcon(fc) : level ? `<b>Lv. ${level}</b>` : ''}${power ? `<b class="pow">${esc(power)}</b>` : ''}`;
   const hubOf = f => hub(crystalIn(f), (f.furnace.match(/^lv(\d+)$/) || [])[1], f.power.trim());
   /* piece(p) gives what stands at a place */

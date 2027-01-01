@@ -376,10 +376,11 @@
     const g = C.gearOf(id);
     return `${gearIcon(p, id)}<span class="cap"><b>${T(C.PIECE[p].name)}</b><span class="${g ? '' : 'gap'}">${g ? gearLabel({ ...g, star: 0 }) : '–'}</span></span>`;
   };
-  /* The player's city stands in the middle. There are pictures from FC5 on; before that, and without a Furnace level, only its outline. */
-  const cityFace = fc => `<img src="images/castle/city-${fc >= 5 && fc <= 10 ? fc : 7}.webp" alt="" class="${fc >= 5 ? '' : 'ghost'}" width="220" height="190" decoding="async">${fcIcon(fc)}`;
+  /* In the middle, in front of the game's lit gate: the Furnace's sign and the city power. Nothing is stretched: the sign is 60 pixels wide. */
+  const hub = (fc, level, power) => `${fc ? fcIcon(fc) : level ? `<b>Lv. ${level}</b>` : ''}${power ? `<b class="pow">${esc(power)}</b>` : ''}`;
+  const hubOf = f => hub(crystalIn(f), (f.furnace.match(/^lv(\d+)$/) || [])[1], f.power.trim());
   /* piece(p) gives what stands at a place */
-  const stage = (fc, piece, cls = '') => `<div class="stage ${cls}"><div class="city" data-city aria-hidden="true">${cityFace(fc)}</div><ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
+  const stage = (middle, piece, cls = '') => `<div class="stage ${cls}"><div class="hub" data-hub aria-hidden="true">${middle}</div><ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
   /* After a change in the form: the pictures, words and numbers follow the boxes that lie over them */
   function paintStage(root, f) {
     const at = root && root.querySelector('.stage.edit');
@@ -388,7 +389,7 @@
       at.querySelector(`[data-face="gear.${p}"]`).innerHTML = pieceFace(p, f.gear[p]);
       [0, 1, 2].forEach(i => { at.querySelector(`[data-face="charms.${p}.${i}"]`).innerHTML = gem(p, f.charms[p][i]); });
     });
-    at.querySelector('[data-city]').innerHTML = cityFace(crystalIn(f));
+    at.querySelector('[data-hub]').innerHTML = hubOf(f);
   }
   /* The game's sign for a building's Fire Crystal level. "FC9" stays inside as text, for screen readers and for copying. */
   const fcIcon = n => (n >= 1 && n <= 10 ? `<span class="fc" style="--n:${n - 1}"><span>FC${n}</span></span>` : '');
@@ -1266,7 +1267,7 @@
     const charm = Array.from({ length: 19 }, (_, i) => [String(18 - i), i === 18 ? T`None` : `Lv. ${18 - i}`]);
     return `<div class="fields">${input('power', T`City power`, 'data-caps placeholder="512.5M" autocomplete="off"', T`As the game shows it, such as 512.5M or 1.4B`, admin)}<label class="f">${T`Furnace level`}<span class="fcrow"><span ${admin ? 'data-efurnace' : 'id="furnaceIcon"'}>${furnaceIcon(admin)}</span>${select('furnace', furnaces, T`Choose`, T`Furnace level`, '', admin)}</span></label></div>
       <p class="muted" style="margin:0">${T`Tap a piece or a charm to change its level.`}</p>
-      ${stage(crystalIn(ctx(admin).form), p => `<div class="pick">${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv', admin)}<div class="face" data-face="gear.${p}" aria-hidden="true">${pieceFace(p, get(`gear.${p}`, admin))}</div></div>
+      ${stage(hubOf(ctx(admin).form), p => `<div class="pick">${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv', admin)}<div class="face" data-face="gear.${p}" aria-hidden="true">${pieceFace(p, get(`gear.${p}`, admin))}</div></div>
         <div class="ch">${[0, 1, 2].map(i => `<div class="pick">${select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`, '', admin)}<div class="face" data-face="charms.${p}.${i}" aria-hidden="true">${gem(p, get(`charms.${p}.${i}`, admin))}</div></div>`).join('')}</div>`, 'edit')}
       <label class="f" style="max-width:260px">${T`Set all 18 charms at once`}<select ${admin ? 'data-eall-charms' : 'data-all-charms'}>${options(charm, '', T`Choose a level`)}</select></label>`;
   }
@@ -1816,7 +1817,7 @@ ${standing(now)}
       return `<div class="face">${pieceFace(p, level)}${level ? `<span class="sr">${gearLabel(level)}</span>` : ''}</div><div class="ch" role="img" aria-label="${T`Charm levels: ${charms.map(n => n ?? '–').join(', ')}.`}">${charms.map(n => gem(p, n ?? '')).join('')}</div>`;
     };
     return `<div class="facts"><span>${T`City power`}: <b>${c.power ? C.power(c.power) : '–'}</b></span><span>${T`Furnace level`}: <b>${c.fc ? fcIcon(c.fc) : c.level ? `Lv. ${c.level}` : '–'}</b></span></div>
-      ${stage(c.fc, piece)}<p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>`;
+      ${stage(hub(c.fc, c.level, c.power && C.power(c.power)), piece)}<p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>`;
   }
   /* What is saved about the player, to look at: changes are made on their own pages. Never what stands unsaved in the forms there. */
   function profile() {

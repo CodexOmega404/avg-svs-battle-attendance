@@ -343,7 +343,7 @@
   "Nothing here differs from what was verified ({0}).": "확인된 내용과 다른 것이 없습니다({0}).",
   "What": "항목",
   "Verified": "확인된 값",
-  "New": "새 값",
+  "New": "신규",
   "Battle time:": "전투 시간:",
   "no answer yet": "아직 답변 없음",
   "Availability in the sheet:": "시트의 참가 시간:",
@@ -1332,5 +1332,9 @@
   "Category": "카테고리",
   "Your role does not allow seeing the Logs.": "현재 역할로는 로그를 볼 수 없습니다.",
   "These choices are not saved. Close again to drop them.": "이 선택은 저장되지 않았습니다. 버리려면 다시 닫으세요.",
-  "As of {0}. New entries appear by themselves.": "{0} 기준. 새 기록은 자동으로 나타납니다."
+  "As of {0}. New entries appear by themselves.": "{0} 기준. 새 기록은 자동으로 나타납니다.",
+  "Edited": "수정",
+  "Deleted": "삭제",
+  "Restored": "복원",
+  "New value": "새 값"
 }

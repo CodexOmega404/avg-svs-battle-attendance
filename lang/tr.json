@@ -1332,5 +1332,9 @@
   "Category": "Kategori",
   "Your role does not allow seeing the Logs.": "Rolün günlüğü görmeye izin vermiyor.",
   "These choices are not saved. Close again to drop them.": "Bu seçimler kaydedilmedi. Vazgeçmek için tekrar kapatın.",
-  "As of {0}. New entries appear by themselves.": "{0} itibarıyla. Yeni kayıtlar kendiliğinden görünür."
+  "As of {0}. New entries appear by themselves.": "{0} itibarıyla. Yeni kayıtlar kendiliğinden görünür.",
+  "Edited": "Düzenlendi",
+  "Deleted": "Silindi",
+  "Restored": "Geri getirildi",
+  "New value": "Yeni"
 }

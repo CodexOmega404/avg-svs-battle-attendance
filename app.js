@@ -1547,6 +1547,15 @@ ${standing(now)}
     return { out, bad };
   }
 
+  /* An unusual city power is saved only at the second try, so that a lost point (612.4M as 6.1B) is noticed */
+  let sure = '';
+  function askPower(power, saved, id) {
+    const key = `${id} ${power}`;
+    if (sure === key || power === saved || !C.powerOdd(power, saved)) return '';
+    sure = key;
+    return T`The city power ${C.power(power)} looks unusual. If it is right, save again. If not, please correct it first.`;
+  }
+
   /* Where the filled boxes of one page come from. A box left as it was saved counts as it did then. */
   const leaves = (v, path) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => leaves(x, `${path}.${k}`)) : [path]);
   function from(parts, saved, admin, target) {
@@ -1732,6 +1741,7 @@ ${standing(now)}
       if (n) got.push(`${T`Gear level`} ${n}/6`);
       /* A piece that wasn't read keeps the level from before in the form, so it is named */
       const dim = C.PIECES.filter(p => !r.gear[p]).map(p => pieceName(p));
+      if (!r.power || C.powerOdd(r.power, target.chief && target.chief.power)) dim.unshift(T`City power`);
       return { html: sentences(`<b>${T`Chief Profile`}.</b>`, got.length ? T`Read: ${got.join(', ')}.` : T`Nothing could be read clearly.`, dim.length && T`Not everything is clear. Please check: ${dim.join(', ')}.`, C.PIECES.some(p => c.form.charms[p].includes('')) ? T`Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.` : n < 6 && T`For the other pieces, tap each one in the game and add a screenshot.`) };
     }
     if (r.kind === 'gear') {
@@ -3241,6 +3251,8 @@ ${standing(now)}
       const f = S.form;
       const power = f.power ? C.powerFrom(f.power) : null;
       if (f.power && power === null) { S.msg = { text: T`The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.` }; draw(); return; }
+      const odd = askPower(power, S.data.me.chief && S.data.me.chief.power, S.data.me.id);
+      if (odd) { S.msg = { text: odd }; draw(); return; }
       const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
       const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from(['power', 'furnace', 'gear', 'charms'], S.data.me.chief) };
       C.PIECES.forEach(p => { if (f.gear[p]) body.gear[p] = f.gear[p]; body.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });
@@ -3284,6 +3296,8 @@ ${standing(now)}
       if (!/^R[1-5]$/.test(rank)) { stop(T`Please choose your alliance rank, R1 to R5.`); return; }
       const power = f.power ? C.powerFrom(f.power) : null;
       if (f.power && power === null) { stop(T`The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.`); return; }
+      const unusual = askPower(power, m.chief && m.chief.power, m.id);
+      if (unusual) { stop(unusual); return; }
       const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
       const chiefBody = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from(['power', 'furnace', 'gear', 'charms'], m.chief, true, m) };
       C.PIECES.forEach(p => { if (f.gear[p]) chiefBody.gear[p] = f.gear[p]; chiefBody.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });

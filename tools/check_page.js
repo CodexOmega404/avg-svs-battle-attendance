@@ -1313,6 +1313,9 @@ async function live(browser, backend) {
   await box('power').fill('lots');
   await press('Save my Chief Profile');
   await done('The city power is not clear');
+  await box('power').fill('5000M');
+  await press('Save my Chief Profile');
+  await done('The city power 5.0B looks unusual');
   await box('power').fill('1.4b');
   await box('gear.coat').selectOption('legendary-6-3');
   await press('Save my Chief Profile');

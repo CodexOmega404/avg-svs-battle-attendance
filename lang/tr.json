@@ -189,6 +189,7 @@
   "Saved. Thank you! You can change your times until the battle.": "Kaydedildi. Teşekkürler! Savaşa kadar zamanlarını değiştirebilirsin.",
   "Saved. Thank you for telling us. You can still change your answer.": "Kaydedildi. Haber verdiğin için teşekkürler. Yanıtını yine de değiştirebilirsin.",
   "The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.": "Şehir gücü net değil. Oyundaki gibi yaz, örneğin 512.5M veya 1.4B.",
+  "The city power {0} looks unusual. If it is right, save again. If not, please correct it first.": "Şehir gücü ({0}) olağan dışı görünüyor. Doğruysa tekrar kaydet. Değilse önce düzelt.",
   "There is nothing to save yet.": "Henüz kaydedilecek bir şey yok.",
   "Saved. Thank you!": "Kaydedildi. Teşekkürler!",
   "Please choose both the FC level and the tier: {0}.": "Hem FC seviyesini hem kademeyi seç: {0}.",

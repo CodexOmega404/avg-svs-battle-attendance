@@ -453,7 +453,7 @@ async function touched(page, f, size) {
   await f.waitForSelector('#rsay:text("Saved ✓")');
 }
 
-/* The Roster as a table: keys, choices, undo, sheet copies, suggestions, players added by hand, and a whole state in it */
+/* The Roster as a table: keys, choices, undo, sheet copies, players added by hand, and a whole state in it */
 async function table(page, f, size) {
   const cell = who => f.locator('#grid tr[data-id]', { hasText: who }).locator('.asg');
   const says = async (who, text) => { try { await f.waitForFunction(([w, t]) => { const row = [...document.querySelectorAll('#grid tr[data-id]')].find(r => r.innerText.includes(w)); return row && row.querySelector('.asg').innerText.replace(/\s+/g, ' ').includes(t); }, [who, text], { timeout: 3000 }); } catch (e) { problems.push(`${size}, roster: ${who} has "${await cell(who).innerText()}" instead of "${text}"`); } };
@@ -550,7 +550,7 @@ async function table(page, f, size) {
   await f.click('[data-act="rSort"][data-v="name"]');
   const names = await f.locator('#grid .person b').allInnerTexts();
   expect(names.slice(0, 12).join() === names.slice(0, 12).sort((a, b) => a.localeCompare(b)).join(), `${size}: sorted by name it starts ${names.slice(0, 5)}`);
-  /* Availability: the bar, the word below it, and all of it beside the names. The Furnace sign and its heading are in the middle. */
+  /* Availability: the bar, the word below it, and all of it beside the names. The Furnace sign stands beside the power, whole, and its filter is no wider than the column. */
   const av = await f.evaluate(() => {
     const cells = [...document.querySelectorAll('#grid td.av')];
     const below = cells.filter(c => c.querySelector('.strip')).every(c => c.querySelector('.strip').getBoundingClientRect().bottom <= c.querySelector('.word').getBoundingClientRect().top + 1);
@@ -561,25 +561,26 @@ async function table(page, f, size) {
     const out = right - grid.getBoundingClientRect().right;
     const pick = document.querySelector('#grid [data-rf="av"]').getBoundingClientRect().width - cells[0].getBoundingClientRect().width;
     grid.scrollLeft = at;
-    const sign = document.querySelector('#grid tbody td[data-c="fc"] .fc');
-    const mid = b => (b.left + b.right) / 2;
-    const off = Math.abs(mid(sign.getBoundingClientRect()) - mid(sign.closest('td').getBoundingClientRect()));
-    return { below, out, pick, off, head: getComputedStyle(document.querySelector('#grid thead [data-v="fc"]')).textAlign };
+    const power = [...document.querySelectorAll('#grid td.pw')];
+    const apart = power.filter(c => c.querySelector('.fc')).every(c => c.querySelector('.fc').getBoundingClientRect().right <= c.querySelector('b').getBoundingClientRect().left && c.querySelector('b').getBoundingClientRect().right <= c.getBoundingClientRect().right);
+    const filter = document.querySelector('#grid [data-rf="fc"]').getBoundingClientRect().width - power[0].getBoundingClientRect().width;
+    return { below, out, pick, apart, filter, both: power.some(c => /^FC\d+\s+[\d.]+[MB]$/.test(c.innerText.trim())), columns: document.querySelectorAll('#grid thead tr:first-child th').length };
   });
   expect(av.below && av.out <= 0 && av.pick <= 0, `${size}: the Availability cell: ${JSON.stringify(av)}`);
-  expect(av.off <= 1.5 && av.head === 'center', `${size}: the Furnace sign is not in the middle: ${JSON.stringify(av)}`);
+  expect(av.apart && av.filter <= 0 && av.both && av.columns === 10, `${size}: power and Furnace in one cell: ${JSON.stringify(av)}`);
+  await f.selectOption('[data-rf="fc"]', '9');
+  expect(await f.evaluate(() => { const c = [...document.querySelectorAll('#grid td.pw')]; return c.length > 2 && c.every(x => /^FC9\b/.test(x.innerText.trim())); }), `${size}: the filter for FC9 shows others`);
+  await f.click('[data-act="rAll"]');
   await f.selectOption('[data-rf="av"]', 'Full Battle');
   expect(await f.locator('#grid td.av:not(.full)').count() === 0 && await f.locator('#grid td.av').count() > 3, `${size}: the filter for Full Battle shows others`);
   await f.click('[data-act="rAll"]');
-  /* Suggestions never touch what is chosen, and are saved only when accepted */
-  await f.click('[data-act="rSuggest"]');
-  await says('Hazel', 'DAZ primary');
-  expect(await f.locator('.hint').count() > 10 && !await f.locator('#grid tr', { hasText: 'Hazel' }).locator('.hint').count(), `${size}: the suggestions are missing or replace a choice`);
-  await sound(f, `${size}, roster, suggestions`);
-  await picture(page, f, `${size}-roster-suggestions`);
-  await f.click('[data-act="rYesAll"]');
-  await saved();
-  expect(await f.locator('.hint').count() === 0 && await f.locator('.asg .tag').count() > 10, `${size}: the accepted suggestions are not there`);
+  /* Nothing in the table's bar fills in Assignments by itself. Groups are changed in the card above, and the editor opens right below its button. */
+  expect(!await f.locator('[data-act="rSuggest"], #rtools [data-act="rGroups"]').count(), `${size}: the bar still has the buttons that were taken out`);
+  await f.click('#rsums [data-act="rGroups"]');
+  await f.waitForSelector('#rgroups .card');
+  expect(await f.evaluate(() => { const gap = document.querySelector('#rgroups .card').getBoundingClientRect().top - document.querySelector('#rsums .card').getBoundingClientRect().bottom; return gap >= 0 && gap < 40; }), `${size}: the groups do not open below their button`);
+  await sound(f, `${size}, roster, groups`);
+  await f.click('#rsums [data-act="rGroups"]');
   /* A player added by hand, one with a mistake first */
   await f.click('[data-act="rAdd"]');
   await f.fill('[data-rg="name"]', 'Pebble');
@@ -788,7 +789,7 @@ async function twoAdmins(o, backend) {
   await f.click('[data-act="reload"]');
   await f.waitForSelector('.asg', { state: 'detached' });
   await f.waitForSelector('#grid tr[data-id]');
-  expect(!await f.locator('.asg, [data-act="rSuggest"], [data-act="rAdd"]').count(), 'an older backend is offered what it cannot save');
+  expect(!await f.locator('.asg, [data-act="rAdd"]').count(), 'an older backend is offered what it cannot save');
   await sound(f, 'live, roster with an older backend');
   await context.unroute(where, route);
   await f.click('[data-act="reload"]');
@@ -849,10 +850,6 @@ async function admin(browser, size, lang) {
   await f.waitForSelector('#rpick');
   await looks('roster-choices');
   await page.keyboard.press('Escape');
-  await f.locator('[data-act="rSuggest"]').first().click();
-  await f.waitForSelector('.hint');
-  await looks('roster-suggested');
-  await f.locator('[data-act="rNoAll"]').first().click();
   await f.locator('[data-act="rAdd"]').first().click();
   await looks('roster-add');
   await f.locator('.person').nth(4).click();

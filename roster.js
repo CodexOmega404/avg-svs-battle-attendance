@@ -121,7 +121,7 @@
 
   function create(x) {
     const { S, esc, btn, options } = x;
-    const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, hints: new Map(), left: null, add: null, form: null, grp: null, card: null, say: '', bad: false, sums: true };
+    const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, add: null, form: null, grp: null, card: null, say: '', bad: false, sums: true };
     /* Cells on their way to the Sheet: id -> { was: what the Sheet had, to: what it should have } */
     const wait = new Map();
     const past = [];
@@ -161,14 +161,9 @@
     /* The tier that counts, and small under it what the player has above it: they are still promoting */
     const rising = (m, k) => C.higherTroops(m, k).map(v => `<small class="up" dir="ltr">+${C.countShort(v.n)} T${v.t}${x.TIER[v.t] ? ` (${x.TIER[v.t]})` : ''}</small>`).join('');
     const troop = (m, k) => { const v = C.mainTroop(m, k); return `<td class="tr ${k}${v && v.t >= 11 ? ` f${v.fc >= 10 ? 10 : v.fc}` : ''}" data-c="${k}">${v ? `<span class="troop">${x.fcIcon(v.fc)} <span>T${v.t}${x.TIER[v.t] ? `<small>${x.TIER[v.t]}</small>` : ''}</span></span>${G.counts && v.n !== undefined ? `<small class="num">${C.countShort(v.n)}</small>` : ''}${rising(m, k)}` : '<span class="none">–</span>'}</td>`; };
-    function hintText(m, h) {
-      if (h.lead) return T`Gear and charms ${x.pct(h.score)}, #${h.rank} of those free, and there at UTC ${x.utcSpan(h.at[0], h.at[1])}`;
-      return T`#${h.rank} by troops of those free, and ${h.cell.joins[0].g} has room at all their times`;
-    }
     function assigned(m) {
-      const h = G.hints.get(m.id);
       const c = cell(m.id);
-      const body = h && C.isEmpty(c) ? `<span class="hint">${tags(h.cell)}<button type="button" class="yes" data-act="rYes" data-id="${m.id}" aria-label="${T`Accept for ${esc(m.name)}`}">✓</button><button type="button" class="nope" data-act="rNo" data-id="${m.id}" aria-label="${T`Not for ${esc(m.name)}`}">✕</button></span><small class="why">${esc(hintText(m, h))}</small>` : tags(c) || `<span class="none">${T`Choose…`}</span>`;
+      const body = tags(c) || `<span class="none">${T`Choose…`}</span>`;
       return `<td class="asg${wait.has(m.id) ? ' saving' : ''}" data-c="asg" aria-label="${T`Assignment of ${esc(m.name)}: ${esc(named(c))}`}">${body}</td>`;
     }
     /* Each piece with its three charm levels beside it, one per line. A piece without a level and without charms has only its empty shape, but keeps the
@@ -183,6 +178,8 @@
         return `<span class="kit">${x.gearIcon(p, g[p], name)}<span class="charms" aria-hidden="true">${level || some ? v.map(n => (n === null ? '<i>–</i>' : `<b>${n}</b>`)).join('') : ''}</span></span>`;
       }).join('');
     };
+    /* The Furnace's sign and the city's power in one cell. Neither is in the state's sheet. */
+    const furnace = c => x.fcIcon(c.fc) || (c.level ? `<small>Lv. ${c.level}</small>` : '<span class="none">–</span>');
     function row(m) {
       const c = m.chief || {};
       const miss = x.missing(m);
@@ -190,7 +187,7 @@
       return `<tr data-id="${m.id}" class="${G.picked.has(m.id) ? 'on' : ''}" ${G.picked.has(m.id) ? 'aria-selected="true"' : ''}>
         <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="${T`Select ${esc(m.name)}`}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b><bdi>${esc(m.name)}</bdi></b><small>${m.own === undefined ? '' : `<i class="by-hand" role="img" ${['title', 'aria-label'].map(a => `${a}="${T`Corrected by an admin. Registered as ${esc(C.apart(m.own))}`}"`).join(' ')}></i>`}${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? T`Not registered` : esc(m.rank)}${m.role ? ` · ${x.roleShort(m)}` : ''}</small></button></span></th>
         <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${x.sheetWord(avail(m), x.byHand(m) ? ` <i title="${T`Chosen by an admin`}">✎</i>` : '')}</span></td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}${help(m)}
-        <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td class="mid" data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
+        <td class="pw" data-c="power"><span>${furnace(c)} <b>${c.power ? C.power(c.power) : '<span class="none">–</span>'}</b></span></td>
         <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check"><button type="button" class="look" data-act="person" data-id="${m.id}" aria-haspopup="dialog">${x.checkPill(m)}<span class="sr"> ${T`Open ${esc(m.name)}.`}</span>${S.notes[m.id] ? `<small class="miss">✎ ${T`Your note is not sent yet`}</small>` : ''}${miss ? `<small class="miss">${T`Missing: ${miss}`}</small>` : ''}</button></td></tr>`;
     }
     /* The Auto-Help card, after the columns that the state's sheet has. No answer looks different from a No. */
@@ -207,7 +204,7 @@
       ...Object.fromEntries(TROOPS.map(([k]) => [k, (a, b) => level(C.mainTroop(b, k)) - level(C.mainTroop(a, k))])),
       asg: (a, b) => (C.isEmpty(cell(a.id)) - C.isEmpty(cell(b.id))) || inOrder(cell(a.id)).localeCompare(inOrder(cell(b.id))),
       ah: (a, b) => HELPED.indexOf(C.helpOf(a)) - HELPED.indexOf(C.helpOf(b)),
-      power: () => 0, fc: (a, b) => ((b.chief && b.chief.fc) || 0) - ((a.chief && a.chief.fc) || 0),
+      power: () => 0,
       gear: (a, b) => C.kit(b).gear + C.kit(b).charms - C.kit(a).gear - C.kit(a).charms, check: (a, b) => CHECKED.indexOf(C.checkOf(a)) - CHECKED.indexOf(C.checkOf(b))
     };
     function shown() {
@@ -232,15 +229,15 @@
         ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k).map(v => [v, x.withName(v)]), ['-', T`Empty`]], T`All`)]),
         ...(plans() ? [['asg', K`Assignment`, pick('asg', [['-', T`Empty`], ['*', T`Assigned`], ['lead', T`Rally leads`], ...S.plan.groups.map(g => g.name), ['text', T`Own words`]], T`All`)]] : []),
         ['ah', K`Auto-Help`, pick('ah', [['yes', T(HELP.yes)], ['no', T(HELP.no)], ['-', T(HELP[''])], ['away', T(HELP.away)]], T`All`)],
-        ['power', K`Power`, ''], ['fc', K`Furnace`, pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', T`Other`]]), T`All`)],
+        ['power', K`Power`, pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', T`Other`]]), T`Furnace`)], // its first choice says what is filtered, because the heading says Power
         ['gear', K`Chief Gear`, pick('gear', [['all', T`Gear and charms complete`], ['part', T`Something missing`]], T`All`)], ['check', K`Check`, pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, T(v[0])]), T`All`)]];
       const own = ['name', 'av', 'inf', 'lan', 'mrk', 'asg']; // the columns that the state's sheet has too
       const arrow = k => (G.sort === k ? (G.down ? ' ▲' : ' ▼') : '');
-      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'power' ? 'n' : k === 'gear' ? 'wide' : k === 'fc' ? 'mid' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${own.includes(k) ? x.sheetWord(t, arrow(k)) : `${T(t)}${arrow(k)}`}</button></th>`).join('')}</tr>
+      return `<thead><tr>${cols.map(([k, t]) => `<th scope="col" class="${k === 'name' ? 'nm' : k === 'gear' ? 'wide' : ''}" aria-sort="${G.sort === k ? (G.down ? 'ascending' : 'descending') : 'none'}"><button type="button" data-act="rSort" data-v="${k}">${own.includes(k) ? x.sheetWord(t, arrow(k)) : `${T(t)}${arrow(k)}`}</button></th>`).join('')}</tr>
         <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : k === 'gear' ? 'wide' : ''}">${f}</td>`).join('')}</tr></thead>`;
     }
     function body(list) {
-      if (!list.length) return `<tbody><tr><td colspan="11"><p class="stay" style="padding:18px">${T`Nobody matches the filters.`} ${btn('rAll', T`Show everyone`, '', 'link')}</p></td></tr></tbody>`;
+      if (!list.length) return `<tbody><tr><td colspan="10"><p class="stay" style="padding:18px">${T`Nobody matches the filters.`} ${btn('rAll', T`Show everyone`, '', 'link')}</p></td></tr></tbody>`;
       let tagNow = null;
       return `<tbody>${list.map(m => {
         const t = m.tag.toUpperCase();
@@ -249,7 +246,7 @@
           tagNow = t;
           const mine = list.filter(y => y.tag.toUpperCase() === t);
           const powers = mine.map(y => y.chief && y.chief.power).filter(Boolean);
-          head = `<tr class="band"><td colspan="11"><span class="stay"><b><bdi>${esc(t)}</bdi></b> · <bdi>${players(mine.length)}</bdi>${powers.length ? ` · <bdi>${T`average power ${C.power(powers.reduce((a, b) => a + b, 0) / powers.length)}`}</bdi>` : ''}${plans() ? ` · <bdi>${T`${mine.filter(y => !C.isEmpty(cell(y.id))).length} assigned`}</bdi>` : ''}</span></td></tr>`;
+          head = `<tr class="band"><td colspan="10"><span class="stay"><b><bdi>${esc(t)}</bdi></b> · <bdi>${players(mine.length)}</bdi>${powers.length ? ` · <bdi>${T`average power ${C.power(powers.reduce((a, b) => a + b, 0) / powers.length)}`}</bdi>` : ''}${plans() ? ` · <bdi>${T`${mine.filter(y => !C.isEmpty(cell(y.id))).length} assigned`}</bdi>` : ''}</span></td></tr>`;
         }
         return head + row(m);
       }).join('')}</tbody>`;
@@ -284,17 +281,15 @@
       const n = G.picked.size;
       const tagsNow = [...new Set(all.map(m => m.tag.toUpperCase()))].sort();
       const filtered = Object.values(G.f).some(Boolean);
-      const hints = [...G.hints.keys()].filter(id => C.isEmpty(cell(id)));
       return `<div class="rtools">
         ${tagsNow.length > 1 ? `<div class="seg" role="group" aria-label="${T`Alliance`}">${[['', T`All`], ...tagsNow.map(t => [t, t])].map(([v, t]) => `<button type="button" data-act="rTag" data-v="${esc(v)}" aria-pressed="${(G.f.tag || '') === v}">${esc(t)}</button>`).join('')}</div>` : ''}
-        ${plans() ? btn('rSuggest', T`Suggest a roster`, '', 'x') + btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') : ''}${canAdd() ? btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') : ''}${plans() ? btn('rGroups', T`Groups`, `aria-expanded="${!!G.grp}"`, 'x') : ''}
+        ${plans() ? btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') : ''}${canAdd() ? btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') : ''}
         ${btn('rCopy', S.copied === 'roster' ? T`Copied ✓` : n ? P(n)`Copy {0} row|Copy {0} rows` : T`Copy for Google Sheets`, '', 'x')}
         <label class="check"><input type="checkbox" data-rby ${G.by ? 'checked' : ''}> ${T`By alliance`}</label>
         ${all.some(m => m.troops && TROOPS.some(([k]) => C.troopsOf(m, k).some(v => v.n !== undefined))) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
         ${Z.html()}
         <span class="muted">${list.length === all.length ? players(all.length) : P(all.length, list.length)`{1} of {0} player|{1} of {0} players`}</span>${filtered ? btn('rAll', T`Clear the filters`, '', 'link') : ''}${status()}</div>
-        ${n ? `<div class="rbar"><b>${T`${n} selected`}</b>${plans() ? btn('rMany', T`Assign…`, '', 'x main') + btn('rClear', G.sure === sureKey() ? T`Tap again to empty: ${T`${busyOnes().length} assigned`}` : T`Empty their Assignment`, '', G.sure === sureKey() ? 'x danger' : 'x') : ''}${btn('rNone', T`Unselect`, '', 'link')}</div>` : ''}
-        ${hints.length || G.left ? `<div class="rbar soft"><span><b>${P(hints.length)`{0} suggestion.|{0} suggestions.`}</b> ${T`Nothing is saved until you accept.`}${G.left ? ` ${esc(G.left)}` : ''}</span>${hints.length ? btn('rYesAll', T`Accept all ${hints.length}`, '', 'x main') : ''}${btn('rNoAll', hints.length ? T`Discard them` : T`Close`, '', 'link')}</div>` : ''}`;
+        ${n ? `<div class="rbar"><b>${T`${n} selected`}</b>${plans() ? btn('rMany', T`Assign…`, '', 'x main') + btn('rClear', G.sure === sureKey() ? T`Tap again to empty: ${T`${busyOnes().length} assigned`}` : T`Empty their Assignment`, '', G.sure === sureKey() ? 'x danger' : 'x') : ''}${btn('rNone', T`Unselect`, '', 'link')}</div>` : ''}`;
     }
     function page() {
       const all = people();
@@ -302,7 +297,7 @@
       const dates = x.dates();
       return `<div class="card rhead"><div class="row spread"><h2>${T`Roster`}</h2><div class="row"><select data-set="date" aria-label="${T`Battle`}" style="width:auto">${options(dates.map(d => [d, d === S.data.battle ? T`${x.shortDate(d)} (next)` : x.shortDate(d)]), S.date)}</select>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
         <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${plans() ? `<div id="roster-editors">${x.editorsHtml('roster')}</div>` : ''}${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b>${x.isScriptOwner && x.isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>` : ''}</div>
-        <div id="radd">${adding()}</div><div id="rgroups">${grouping()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
+        <div id="radd">${adding()}</div><div id="rsums">${sums()}</div><div id="rgroups">${grouping()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
         <div class="grid" id="grid" style="--z:${Z.now()}"><table>${heads(all)}${body(list)}</table></div></div>${plans() ? `<div id="roster-log-wrap">${x.logHtml()}</div>` : ''}`;
     }
     /* Redraws the table alone, and keeps the place in it */
@@ -452,7 +447,6 @@
         G.sending = false;
         if (!S.staff) return false;
         S.plan = { ...out.plan, texts: out.plan.texts || {}, log: S.fbLogs.length ? S.fbLogs : ((S.plan && S.plan.log) || []), dirty: false };
-        G.hints.clear();
         onDone();
         x.draw();
         return true;
@@ -546,7 +540,6 @@
         C.setCell(S.plan, id, to);
         const old = wait.get(id);
         wait.set(id, { was: old ? old.was : was, to });
-        G.hints.delete(id);
       });
       if (!step.length) return;
       if (!undo) { past.push(step.map(([id, was, to]) => [id, was, to])); if (past.length > 50) past.shift(); }
@@ -692,7 +685,7 @@
 
     /* ---------- Keys, as in a spreadsheet ---------- */
     const rtl = () => document.documentElement.dir === 'rtl';
-    const cols = () => ['name', 'av', 'inf', 'lan', 'mrk', ...(plans() ? ['asg'] : []), 'ah', 'power', 'fc', 'gear', 'check'];
+    const cols = () => ['name', 'av', 'inf', 'lan', 'mrk', ...(plans() ? ['asg'] : []), 'ah', 'power', 'gear', 'check'];
     function aim(focus) {
       const grid = document.getElementById('grid');
       if (!grid) return;
@@ -851,19 +844,7 @@
         G.sure = '';
         many([...G.picked], () => C.EMPTY);
       },
-      rCopy: () => { const ids = G.picked.size ? [...G.picked] : null; x.copy(C.paste(rowsFor(ids))).then(() => { S.copied = 'roster'; draw(true); setTimeout(() => { S.copied = ''; draw(true); }, 2500); }, () => say(T`Your browser did not allow copying. Open the tracker in its own tab and try again.`, true)); },
-      rSuggest: () => {
-        const out = C.suggestRoster(people(), S.plan);
-        G.hints = out.cells;
-        const e = out.empty;
-        const left = [e.time && T`${e.time} without a battle time`, e.troops && T`${e.troops} without all three troops`, e.full && T`${e.full} with no room at their times`].filter(Boolean).join(', ');
-        G.left = [left && T`Left empty: ${left}.`, out.noLead.length && T`Not enough leads with all gear and charms entered for: ${out.noLead.join(', ')}.`].filter(Boolean).join(' ') || (out.cells.size ? null : T`Everybody has an Assignment.`);
-        draw();
-      },
-      rYes: (v, el) => { const h = G.hints.get(el.dataset.id); if (h) change([[el.dataset.id, h.cell]]); },
-      rNo: (v, el) => { G.hints.delete(el.dataset.id); draw(); },
-      rYesAll: () => { const list = [...G.hints].filter(([id]) => C.isEmpty(cell(id))).map(([id, h]) => [id, h.cell]); G.left = null; G.hints.clear(); change(list); },
-      rNoAll: () => { G.hints.clear(); G.left = null; draw(); }
+      rCopy: () => { const ids = G.picked.size ? [...G.picked] : null; x.copy(C.paste(rowsFor(ids))).then(() => { S.copied = 'roster'; draw(true); setTimeout(() => { S.copied = ''; draw(true); }, 2500); }, () => say(T`Your browser did not allow copying. Open the tracker in its own tab and try again.`, true)); }
     };
     document.addEventListener('keydown', key);
     document.addEventListener('copy', onCopy);
@@ -914,7 +895,7 @@
       editing: () => wait.size > 0 || !!G.sending || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),
       busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))) || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),
       again: () => wait.forEach((w, id) => C.setCell(S.plan, id, w.to)),
-      forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.hints.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; G.grp = null; G.card = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
+      forget: () => { wait.clear(); past.length = 0; G.picked.clear(); G.f = {}; G.at = null; G.add = null; G.form = null; G.grp = null; G.card = null; S.open = ''; close(); if (G.ids) { G.ids = null; window.Popup.hide(); } },
       own: () => { const text = document.getElementById('rown').value.trim(); if (text) chosen(() => C.cellFrom(S.plan, text)); },
       groupAdd: () => {
         if (!G.grp) return;

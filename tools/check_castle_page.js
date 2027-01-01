@@ -160,6 +160,35 @@ const server = http.createServer((req, res) => {
       await saved(fox);
       assert.deepStrictEqual(sheet().map.spots[JOINER], [608, 594]);
     });
+    const side = (page, kind, where, who) => page.locator(`[data-cp="${kind}"][data-id="${where}"][data-v="${who}"]`);
+    await step('a quadrant takes up to three alliances, and the castle and the turrets one each', async () => {
+      for (const a of ['DAZ', 'AVG', 'BLS']) await side(boss, 'side', 'NE', a).click();
+      await saved(boss);
+      assert.strictEqual(sheet().map.quads.NE, 'DAZ•AVG•BLS');
+      await side(boss, 'side', 'NE', 'HOT').click();
+      await boss.waitForSelector('.cp-q [role="alert"]');
+      assert.strictEqual(sheet().map.quads.NE, 'DAZ•AVG•BLS');
+      await side(boss, 'side', 'NW', '*').click();
+      await side(boss, 'hold', 'C', 'DAZ').click();
+      await side(boss, 'hold', 'S', 'RTS').click();
+      await side(boss, 'hold', 'W', '*').click();
+      await side(boss, 'hold', 'N', 'HOT').click();
+      await side(boss, 'hold', 'N', 'HOT').click();
+      await saved(boss);
+      assert.deepStrictEqual([sheet().map.quads.NW, sheet().map.holds], ['*', { C: 'DAZ', N: '', E: '', S: 'RTS', W: '*' }]);
+      assert.deepStrictEqual(await boss.evaluate(() => [...document.querySelectorAll('.cp-flag')].map(f => [f.dataset.flag, f.textContent])), [['C', 'DAZ'], ['S', 'RTS'], ['W', 'Enemy']]);
+      assert.match(await boss.textContent('.cp-compass'), /DAZ • AVG.*BLS/);
+      await other(fox, () => fox.waitForSelector('.cp-flag[data-flag="C"]'));
+      await shot(boss, 'sides');
+      await side(boss, 'side', 'NE', 'DAZ').click();
+      await side(boss, 'side', 'NW', '*').click();
+      await saved(boss);
+      assert.deepStrictEqual(sheet().map.quads, { NW: '', NE: 'AVG•BLS', SW: '', SE: '' });
+      await side(boss, 'side', 'NE', 'AVG').click();
+      await side(boss, 'side', 'NE', 'BLS').click();
+      await saved(boss);
+      await other(fox, () => fox.waitForTimeout(500));
+    });
     await step('changes of the other admin appear, but not while something is being typed', async () => {
       await other(boss, () => boss.waitForSelector(`[data-city="${JOINER}"]`));
       const field = boss.locator('[data-base="bonus"]');
@@ -226,6 +255,8 @@ const server = http.createServer((req, res) => {
       await open(player);
       assert.match(await player.textContent('#castle .card'), /Your spot: X:606 Y:594/);
       assert.strictEqual(await player.locator('[data-city]').count(), 4);
+      assert.deepStrictEqual([await player.locator('.cp-flag').count(), await player.locator('.cp-side').count()], [3, 0]);
+      assert.match(await player.textContent('.cp-holds'), /Sunfire Castle.*DAZ/);
       assert.strictEqual(await player.textContent('.cp-count'), 'Players on the map: 4');
       await player.locator(`[data-city="${PLANNER}"]`).click({ force: true });
       assert.match(await player.textContent('.cp-now'), /Snow <b>fox/);

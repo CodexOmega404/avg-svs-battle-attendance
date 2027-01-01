@@ -1332,5 +1332,9 @@
   "Category": "Kategori",
   "Your role does not allow seeing the Logs.": "Peranmu tidak mengizinkan melihat Log.",
   "These choices are not saved. Close again to drop them.": "Pilihan ini belum disimpan. Tutup sekali lagi untuk membuangnya.",
-  "As of {0}. New entries appear by themselves.": "Per {0}. Entri baru muncul dengan sendirinya."
+  "As of {0}. New entries appear by themselves.": "Per {0}. Entri baru muncul dengan sendirinya.",
+  "Edited": "Diubah",
+  "Deleted": "Dihapus",
+  "Restored": "Dipulihkan",
+  "New value": "Baru"
 }

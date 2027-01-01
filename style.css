@@ -883,7 +883,14 @@ select[data-word] { margin-inline-end: 6px; }
 .lg-who time { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .lg .me-tag { display: inline-block; margin-inline-end: 2px; padding: 1px 5px; vertical-align: 1px; }
 .lg ul { margin: 0; padding: 0; list-style: none; }
-.lg li + li { margin-top: 3px; }
+.lg li { display: flex; align-items: baseline; gap: 8px; }
+.lg-for + ul { margin-top: 5px; }
+.lg li + li, .lg details li { margin-top: 5px; }
+.lg-act { flex: none; min-width: 66px; padding: 1px 7px; text-align: center; font-size: .7rem; }
+.lg-act.add { background: #E3F3E1; border-color: #9BCE92; color: #1F5B24; }
+.lg-act.edit { background: #E4E7FB; border-color: #A9B2EC; color: #2C377F; }
+.lg-act.del { background: var(--red-soft); border-color: var(--red-border); color: var(--red); }
+.lg-act.back { background: var(--gold-soft); border-color: var(--gold-border); color: var(--gold); }
 .lg details { margin-top: 3px; }
 .lg summary { min-height: 32px; padding: 5px 0; color: var(--muted); font-weight: 700; cursor: pointer; }
 .lg-end { padding-top: 12px; border-top: 1px solid var(--border); }

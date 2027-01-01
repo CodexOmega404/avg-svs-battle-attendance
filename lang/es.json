@@ -1332,5 +1332,9 @@
   "Category": "Categoría",
   "Your role does not allow seeing the Logs.": "Tu rol no permite ver el registro.",
   "These choices are not saved. Close again to drop them.": "Estos cambios no están guardados. Cierra otra vez para descartarlos.",
-  "As of {0}. New entries appear by themselves.": "Actualizado: {0}. Las entradas nuevas aparecen solas."
+  "As of {0}. New entries appear by themselves.": "Actualizado: {0}. Las entradas nuevas aparecen solas.",
+  "Edited": "Editado",
+  "Deleted": "Eliminado",
+  "Restored": "Restaurado",
+  "New value": "Nuevo"
 }

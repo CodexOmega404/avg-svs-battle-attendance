@@ -92,7 +92,7 @@ mascotSpots = () => {
    the versions in its own index.html with the live one, past every kept copy. On opening, and when someone comes back to
    it, it moves on to the new version by itself. While it is in use it only offers that. Something unsaved is never lost:
    then it waits. tools/stamp.js writes those versions. */
-const versionsIn = text => (text.match(/data-(?:version|words)="\w+"|data-lazy="[^"]*"|(?:href|src)="[\w-]+\.(?:css|js)\?v=\w+"/g) || []).join(' ');
+const versionsIn = text => (text.match(/data-(?:version|words)="[\w.]+"|data-lazy="[^"]*"|(?:href|src)="[\w-]+\.(?:css|js)\?v=\w+"/g) || []).join(' ');
 const { version, words, lazy } = document.documentElement.dataset;
 const versionsHere = versionsIn([`<html data-version="${version}" data-words="${words}" data-lazy="${lazy || ''}">`, ...[...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(e => e.outerHTML)].join('\n'));
 const asked = new URLSearchParams(window.location.search); // v: the version we were sent to, at: when, in minutes
@@ -169,7 +169,7 @@ window.Guests = {
     : setTimeout(fn, delay));
   setInterval(() => checkForUpdate(), 300000);
   setTimeout(() => whenIdle(() => checkForUpdate(true), 2000), 1500);
-  get('version').textContent = `v${version}`;
+  document.querySelectorAll('[data-shown-version]').forEach(el => { el.textContent = `v${version}`; }); // beside the title, and at the end of the page
 
   let saved = null;
   try { saved = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) { /* the browser blocks it */ }

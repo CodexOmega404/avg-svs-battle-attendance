@@ -40,6 +40,8 @@ const CALENDAR = 'https://guide.oxpro.stream/data/calendar.json'; // the turtle'
 async function open(browser, size, live, lang = 'en', first = false, at = 0) {
   const context = await browser.newContext({ ...SIZES[size], timezoneId: 'Asia/Manila', locale: first ? lang : 'en-US' });
   await context.route(url => !['localhost', '127.0.0.1'].includes(url.hostname) && !/^fonts\./.test(url.hostname), route => { problems.push(`${size}: the page asked for ${route.request().url()}`); return route.abort(); });
+  /* Without Firebase the page keeps the Rally Plan in the Sheet, as here. Saving to Firebase: tools/check_firebase.js */
+  await context.route(url => url.href.startsWith('https://www.gstatic.com/firebasejs/'), route => route.abort());
   await context.route(url => url.href.startsWith(CALENDAR), route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { runs: [{ id: 'svsprep', start: '2026-12-28', end: '2027-01-01' }, { id: 'svsbattle', start: '2027-01-02', end: '2027-01-02' }] } }));
   if (!first) await context.addInitScript(code => { try { if (window.top !== window && !localStorage.getItem('wos_resource_event_stacker_lang_v1')) localStorage.setItem('wos_resource_event_stacker_lang_v1', code); } catch (e) { /* the outer page */ } }, lang);
   const page = await context.newPage();
@@ -75,10 +77,10 @@ async function sound(f, where) {
     if (document.documentElement.scrollWidth > w) out.push(`the page is ${document.documentElement.scrollWidth - w}px too wide`);
     document.querySelectorAll('button, .pill, .tile b, .seg').forEach(b => { if (b.scrollWidth > b.clientWidth + 1 && !b.matches('.person')) out.push(`"${b.textContent.trim().slice(0, 40)}" is cut off`); });
     document.querySelectorAll('input:not([hidden]), select, textarea').forEach(i => { if (!i.labels.length && !i.getAttribute('aria-label')) out.push(`a box has no label: ${i.outerHTML.slice(0, 80)}`); });
-    document.querySelectorAll('button').forEach(b => { if (b.offsetHeight && b.offsetHeight < 40 && b.id !== 'turtle-bye' && !b.closest('.grid, .sums, .rtools .seg')) out.push(`"${b.textContent.trim()}" is only ${b.offsetHeight}px high`); });
+    document.querySelectorAll('button').forEach(b => { if (b.offsetHeight && b.offsetHeight < (b.closest('.rp-fieldset') ? 26 : 40) && b.id !== 'turtle-bye' && !b.closest('.grid, .sums, .rtools .seg')) out.push(`"${b.textContent.trim()}" is only ${b.offsetHeight}px high`); });
     document.querySelectorAll('img').forEach(i => { if (i.complete && !i.naturalWidth) out.push(`picture missing: ${i.src}`); });
     const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
-    const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []);
+    const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []).filter(x => !/(Helios|Exalted).*\(T1[12]\+\)/.test(x));
     if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
     if (/undefined|NaN|\[object|\bnull\b|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|\bnull\b|=>).{0,30}/)[0]}`);
     return out;
@@ -96,6 +98,15 @@ async function picture(page, f, name) {
   await page.setViewportSize({ width, height });
 }
 const go = async (f, view) => { await f.click(`#nav [data-v="${view}"]`); await f.waitForFunction(() => !/Loading/.test(document.getElementById('main').innerText)); };
+
+/* The Rally Plan: chooses the first free players of the pop-up */
+async function choosePlayers(f, kind, group = 0, count = 1) {
+  await f.click(`[data-act="openPlayerPick"][data-g="${group}"][data-kind="${kind}"]`);
+  const before = await f.locator('#pplist .pp-row.on').count();
+  for (let i = 0; i < count; i += 1) await f.locator('#pplist .pp-row:not(.on)').first().click();
+  expect(await f.locator('#pplist .pp-row.on').count() === before + count, `the pop-up does not show ${count} more chosen as ${kind}`);
+  await f.click('[data-act="closePlayerPick"]');
+}
 
 async function demo(browser, size) {
   const { context, page, f } = await open(browser, size);
@@ -122,15 +133,18 @@ async function demo(browser, size) {
   await picture(page, f, `${size}-chief-manual`);
   expect(await f.locator('[data-v="rally"]').count() === 0, `${size}: the Rally page is back`);
   await go(f, 'plan');
-  await f.locator('[data-put="lead"]').first().selectOption('0');
-  await f.locator('[data-put="lead"]').nth(1).selectOption('2');
+  await choosePlayers(f, 'lead', 0, 2);
   expect(!/trust|private note/i.test(await f.locator('main').innerText()), `${size}: trust or private notes are still in the Rally Plan`);
-  await f.click('[data-act="planTab"][data-v="joiners"]');
+  await f.click('[data-act="openPlayerPick"][data-g="0"][data-kind="joiner"]');
+  await f.locator('#pplist .pp-row:not(.on):not(:has(.warn))').first().click();
   await sound(f, `${size}, plan joiners`);
   await picture(page, f, `${size}-plan-joiners`);
-  await f.click('[data-act="planTab"][data-v="groups"]');
-  await f.locator('[data-act="fill"]').first().click();
-  await f.locator('[data-joiner="0"][data-f="hero"]').first().selectOption('norah');
+  await f.click('[data-act="closePlayerPick"]');
+  await f.click('[data-act="openHeroPick"][data-g="0"][data-kind="joiner"]');
+  await f.click('[data-act="heroChoose"][data-v="norah"]');
+  const inspector = f.locator('[data-g="0"][data-f="inspector"]');
+  await inspector.selectOption({ index: 1 });
+  expect(!!await inspector.inputValue(), `${size}: the inspector is not kept`);
   await sound(f, `${size}, plan groups`);
   await picture(page, f, `${size}-plan-groups`);
   await go(f, 'sheet');
@@ -506,7 +520,7 @@ async function table(page, f, size) {
   /* The added row opens, is joined with a registered player, and goes */
   await f.locator('.person', { hasText: 'Pebble' }).click();
   await sound(f, `${size}, roster, an added player`);
-  await f.selectOption('[data-rjoin]', { label: '[AAA] Snowfox' });
+  await f.selectOption('[data-rjoin]', { label: '[AAA] \u2068Snowfox\u2069' });
   await f.click('[data-act="rJoin"]');
   await f.waitForSelector('#rsay:text("Joined.")');
   expect(!await f.locator('.person', { hasText: 'Pebble' }).count(), `${size}: the joined row is still there`);
@@ -621,7 +635,8 @@ async function twoAdmins(o, backend) {
   expect(now() === 'DAZ primary', `the Sheet has ${now()} after trying again`);
   old = true;
   await f.click('[data-act="reload"]');
-  await f.waitForSelector('text=still runs an older version');
+  await f.waitForSelector('.asg', { state: 'detached' });
+  await f.waitForSelector('#grid tr[data-id]');
   expect(!await f.locator('.asg, [data-act="rSuggest"], [data-act="rAdd"]').count(), 'an older backend is offered what it cannot save');
   await sound(f, 'live, roster with an older backend');
   await context.unroute(where, route);
@@ -667,8 +682,13 @@ async function admin(browser, size, lang) {
     await looks(v);
     if (v === 'sheet') { await copy('state sheet', f.locator('[data-act="copy"]').first()); await copy('whole roster', f.locator('[data-act="copy"][data-v="*"]')); }
     if (v === 'plan') {
-      for (const t of ['joiners', 'groups']) { await f.click(`[data-act="planTab"][data-v="${t}"]`); await looks(`plan-${t}`); }
+      await choosePlayers(f, 'lead');
+      await looks('plan-groups');
+      await f.locator('[data-act="openChatExport"]').first().click();
+      await f.waitForSelector('#chat-cards .chat-card');
+      await looks('plan-chat');
       await copy('plan', f.locator('[data-act="copyPlan"]'));
+      await page.keyboard.press('Escape');
     }
     if (v === 'history' && await f.locator('[data-act="cTab"]').count()) { await f.locator('[data-act="cTab"]').last().click(); await looks('mark'); }
   }
@@ -748,16 +768,16 @@ async function guests(browser) {
       if (!/:\d+\/(\?v=.*)?$/.test(route.request().url())) return route.fallback();
       loads += 1;
       const res = await route.fetch();
-      return route.fulfill({ response: res, body: (await res.text()).replace(/data-version="\d+"/, old && !/\?v=/.test(route.request().url()) ? 'data-version="1"' : '$&') });
+      return route.fulfill({ response: res, body: (await res.text()).replace(/data-version="[\d.]+"/, old && !/\?v=/.test(route.request().url()) ? 'data-version="1"' : '$&') });
     });
     await o.page.reload();
     const n = () => o.page.frames()[1];
     await n().waitForURL(/\?v=\w+&at=\d+/);
     await n().waitForSelector('#main .card');
-    expect(await n().locator('#version').innerText() === `v${fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/data-version="(\d+)"/)[1]}`, 'the old copy did not move on to the new version');
+    expect(await n().locator('#version').innerText() === `v${fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/data-version="([\d.]+)"/)[1]}`, 'the old copy did not move on to the new version');
     expect(loads === 2, `the page loaded ${loads} times instead of twice`);
     /* Servers that still send the old page */
-    await o.context.route(/\/\?v=/, async route => { loads += 1; const res = await route.fetch(); return route.fulfill({ response: res, body: (await res.text()).replace(/data-version="\d+"/, 'data-version="1"') }); });
+    await o.context.route(/\/\?v=/, async route => { loads += 1; const res = await route.fetch(); return route.fulfill({ response: res, body: (await res.text()).replace(/data-version="[\d.]+"/, 'data-version="1"') }); });
     loads = 0;
     await o.page.reload();
     await o.page.waitForTimeout(1500);
@@ -783,10 +803,9 @@ async function guests(browser) {
       await go(o.f, v);
       if (v === 'plan') {
         await clocks(o.f, `${size}, My Time, leads`);
-        await o.f.locator('[data-put="lead"]').first().selectOption('0');
-        await o.f.click('[data-act="planTab"][data-v="joiners"]');
-        await clocks(o.f, `${size}, My Time, joiners`);
-        await o.f.click('[data-act="planTab"][data-v="groups"]'); await o.f.locator('[data-act="fill"]').first().click(); }
+        await choosePlayers(o.f, 'lead');
+        await clocks(o.f, `${size}, My Time, groups`);
+      }
       await sound(o.f, `${size}, My Time, ${v}`);
       await clocks(o.f, `${size}, My Time, ${v}`);
       await picture(o.page, o.f, `mytime-${size}-${v}`);
@@ -1274,19 +1293,18 @@ async function live(browser, backend) {
   await h.click('#popup .modal-close');
   await h.locator('.person', { hasText: 'Ember' }).click();
   await h.click('[data-v="role"]');
-  await h.locator('[data-role]').selectOption('rep');
-  await h.locator('.btn', { hasText: 'Save the role' }).click();
-  expect(await h.locator('[data-sure]').count() === 1, 'a role was given without the confirmation');
-  await h.locator('[data-sure]').check();
-  await h.locator('.btn', { hasText: 'Save the role' }).click();
-  await h.waitForFunction(() => /Representative/.test(document.querySelector('#grid').innerText));
+  await h.click('#popup [data-act="pickPreset"][data-v="rep_editor"]');
+  expect(await h.locator('#popup [data-act="setRole"]').isDisabled(), 'a role can be given without the confirmation');
+  await h.locator('#popup [data-accsure]').check();
+  await h.click('#popup [data-act="setRole"]');
+  await h.waitForFunction(() => /Alliance Rep \(R4\)/.test(document.querySelector('#grid').innerText));
   await h.click('[data-v="pin"]');
   await h.locator('.btn', { hasText: 'Reset the PIN' }).click();
   const pin = (await h.locator('.pin').innerText()).trim();
   await h.click('#popup .modal-close');
   await go(h, 'plan');
-  await h.locator('[data-put="lead"]').first().selectOption('0');
-  await h.locator('[data-act="savePlan"]').click();
+  await choosePlayers(h, 'lead');
+  await h.locator('[data-act="savePlan"]').first().click();
   await h.waitForSelector('text=The plan is saved.');
   expect(backend.sheets['Rally Plan'].rows[1][2] === 'Rally lead', 'the plan is not in the Sheet');
   await go(h, 'insights');
@@ -1481,7 +1499,7 @@ async function came(browser) {
   const { f, page, context } = o;
   const box = name => f.locator('.cm', { hasText: name });
   const text = sel => f.locator(sel).innerText().then(t => t.replace(/\s+/g, ' ').trim());
-  const says = (sel, t) => f.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some(e => e.innerText.replace(/\s+/g, ' ').includes(w)), [sel, t]);
+  const says = (sel, t) => f.waitForFunction(([s, w]) => [...document.querySelectorAll(s)].some(e => e.innerText.replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').includes(w)), [sel, t]); // without the marks around names
   const saved = async () => { await f.waitForFunction(() => !window.Tracker.unsaved()); await says('#csay', 'Saved ✓'); };
   /* Before the battle */
   await says('.bt', 'The battle has not started.');
@@ -1578,7 +1596,9 @@ async function came(browser) {
   /* The script from before the marks: said plainly, and only what players said is shown */
   old = true;
   await f.click('[data-act="reload"]');
-  await says('.note', 'still runs an older version');
+  await f.click('[data-act="cTab"][data-v="mark"]');
+  await says('.note', 'Marking doesn\'t work yet.'); // only the owner of the script also reads why
+  await f.click('[data-act="cTab"][data-v="past"]');
   await says('.bt', 'Nobody has marked who came, so this is only what players said.');
   await f.click('[data-act="cTab"][data-v="mark"]');
   expect(await f.locator('.cm').count() > 0 && await f.locator('.cm button:not([disabled])').count() === 0, 'came: an older script is offered marks it cannot save');

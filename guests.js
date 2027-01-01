@@ -77,7 +77,7 @@ function detectBrowserLang() {
 }
 
 /* This is a form, so the mascots keep further away from everything in it than they do in the guide */
-const KEEP_CLEAR = '#main img, #main .pastebox, #main .gear, #main .stats, #main .fields, #main .slots, #main .chips, #main table, #main .shot, #nav';
+const KEEP_CLEAR = '#main img, #main .pastebox, #main .stage, #main .stats, #main .fields, #main .slots, #main .chips, #main table, #main .shot, #nav';
 const guideSpots = mascotSpots;
 mascotSpots = () => {
   const things = [...document.querySelectorAll(KEEP_CLEAR)].map(e => e.getBoundingClientRect());

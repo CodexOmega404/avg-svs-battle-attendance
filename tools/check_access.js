@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* The two Rally Plan switches of the access editor: a Master Admin sets them, and the other person signs in and sees what they allow.
+/* The two Rally Plan switches of the access editor: a Super Admin sets them, and the other person signs in and sees what they allow.
    Runs the page against backend/Code.gs with stand-ins for Google's services and for Firebase. Real Firebase and firestore.rules are not part of this.
    Usage: node tools/check_access.js [an older Code.gs] [folder for screenshots]   (an older one keeps only the role, so the switches come from Firebase) */
 const http = require('http');

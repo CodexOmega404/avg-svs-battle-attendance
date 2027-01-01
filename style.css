@@ -830,6 +830,7 @@ select[data-word] { margin-inline-end: 6px; }
 @media (max-width: 640px) {
   .acc-presets { grid-template-columns: 1fr; }
   .acc-item { flex-direction: column; gap: 10px; padding: 13px 0; }
+  .acc-main { flex: none; } /* in a column, its 260px would be its height */
   .acc-top { flex-direction: column; gap: 3px; }
   .acc-act { width: 100%; padding-top: 0; }
   .acc-act .btn { flex: 1 1 auto; }
@@ -853,3 +854,26 @@ select[data-word] { margin-inline-end: 6px; }
 .round summary::before { grid-area: 1 / 2; font-size: 1.3rem; }
 .round .facts { grid-column: 1 / -1; font-size: .88rem; }
 .round .scroll { margin-top: 8px; }
+/* A date in the page's own words, JAN 2, 2027, with the browser's date field lying over it unseen, so a tap anywhere opens the calendar */
+.datebox { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; font-size: 16px; }
+.datebox svg { width: 19px; height: 19px; flex: none; color: var(--muted); }
+.datebox:hover { border-color: var(--ink); }
+.datebox:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.datebox input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.datebox input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; margin: 0; padding: 0; cursor: pointer; }
+/* Logs */
+.lg-find { max-width: 420px; }
+.lg-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-cats button { min-height: 40px; padding: 6px 13px; border: 1px solid var(--border-strong); border-radius: 99px; background: #fff; font-size: .84rem; font-weight: 700; color: var(--muted); }
+.lg-cats button:hover { border-color: var(--ink); color: var(--ink); }
+.lg-cats button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.lg { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); font-size: .9rem; overflow-wrap: anywhere; }
+.lg-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lg-who time { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.lg small { color: var(--muted); font-weight: 700; }
+.lg ul { margin: 0; padding: 0; list-style: none; }
+.lg li + li { margin-top: 3px; }
+.lg details { margin-top: 3px; }
+.lg summary { min-height: 32px; padding: 5px 0; color: var(--muted); font-weight: 700; cursor: pointer; }
+.lg-end { padding-top: 12px; border-top: 1px solid var(--border); }
+@media (max-width: 700px) { .lg { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; } .lg .pill { padding: 2px 8px; font-size: .7rem; } .lg-who time { font-size: .78rem; white-space: nowrap; } .lg-what { grid-column: 1 / -1; grid-row: 2; } }

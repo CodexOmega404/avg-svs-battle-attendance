@@ -1303,7 +1303,6 @@
   "The current plan stays in the Edit log and can be brought back.": "Текущий план останется в журнале правок, и его можно вернуть.",
   "Save anyway": "Всё равно сохранить",
   "Other admins can't see your changes.": "Другие администраторы не видят ваших изменений.",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "При каждом сохранении остаётся весь план. Откройте любой, чтобы посмотреть или вернуть его.",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "Чтобы вернуть прежний план, откройте журнал правок на странице «План рейдов».",
   "See this version": "Посмотреть эту версию",
   "Show earlier edits": "Показать более ранние правки",
@@ -1314,5 +1313,7 @@
   "This version could not be loaded. Check your connection and try again.": "Не удалось загрузить эту версию. Проверьте соединение и попробуйте снова.",
   "{0} lead|{0} leads": "{0} лидер|{0} лидера|{0} лидеров",
   "{0} joiner|{0} joiners": "{0} участник|{0} участника|{0} участников",
-  "Tap again to empty: {0}": "Нажмите ещё раз, чтобы очистить: {0}"
+  "Tap again to empty: {0}": "Нажмите ещё раз, чтобы очистить: {0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "При каждом сохранении остаётся весь план в том виде, каким он стал. Откройте любой, чтобы посмотреть или вернуть его.",
+  "No copy: this was saved before copies were kept.": "Копии нет: сохранено до того, как копии начали храниться."
 }

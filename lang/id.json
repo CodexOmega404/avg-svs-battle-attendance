@@ -1303,7 +1303,6 @@
   "The current plan stays in the Edit log and can be brought back.": "Rencana saat ini tetap ada di Log perubahan dan bisa dikembalikan.",
   "Save anyway": "Tetap simpan",
   "Other admins can't see your changes.": "Admin lain tidak bisa melihat perubahanmu.",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "Setiap penyimpanan menyimpan seluruh rencana. Buka salah satu untuk melihat atau mengembalikannya.",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "Untuk mengembalikan rencana sebelumnya, buka Log perubahan di halaman Rencana rally.",
   "See this version": "Lihat versi ini",
   "Show earlier edits": "Tampilkan perubahan sebelumnya",
@@ -1314,5 +1313,7 @@
   "This version could not be loaded. Check your connection and try again.": "Versi ini tidak bisa dimuat. Periksa koneksimu dan coba lagi.",
   "{0} lead|{0} leads": "{0} pemimpin",
   "{0} joiner|{0} joiners": "{0} peserta",
-  "Tap again to empty: {0}": "Ketuk lagi untuk mengosongkan: {0}"
+  "Tap again to empty: {0}": "Ketuk lagi untuk mengosongkan: {0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "Setiap penyimpanan menyimpan seluruh rencana, seperti keadaannya setelah disimpan. Buka salah satu untuk melihat atau mengembalikannya.",
+  "No copy: this was saved before copies were kept.": "Tidak ada salinan: disimpan sebelum salinan mulai dibuat."
 }

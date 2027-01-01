@@ -1303,7 +1303,6 @@
   "The current plan stays in the Edit log and can be brought back.": "تبقى الخطة الحالية في سجل التعديلات ويمكن استعادتها.",
   "Save anyway": "الحفظ على أي حال",
   "Other admins can't see your changes.": "لا يستطيع المشرفون الآخرون رؤية تغييراتك.",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "كل حفظ يُبقي الخطة كاملة. افتح أي نسخة لمشاهدتها أو استعادتها.",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "لاستعادة خطة سابقة، افتح سجل التعديلات في صفحة خطة الحشود.",
   "See this version": "عرض هذه النسخة",
   "Show earlier edits": "عرض تعديلات أقدم",
@@ -1314,5 +1313,7 @@
   "This version could not be loaded. Check your connection and try again.": "تعذر تحميل هذه النسخة. تحقق من اتصالك وحاول مرة أخرى.",
   "{0} lead|{0} leads": "{0} قائد|قائد واحد|قائدان|{0} قادة|{0} قائدًا|{0} قائد",
   "{0} joiner|{0} joiners": "{0} مشارك|مشارك واحد|مشاركان|{0} مشاركين|{0} مشاركًا|{0} مشارك",
-  "Tap again to empty: {0}": "اضغط مرة أخرى للإفراغ: {0}"
+  "Tap again to empty: {0}": "اضغط مرة أخرى للإفراغ: {0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "كل حفظ يُبقي الخطة كاملة كما أصبحت بعده. افتح أي نسخة لمشاهدتها أو استعادتها.",
+  "No copy: this was saved before copies were kept.": "لا توجد نسخة: تم هذا الحفظ قبل بدء الاحتفاظ بالنسخ."
 }

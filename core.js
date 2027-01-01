@@ -850,7 +850,107 @@
     return 'custom';
   }
 
-  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
+  /* ---- Earlier versions, and what changed from one SvS to the next ----
+     packPart, sameRound and addVersion are the same as in backend/Code.gs, which says what is kept. A version is { a: when, b: the next battle then, v, w, f }. */
+  const KEEP_VERSIONS = 10;
+  const FIRST_BATTLE = Date.UTC(2027, 0, 2);
+  const START_TIME = 3600000;
+  function packPart(part, v) {
+    if (!v) return null;
+    if (part === 'troops') {
+      const list = [...TROOP_TYPES.filter(k => v[k]).map(k => ({ ...v[k], k })), ...(v.more || [])].map(x => [x.k, x.fc, x.t, nul(x.n)]);
+      return list.length ? list : null;
+    }
+    const gear = PIECES.map(p => nul((v.gear || {})[p]));
+    const charms = PIECES.map(p => [0, 1, 2].map(i => nul(((v.charms || {})[p] || [])[i])));
+    const out = [nul(v.power), nul(v.fc), nul(v.level), gear, charms];
+    return [...out.slice(0, 3), ...gear, ...charms.flat()].some(x => x !== null) ? out : null;
+  }
+  /* A version as the page sends it to be saved again */
+  function unpackPart(part, x) {
+    if (!x || !x.v) return null;
+    const from = x.f || 'manual';
+    if (part === 'troops') {
+      const all = x.v.map(([k, fc, t, n]) => ({ k, fc, t, ...(n === null ? {} : { n }) }));
+      const out = { from };
+      const plainTroop = ({ k, ...v }) => v;
+      TROOP_TYPES.forEach(k => { const first = all.find(v => v.k === k); out[k] = first ? plainTroop(first) : null; });
+      const more = all.filter(v => all.find(o => o.k === v.k) !== v);
+      return more.length ? { ...out, more } : out;
+    }
+    const [power_, fc, level, gear, charms] = x.v;
+    return { power: power_, fc, level, gear: Object.fromEntries(PIECES.map((p, i) => [p, gear[i]]).filter(([, g]) => g)), charms: Object.fromEntries(PIECES.map((p, i) => [p, charms[i].slice()])), from };
+  }
+  const roundOf = d => Math.round((Date.parse(d) - FIRST_BATTLE) / (28 * 86400000));
+  const sameRound = (a, b) => roundOf(a) === roundOf(b);
+  const startOf = list => { const real = list.filter(x => x.v); return real.filter(x => Date.parse(x.a) <= Date.parse(real[0].a) + START_TIME).pop(); };
+  function addVersion(list, x) {
+    const last = list[list.length - 1];
+    if (JSON.stringify(last ? last.v : null) === JSON.stringify(x.v)) return list;
+    const prev = list[list.length - 2];
+    if (last && !last.v && prev && JSON.stringify(prev.v) === JSON.stringify(x.v)) return list.slice(0, -1); // cleared and brought back
+    const all = [...list, x];
+    const first = startOf(all);
+    return all.filter((y, i) => i >= all.length - KEEP_VERSIONS || y === first || (y.v && !all.slice(i + 1).some(z => z.v && sameRound(y.b, z.b))));
+  }
+  const stepOf = id => GEAR.findIndex(g => g.id === id);
+  /* What went up between two states. Only what both have counts: a piece that was entered later is no upgrade. */
+  function gains(before, after) {
+    const a = before.chief;
+    const b = after.chief;
+    const out = { power: a && b && a.power && b.power ? b.power - a.power : null, gear: 0, charms: 0, gearPct: 0, charmPct: 0 };
+    if (!a || !b) return out;
+    PIECES.forEach(p => {
+      if (a.gear[p] && b.gear[p]) { out.gear += stepOf(b.gear[p]) - stepOf(a.gear[p]); out.gearPct += (gearOf(b.gear[p]).pct - gearOf(a.gear[p]).pct) / 3; }
+      [0, 1, 2].forEach(i => {
+        const [x, y] = [nul((a.charms[p] || [])[i]), nul((b.charms[p] || [])[i])];
+        if (x !== null && y !== null) { out.charms += y - x; out.charmPct += (CHARM[y] - CHARM[x]) / 3; }
+      });
+    });
+    return out;
+  }
+  /* A player's way from SvS to SvS, out of their versions. A round is everything saved until one battle ends. It starts where the round before ended,
+     and the first one where the player began. Null without any version. */
+  function progress(versions) {
+    const parts = ['chief', 'troops'];
+    const real = Object.fromEntries(parts.map(p => [p, (versions[p] || []).filter(x => x.v)]));
+    const all = parts.flatMap(p => real[p]);
+    if (!all.length) return null;
+    const state = pick => Object.fromEntries(parts.map(p => [p, unpackPart(p, pick(real[p]))]));
+    const upTo = n => list => list.filter(x => roundOf(x.b) <= n).pop();
+    const begin = list => (list.length ? startOf(list) : undefined);
+    const rounds = [...new Set(all.map(x => roundOf(x.b)))].sort((a, b) => a - b).map(n => {
+      const before = state(list => upTo(n - 1)(list) || (upTo(n)(list) && begin(list)));
+      const after = state(upTo(n));
+      const date = all.filter(x => roundOf(x.b) === n).sort((a, b) => (a.a < b.a ? -1 : 1)).pop().b;
+      return { date, before, after, fresh: adminDiff({ before, after }).fresh, gains: gains(before, after) };
+    });
+    const start = state(begin);
+    const now = state(list => list[list.length - 1]);
+    return { since: all.map(x => x.a).sort()[0], last: all.map(x => x.a).sort().pop(), start, now, gains: gains(start, now), fresh: adminDiff({ before: start, after: now }).fresh, rounds };
+  }
+  /* Where a player's gear and charms stand against each other: the bonus for each troop type, and what is lowest. Only with all six pieces or all 18 charms. */
+  function balance(m) {
+    const c = m.chief;
+    if (!c) return null;
+    const pieces = PIECES.map(p => ({ p, step: c.gear[p] ? stepOf(c.gear[p]) : null, charms: [0, 1, 2].map(i => nul((c.charms[p] || [])[i])) }));
+    const gearKnown = pieces.every(x => x.step !== null);
+    const charmsKnown = pieces.every(x => x.charms.every(n => n !== null));
+    if (!gearKnown && !charmsKnown) return null;
+    const types = ['infantry', 'lancer', 'marksman'].map((troop, i) => {
+      const mine = pieces.filter(x => PIECE[x.p].troop === troop);
+      return { k: TROOP_TYPES[i], gear: gearKnown ? sum(mine.map(x => GEAR[x.step].pct)) : null, charms: charmsKnown ? sum(mine.flatMap(x => x.charms.map(n => CHARM[n]))) : null };
+    });
+    const steps = pieces.map(x => x.step);
+    const levels = pieces.flatMap(x => x.charms);
+    return {
+      types,
+      gear: gearKnown ? { low: pieces.filter(x => x.step === Math.min(...steps)).map(x => x.p), behind: Math.max(...steps) - Math.min(...steps), id: GEAR[Math.min(...steps)].id } : null,
+      charms: charmsKnown ? { low: pieces.filter(x => x.charms.includes(Math.min(...levels))).map(x => x.p), level: Math.min(...levels), top: Math.max(...levels) } : null
+    };
+  }
+
+  const api = { packPart, unpackPart, sameRound, addVersion, gains, progress, balance, KEEP_VERSIONS, named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

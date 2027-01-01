@@ -274,4 +274,25 @@ assert.deepStrictEqual(C.rowsFrom(`AAA\n\t༺Frost_Fox༻\tFull Battle\n\t${'x'.
   assert.deepStrictEqual([by.none.n, by.none.blank, by.outside, by.twice], [1, 1, 1, 1]);
   assert.deepStrictEqual(gPeople.list.map(m => m.tag).sort(), ['AAA', 'AAA', 'AAA', 'BBB', 'BBB', 'BBB']);
 }
+/* ---- From one SvS to the next ---- */
+{
+  const PIECES = C.PIECES;
+  const chief = (power, gear, charm, fc = 8) => ({ power, fc, level: null, gear: Object.fromEntries(PIECES.map(p => [p, gear])), charms: Object.fromEntries(PIECES.map(p => [p, [charm, charm, charm]])) });
+  const v = (part, at, battle, x) => ({ a: at, b: battle, v: C.packPart(part, x) });
+  const list = [
+    v('chief', '2026-12-28T08:00:00Z', '2027-01-02', { ...chief(500, 'mythic-1-0', 5), gear: { coat: 'mythic-1-0' } }),
+    v('chief', '2027-01-01T08:00:00Z', '2027-01-02', { ...chief(510, 'mythic-1-2', 6), gear: { coat: 'mythic-1-2', ring: 'mythic-1-0' } }),
+    v('chief', '2027-01-29T08:00:00Z', '2027-01-30', chief(600, 'mythic-2-0', 7, 9)),
+    { a: '2027-01-29T09:00:00Z', b: '2027-01-30', v: null }
+  ];
+  const p = C.progress({ chief: list, troops: [v('troops', '2027-01-29T08:00:00Z', '2027-01-30', { inf: { fc: 9, t: 11 } })] });
+  assert.deepStrictEqual(p.rounds.map(r => [r.date, r.gains.power, r.gains.gear, r.gains.charms]), [['2027-01-02', 10, 2, 18], ['2027-01-30', 90, 2 + 4, 18]]); // a ring that came later is no gain
+  assert.deepStrictEqual([p.gains.gear, p.gains.charms, p.now.chief.power], [4, 36, 600]); // cleared at the end: the last real values count
+  assert.ok(!p.rounds[1].fresh.some(f => f.k === 'troop')); // troops first saved in this round have nothing to compare with
+  assert.ok(C.sameRound('2027-01-30', '2027-01-25') && !C.sameRound('2027-01-02', '2027-01-30')); // a battle that was moved
+  assert.strictEqual(C.progress({ chief: [], troops: [] }), null);
+  const b = C.balance({ chief: { ...chief(600, 'mythic-2-0', 7), gear: { ...chief(1, 'mythic-2-0', 1).gear, ring: 'mythic-1-2' } } });
+  assert.deepStrictEqual([b.gear.low, b.gear.behind, b.charms.level, b.charms.top, b.types.map(t => Math.round(t.gear * 100) / 100)], [['ring'], 2, 7, 7, [154.36, 154.36, 149.26]]);
+  assert.strictEqual(C.balance({ chief: { gear: {}, charms: {} } }), null);
+}
 console.log('Passed.');

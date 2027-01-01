@@ -66,6 +66,17 @@ A player often has several tiers of one troop type. **For each type, the highest
 
 The Account page, which the name badge in the header opens, shows players what is saved about them: city power, Furnace, the six pieces with their charm levels, all troops with the tier that counts, and what is still missing (`profile` in `app.js`). It is for looking only; "Change" leads to Chief Profile and Troops. The table of troops is the one from the Roster's pop-up (`army`).
 
+### Clear, earlier versions and My Progress
+
+Members can clear their own Chief Profile or troops, bring an earlier version back, and see what they upgraded from one SvS to the next. One list in the Sheet serves all of it (`_versions`, one row per player; the rules stand in `Code.gs`, "Earlier versions").
+
+- **Kept:** the newest 10 versions of each part, where the player started, and the last one before each battle. The same values again add nothing. A version is a few hundred characters, and the list is read only when that player saves or opens it.
+- **Clear** asks first, and then offers Undo. Bringing back the verified values also brings back the check.
+- **My Progress** (`progress` in `core.js`): a round is everything saved until one battle ends, so an upgrade counts for the SvS before which it was saved. Only values that both states have are compared: a piece that was entered later is no upgrade. Corrections within an hour of the first save belong to the start.
+- Each player gets only their own list. Representatives and admins don't get it from the page. The owner of the Sheet can see the hidden tab.
+- **Before the first version:** the list starts with what the record still knows (the verified values, those before an admin's change, and the ones now). An older copy of the Sheet adds more: docs/SETUP.md, "Later".
+- With an older script in the Sheet, none of this shows.
+
 ### Chief names
 
 A name is kept letter by letter as the player typed or pasted it, with every sign the game allows: `༺Frost_Fox༻`, `『ꜱɴᴏᴡʏ ᴅꫀꫀʀ』`, Arabic, Korean, emoji. Only what nobody can see is taken out: line breaks, the marks that turn the writing direction, and halves of characters (`name_` in `Code.gs`).
@@ -184,7 +195,7 @@ node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Fir
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
-node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin]
+node tools/check_page.js [folder for screenshots] [live | came | own | demo | guests | languages | admin]
 ```
 
 The last two need Playwright. `check_embed.js` uses the page inside another site, as the Google Site shows it. The backend is checked with stand-ins for Google's services (`tools/fake_backend.js`), so only the real setup shows how Google itself behaves.

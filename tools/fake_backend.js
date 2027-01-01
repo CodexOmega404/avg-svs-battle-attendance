@@ -44,6 +44,7 @@ function create(script = path.join(__dirname, '../backend/Code.gs')) {
   const sheets = {};
   const file = { getId: () => 'sheet', getSheetByName: n => sheets[n] || null, insertSheet: n => { sheets[n] = new Sheet(n); return sheets[n]; } };
   const answers = [];
+  const copies = {}; // other Sheets, by their ID
   const said = [];
   const ui = { alert: (...a) => { said.push(a.join(' ')); return 'YES'; }, prompt: () => ({ getSelectedButton: () => 'OK', getResponseText: () => answers.shift() }), ButtonSet: {}, Button: { OK: 'OK', YES: 'YES' }, createMenu: () => ({ addItem() { return this; }, addToUi() {} }) };
   const signed = buf => [...buf].map(b => (b > 127 ? b - 256 : b));
@@ -55,7 +56,7 @@ function create(script = path.join(__dirname, '../backend/Code.gs')) {
   }
   const box = {
     Date: Clock, console: { error: (...a) => box.errors.push(a.join(' ')) }, errors: [],
-    SpreadsheetApp: { openById: () => file, getActiveSpreadsheet: () => file, getUi: () => ui, flush() {} },
+    SpreadsheetApp: { openById: id => copies[id] || file, getActiveSpreadsheet: () => file, getUi: () => ui, flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
@@ -71,7 +72,7 @@ function create(script = path.join(__dirname, '../backend/Code.gs')) {
   vm.runInContext(fs.readFileSync(script, 'utf8'), box);
   box.setUp();
   const call = q => JSON.parse(box.doPost({ postData: { contents: JSON.stringify(q) } }).text);
-  return { call, box, sheets, props, said, answers, clock, admin: id => { answers.push(id); box.makeAdmin(); } };
+  return { call, box, copies, sheets, props, said, answers, clock, admin: id => { answers.push(id); box.makeAdmin(); } };
 }
 /* The same over http, answering any site as Google does */
 function serve(backend, port) {

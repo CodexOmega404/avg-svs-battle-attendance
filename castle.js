@@ -171,11 +171,13 @@
   const SIDES = () => ({ NE: T`N–E side`, SE: T`E–S side`, SW: T`S–W side`, NW: T`W–N side`, N: T`North corner`, E: T`East corner`, S: T`South corner`, W: T`West corner` });
   const placeText = (x, y) => { const p = place(x, y); return [SIDES()[p.side], T`row ${p.row}`, p.slot && T`slot ${p.slot}`, p.out && T`outside the Alert Zone`].filter(Boolean).join(' · '); };
 
-  /* A plain city, for players below FC5 or without a known level: there is no picture of those */
+  /* A plain city, for players below FC5: there is no picture of those */
   const TOWN = `<symbol id="cp-town" viewBox="0 0 40 34"><ellipse cx="20" cy="27" rx="17" ry="6" fill="#8fa5b8" opacity=".55"/>
     <path d="M5 26V16l7-5 7 5v10z" fill="#7d5a45"/><path d="M3.5 17 12 9.500 20.500 17l-2 1.500L12 13l-6.500 5.500z" fill="#fff"/><rect x="9.500" y="18" width="5" height="5" fill="#ffc64a"/>
     <path d="M22 27V17l6-4.500 6 4.500v10z" fill="#8d6650"/><path d="M20.500 18 28 11.500 35.500 18l-1.800 1.400L28 15l-5.700 4.400z" fill="#f4f8fb"/><rect x="26" y="19.500" width="4.200" height="4.200" fill="#ffc64a"/>
     <path d="M16 28V9l4-6 4 6v19z" fill="#4c5866"/><path d="M14.500 10.500 20 2l5.500 8.500-2 .8L20 6l-3.500 5.300z" fill="#fff"/><path d="M17.800 28v-7.500a2.200 2.200 0 0 1 4.400 0V28z" fill="#ff8a2b"/><rect x="18.700" y="12.500" width="2.600" height="3.600" rx="1.300" fill="#ffd873"/></symbol>`;
+  /* No level saved at all: a grey outline, so that nobody takes it for a picture of the city */
+  const BLANK = `<symbol id="cp-blank" viewBox="0 0 40 34"><path d="M20 3 37 17 20 31 3 17z" fill="#d9dde2" stroke="#7b8794" stroke-width="1.600" stroke-dasharray="3 2"/><text x="20" y="23" text-anchor="middle" font-size="17" font-weight="700" fill="#4b5563">?</text></symbol>`;
   const WRECK = `<symbol id="cp-wreck" viewBox="0 0 66 62"><path d="M33 3 64 31 33 59 2 31z" fill="#5d6f86" opacity=".5"/>
     <g fill="none" stroke="#3a4655" stroke-width="1.600"><ellipse cx="17" cy="27" rx="7" ry="4" stroke-dasharray="3 1.500"/><ellipse cx="42" cy="44" rx="7" ry="4" stroke-dasharray="3 1.500"/></g>
     <path d="M22 33l3-7 15-5 8 5-1 8-14 5z" fill="#2b333e"/><path d="M25 26l15-5 8 5-14 5z" fill="#4a5665"/><path d="M30 24v-9h5v8zM38 21v-7h4v8z" fill="#39434f"/><ellipse cx="32.500" cy="15" rx="2.500" ry="1.200" fill="#7d8b9a"/><ellipse cx="40" cy="14" rx="2" ry="1" fill="#7d8b9a"/>
@@ -224,12 +226,16 @@
     const armed = () => !!o.edit && !!S.sel && (S.moving || !placed(S.sel)); // the next tap on the map puts this player there
     const role = p => (p.lead ? `<i class="cp-role lead">★ ${T`Rally lead`}</i>` : groupOf(p).name ? `<i class="cp-role">${T`Joiner`}</i>` : '');
     const fc = id => (by.get(id) || {}).fc || 0;
+    /* nofc: the record has no level. Left out when that isn't known, as for players who only see the map */
+    const noFc = id => !fc(id) && !!(by.get(id) || {}).nofc;
+    const fcText = p => (p.fc ? `FC${p.fc}` : p.lv ? T`Level ${p.lv}` : p.nofc ? T`No Fire Crystal level yet` : '');
+    const empty = () => (o.waits ? T`Loading the Rally Plan…` : T`No leads or joiners in the Rally Plan yet`);
     const PICTURED = 5; // the lowest Fire Crystal level with a picture
     /* What a city looks like: the sphere is a skin, so it stands in front of the Fire Crystal city */
     const look = (n, f) => (n ? `spheres/${n}` : f >= PICTURED ? `castle/city-${f}` : '');
-    const globe = (n, f, cls = '') => (look(n, f) ? `<img class="cp-globe ${cls}" src="${o.art(look(n, f))}" alt="" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
+    const globe = (n, f, cls = '', none = false) => (look(n, f) ? `<img class="cp-globe ${cls}" src="${o.art(look(n, f))}" alt="" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-${none ? 'blank' : 'town'}"/></svg>`);
 
-    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${WRECK}</svg>
+    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${BLANK}${WRECK}</svg>
       <div class="cp"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
         <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
         <div class="cp-say" aria-live="polite"></div><div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg><section class="cp-now" role="dialog" hidden></section></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-pick"></section><section class="card cp-march"></section><section class="card cp-quads"></section>
@@ -275,7 +281,7 @@
       const level_ = mark && wide > 26 ? `<g class="cp-lv${n ? '' : ' fc'}"><circle cx="${X + 13}" cy="${Y - 11}" r="${Math.min(7, 8 / k)}"/><text x="${X + 13}" y="${Y - 11 + 3.1 / k * Math.min(1, 7 * k / 8)}" font-size="${Math.min(7.6, 8.700 / k)}">${mark}</text></g>` : '';
       over.unshift(level_); // the names come after all levels
       over.push(`<g class="cp-over${on ? ' on' : ''}" style="--g:${groupOf(p).color}">${plate}</g>`);
-      return `<g class="cp-city${on ? ' on' : ''}" data-city="${esc(id)}" style="--g:${groupOf(p).color}"><title>${esc(p.name)}</title><polygon points="${box(x, y, 2)}"/>${look(n, fc(id)) ? `<image href="${o.art(look(n, fc(id)))}" x="${X - 20}" y="${Y - 19}" width="40" height="36" preserveAspectRatio="xMidYMax meet"/>` : `<use href="#cp-town" x="${X - 16}" y="${Y - 16}" width="32" height="27.200"/>`}</g>`;
+      return `<g class="cp-city${on ? ' on' : ''}" data-city="${esc(id)}" style="--g:${groupOf(p).color}"><title>${esc(p.name)}</title><polygon points="${box(x, y, 2)}"/>${look(n, fc(id)) ? `<image href="${o.art(look(n, fc(id)))}" x="${X - 20}" y="${Y - 19}" width="40" height="36" preserveAspectRatio="xMidYMax meet"/>` : `<use href="#cp-${noFc(id) ? 'blank' : 'town'}" x="${X - 16}" y="${Y - 16}" width="32" height="27.200"/>`}</g>`;
     }
     function map() {
       const k = scale();
@@ -370,7 +376,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     function tools() {
       const n = Object.keys(S.spots).length;
       const key = o.players.filter(p => groupOf(p).name);
-      q('.cp-count').textContent = !o.whole ? T`Players on the map: ${n}` : T`${key.filter(p => placed(p.id)).length} of ${key.length} leads and joiners on the map`;
+      q('.cp-count').textContent = !o.whole ? T`Players on the map: ${n}` : !key.length ? empty() : T`${key.filter(p => placed(p.id)).length} of ${key.length} leads and joiners on the map`;
       q('.cp-tools').innerHTML = o.edit ? btn('undo', T`Undo`, S.undo ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : '';
       q('.cp-rng').innerHTML = `<div class="row"><span class="cp-lab">${T`Show sphere range`}</span><div class="seg" role="group" aria-label="${T`Show sphere range`}">${[['sel', T`Selected`], ['all', T`All`], ['', T`Off`]].map(([v, t]) => `<button type="button" data-cp="range" data-v="${v}" aria-pressed="${S.range === v}">${t}</button>`).join('')}</div></div>`;
     }
@@ -444,7 +450,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const key = all.filter(p => groupOf(p).name && !placed(p.id));
       const mine = key.filter(p => home(p.id).length && athome(p.id, x, y));
       const parts = [[T`Not placed yet`, mine], [mine.length ? T`Not placed yet, other quadrants` : T`Not placed yet`, key.filter(p => !mine.includes(p))], [T`Already placed`, all.filter(p => placed(p.id))], [T`Not in a rally`, all.filter(p => !groupOf(p).name && !placed(p.id))]];
-      const row = p => `<li style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="give" data-id="${esc(p.id)}">${globe(level(p.id), fc(p.id))}<span><b dir="auto">${esc(p.name)}</b><small>${role(p)} ${esc(p.tag)}${groupOf(p).name ? ` · ${esc(groupOf(p).name)}` : ''}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : p.lead ? T`${seconds(p.id, x, y)} s` : ''}</em></button></li>`;
+      const row = p => `<li style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="give" data-id="${esc(p.id)}">${globe(level(p.id), fc(p.id), '', noFc(p.id))}<span><b dir="auto">${esc(p.name)}</b><small>${role(p)} ${esc(p.tag)}${fcText(p) ? ` · ${fcText(p)}` : ''}${groupOf(p).name ? ` · ${esc(groupOf(p).name)}` : ''}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : p.lead ? T`${seconds(p.id, x, y)} s` : ''}</em></button></li>`;
       return parts.filter(([, l]) => l.length).map(([t, l]) => `<h4>${t} (${l.length})</h4><ul>${l.map(row).join('')}</ul>`).join('') || `<p class="muted">${T`No player with this name.`}</p>`;
     }
     function details(pop, p) {
@@ -452,7 +458,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const n = level(p.id);
       const at = S.spots[p.id];
       pop.setAttribute('aria-label', p.name);
-      const head = `<div class="cp-who">${globe(n, fc(p.id), 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta">${role(p)}<i class="me-tag">${esc(p.tag)}</i>${fc(p.id) ? `<i class="cp-fc">FC${fc(p.id)}</i>` : ''}${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}</i>` : `<i class="muted">${T`Not in a rally`}</i>`}</span>
+      const head = `<div class="cp-who">${globe(n, fc(p.id), 'big', noFc(p.id))}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta">${role(p)}<i class="me-tag">${esc(p.tag)}</i>${fcText(p) ? `<i class="cp-fc${fc(p.id) ? '' : ' none'}">${fcText(p)}</i>` : ''}${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}</i>` : `<i class="muted">${T`Not in a rally`}</i>`}</span>
         <span><b>X:${at[0]} Y:${at[1]}</b> · ${placeText(...at)}</span>${!athome(p.id, ...at) ? `<span class="cp-warn">${T`This spot is outside the quadrant of ${esc(g.alliance)}.`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>`;
       const times = `<div><h4>${T`March to the castle`}</h4>${two(rallies([{ id: p.id, at, ...speed(p.id) }], S.pet)[0])}</div>`;
       const fields = `<div class="cp-nums">${speedFields(p.id)}</div>`;
@@ -460,7 +466,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const from = coveredBy(p.id);
       const own = sp ? `<p>${T`Own troops' Attack +${sp.troops}%. Range ${sp.range} tiles, defenders' Attack and Defense +${sp.guard}% in the own city.`} <b>${T`Covers ${inRange(p.id).length} allies here.`}</b></p>` : '';
       const got = from.length ? `<p>${T`Covered by ${esc(name(from[0]))} (Frost Sphere ${ROMAN[level(from[0])]}): +${SPHERE[level(from[0])].guard}%.`}</p>` : '';
-      const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i, fc(p.id))}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
+      const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i, fc(p.id), '', noFc(p.id))}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
       const arrows = [['1,0', '↗', T`One tile to the upper right (X +1)`], ['-1,0', '↙', T`One tile to the lower left (X −1)`], ['0,1', '↖', T`One tile to the upper left (Y +1)`], ['0,-1', '↘', T`One tile to the lower right (Y −1)`]];
       const move = !o.edit ? '' : `<div class="row">${btn('move', T`Move`)}${btn('swap', T`Change player`)}${btn('off', T`Take off the map`, '', 'danger')}</div>`;
       const steps = !o.edit ? '' : `<div class="row"><span class="cp-lab">${T`Move by one tile`}</span><span class="cp-step" role="group" aria-label="${T`Move by one tile`}">${arrows.map(([v, a, t]) => `<button type="button" class="btn" data-cp="step" data-v="${v}" aria-label="${t}" title="${t}">${a}</button>`).join('')}</span></div>`;
@@ -468,7 +474,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     }
     function rows() {
       const list = listed();
-      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id), fc(p.id))}<span><b dir="auto">${esc(p.name)}</b><small>${role(p)} ${esc(p.tag)} · ${esc(groupOf(p).name || T`Not in a rally`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : T`Every lead and joiner has a spot.`}</li>`;
+      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id), fc(p.id), '', noFc(p.id))}<span><b dir="auto">${esc(p.name)}</b><small>${role(p)} ${esc(p.tag)}${fcText(p) ? ` · ${fcText(p)}` : ''} · ${esc(groupOf(p).name || T`Not in a rally`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : o.players.some(p => groupOf(p).name) ? T`Every lead and joiner has a spot.` : empty()}</li>`;
     }
     function list() {
       const keep = q('.cp-list') ? q('.cp-list').scrollTop : 0;
@@ -665,10 +671,10 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if (inHand()) { later = setTimeout(settle, 1000); return; }
       const n = wait;
       wait = null;
-      const quiet = !n.note && !diff(kept(), n.state).length && same([o.players, o.groups], [n.players, n.groups]);
+      const quiet = !n.note && !diff(kept(), n.state).length && same([o.players, o.groups, !!o.waits], [n.players, n.groups, !!n.waits]);
       if (quiet) return;
       const was = placed(S.sel);
-      Object.assign(o, { players: n.players, groups: n.groups, tints: n.tints });
+      Object.assign(o, { players: n.players, groups: n.groups, tints: n.tints, waits: n.waits });
       Object.assign(S, fresh(n.state));
       arrangePlayers();
       if (!by.has(S.sel) || (was && !placed(S.sel))) { S.sel = ''; S.moving = false; }

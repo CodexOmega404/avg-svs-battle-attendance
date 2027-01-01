@@ -98,12 +98,27 @@
       }
     }
     attendance = attendance.filter(a => !(a.date === battle && a.id === '900000004'));
+    /* The castle map: a few players with a spot, made up like the rest */
+    let castleOpen = false;
+    let castle = null; // { rev, map, who, log }, made when it is first asked for, because castle.js comes later
+    const castleNow = () => {
+      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ' }, enemy: '9999' }) };
+      return castle;
+    };
+    const castleAnswer = known => {
+      const c = castleNow();
+      if (known === String(c.rev)) return { rev: known, open: castleOpen };
+      const people = {};
+      [...members, ...guests].filter(m => c.map.spots[m.id]).forEach(m => { const w = c.who[m.id] || ['', 0]; people[m.id] = { name: nameOf(m), tag: m.tag, fc: (m.chief && m.chief.fc) || 0, group: w[0], lead: !!w[1] }; });
+      return { rev: String(c.rev), open: castleOpen, map: c.map, people, by: 'Frostbite', at: now };
+    };
+    const castleMove = (from, to) => { if (castle) { const s = castle.map; [s.spots, s.spheres, s.speeds, castle.who].forEach(x => { if (x[from] !== undefined) { if (to !== from && x[to] === undefined) x[to] = x[from]; delete x[from]; } }); castle.rev += 1; } };
     const fail = (code, error) => { throw Object.assign(new Error(error), { code }); };
     const who = q => members.find(m => m.id === q.token) || fail('signin', 'Please sign in again.');
     const acc = m => root.Core.accessOf(m, settings, members);
     const need = (q, perm, msg) => { const s = who(q); const a = acc(s); if (!a || !a[perm]) fail('denied', msg || 'You do not have permission to do this.'); return [s, a]; };
     const open = m => (m.role ? { ...m, access: acc(m) } : { ...m, access: undefined });
-    const mine = m => ({ me: { ...open(m), fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, token: m.id });
+    const mine = m => ({ me: { ...open(m), fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, castle: { open: castleOpen }, token: m.id });
     const reach = (s, m) => { const a = acc(s); return !!a && (a.scope === 'all' || (s.roleTag && String(m.tag).toUpperCase() === String(s.roleTag).toUpperCase())); };
     const other = (q, perm, msg) => { const [s, a] = perm ? need(q, perm, msg) : [who(q), acc(who(q))]; const m = members.find(x => x.id === q.id); if (!m || !reach(s, m)) fail('denied', 'This member is not in your alliance.'); return [m, s, a]; };
     /* Earlier versions, as backend/Code.gs keeps them */
@@ -255,9 +270,34 @@
         plan = { date: q.date, rev: plan.rev + 1, ...next, words: plan.words, log, by: s.name, at: new Date().toISOString() };
         return { plan, missed };
       },
+      castle(q) {
+        const a = acc(who(q));
+        if (!(a && a.pages.castle) && !castleOpen) fail('closed', 'The castle map is not shown to players right now.');
+        return castleAnswer(q.rev);
+      },
+      saveCastle(q) {
+        const [s] = need(q, 'editCastle', 'Your role does not allow editing the castle map.');
+        const c = castleNow();
+        const missed = [];
+        q.sets.forEach((set, n) => {
+          const next = root.Castle.rules.apply(c.map, set);
+          if (next.clash) { missed.push({ n, by: c.log[next.clash] || '' }); return; }
+          c.map = next.state;
+          set.forEach(x => { c.log[`${x.k}:${x.i}`] = nameOf(s); });
+        });
+        Object.entries(q.who || {}).forEach(([id, w]) => { if (c.map.spots[id]) c.who[id] = w; });
+        c.rev += 1;
+        return { ...castleAnswer(), missed };
+      },
+      openCastle(q) {
+        const [, a] = need(q, 'manageAdmins', 'Only a Master Admin can show the castle map to players.');
+        if (a.scope !== 'all') fail('denied', 'Only a Master Admin can show the castle map to players.');
+        castleOpen = !!q.open;
+        return { open: castleOpen };
+      },
       saveBattle(q) { const m = who(q); const autoHelp = q.answer !== 'no' && (q.autoHelp === 'yes' || q.autoHelp === 'no') ? q.autoHelp : ''; attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, autoHelp, at: new Date().toISOString() }); return mine(m); },
       changePin: q => mine(who(q)),
-      deleteMe(q) { const m = who(q); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
+      deleteMe(q) { const m = who(q); castleMove(m.id, m.id); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
       list(q) {
         const s = who(q);
         const a = acc(s);
@@ -328,10 +368,12 @@
         const cell = root.Core.cellOf(plan, q.id);
         if (plan.groups && root.Core.isEmpty(root.Core.cellOf(plan, q.to))) root.Core.setCell(plan, q.to, cell);
         seen.filter(x => x.id === q.id && !seen.some(b => b.id === q.to && b.date === x.date)).forEach(x => seen.push({ ...x, id: q.to }));
+        castleMove(q.id, q.to);
         act.remove(q);
         return { plan };
       },
       remove(q) {
+        if (who(q).id !== q.id) castleMove(q.id, q.id);
         seen = seen.filter(x => x.id !== q.id);
         const i = guests.findIndex(g => g.id === q.id);
         if (i >= 0) {
@@ -364,6 +406,8 @@
           rawAccess.editPlan = !!(ta && ta.editPlan); // the Rally Plan stays as a Master Admin set it
           rawAccess.pages = rawAccess.pages || {};
           rawAccess.pages.plan = !!(ta && ta.pages.plan);
+          rawAccess.editCastle = !!(ta && ta.editCastle); // and so does the castle map
+          rawAccess.pages.castle = !!(ta && ta.pages.castle);
           if (!rawAccess.manageAdmins) rawAccess.pages.settings = false;
         }
         const nextAccess = role ? root.Core.sanitizeAccess(role, rawAccess, settings) : null;

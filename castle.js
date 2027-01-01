@@ -72,6 +72,35 @@
     const north = x + y + 2 - 2 * MID;
     return QUADS.filter(q => (q[0] === 'N' ? north >= 0 : north <= 0) && (q[1] === 'E' ? east >= 0 : east <= 0));
   }
+  /* What the map keeps, as single values, so that each change can say what was there before. backend/Code.gs does the same (castleSet_).
+     A change is { k: kind, i: whose, was, to }. A set of changes counts whole or not at all, such as two players who swap. */
+  const PARTS = { spot: ['spots', null], sphere: ['spheres', 0], speed: ['speeds', null], quad: ['quads', ''] };
+  const tidy = (k, v) => (k === 'speed' || k === 'base' ? (v && Object.keys(v).length ? Object.fromEntries(['bonus', 'pet'].filter(x => v[x] !== undefined).map(x => [x, v[x]])) : null) : v);
+  const valueOf = (s, k, i) => (PARTS[k] ? tidy(k, s[PARTS[k][0]][i] === undefined ? PARTS[k][1] : s[PARTS[k][0]][i]) : tidy(k, s[k]));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const fresh = s => ({ spots: {}, spheres: {}, speeds: {}, enemy: '', ...JSON.parse(JSON.stringify(s || {})), quads: { NW: '', NE: '', SW: '', SE: '', ...(s && s.quads) }, base: { bonus: 0, pet: 8, ...(s && s.base) } });
+  function diff(a, b) {
+    const out = [];
+    const add = (k, i) => { const was = valueOf(a, k, i); const to = valueOf(b, k, i); if (!same(was, to)) out.push({ k, i, was, to }); };
+    Object.entries(PARTS).forEach(([k, [part]]) => new Set([...Object.keys(a[part]), ...Object.keys(b[part])]).forEach(i => add(k, i)));
+    add('enemy', 'enemy'); add('base', 'base');
+    return out;
+  }
+  const inverse = set => set.map(c => ({ ...c, was: c.to, to: c.was }));
+  /* { state } with the set in it, or { clash: what stood in the way } */
+  function apply(state, set) {
+    const s = fresh(state);
+    for (const c of set) {
+      const cur = valueOf(s, c.k, c.i);
+      if (same(cur, c.to)) continue;
+      if (!same(cur, c.was)) return { clash: `${c.k}:${c.i}` };
+      if (!PARTS[c.k]) s[c.k] = c.to;
+      else if (c.k !== 'quad' && !c.to) delete s[PARTS[c.k][0]][c.i];
+      else s[PARTS[c.k][0]][c.i] = c.to;
+    }
+    for (const c of set) if (c.k === 'spot' && c.to) { const b = blocked(c.to[0], c.to[1], s.spots, c.i); if (b) return { clash: b.id ? `spot:${b.id}` : b.why }; }
+    return { state: s };
+  }
   /* In-game chat takes 500 characters and 10 line breaks. ChatFormat (chat-format.js) has the Event Guide's measured widths and its way to wrap more rows than that. */
   const Chat = () => root.ChatFormat || (typeof require === 'function' ? require('./chat-format.js') : null);
   function messages(title, lines) {
@@ -126,11 +155,11 @@
     }
     return { text: ['📍 SVS CASTLE MAP', '', ...best.made.map(m => m.text), '', ...tail].join('\n'), head: '📍 SVS CASTLE MAP', rows: best.cells, middle: best.middle, right: [best.made[1].starts[2], best.made[3].starts[2]], width: Math.max(...best.made.map(m => m.end)), tail };
   }
-  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, covers, QUADS, quads, messages, layout };
+  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, covers, QUADS, quads, messages, layout, fresh, diff, inverse, apply };
   if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
 
   /* ---------- The page part ---------- */
-  const T = root.T || ((s, ...v) => s.reduce((a, t, i) => a + t + (i < v.length ? v[i] : ''), ''));
+  const T = root.I18N ? root.I18N.T : ((s, ...v) => s.reduce((a, t, i) => a + t + (i < v.length ? v[i] : ''), ''));
   const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const K = 10; // drawing units for one tile. The map stands on its corner as in the game: higher X goes up and right, higher Y up and left
   const sx = (x, y) => (x - y) * K;
@@ -153,23 +182,32 @@
     <path d="M46 37l11-8M50 39l3-13M44 29l10 3" stroke="#2b333e" stroke-width="2.200" stroke-linecap="round"/><path d="M13 40l5-4 6 3-4 5zM24 48l7-3 3 3-6 4zM50 20l4-2 3 3-4 2zM8 32l3-2 2 2-3 2zM26 9l4-2 3 2-4 2z" fill="#39434f"/>
     <path d="M17 44l12 5M35 51l8-4" stroke="#7a5b46" stroke-width="2" stroke-linecap="round"/></symbol>`;
 
-  const measure = (() => { let c; return (text, px) => { c = c || document.createElement('canvas').getContext('2d'); c.font = `700 ${px}px 'Plus Jakarta Sans', sans-serif`; return c.measureText(text).width; }; })();
+  const measure = (() => { let c; return (text, px) => { c = c || document.createElement('canvas').getContext('2d'); c.font = `700 ${px}px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(text).width; }; })();
   const fit = (name, px, room) => { if (measure(name, px) <= room) return name; const s = [...name]; while (s.length > 1 && measure(`${s.join('')}…`, px) > room) s.pop(); return `${s.join('')}…`; };
 
   /* el: where it goes. o.players: [{ id, name, tag, group, lead, fc }], fc from 1 to 10 or 0. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
      o.quads: { NW, NE, SW, SE }, each an alliance, '*' for the other state, or ''. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
      o.speeds: { id: { bonus, pet } }, what a player has of their own. o.base: { bonus, pet }, for everybody else.
-     o.edit: may change things. o.changed(spots, spheres, quads, enemy, speeds, base): after every change. o.art(name): the address of a picture, for example 'castle/city-7' for images/castle/city-7.webp. */
+     o.edit: may change things. o.whole: o.players are all players, not only those with a spot. o.changed(set): after every change, with what it changed.
+     o.art(name): the address of a picture, for example 'castle/city-7' for images/castle/city-7.webp.
+     Gives back { update({ state, players, groups, tints, note }), which brings in what others changed }. */
   function mount(el, o) {
-    const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', speeds: { ...o.speeds }, base: { bonus: 0, pet: 8, ...o.base }, pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
-    const by = new Map(o.players.map(p => [p.id, p]));
+    const S = { ...fresh({ spots: o.spots, spheres: o.spheres, quads: o.quads, enemy: o.enemy || '', speeds: o.speeds, base: o.base }), pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: o.whole ? 'open' : 'all', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, undo: null, say: '', copy: '', done: '' };
+    const kept = () => ({ spots: S.spots, spheres: S.spheres, speeds: S.speeds, quads: S.quads, enemy: S.enemy, base: S.base });
+    let by;
+    let order;
+    let sides;
     const groupOf = p => o.groups.find(g => g.name === p.group) || { name: '', alliance: '', color: '#57534E' };
     const level = id => S.spheres[id] || 0;
     const name = id => (by.get(id) || { name: id }).name;
     const placed = id => !!S.spots[id];
-    const order = o.players.slice().sort((a, b) => (o.groups.indexOf(groupOf(a)) + 99) % 99 - (o.groups.indexOf(groupOf(b)) + 99) % 99 || !!b.lead - !!a.lead || level(b.id) - level(a.id) || a.name.localeCompare(b.name));
+    const arrangePlayers = () => {
+      by = new Map(o.players.map(p => [p.id, p]));
+      order = o.players.slice().sort((a, b) => (o.groups.indexOf(groupOf(a)) + 99) % 99 - (o.groups.indexOf(groupOf(b)) + 99) % 99 || !!b.lead - !!a.lead || level(b.id) - level(a.id) || a.name.localeCompare(b.name));
+      sides = [...new Set([...o.groups.map(g => g.alliance), ...Object.values(S.quads).filter(a => a !== ENEMY)].filter(Boolean))].sort();
+    };
+    arrangePlayers();
     const QNAME = { NW: T`Northwest`, NE: T`Northeast`, SW: T`Southwest`, SE: T`Southeast` };
-    const sides = [...new Set(o.groups.map(g => g.alliance).filter(Boolean))].sort();
     const ownerText = q => (S.quads[q] === ENEMY ? S.enemy || 'ENEMY' : S.quads[q] || 'OPEN');
     const ours = (x, y) => quads(x, y).find(q => sides.includes(S.quads[q])); // the quarter of one of our alliances, if it is one
     const home = id => { const a = groupOf(by.get(id) || {}).alliance; return a ? QUADS.filter(q => S.quads[q] === a) : []; };
@@ -332,8 +370,8 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     function tools() {
       const n = Object.keys(S.spots).length;
       const key = o.players.filter(p => groupOf(p).name);
-      q('.cp-count').textContent = T`${key.filter(p => placed(p.id)).length} of ${key.length} leads and joiners on the map`;
-      q('.cp-tools').innerHTML = o.edit ? btn('undo', T`Undo`, S.last ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : '';
+      q('.cp-count').textContent = !o.whole ? T`Players on the map: ${n}` : T`${key.filter(p => placed(p.id)).length} of ${key.length} leads and joiners on the map`;
+      q('.cp-tools').innerHTML = o.edit ? btn('undo', T`Undo`, S.undo ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : '';
       q('.cp-rng').innerHTML = `<div class="row"><span class="cp-lab">${T`Show sphere range`}</span><div class="seg" role="group" aria-label="${T`Show sphere range`}">${[['sel', T`Selected`], ['all', T`All`], ['', T`Off`]].map(([v, t]) => `<button type="button" data-cp="range" data-v="${v}" aria-pressed="${S.range === v}">${t}</button>`).join('')}</div></div>`;
     }
     function quarters() {
@@ -341,7 +379,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const count = z => { const all = spots(z); const free = all.filter(([x, y]) => !blocked(x, y, S.spots)).length; const here = Object.values(S.spots).filter(s => ours(...s) === z).length; return T`${here} reserved, ${free} free in the Alert Zone`; };
       const pick = z => `<label class="f cp-q" style="--g:${tint(z)}"><span>${QNAME[z]}</span><select data-quad="${z}" ${o.edit ? '' : 'disabled'}>${[...sides.map(a => [a, a]), [ENEMY, S.enemy ? T`Enemy (${esc(S.enemy)})` : T`Enemy state`], ['', T`Open`]].map(([v, t]) => `<option value="${esc(v)}" ${S.quads[z] === v ? 'selected' : ''}>${t}</option>`).join('')}</select><small>${sides.includes(S.quads[z]) ? count(z) : S.quads[z] === ENEMY ? T`Held by the other state` : T`No side chosen`}</small></label>`;
       q('.cp-quads').innerHTML = `<h3>${T`Who takes which quadrant`}</h3><div class="cp-four">${QUADS.map(pick).join('')}</div><label class="f">${T`Enemy state number`}<input data-enemy inputmode="numeric" maxlength="6" value="${esc(S.enemy)}" ${o.edit ? '' : 'disabled'}></label>
-        <p class="muted">${T`Place the rally leads and joiners. Everybody else takes any free spot in their alliance's quadrant, so they don't need a place here.`}</p>`;
+        ${o.edit ? `<p class="muted">${T`Place the rally leads and joiners. Everybody else takes any free spot in their alliance's quadrant, so they don't need a place here.`}</p>` : ''}`;
     }
     /* The line above the map: what just happened, or what a tap does next */
     function say() {
@@ -436,7 +474,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const keep = q('.cp-list') ? q('.cp-list').scrollTop : 0;
       const count = f => o.players.filter(f).length;
       const open = count(p => groupOf(p).name && !placed(p.id));
-      const choices = [['open', T`Leads and joiners without a spot (${open})`], ['leads', T`Rally leads (${count(p => p.lead)})`], ['joiners', T`Joiners (${count(p => !p.lead && groupOf(p).name)})`], ['all', T`All players (${o.players.length})`], ...o.groups.map(g => [g.name, T`${esc(g.name)} (${count(p => p.group === g.name && placed(p.id))} of ${count(p => p.group === g.name)} placed)`]), ['none', T`Everyone else, free spots (${count(p => !groupOf(p).name)})`]];
+      const choices = [...(o.whole ? [['open', T`Leads and joiners without a spot (${open})`]] : []), ['leads', T`Rally leads (${count(p => p.lead)})`], ['joiners', T`Joiners (${count(p => !p.lead && groupOf(p).name)})`], ['all', T`All players (${o.players.length})`], ...o.groups.map(g => [g.name, T`${esc(g.name)} (${count(p => p.group === g.name && placed(p.id))} of ${count(p => p.group === g.name)} placed)`]), ...(o.whole ? [['none', T`Everyone else, free spots (${count(p => !groupOf(p).name)})`]] : [])];
       q('.cp-pick').innerHTML = `<h3>${T`Players`}</h3><label class="f">${T`Show`}<select data-show>${choices.map(([v, t]) => `<option value="${esc(v)}" ${S.show === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <input type="search" data-find value="${esc(S.find)}" placeholder="${T`Find a name or a tag`}" aria-label="${T`Find a name or a tag`}"><div class="cp-cap"><span>${T`Player`}</span>${o.edit ? `<span>${T`Sphere`}</span>` : ''}</div><ul class="cp-list">${rows()}</ul>`;
       q('.cp-list').scrollTop = keep;
@@ -461,13 +499,15 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     /* ---------- Changes ---------- */
     function change(fn, text, sel) {
       stop();
-      S.last = { speeds: { ...S.speeds }, base: { ...S.base }, spots: { ...S.spots }, spheres: { ...S.spheres }, quads: { ...S.quads }, enemy: S.enemy, sel: S.sel };
+      const before = fresh(kept());
       fn();
+      const set = diff(before, kept());
+      if (set.length) S.undo = { set: inverse(set), sel: S.sel };
       S.say = text ? { text } : ''; S.done = '';
       if (sel !== undefined) S.sel = sel;
       S.moving = false; S.spot = null;
       draw();
-      if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base);
+      if (o.changed && set.length) o.changed(set);
     }
     const refuse = b => { S.say = { bad: true, text: { castle: T`No city fits there: the castle and its turrets need this ground.`, rock: T`A wreckage site is in the way there.`, edge: T`That is outside this map.`, taken: T`${esc(name(b.id))} is already there.` }[b.why] }; map(); now(); };
     function put(id, x, y) {
@@ -521,7 +561,18 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`, ''),
       step: d => { const [x, y] = d.v.split(',').map(Number); const at = S.spots[S.sel]; const b = blocked(at[0] + x, at[1] + y, S.spots, S.sel); if (b) refuse(b); else change(() => { S.spots[S.sel] = [at[0] + x, at[1] + y]; }, ''); },
       level: d => change(() => { if (+d.v) S.spheres[S.sel] = +d.v; else delete S.spheres[S.sel]; }, ''),
-      undo: () => { const l = S.last; if (!l) return; stop(); S.speeds = l.speeds; S.base = l.base; S.spots = l.spots; S.spheres = l.spheres; S.quads = l.quads; S.enemy = l.enemy; S.sel = l.sel; S.last = null; S.moving = false; S.spot = null; S.say = { text: T`The last change is undone.` }; draw(); if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base); },
+      undo: () => {
+        const u = S.undo;
+        if (!u) return;
+        stop();
+        const next = apply(kept(), u.set);
+        S.undo = null; S.moving = false; S.spot = null;
+        if (next.clash) { S.say = { bad: true, text: T`Somebody has changed this since, so it can't be undone here.` }; draw(); return; }
+        Object.assign(S, next.state);
+        S.sel = u.sel; S.say = { text: T`The last change is undone.` };
+        draw();
+        if (o.changed) o.changed(u.set);
+      },
       clear: () => change(() => { S.spots = {}; }, T`The map is empty. Undo brings everyone back.`, ''),
       copy: d => navigator.clipboard.writeText(S.out[+d.v]).then(() => { S.done = d.v; copies(); }, () => { S.say = { bad: true, text: T`Your browser did not allow copying.` }; now(); })
     };
@@ -529,7 +580,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     el.addEventListener('change', e => {
       const d = e.target.dataset;
       const again = s => { const f = q(s); if (f) f.focus({ preventScroll: true }); };
-      const percent = t => { const n = parseFloat(String(t).replace(',', '.')); return n >= 0 && n <= 500 ? n : undefined; }; // anything else counts as left empty
+      const percent = t => { const n = parseFloat(String(t).replace(',', '.')); return n >= 0 && n <= 500 ? Math.round(n * 10) / 10 : undefined; }; // anything else counts as left empty
       const own = (id, key, v) => change(() => { const now_ = { ...S.speeds[id], [key]: v }; if (v === undefined) delete now_[key]; if (Object.keys(now_).length) S.speeds[id] = now_; else delete S.speeds[id]; }, '');
       const part = e.target.closest('.cp-now') ? '.cp-now' : '.cp-march';
       if ('speed' in d) { own(d.speed, 'bonus', percent(e.target.value)); again(`${part} [data-speed="${CSS.escape(d.speed)}"]`); return; }
@@ -594,10 +645,41 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     svg.addEventListener('pointercancel', end(false));
     svg.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTo(S.zoom * Math.exp(-e.deltaY / 200), ...at(e)); }, { passive: false });
     let seen = '';
-    const ro = new ResizeObserver(() => { const now_ = `${svg.clientWidth} ${svg.clientHeight}`; if (seen !== now_) { seen = now_; view(); map(); } });
+    const ro = new ResizeObserver(() => { if (!svg.isConnected) return; const now_ = `${svg.clientWidth} ${svg.clientHeight}`; if (seen !== now_) { seen = now_; view(); map(); } });
     ro.observe(svg);
     view(); draw();
-    return { state: S, redraw: draw };
+
+    /* ---------- What others changed ----------
+       Waits while a city is being dragged, a number typed or a list open. */
+    let wait = null;
+    let later = 0;
+    let touched = 0;
+    el.addEventListener('pointerdown', () => { touched = Date.now(); });
+    const inHand = () => {
+      const a = document.activeElement;
+      return !!drag || fingers.size > 0 || (!!a && el.contains(a) && ((a.tagName === 'INPUT' && !('who' in a.dataset) && !('find' in a.dataset) && a.value !== a.defaultValue) || (a.tagName === 'SELECT' && Date.now() - touched < 8000)));
+    };
+    function settle() {
+      clearTimeout(later);
+      if (!wait) return;
+      if (inHand()) { later = setTimeout(settle, 1000); return; }
+      const n = wait;
+      wait = null;
+      const quiet = !n.note && !diff(kept(), n.state).length && same([o.players, o.groups], [n.players, n.groups]);
+      if (quiet) return;
+      const was = placed(S.sel);
+      Object.assign(o, { players: n.players, groups: n.groups, tints: n.tints });
+      Object.assign(S, fresh(n.state));
+      arrangePlayers();
+      if (!by.has(S.sel) || (was && !placed(S.sel))) { S.sel = ''; S.moving = false; }
+      if (n.note) { S.say = { bad: true, text: n.note }; S.undo = null; }
+      const a = document.activeElement;
+      const mark = a && el.contains(a) && a.matches('[data-who], [data-find]') ? [('who' in a.dataset) ? '[data-who]' : '[data-find]', a.selectionStart, a.selectionEnd] : null;
+      draw();
+      const again = mark && q(mark[0]);
+      if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(mark[1], mark[2]); } catch (e) { /* not for this kind of field */ } }
+    }
+    return { state: S, redraw: draw, update(n) { wait = { ...n, note: n.note || (wait && wait.note) }; settle(); } };
   }
   root.Castle = { rules, mount };
 })(typeof window === 'undefined' ? globalThis : window);

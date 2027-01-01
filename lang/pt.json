@@ -1062,5 +1062,11 @@
   "View other alliances": "Ver outras alianças",
   "Exit preview": "Sair da prévia",
   "Assume role": "Simular cargo",
-  "Preview what another access level sees.": "Veja o que outro nível de acesso enxerga."
+  "Preview what another access level sees.": "Veja o que outro nível de acesso enxerga.",
+  "Clear this rally": "Limpar este rally",
+  "Are you sure you want to clear {0}?": "Tem certeza de que quer limpar {0}?",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Isso remove jogadores, heróis, proporções, inspetor e notas. O nome e todos os outros rallies ficam como estão.",
+  "Yes, clear it": "Sim, limpar",
+  "This rally is cleared.": "Este rally foi limpo.",
+  "The others see it after you save the plan.": "Os outros verão isso depois que você salvar o plano."
 }

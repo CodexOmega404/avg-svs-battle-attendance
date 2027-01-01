@@ -1062,5 +1062,11 @@
   "View other alliances": "Diğer ittifakları gör",
   "Exit preview": "Önizlemeden çık",
   "Assume role": "Rolü üstlen",
-  "Preview what another access level sees.": "Başka bir erişim düzeyinin ne gördüğünü önizleyin."
+  "Preview what another access level sees.": "Başka bir erişim düzeyinin ne gördüğünü önizleyin.",
+  "Clear this rally": "Bu ralliyi temizle",
+  "Are you sure you want to clear {0}?": "{0} temizlensin mi?",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Oyuncuları, kahramanları, oranları, denetçisi ve notları boşaltılır. Adı ve diğer tüm ralliler olduğu gibi kalır.",
+  "Yes, clear it": "Evet, temizle",
+  "This rally is cleared.": "Bu ralli temizlendi.",
+  "The others see it after you save the plan.": "Planı kaydettiğinde diğerleri de görür."
 }

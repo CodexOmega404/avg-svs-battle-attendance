@@ -1062,5 +1062,11 @@
   "View other alliances": "다른 연맹 보기",
   "Exit preview": "미리보기 종료",
   "Assume role": "역할 전환 미리보기",
-  "Preview what another access level sees.": "다른 접근 권한에서 보이는 화면을 미리 확인합니다."
+  "Preview what another access level sees.": "다른 접근 권한에서 보이는 화면을 미리 확인합니다.",
+  "Clear this rally": "이 집결 비우기",
+  "Are you sure you want to clear {0}?": "{0}을(를) 비울까요?",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "플레이어, 영웅, 비율, 점검자, 메모가 모두 비워집니다. 이름과 다른 집결은 그대로 유지됩니다.",
+  "Yes, clear it": "네, 비우기",
+  "This rally is cleared.": "이 집결을 비웠습니다.",
+  "The others see it after you save the plan.": "계획을 저장하면 다른 사람에게도 보입니다."
 }

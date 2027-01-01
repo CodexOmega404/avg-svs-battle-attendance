@@ -1062,5 +1062,11 @@
   "View other alliances": "Lihat aliansi lain",
   "Exit preview": "Keluar pratinjau",
   "Assume role": "Coba peran",
-  "Preview what another access level sees.": "Lihat tampilan yang dilihat level akses lain."
+  "Preview what another access level sees.": "Lihat tampilan yang dilihat level akses lain.",
+  "Clear this rally": "Kosongkan rally ini",
+  "Are you sure you want to clear {0}?": "Yakin ingin mengosongkan {0}?",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Pemain, hero, rasio, inspektur, dan catatannya akan dikosongkan. Namanya dan semua rally lain tetap seperti semula.",
+  "Yes, clear it": "Ya, kosongkan",
+  "This rally is cleared.": "Rally ini sudah dikosongkan.",
+  "The others see it after you save the plan.": "Yang lain melihatnya setelah kamu menyimpan rencana."
 }

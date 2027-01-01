@@ -1062,5 +1062,11 @@
   "View other alliances": "Видеть другие альянсы",
   "Exit preview": "Выйти из предпросмотра",
   "Assume role": "Примерить роль",
-  "Preview what another access level sees.": "Посмотрите, что видит другой уровень доступа."
+  "Preview what another access level sees.": "Посмотрите, что видит другой уровень доступа.",
+  "Clear this rally": "Очистить этот рейд",
+  "Are you sure you want to clear {0}?": "Точно очистить {0}?",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Будут убраны игроки, герои, соотношения, инспектор и заметки. Название и все остальные рейды останутся как есть.",
+  "Yes, clear it": "Да, очистить",
+  "This rally is cleared.": "Этот рейд очищен.",
+  "The others see it after you save the plan.": "Остальные увидят это, когда вы сохраните план."
 }

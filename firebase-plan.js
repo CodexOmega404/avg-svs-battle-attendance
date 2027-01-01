@@ -215,7 +215,7 @@ function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
     if (a.altLabel !== b.altLabel || a.altRatio !== b.altRatio || a.altHeroes.join('|') !== b.altHeroes.join('|') || a.altPriority.join('|') !== b.altPriority.join('|')) {
       changes.push(`${label}: ${b.altLabel || 'Alt joiners'} updated`);
     }
-    if (a.inspector !== b.inspector) changes.push(`${label}: Inspector ${b.inspector ? who(b.inspector) : 'cleared'}`);
+    if (a.inspector !== b.inspector) changes.push(`${label}: Inspector ${b.inspector ? nameOf(b.inspector) : 'cleared'}`);
     if (a.note !== b.note) changes.push(`${label}: Note updated`);
     const aLeads = new Set(a.leads.map((x) => x.id));
     const bLeads = new Set(b.leads.map((x) => x.id));

@@ -1,0 +1,387 @@
+/* Castle Placement: which player stands where around Sunfire Castle.
+   The first half holds the rules (Castle.rules, also used by tools/check_castle.js), the second half draws the page part.
+
+   Where the numbers come from: README.md, "Castle Placement". In short:
+   - Positions: WOSTools' territory planner. WOS Guru's castle planner has the same sizes. Both are player tools, not the game's maker.
+   - March time: WOSTools' formula. It gives the same seconds as WOS Guru's own measured times.
+   - Frost Sphere: JP's in-game screenshots, 1 January 2027. */
+(function (root) {
+  'use strict';
+  /* ---------- Rules ---------- */
+  const CITY = 2;
+  const MID = 600; // the castle's centre, on both axes
+  const BLOCK = { x: 594, y: 594, s: 12 }; // the castle with its four turrets: no city fits in between
+  const CASTLE = { x: 597, y: 597, s: 6 };
+  const TURRETS = [['N', 604, 604], ['E', 604, 594], ['S', 594, 594], ['W', 594, 604]];
+  const ALERT = { x: 586, y: 586, s: 28 };
+  const AREA = { x: 582, y: 582, s: 36 }; // what the map shows: the Alert Zone and two more rows of cities
+  const ROCKS = [[616, 580, 5], [582, 615, 5], [616, 619, 5]]; // mountains that reach into AREA
+  const SPHERE = [null,
+    { troops: 5, range: 2, guard: 5, train: 2, gather: 5 },
+    { troops: 10, range: 2, guard: 10, train: 4, gather: 10 },
+    { troops: 20, range: 4, guard: 15, train: 6, gather: 15 },
+    { troops: 30, range: 4, guard: 20, train: 9, gather: 20 },
+    { troops: 40, range: 4, guard: 25, train: 12, gather: 25 },
+    { troops: 50, range: 6, guard: 30, train: 15, gather: 30 }];
+  const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+  const SPEEDS = [0, 10, 25, 55];
+
+  const meet = (ax, ay, as, bx, by, bs) => ax < bx + bs && bx < ax + as && ay < by + bs && by < ay + as;
+  const shared = (ax, ay, as, bx, by, bs) => Math.max(0, Math.min(ax + as, bx + bs) - Math.max(ax, bx)) * Math.max(0, Math.min(ay + as, by + bs) - Math.max(ay, by));
+  /* Why a city can't stand at x, y: 'castle', 'rock', 'edge', or the id of the player who is there. Empty when it can. */
+  function blocked(x, y, spots, self) {
+    if (x < AREA.x || y < AREA.y || x + CITY > AREA.x + AREA.s || y + CITY > AREA.y + AREA.s) return { why: 'edge' };
+    if (meet(x, y, CITY, BLOCK.x, BLOCK.y, BLOCK.s)) return { why: 'castle' };
+    if (ROCKS.some(r => meet(x, y, CITY, ...r))) return { why: 'rock' };
+    const id = Object.keys(spots).find(k => k !== self && meet(x, y, CITY, spots[k][0], spots[k][1], CITY));
+    return id ? { why: 'taken', id } : null;
+  }
+  /* The usual places: cities side by side, in rows around the castle */
+  const SLOTS = [];
+  for (let x = AREA.x; x < AREA.x + AREA.s; x += CITY) for (let y = AREA.y; y < AREA.y + AREA.s; y += CITY) if (!blocked(x, y, {})) SLOTS.push([x, y]);
+  const distance = (x, y) => Math.hypot(x + 1 - MID, y + 1 - MID);
+  /* Seconds from the city to the castle. Everything on this map lies in the ruins, where troops march at half speed. */
+  const march = (x, y, bonus) => { const d = distance(x, y); return Math.ceil(5 + d * (1300 / (1300 + d)) * 30 / (11 * 0.5 * (1 + (bonus || 0) / 100))); };
+  /* Side, row (1 is beside the castle) and slot. Slots count from left to right as seen on the map. */
+  function place(x, y) {
+    const cx = x + 1 - MID;
+    const cy = y + 1 - MID;
+    const row = Math.ceil((Math.max(Math.abs(cx), Math.abs(cy)) - 6) / 2);
+    const out = !meet(x, y, CITY, ALERT.x, ALERT.y, ALERT.s);
+    if (Math.abs(cx) > 6 && Math.abs(cy) > 6) return { side: cx > 0 ? (cy > 0 ? 'N' : 'E') : (cy > 0 ? 'W' : 'S'), row, slot: 0, out };
+    const side = cx > 6 ? 'NE' : cx < -6 ? 'SW' : cy > 6 ? 'NW' : 'SE';
+    const along = { NE: 604 - y, SW: 604 - y, NW: x - 594, SE: x - 594 }[side];
+    return { side, row, slot: Math.round(along / 2) + 1, out };
+  }
+  /* Whether the sphere of a city at a covers a city at b: half of it inside is enough (heaven-guardian.com) */
+  const covers = (a, level, b) => { const r = SPHERE[level] ? SPHERE[level].range : 0; return !!r && shared(a[0] - r, a[1] - r, CITY + 2 * r, b[0], b[1], CITY) >= CITY * CITY / 2; };
+  /* The quarters of the map, cut by the lines from north to south and from west to east through the castle, as the state plans them (JP, 1 January 2027).
+     A city whose middle is on such a line belongs to both sides of it. */
+  const QUADS = ['NW', 'NE', 'SW', 'SE'];
+  function quads(x, y) {
+    const east = x - y;
+    const north = x + y + 2 - 2 * MID;
+    return QUADS.filter(q => (q[0] === 'N' ? north >= 0 : north <= 0) && (q[1] === 'E' ? east >= 0 : east <= 0));
+  }
+  /* In-game chat takes 500 characters and 10 line breaks. ChatFormat (chat-format.js) has the Event Guide's measured widths and its way to wrap more rows than that. */
+  const Chat = () => root.ChatFormat || (typeof require === 'function' ? require('./chat-format.js') : null);
+  function messages(title, lines) {
+    const join = list => Chat().joinGameLines([title, ...list]);
+    const out = [];
+    let now = [];
+    lines.forEach(l => { if (now.length && !join([...now, l])) { out.push(join(now)); now = []; } now.push(l); });
+    if (now.length) out.push(join(now));
+    return out;
+  }
+  /* Puts texts on one line so that the middle of each is at its place, in the game's pixels. The game was seen to keep up to 5 wide spaces in a row (17.5 each); one normal space (5) is the fine step. */
+  function spread(cells) {
+    let at = 0;
+    return cells.map(([text, middle]) => {
+      const w = Chat().gameWidth(text);
+      const gap = Math.max(0, middle - w / 2 - at);
+      let best = [0, 0];
+      for (let n = 0; n <= 5; n += 1) for (let m = 0; m <= 1; m += 1) if (Math.abs(n * 17.5 + m * 5 - gap) < Math.abs(best[0] * 17.5 + best[1] * 5 - gap)) best = [n, m];
+      at += best[0] * 17.5 + best[1] * 5 + w;
+      return '\u3000'.repeat(best[0]) + ' '.repeat(best[1]) + text;
+    }).join('');
+  }
+  /* The castle and who has which quarter, as the alliances post it. `owner`: { NW, NE, SW, SE } with the words to show. */
+  const COLS = [45, 117, 190];
+  function layout(owner, tail) {
+    const [l, c, r] = COLS;
+    const rows = [[['NORTH', c]], [[owner.NW, l], ['｜', c], [owner.NE, r]], [['WEST —', l], ['🏰', c], ['— EAST', r]], [[owner.SW, l], ['｜', c], [owner.SE, r]], [['SOUTH', c]]];
+    return { text: ['📍 SVS CASTLE MAP', '', ...rows.map(spread), '', ...tail].join('\n'), head: '📍 SVS CASTLE MAP', rows, tail };
+  }
+  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, SPEEDS, SLOTS, blocked, distance, march, place, covers, QUADS, quads, messages, spread, layout, COLS };
+  if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
+
+  /* ---------- The page part ---------- */
+  const T = root.T || ((s, ...v) => s.reduce((a, t, i) => a + t + (i < v.length ? v[i] : ''), ''));
+  const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const K = 10; // drawing units for one tile. The map stands on its corner as in the game: higher X goes up and right, higher Y up and left
+  const sx = (x, y) => (x - y) * K;
+  const sy = (x, y) => (2 * MID - x - y) * K;
+  const box = (x, y, s) => `${sx(x + s, y + s)},${sy(x + s, y + s)} ${sx(x + s, y)},${sy(x + s, y)} ${sx(x, y)},${sy(x, y)} ${sx(x, y + s)},${sy(x, y + s)}`;
+  const HALF = AREA.s * K + 14;
+  const ENEMY = '*'; // a quarter that the other state holds
+  const ZOOM = [1, 1.5, 2.2, 3.2, 4.5];
+  const SIDES = () => ({ NE: T`N–E side`, SE: T`E–S side`, SW: T`S–W side`, NW: T`W–N side`, N: T`North corner`, E: T`East corner`, S: T`South corner`, W: T`West corner` });
+  const placeText = (x, y) => { const p = place(x, y); return [SIDES()[p.side], T`row ${p.row}`, p.slot && T`slot ${p.slot}`, p.out && T`outside the Alert Zone`].filter(Boolean).join(' · '); };
+
+  /* A plain city, for players without a sphere */
+  const TOWN = `<symbol id="cp-town" viewBox="0 0 40 34"><ellipse cx="20" cy="27" rx="17" ry="6" fill="#8fa5b8" opacity=".55"/>
+    <path d="M5 26V16l7-5 7 5v10z" fill="#7d5a45"/><path d="M3.5 17 12 9.500 20.500 17l-2 1.500L12 13l-6.500 5.500z" fill="#fff"/><rect x="9.500" y="18" width="5" height="5" fill="#ffc64a"/>
+    <path d="M22 27V17l6-4.500 6 4.500v10z" fill="#8d6650"/><path d="M20.500 18 28 11.500 35.500 18l-1.800 1.400L28 15l-5.700 4.400z" fill="#f4f8fb"/><rect x="26" y="19.500" width="4.200" height="4.200" fill="#ffc64a"/>
+    <path d="M16 28V9l4-6 4 6v19z" fill="#4c5866"/><path d="M14.500 10.500 20 2l5.500 8.500-2 .8L20 6l-3.500 5.300z" fill="#fff"/><path d="M17.800 28v-7.500a2.200 2.200 0 0 1 4.400 0V28z" fill="#ff8a2b"/><rect x="18.700" y="12.500" width="2.600" height="3.600" rx="1.300" fill="#ffd873"/></symbol>`;
+  const TURRET = `<symbol id="cp-turret" viewBox="0 0 40 44"><ellipse cx="20" cy="38" rx="15" ry="5" fill="#23303d" opacity=".4"/><path d="M9 38l3-20h16l3 20z" fill="#5c6a78"/><path d="M20 18h8l3 20H20z" fill="#46535f"/><path d="M9 19v-7h4v3h4v-3h6v3h4v-3h4v7z" fill="#7b8a98"/><path d="M12 12h16" stroke="#e9f1f7" stroke-width="2.600"/><circle cx="20" cy="9" r="5" fill="#ff9a2e"/><circle cx="20" cy="8" r="2.600" fill="#ffe08a"/><path d="M17 38v-7a3 3 0 0 1 6 0v7z" fill="#2c3742"/></symbol>`;
+  const CASTLEART = `<symbol id="cp-castle" viewBox="0 0 120 120"><ellipse cx="60" cy="96" rx="52" ry="18" fill="#1f2a36" opacity=".45"/>
+    <path d="M10 92l6-38h18l4 38z" fill="#56636f"/><path d="M110 92l-6-38H86l-4 38z" fill="#414d58"/><path d="M12 56V45h6v5h5v-5h6v5h5v-5h4v11z" fill="#8492a0"/><path d="M108 56V45h-6v5h-5v-5h-6v5h-5v-5h-4v11z" fill="#6b7986"/>
+    <path d="M28 100V58h64v42z" fill="#64727f"/><path d="M60 58h32v42H60z" fill="#4e5b67"/><path d="M26 60V49h9v6h8v-6h9v6h16v-6h9v6h8v-6h9v11z" fill="#93a1ae"/>
+    <path d="M42 58V34h36v24z" fill="#6f7d8a"/><path d="M60 34h18v24H60z" fill="#586571"/><path d="M40 36V26h8v5h7v-5h10v5h7v-5h8v10z" fill="#a3b0bc"/>
+    <circle cx="60" cy="21" r="16" fill="#ff8a1f" opacity=".35"/><circle cx="60" cy="21" r="11" fill="#ffab2e"/><circle cx="60" cy="19" r="6" fill="#ffe9a6"/>
+    <path d="M50 100V82a10 10 0 0 1 20 0v18z" fill="#2a3540"/><path d="M53 100V83a7 7 0 0 1 14 0v17z" fill="#ff9a2e"/><path d="M34 70h7v10h-7zM79 70h7v10h-7z" fill="#ffc65a"/>
+    <path d="M26 49h9M43 49h9M68 49h9M85 49h9M12 45h6M23 45h6M97 45h-6M108 45h-6M40 26h8M55 26h10M72 26h8" stroke="#fff" stroke-width="3"/></symbol>`;
+
+  const measure = (() => { let c; return (text, px) => { c = c || document.createElement('canvas').getContext('2d'); c.font = `700 ${px}px 'Plus Jakarta Sans', sans-serif`; return c.measureText(text).width; }; })();
+  const fit = (name, px, room) => { if (measure(name, px) <= room) return name; const s = [...name]; while (s.length > 1 && measure(`${s.join('')}…`, px) > room) s.pop(); return `${s.join('')}…`; };
+
+  /* el: where it goes. o.players: [{ id, name, tag, group, lead }]. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
+     o.quads: { NW, NE, SW, SE }, each an alliance, '*' for the other state, or ''. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
+     o.edit: may change things. o.changed(spots, spheres, quads, enemy): after every change. o.art(level): the address of a sphere's picture. */
+  function mount(el, o) {
+    const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', sel: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
+    const by = new Map(o.players.map(p => [p.id, p]));
+    const groupOf = p => o.groups.find(g => g.name === p.group) || { name: '', alliance: '', color: '#57534E' };
+    const level = id => S.spheres[id] || 0;
+    const name = id => (by.get(id) || { name: id }).name;
+    const placed = id => !!S.spots[id];
+    const order = o.players.slice().sort((a, b) => (o.groups.indexOf(groupOf(a)) + 99) % 99 - (o.groups.indexOf(groupOf(b)) + 99) % 99 || !!b.lead - !!a.lead || level(b.id) - level(a.id) || a.name.localeCompare(b.name));
+    const QNAME = { NW: T`Northwest`, NE: T`Northeast`, SW: T`Southwest`, SE: T`Southeast` };
+    const sides = [...new Set(o.groups.map(g => g.alliance).filter(Boolean))].sort();
+    const ownerText = q => (S.quads[q] === ENEMY ? S.enemy || 'ENEMY' : S.quads[q] || 'OPEN');
+    const ours = (x, y) => quads(x, y).find(q => sides.includes(S.quads[q])); // the quarter of one of our alliances, if it is one
+    const home = id => { const a = groupOf(by.get(id) || {}).alliance; return a ? QUADS.filter(q => S.quads[q] === a) : []; };
+    const athome = (id, x, y) => { const h = home(id); return !h.length || quads(x, y).some(q => h.includes(q)); };
+    const inGroup = p => S.show === 'all' || (S.show === 'open' && !!groupOf(p).name) || (S.show === 'none' ? !groupOf(p).name : p.group === S.show);
+    const listed = () => order.filter(p => (S.find ? `${p.name} ${p.tag}`.toLowerCase().includes(S.find.toLowerCase()) : inGroup(p) && (S.show !== 'open' || !placed(p.id) || p.id === S.sel)));
+    const nextOpen = after => { const l = order.filter(p => inGroup(p) && !placed(p.id)); const at = order.findIndex(p => p.id === after); return l.find(p => order.indexOf(p) > at) || l[0]; };
+    const allies = (a, b) => { const x = groupOf(by.get(a) || {}).alliance; return !!x && x === groupOf(by.get(b) || {}).alliance; };
+    const coveredBy = id => Object.keys(S.spots).filter(k => k !== id && level(k) && allies(k, id) && covers(S.spots[k], level(k), S.spots[id])).sort((a, b) => level(b) - level(a));
+    const inRange = id => Object.keys(S.spots).filter(k => k !== id && allies(k, id) && covers(S.spots[id], level(id), S.spots[k]));
+    const globe = (n, cls = '') => (n ? `<img class="cp-globe ${cls}" src="${o.art(n)}" alt="" width="186" height="160" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
+
+    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${TURRET}${CASTLEART}</svg>
+      <div class="cp"><div class="cp-col"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
+        <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
+        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><div class="cp-rng"></div></section><section class="card cp-quads"></section></div>
+        <div class="cp-col"><section class="card cp-now" aria-live="polite"></section><section class="card cp-pick"></section></div>
+        <section class="card cp-copy"></section></div>`;
+    const q = s => el.querySelector(s);
+    const svg = q('.cp-svg');
+    const scale = () => (svg.clientWidth || 600) / (2 * HALF) * S.zoom; // screen pixels for one drawing unit
+
+    function view() {
+      const w = HALF / S.zoom;
+      S.cx = Math.max(w - HALF, Math.min(HALF - w, S.cx));
+      S.cy = Math.max(w - HALF, Math.min(HALF - w, S.cy));
+      svg.setAttribute('viewBox', `${S.cx - w} ${S.cy - w} ${2 * w} ${2 * w}`);
+      svg.style.touchAction = S.zoom > 1 ? 'none' : 'pan-y';
+    }
+    function zoomTo(z, px = S.cx, py = S.cy) { // keeps the point px, py where it is on the screen
+      const n = Math.max(1, Math.min(ZOOM[ZOOM.length - 1], z));
+      S.cx = px + (S.cx - px) * S.zoom / n; S.cy = py + (S.cy - py) * S.zoom / n; S.zoom = n; view(); map();
+    }
+    const tint = z => (S.quads[z] === ENEMY ? '#991B1B' : (o.tints || {})[S.quads[z]] || '#78716C');
+    function city(id, over) {
+      const [x, y] = S.spots[id];
+      const p = by.get(id) || { name: id };
+      const k = scale();
+      const X = sx(x + 1, y + 1);
+      const Y = sy(x + 1, y + 1);
+      const n = level(id);
+      const on = S.sel === id;
+      const small = 11 / k; // text that stays 11 pixels high at every zoom
+      const wide = 40 * k;
+      const label = on || (p.lead && wide > 31) || wide > 47;
+      let plate = '';
+      if (label) {
+        const text = (p.lead ? '★ ' : '') + (on ? p.name : fit(p.name, 11, wide + (p.lead ? 2 : -6)));
+        const w = (measure(text, 11) + 8) / k;
+        plate = `<g class="cp-plate"><rect x="${X - w / 2}" y="${Y + 17 - 7.5 / k}" width="${w}" height="${15 / k}" rx="${4 / k}"/><text x="${X}" y="${Y + 17 + 4 / k}" font-size="${small}">${esc(text)}</text></g>`;
+      } else if (p.lead) plate = `<text class="cp-star" x="${X}" y="${Y + 19}" font-size="15">★</text>`;
+      const level_ = n && wide > 26 ? `<g class="cp-lv"><circle cx="${X + 13}" cy="${Y - 11}" r="${Math.min(7, 8 / k)}"/><text x="${X + 13}" y="${Y - 11 + 3.1 / k * Math.min(1, 7 * k / 8)}" font-size="${Math.min(7.6, 8.700 / k)}">${ROMAN[n]}</text></g>` : '';
+      over.unshift(level_); // the names come after all levels
+      over.push(`<g class="cp-over${on ? ' on' : ''}" style="--g:${groupOf(p).color}">${plate}</g>`);
+      return `<g class="cp-city${on ? ' on' : ''}" data-city="${esc(id)}" style="--g:${groupOf(p).color}"><title>${esc(p.name)}</title><polygon points="${box(x, y, 2)}"/>${n ? `<image href="${o.art(n)}" x="${X - 20}" y="${Y - 21}" width="40" height="34.400"/>` : `<use href="#cp-town" x="${X - 16}" y="${Y - 16}" width="32" height="27.200"/>`}</g>`;
+    }
+    function map() {
+      const k = scale();
+      const line = (a, b) => `<path d="M${sx(...a)} ${sy(...a)}L${sx(...b)} ${sy(...b)}"/>`;
+      const grid = [];
+      for (let i = 0; i <= AREA.s; i += 2) { grid.push(line([AREA.x + i, AREA.y], [AREA.x + i, AREA.y + AREA.s]), line([AREA.x, AREA.y + i], [AREA.x + AREA.s, AREA.y + i])); }
+      const ids = Object.keys(S.spots).filter(id => by.has(id));
+      const free = o.edit && S.sel && (!placed(S.sel) || S.moving) ? SLOTS.filter(([x, y]) => athome(S.sel, x, y) && !blocked(x, y, S.spots, S.sel)) : [];
+      const far = HALF - 14;
+      const TIP = { N: [0, -far], E: [far, 0], S: [0, far], W: [-far, 0] };
+      const wedge = z => `<polygon class="cp-wedge${S.quads[z] === ENEMY ? ' foe' : ''}" style="--g:${tint(z)}" points="0,0 ${TIP[z[0]]} ${TIP[z[1]]}"/>`;
+      const sign = z => { const X = (z[1] === 'E' ? 1 : -1) * far * .74, Y = (z[0] === 'N' ? -1 : 1) * far * .74; const big = Math.min(30, 17 / k); return `<g class="cp-sign" style="--g:${tint(z)}"><text x="${X}" y="${Y}" font-size="${big}">${esc(S.quads[z] === ENEMY ? (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`) : S.quads[z] || T`Open`)}</text><text x="${X}" y="${Y + big * .8}" font-size="${big * .62}" class="sub">${QNAME[z]}</text></g>`; };
+      const open = SLOTS.filter(([x, y]) => ours(x, y) && !blocked(x, y, S.spots)).map(([x, y]) => `<circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1)}" r="3.4"/>`).join('');
+      const areas = (S.range === 'all' ? ids : S.range === 'sel' && S.sel ? [S.sel] : []).filter(id => placed(id) && level(id)).map(id => { const r = SPHERE[level(id)].range; return `<polygon class="cp-range${id === S.sel ? ' on' : ''}" points="${box(S.spots[id][0] - r, S.spots[id][1] - r, 2 + 2 * r)}"/>`; }).join('');
+      const sorted = ids.sort((a, b) => (a === S.sel) - (b === S.sel) || sy(...S.spots[a]) - sy(...S.spots[b]));
+      const t = 12 / k;
+      const over = []; // names and levels, above all cities
+      const turret = ([d, x, y]) => `<use href="#cp-turret" x="${sx(x + 1, y + 1) - 17}" y="${sy(x + 1, y + 1) - 22}" width="34" height="37.400"/><g class="cp-dir"><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1) + 12}" r="${Math.min(8, 8 / k)}"/><text x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + 12 + Math.min(4, 4 / k)}" font-size="${Math.min(11, 11 / k)}">${d}</text></g>`;
+const rock = ([x, y, s]) => { const X = sx(x + s / 2, y + s / 2), Y = sy(x + s / 2, y + s / 2), r = s * K; return `<g class="cp-rock"><polygon points="${box(x, y, s)}"/><path d="M${X - r * .5} ${Y + r * .2}L${X - r * .1} ${Y - r * .5}L${X + r * .1} ${Y - r * .2}L${X + r * .22} ${Y - r * .34}L${X + r * .5} ${Y + r * .2}z"/></g>`; };
+      svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
+        <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}<clipPath id="cp-clip"><polygon points="${box(AREA.x, AREA.y, AREA.s)}"/></clipPath><g clip-path="url(#cp-clip)">${ROCKS.map(rock).join('')}</g>
+        <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
+        ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${areas}
+        ${turret(TURRETS[0])}<use href="#cp-castle" x="-58" y="-68" width="116" height="116"/>${TURRETS.slice(1).map(turret).join('')}
+        ${k > .5 ? `<text class="cp-name" y="${48 + t * .2}" font-size="${t}">${T`Sunfire Castle`}</text>` : ''}
+        ${sorted.map(id => city(id, over)).join('')}${over.join('')}<polygon class="cp-ghost" hidden/>`;
+    }
+    const btn = (act, text, more = '', cls = '') => `<button type="button" class="btn ${cls}" data-cp="${act}" ${more}>${text}</button>`;
+    function tools() {
+      const n = Object.keys(S.spots).length;
+      const key = o.players.filter(p => groupOf(p).name);
+      q('.cp-count').textContent = T`${key.filter(p => placed(p.id)).length} of ${key.length} leads and joiners on the map`;
+      q('.cp-tools').innerHTML = o.edit ? btn('undo', T`Undo`, S.last ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : '';
+      q('.cp-rng').innerHTML = `<div class="row"><span class="cp-lab">${T`Show sphere range`}</span><div class="seg" role="group" aria-label="${T`Show sphere range`}">${[['sel', T`Selected`], ['all', T`All`], ['', T`Off`]].map(([v, t]) => `<button type="button" data-cp="range" data-v="${v}" aria-pressed="${S.range === v}">${t}</button>`).join('')}</div></div>`;
+    }
+    function quarters() {
+      const spots = q => SLOTS.filter(([x, y]) => ours(x, y) === q && !place(x, y).out);
+      const count = z => { const all = spots(z); const free = all.filter(([x, y]) => !blocked(x, y, S.spots)).length; const here = Object.values(S.spots).filter(s => ours(...s) === z).length; return T`${here} reserved, ${free} free in the Alert Zone`; };
+      const pick = z => `<label class="f cp-q" style="--g:${tint(z)}"><span>${QNAME[z]}</span><select data-quad="${z}" ${o.edit ? '' : 'disabled'}>${[...sides.map(a => [a, a]), [ENEMY, S.enemy ? T`Enemy (${esc(S.enemy)})` : T`Enemy state`], ['', T`Open`]].map(([v, t]) => `<option value="${esc(v)}" ${S.quads[z] === v ? 'selected' : ''}>${t}</option>`).join('')}</select><small>${sides.includes(S.quads[z]) ? count(z) : S.quads[z] === ENEMY ? T`Held by the other state` : T`No side chosen`}</small></label>`;
+      q('.cp-quads').innerHTML = `<h3>${T`Who takes which quadrant`}</h3><div class="cp-four">${QUADS.map(pick).join('')}</div><label class="f">${T`Enemy state number`}<input data-enemy inputmode="numeric" maxlength="6" value="${esc(S.enemy)}" ${o.edit ? '' : 'disabled'}></label>
+        <p class="muted">${T`Place the rally leads and joiners. Everybody else takes any free spot in their alliance's quadrant, so they don't need a place here.`}</p>`;
+    }
+    function now() {
+      const p = by.get(S.sel);
+      const say = S.say ? `<p class="note ${S.say.bad ? 'bad' : 'good'}">${S.say.text}</p>` : '';
+      if (!p) { q('.cp-now').innerHTML = `${say}<p class="muted">${o.edit ? T`Choose a player in the list, then tap a spot on the map. Tap a city on the map to see its details or to move it.` : T`Tap a city on the map to see its details.`}</p>`; return; }
+      const g = groupOf(p);
+      const n = level(p.id);
+      const at = S.spots[p.id];
+      const head = `<div class="cp-who">${globe(n, 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta"><i class="me-tag">${esc(p.tag)}</i>${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}${p.lead ? ` · ${T`Lead`}` : ''}</i>` : `<i class="muted">${T`No rally group`}</i>`}</span>
+        <span>${at ? `<b>X:${at[0]} Y:${at[1]}</b> · ${placeText(...at)}` : g.name ? (home(p.id).length ? T`Not on the map yet. Tap a green spot in the ${home(p.id).map(z => QNAME[z]).join(', ')}.` : T`Not on the map yet. Tap a green spot.`) : T`Takes any free spot in the alliance's quadrant. You can still reserve one.`}</span>${at && !athome(p.id, ...at) ? `<span class="cp-warn">${T`This spot is outside the quadrant of ${esc(g.alliance)}.`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>`;
+      const times = at ? `<div><h4>${T`March to the castle, by march speed bonus`}</h4><div class="cp-times">${SPEEDS.map(s => `<span><small>${s ? `+${s}%` : T`No bonus`}</small><b>${T`${march(...at, s)} s`}</b></span>`).join('')}</div></div>` : '';
+      const sp = SPHERE[n];
+      const from = at ? coveredBy(p.id) : [];
+      const own = sp ? `<p>${T`Own troops' Attack +${sp.troops}%. Range ${sp.range} tiles, defenders' Attack and Defense +${sp.guard}% in the own city.`}${at ? ` <b>${T`Covers ${inRange(p.id).length} allies here.`}</b>` : ''}</p>` : '';
+      const got = at && from.length ? `<p>${T`Covered by ${esc(name(from[0]))} (Frost Sphere ${ROMAN[level(from[0])]}): +${SPHERE[level(from[0])].guard}%.`}</p>` : '';
+      const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i)}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
+      const arrows = [['1,0', '↗', T`One tile to the upper right (X +1)`], ['-1,0', '↙', T`One tile to the lower left (X −1)`], ['0,1', '↖', T`One tile to the upper left (Y +1)`], ['0,-1', '↘', T`One tile to the lower right (Y −1)`]];
+      const move = !o.edit ? '' : at ? `<div class="row">${btn('move', S.moving ? T`Tap a green spot` : T`Move`, `aria-pressed="${S.moving}"`)}${btn('off', T`Take off the map`, '', 'danger')}<span class="cp-step" role="group" aria-label="${T`Move by one tile`}">${arrows.map(([v, a, t]) => `<button type="button" class="btn" data-cp="step" data-v="${v}" aria-label="${t}" title="${t}">${a}</button>`).join('')}</span></div>` : `<div class="row">${btn('skip', T`Skip to the next player`)}</div>`;
+      q('.cp-now').innerHTML = `${say}${head}${move}${times}${pick}`;
+    }
+    function rows() {
+      const list = listed();
+      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id))}<span><b dir="auto">${p.lead ? '★ ' : ''}${esc(p.name)}</b><small>${esc(p.tag)} · ${esc(groupOf(p).name || T`No rally group`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : T`Every lead and joiner has a spot.`}</li>`;
+    }
+    function list() {
+      const keep = q('.cp-list') ? q('.cp-list').scrollTop : 0;
+      const count = f => o.players.filter(f).length;
+      const open = count(p => groupOf(p).name && !placed(p.id));
+      const choices = [['open', T`Leads and joiners without a spot (${open})`], ['all', T`All players (${o.players.length})`], ...o.groups.map(g => [g.name, T`${esc(g.name)} (${count(p => p.group === g.name && placed(p.id))} of ${count(p => p.group === g.name)} placed)`]), ['none', T`Everyone else, free spots (${count(p => !groupOf(p).name)})`]];
+      q('.cp-pick').innerHTML = `<h3>${T`Players`}</h3><label class="f">${T`Show`}<select data-show>${choices.map(([v, t]) => `<option value="${esc(v)}" ${S.show === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <input type="search" data-find value="${esc(S.find)}" placeholder="${T`Find a name or a tag`}" aria-label="${T`Find a name or a tag`}"><div class="cp-cap"><span>${T`Player`}</span>${o.edit ? `<span>${T`Sphere`}</span>` : ''}</div><ul class="cp-list">${rows()}</ul>`;
+      q('.cp-list').scrollTop = keep;
+    }
+    const markOf = a => (a === ENEMY ? '🔴' : (o.signs || {})[a] || '');
+    function copies() {
+      const g = o.groups.filter(x => o.players.some(p => p.group === x.name && placed(p.id)));
+      if (!g.some(x => x.name === S.copy)) S.copy = g[0] ? g[0].name : '';
+      const x = g.find(y => y.name === S.copy);
+      const mine = order.filter(p => p.group === S.copy && placed(p.id));
+      const where = x ? QUADS.filter(z => x.alliance && S.quads[z] === x.alliance).map(z => QNAME[z].toUpperCase()).join(', ') : '';
+      const out = x ? messages(`${markOf(x.alliance) || '📍'} ${x.name.toUpperCase()}${where ? ` - ${where}` : ''}`, mine.map(p => `${p.lead ? '👑' : '👥'} ${p.name} X:${S.spots[p.id][0]} Y:${S.spots[p.id][1]}`)) : [];
+      const plan = layout(Object.fromEntries(QUADS.map(z => [z, `${markOf(S.quads[z])} ${ownerText(z)}`.trim()])), ['👑 Leads & joiners: your set spot', '👥 Others: any free spot in your', 'alliance quadrant']);
+      const size = t => `<small class="muted">${T`${t.length} of 500 characters, ${t.split('\n').length - 1} of 10 line breaks`}</small>`;
+      S.out = [plan.text, ...out.map(m => m.text)];
+      const btnCopy = i => btn('copy', S.done === String(i) ? T`Copied ✓` : T`Copy`, `data-v="${i}"`, i ? '' : 'main');
+      q('.cp-copy').innerHTML = `<h3>${T`Messages for the in-game chat`}</h3><div class="cp-msgs"><div><h4>${T`The quadrants`}</h4><div class="cp-bubble"><b>${esc(plan.head)}</b><div class="cp-compass">${plan.rows.map(row => `<div>${row.map(([t, at]) => `<span style="left:${at}px">${esc(t)}</span>`).join('')}</div>`).join('')}</div>${plan.tail.map(t => `<div>${esc(t)}</div>`).join('')}</div>${size(plan.text)}${btnCopy(0)}</div>
+        <div class="cp-groups"><h4>${T`Spots of one group`}</h4>${g.length ? `<label class="f">${T`Group`}<select data-copy>${g.map(y => `<option ${y.name === S.copy ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></label>${out.map((m, i) => `<div class="cp-bubble" dir="auto">${esc(m.preview).replace(/\n/g, '<br>')}</div>${size(m.text)}${btnCopy(i + 1)}`).join('')}` : `<p class="muted">${T`Appears once players of a group are on the map.`}</p>`}</div></div>`;
+    }
+    function draw() { tools(); quarters(); map(); now(); list(); copies(); }
+
+    /* ---------- Changes ---------- */
+    function change(fn, text, sel) {
+      S.last = { spots: { ...S.spots }, spheres: { ...S.spheres }, quads: { ...S.quads }, enemy: S.enemy, sel: S.sel };
+      fn();
+      S.say = text ? { text } : ''; S.done = '';
+      if (sel !== undefined) S.sel = sel;
+      S.moving = false;
+      draw();
+      if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy);
+    }
+    const refuse = b => { S.say = { bad: true, text: { castle: T`No city fits there: the castle and its turrets need this ground.`, rock: T`A mountain is in the way there.`, edge: T`That is outside this map.`, taken: T`${esc(name(b.id))} is already there.` }[b.why] }; now(); map(); };
+    function put(id, x, y) {
+      const b = blocked(x, y, S.spots, id);
+      const was = S.spots[id];
+      if (b && b.why === 'taken' && was && S.spots[b.id][0] === x && S.spots[b.id][1] === y) {
+        const rest = { ...S.spots }; delete rest[b.id];
+        if (!blocked(was[0], was[1], rest, id)) { change(() => { S.spots[b.id] = was; S.spots[id] = [x, y]; }, T`${esc(name(id))} and ${esc(name(b.id))} changed places.`); return; }
+      }
+      if (b) { refuse(b); return; }
+      const fresh = !was;
+      change(() => { S.spots[id] = [x, y]; }, T`${esc(name(id))} is at X:${x} Y:${y}.` + (athome(id, x, y) ? '' : ` <b>${T`That is outside the quadrant of ${esc(groupOf(by.get(id)).alliance)}.`}</b>`));
+      if (fresh) { const n = nextOpen(id); S.sel = n ? n.id : ''; if (n) S.say = { text: `${S.say.text} ${T`Next: ${esc(n.name)}.`}` }; draw(); }
+    }
+    const choose = id => { S.sel = id; S.moving = false; S.say = ''; tools(); map(); now(); list(); };
+    const acts = {
+      in: () => zoomTo(ZOOM.find(z => z > S.zoom + .01) || S.zoom), out: () => zoomTo([...ZOOM].reverse().find(z => z < S.zoom - .01) || 1), fit: () => { S.cx = S.cy = 0; zoomTo(1, 0, 0); },
+      range: d => { S.range = d.v; tools(); map(); },
+      pick: d => { choose(S.sel === d.id ? '' : d.id); if (S.sel && innerWidth < 900) q('.cp-map').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+      close: () => choose(''), skip: () => { const n = nextOpen(S.sel); choose(n ? n.id : ''); },
+      move: () => { S.moving = !S.moving; S.say = ''; map(); now(); },
+      off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`),
+      step: d => { const [x, y] = d.v.split(',').map(Number); const at = S.spots[S.sel]; const b = blocked(at[0] + x, at[1] + y, S.spots, S.sel); if (b) refuse(b); else change(() => { S.spots[S.sel] = [at[0] + x, at[1] + y]; }, ''); },
+      level: d => change(() => { if (+d.v) S.spheres[S.sel] = +d.v; else delete S.spheres[S.sel]; }, ''),
+      undo: () => { const l = S.last; if (!l) return; S.spots = l.spots; S.spheres = l.spheres; S.quads = l.quads; S.enemy = l.enemy; S.sel = l.sel; S.last = null; S.moving = false; S.say = { text: T`The last change is undone.` }; draw(); if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy); },
+      clear: () => change(() => { S.spots = {}; }, T`The map is empty. Undo brings everyone back.`, ''),
+      copy: d => navigator.clipboard.writeText(S.out[+d.v]).then(() => { S.done = d.v; copies(); }, () => { S.say = { bad: true, text: T`Your browser did not allow copying.` }; now(); })
+    };
+    el.addEventListener('click', e => { const b = e.target.closest('[data-cp]'); if (!b || b.disabled) return; const { cp, v, id } = b.dataset; acts[cp](b.dataset); const again = el.querySelector(`[data-cp="${cp}"]${v !== undefined ? `[data-v="${CSS.escape(v)}"]` : ''}${id !== undefined ? `[data-id="${CSS.escape(id)}"]` : ''}`); if (again && !el.contains(document.activeElement)) again.focus({ preventScroll: true }); });
+    el.addEventListener('change', e => {
+      const d = e.target.dataset;
+      if ('quad' in d) { change(() => { S.quads[d.quad] = e.target.value; }, ''); q(`[data-quad="${d.quad}"]`).focus({ preventScroll: true }); } else if ('enemy' in d) change(() => { S.enemy = e.target.value.trim(); }, ''); else if ('show' in d) { S.show = e.target.value; S.find = ''; list(); } else if ('copy' in d) { S.copy = e.target.value; S.done = ''; copies(); } else if ('level' in d) { const v = +e.target.value; change(() => { if (v) S.spheres[d.level] = v; else delete S.spheres[d.level]; }, ''); const again = el.querySelector(`[data-level="${CSS.escape(d.level)}"]`); if (again) again.focus({ preventScroll: true }); }
+    });
+    el.addEventListener('input', e => { if ('find' in e.target.dataset) { S.find = e.target.value; q('.cp-list').innerHTML = rows(); } });
+
+    /* ---------- Fingers and the mouse on the map ---------- */
+    const at = e => { const r = svg.getBoundingClientRect(); const w = HALF / S.zoom; return [S.cx - w + (e.clientX - r.left) / r.width * 2 * w, S.cy - w + (e.clientY - r.top) / r.height * 2 * w]; };
+    const tile = (X, Y) => [(X - Y) / (2 * K) + MID, (-X - Y) / (2 * K) + MID];
+    const near = (X, Y) => { const [x, y] = tile(X, Y); return [Math.floor(x / 2) * 2, Math.floor(y / 2) * 2]; }; // the usual spot under the finger
+    const fingers = new Map();
+    let drag = null;
+    const ghost = (x, y, id) => { const g = q('.cp-ghost'); g.removeAttribute('hidden'); g.setAttribute('points', box(x, y, 2)); const b = blocked(x, y, S.spots, id); g.classList.toggle('bad', !!b && b.why !== 'taken'); };
+    svg.addEventListener('pointerdown', e => {
+      fingers.set(e.pointerId, e);
+      if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { pinch: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom: S.zoom }; return; }
+      if (fingers.size > 2) return;
+      const c = e.target.closest('[data-city]');
+      const id = c && c.dataset.city;
+      /* A mouse moves any city. A finger moves only the one that is selected, so that scrolling never moves somebody. */
+      drag = { x: e.clientX, y: e.clientY, cx: S.cx, cy: S.cy, id, city: o.edit && id && (e.pointerType === 'mouse' || S.sel === id) ? id : '', far: false };
+      if (drag.city && e.pointerType !== 'mouse') svg.style.touchAction = 'none';
+    });
+    svg.addEventListener('touchstart', e => { if (drag && drag.city && e.cancelable) e.preventDefault(); }, { passive: false });
+    svg.addEventListener('pointermove', e => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, e);
+      if (!drag) return;
+      if (drag.pinch) {
+        if (fingers.size < 2) return;
+        const [a, b] = [...fingers.values()];
+        zoomTo(drag.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / drag.pinch, ...at({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 }));
+        return;
+      }
+      if (!drag.far && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+      if (!drag.far) { drag.far = true; try { svg.setPointerCapture(e.pointerId); } catch (x) { /* the finger is gone */ } }
+      if (drag.city) { drag.to = near(...at(e)); ghost(...drag.to, drag.city); return; }
+      const k = scale();
+      S.cx = drag.cx - (e.clientX - drag.x) / k; S.cy = drag.cy - (e.clientY - drag.y) / k; view();
+    });
+    const end = ok => e => {
+      const had = fingers.delete(e.pointerId);
+      const d = drag;
+      if (!had || !d) return;
+      if (d.pinch) { if (!fingers.size) drag = null; return; }
+      drag = null; view();
+      if (!ok) { map(); return; }
+      if (d.far) { if (d.city && d.to) { S.sel = d.city; put(d.city, ...d.to); } return; }
+      const aim = near(...at(e));
+      if (o.edit && S.sel && d.id !== S.sel && (S.moving || (!placed(S.sel) && !d.id))) { put(S.sel, ...aim); return; }
+      choose(d.id || '');
+    };
+    svg.addEventListener('pointerup', end(true));
+    svg.addEventListener('pointercancel', end(false));
+    svg.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTo(S.zoom * Math.exp(-e.deltaY / 200), ...at(e)); }, { passive: false });
+    let wide = 0;
+    const ro = new ResizeObserver(() => { if (svg.clientWidth !== wide) { wide = svg.clientWidth; map(); } });
+    ro.observe(svg);
+    view(); draw();
+    return { state: S, redraw: draw };
+  }
+  root.Castle = { rules, mount };
+})(typeof window === 'undefined' ? globalThis : window);

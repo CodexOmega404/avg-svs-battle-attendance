@@ -189,6 +189,7 @@
   "Saved. Thank you! You can change your times until the battle.": "Salvo. Obrigado! Você pode mudar seus horários até a batalha.",
   "Saved. Thank you for telling us. You can still change your answer.": "Salvo. Obrigado por avisar. Você ainda pode mudar sua resposta.",
   "The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.": "O poder da cidade não está claro. Escreva como no jogo, por exemplo 512.5M ou 1.4B.",
+  "The city power {0} looks unusual. If it is right, save again. If not, please correct it first.": "O poder da cidade ({0}) parece incomum. Se estiver certo, salve de novo. Se não, corrija primeiro.",
   "There is nothing to save yet.": "Ainda não há nada para salvar.",
   "Saved. Thank you!": "Salvo. Obrigado!",
   "Please choose both the FC level and the tier: {0}.": "Escolha o nível FC e o nível T: {0}.",

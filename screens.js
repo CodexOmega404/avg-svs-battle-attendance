@@ -91,22 +91,35 @@
     const out = { power: null, fc: null, level: null };
     /* Own profile shows white power next to a magnifying glass; another player's profile shows ice-blue (lilac) power with no icon.
        lilac() captures both colors cleanly on the dark navy card. */
-    const pickPower = text => {
-      const m = String(text || '').replace(/\s/g, '').match(/\d{1,4}(?:[.,]\d{1,2})?[KMB]/i);
-      return m ? Core.powerFrom(m[0]) : null;
-    };
-    const row = lines.find(l => Math.abs((l.y0 + l.y1) / 2 - (y + 52 * ps)) < 22 * ps && l.x0 > ox + 340 * ps && l.x0 < ox + 560 * ps);
-    const seenPower = [];
-    const fromRow = row ? pickPower(row.text) : null;
-    if (fromRow !== null) seenPower.push(fromRow);
     const bright = i => clamp((Math.max(d[i], d[i + 1], d[i + 2]) - 140) / 90);
-    for (const [box, ink, scale] of [[[396, 26, 134, 52], lilac(d), 3], [[396, 26, 134, 52], lilac(d), 4], [[396, 26, 134, 52], bright, 4], [[396, 26, 134, 52], white(d), 4], [[396, 26, 170, 52], lilac(d), 4]]) {
-      const p = pickPower((await read(box, ink, '0123456789.KMB', scale)).text);
-      if (p === null) continue;
-      if (seenPower.includes(p)) { out.power = p; break; }
-      seenPower.push(p);
+    /* The game always writes one decimal. Without it a point was lost, and 612.4M would become 6.1B. */
+    const pickPower = text => {
+      const m = String(text || '').replace(/\s/g, '').match(/^\D*(\d{1,3}[.,]\d[KMB])\D*$/i);
+      return m ? Core.powerFrom(m[1]) : null;
+    };
+    /* The shapes of the game's digits come first, because the text reader likes to skip a thin 1: 62.4M for 612.4M */
+    const shapes = [];
+    let tall = 0;
+    for (const ink of [lilac(d), bright]) for (const cut of [0.35, 0.5, 0.65]) {
+      const m = inkMap(img, { x: Math.round(ox + 396 * ps), y: Math.round(y + 26 * ps), w: Math.round(134 * ps), h: Math.round(52 * ps) }, 4 / ps, ink);
+      /* What touches the edge belongs to a window above or to the icons */
+      const marks = letters(m, 12, cut).filter(g => g.x0 > 1 && g.y0 > 1 && g.x1 < m.w - 2 && g.y1 < m.h - 2);
+      const most = Math.max(0, ...marks.map(g => g.y1 - g.y0));
+      tall = Math.max(tall, marks.filter(g => g.y1 - g.y0 > 0.8 * most).length);
+      const p = pickPower(R.build.number(m, marks, ref.power));
+      if (p !== null) shapes.push(p);
     }
-    if (out.power === null && seenPower.length) [out.power] = seenPower;
+    if (shapes.length > 1 && shapes.every(p => p === shapes[0])) [out.power] = shapes;
+    else {
+      /* Two looks have to agree, no other may contradict them, and no character may be missing */
+      const seen = [];
+      for (const [ink, scale] of [[lilac(d), 3], [lilac(d), 4], [bright, 4], [white(d), 4]]) {
+        const { text } = await read([396, 26, 134, 52], ink, '0123456789.KMB', scale);
+        const p = pickPower(text);
+        if (p !== null && text.replace(/[^\dKMB]/gi, '').length >= tall) seen.push(p);
+      }
+      if (seen.length > 1 && [...seen, ...shapes].every(p => p === seen[0])) [out.power] = seen;
+    }
     /* Furnace: find the orange Fire Crystal badge centroid in the right half of the power row; before FC, the game writes "Lv. 27" */
     let [orange, sumX, sumY] = [0, 0, 0];
     const search = { x: Math.max(0, Math.floor(ox + 712 * ps)), y: Math.max(0, Math.floor(y + 26 * ps)), x1: Math.min(img.width, Math.ceil(ox + 792 * ps)), y1: Math.min(img.height, Math.ceil(y + 82 * ps)) };

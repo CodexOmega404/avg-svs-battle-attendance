@@ -11,6 +11,7 @@
  *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
  *   Log          who verified, sent back, reset or removed what
  *   _versions    hidden: earlier Chief Profiles and troops of each player, for going back and for their own progress page
+ *   _castle      hidden: who stands where around Sunfire Castle, one row per battle, and each player's Frost Sphere and march speed
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
  * Members holds the name each player registered. Attendance, Who came and Rally Plan hold the name that the Roster shows when the row is written.
  * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
@@ -31,39 +32,39 @@ var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
 var STATS = ['Atk', 'Def', 'Let', 'Hea'];
 var GEAR = /^(uncommon-0-[01]|rare-0-[0-3]|epic-[01]-[0-3]|mythic-[0-2]-[0-3]|legendary-[0-6]-[0-3])$/;
 var FOUNDER_ADMINS = ['xpro', 'ladylove'];
-var ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'settings'];
-var ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'];
+var ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'castle', 'settings'];
+var ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'editCastle', 'markAttendance', 'manageSettings', 'manageAdmins'];
 var ROLE_PRESETS = {
   site_admin: {
     role: 'admin', scope: 'all', viewAll: true,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
-    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: true
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: true
   },
   alliance_admin: {
     role: 'admin', scope: 'own', viewAll: false,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: true },
-    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: true, manageSettings: false, manageAdmins: true
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: true },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, editCastle: false, markAttendance: true, manageSettings: false, manageAdmins: true
   },
   planner: {
     role: 'planner', scope: 'all', viewAll: true,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: false },
-    verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: true, markAttendance: false, manageSettings: false, manageAdmins: false
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: false },
+    verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: true, editCastle: true, markAttendance: false, manageSettings: false, manageAdmins: false
   },
   rep_editor: {
     role: 'rep', scope: 'own', viewAll: false,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
-    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: false },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, editCastle: false, markAttendance: false, manageSettings: false, manageAdmins: false
   },
   rep_viewer: {
     role: 'rep', scope: 'own', viewAll: false,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
-    verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: false },
+    verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: false, editCastle: false, markAttendance: false, manageSettings: false, manageAdmins: false
   }
 };
 var LEGACY_STATE_ADMIN = {
   role: 'admin', scope: 'all', viewAll: true,
-  pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
-  verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: false
+  pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
+  verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: false
 };
 
 /* ---------- The Sheet's own menu ---------- */
@@ -215,6 +216,9 @@ var ACTIONS = {
   planPresence: { write: true, run: planPresence_ },
   assign: { write: true, run: assign_ },
   setWord: { write: true, run: setWord_ },
+  castle: { run: readCastle_ },
+  saveCastle: { write: true, run: saveCastle_ },
+  openCastle: { write: true, run: openCastle_ },
   saveGuests: { write: true, run: saveGuests_ },
   joinGuest: { write: true, run: joinGuest_ },
   mark: { write: true, run: mark_ },
@@ -301,7 +305,7 @@ function mine_(rec) {
   var me = open_(rec, rec.m.role ? all_() : null);
   delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
-  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), versions: true }; // versions: this backend keeps earlier ones
+  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), versions: true, castle: { open: castleOpen_() } }; // versions: this backend keeps earlier ones. castle: it has the castle map, and whether players see it
 }
 /* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
 function open_(rec, allList) {
@@ -661,8 +665,8 @@ function sanitizeAccess_(role, raw, set) {
   if (!role) return null;
   var base = role === 'admin' ? ROLE_PRESETS.site_admin : role === 'planner' ? ROLE_PRESETS.planner : {
     role: 'rep', scope: 'own', viewAll: !!(set && set.seeAll),
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
-    verify: true, editProfile: false, manageMembers: true, fixNames: false, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: false },
+    verify: true, editProfile: false, manageMembers: true, fixNames: false, editPlan: false, editCastle: false, markAttendance: false, manageSettings: false, manageAdmins: false
   };
   var a = raw && typeof raw === 'object' ? raw : {};
   var out = {
@@ -676,10 +680,14 @@ function sanitizeAccess_(role, raw, set) {
   ACCESS_FUNCS.forEach(function (fn) {
     out[fn] = a[fn] !== undefined ? !!a[fn] : !!base[fn];
   });
+  /* Saved before there was a castle map: the same rights as for the Rally Plan */
+  if (a.editCastle === undefined) out.editCastle = out.editPlan;
+  if (!a.pages || a.pages.castle === undefined) out.pages.castle = out.pages.plan || out.editPlan;
   if (role !== 'admin') out.manageAdmins = false;
   if (out.manageAdmins) out.pages.settings = true;
   if (out.scope === 'all') out.viewAll = true;
   if (out.editPlan) { out.pages.plan = true; out.pages.roster = true; }
+  if (out.editCastle) { out.pages.castle = true; out.pages.plan = true; } // whoever places the players has to see who leads and joins
   if (out.markAttendance) out.pages.history = true;
   if (out.manageSettings) out.pages.settings = true;
   if (!ACCESS_PAGES.some(function (p) { return out.pages[p]; })) out.pages.roster = true;
@@ -1041,6 +1049,163 @@ function setCell_(plan, id, cell) {
   if (cell.text) plan.texts[id] = cell.text; else delete plan.texts[id];
 }
 
+/* ---------- Castle map: who stands where around Sunfire Castle ----------
+   Every change says what the page showed before (`was`), as in assign_. Changes that belong together, such as two players who swap, come as one set:
+   it is saved whole or not at all. A set that no longer fits what the Sheet holds is left out and named in `missed`, with who was faster.
+   Two rows of _castle: the battle's date with the map, and "players" with what stays from battle to battle, each player's Frost Sphere and march speed.
+   Who leads and joins comes from the page (`who`), because the Rally Plan may live in Firebase, where this script can't look.
+   Measures, and what `to` may be, are the same as in castle.js. */
+var CASTLE_MID = [594, 594, 12]; // no city fits between the castle and its turrets
+var CASTLE_AREA = [582, 582, 36];
+var CASTLE_ROCKS = [[616, 580, 5], [582, 615, 5]];
+var CASTLE_QUADS = ['NW', 'NE', 'SW', 'SE'];
+var CASTLE_LOG = 60;
+function castleOpen_() { return settings_().castle === battleDate_(); } // for one battle only, so the next plan starts hidden
+function castleRow_(key) {
+  var sheet = sheet_('_castle');
+  var at = rowOf_(sheet, key);
+  if (!at) return { rev: 0, v: {}, by: '', at: '' };
+  var r = sheet.getRange(at, 1, 1, 5).getValues()[0];
+  return { rev: Number(r[1]), v: JSON.parse(r[2]), by: String(r[3]), at: String(r[4]) };
+}
+function castle_(date) {
+  var map = castleRow_(date);
+  var own = castleRow_('players');
+  var v = map.v;
+  return {
+    date: date, mapRev: map.rev, ownRev: own.rev, rev: map.rev + '.' + own.rev, by: map.by, at: map.at, log: v.log || [], who: v.who || {},
+    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {} }
+  };
+}
+function storeCastle_(c, staff, before) {
+  var s = c.state;
+  var own = function (x) { return JSON.stringify({ spheres: x.spheres, speeds: x.speeds }); };
+  var write = function (key, rev, text) {
+    if (text.length > 48000) throw problem_('bad', 'The castle map is too long for one cell of the Sheet.');
+    put_(sheet_('_castle'), [key, rev, text, cell_(staff), new Date().toISOString()]);
+  };
+  Object.keys(c.who).forEach(function (id) { if (!s.spots[id]) delete c.who[id]; });
+  if (own(s) !== own(before)) write('players', c.ownRev + 1, own(s));
+  write(c.date, c.mapRev + 1, JSON.stringify({ spots: s.spots, quads: s.quads, enemy: s.enemy, base: s.base, who: c.who, log: c.log.slice(0, CASTLE_LOG) }));
+}
+/* One value of the map in the only form it is kept in, so that two can be compared */
+function castleValue_(k, v) {
+  if (k === 'spot') return filled_(v) ? [whole_(v[0], 1, 1199, 'A place'), whole_(v[1], 1, 1199, 'A place')] : null;
+  if (k === 'sphere') return whole_(v || 0, 0, 6, 'A Frost Sphere level');
+  if (k === 'quad') return line_(v, 12);
+  if (k === 'enemy') return line_(v, 6);
+  var out = {};
+  v = v || {};
+  if (k === 'base' || filled_(v.bonus)) out.bonus = number_(v.bonus || 0, 0, 500, 'A march speed');
+  if (k === 'base' || filled_(v.pet)) out.pet = whole_(v.pet || 0, 0, 8, 'A Snow Leopard level');
+  return k === 'base' || Object.keys(out).length ? out : null;
+}
+function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, quad: s.quads }[k] || s; }
+function castleGet_(s, c) { return castleValue_(c.k, castlePart_(s, c.k)[c.i]); }
+function castleMeet_(a, b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[2] && b[1] < a[1] + a[2]; }
+/* Puts one set into `s`. Answers with what stood in the way, or ''. */
+function castleSet_(s, set, names) {
+  var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+  for (var n = 0; n < set.length; n += 1) {
+    var c = set[n];
+    var cur = castleGet_(s, c);
+    if (same(cur, c.to)) continue; // saved already, when the first answer got lost
+    if (!same(cur, c.was)) return c.k + ':' + c.i;
+    if (c.to && ['spot', 'sphere', 'speed'].indexOf(c.k) >= 0 && !names[c.i]) return 'gone:' + c.i;
+    if (c.to === null || (c.k === 'sphere' && !c.to)) delete castlePart_(s, c.k)[c.i]; else castlePart_(s, c.k)[c.i] = c.to;
+  }
+  var clash = '';
+  set.forEach(function (c) {
+    if (c.k !== 'spot' || !c.to) return;
+    var city = [c.to[0], c.to[1], 2];
+    var a = CASTLE_AREA;
+    if (city[0] < a[0] || city[1] < a[1] || city[0] + 2 > a[0] + a[2] || city[1] + 2 > a[1] + a[2] || castleMeet_(city, CASTLE_MID) || CASTLE_ROCKS.some(function (r) { return castleMeet_(city, r); })) throw problem_('bad', 'No city fits at this place.');
+    Object.keys(s.spots).forEach(function (id) { if (id !== c.i && castleMeet_(city, [s.spots[id][0], s.spots[id][1], 2])) clash = 'spot:' + id; });
+  });
+  return clash;
+}
+function castleAnswer_(c, known) {
+  if (known !== undefined && known === c.rev) return { rev: c.rev, open: castleOpen_() };
+  var people = {};
+  all_().forEach(function (r) { if (c.state.spots[r.m.id]) people[r.m.id] = { name: shownName_(r.m), tag: r.m.tag, fc: (r.m.chief && r.m.chief.fc) || 0 }; });
+  guests_().forEach(function (g) { if (c.state.spots[g.id]) people[g.id] = { name: g.name, tag: g.tag, fc: 0 }; });
+  Object.keys(people).forEach(function (id) { var w = c.who[id] || ['', 0]; people[id].group = w[0]; people[id].lead = !!w[1]; });
+  return { rev: c.rev, open: castleOpen_(), map: c.state, people: people, by: c.by, at: c.at };
+}
+function readCastle_(q) {
+  var rec = session_(q);
+  var date = rightDate_(q);
+  var a = rec.m.role ? accessOf_(rec.m) : null;
+  if (!(a && a.pages.castle) && !castleOpen_()) throw problem_('closed', 'The castle map is not shown to players right now.');
+  return castleAnswer_(castle_(date), q.rev);
+}
+function saveCastle_(q) {
+  var staff = needPerm_(q, 'editCastle', 'Your role does not allow editing the castle map.');
+  var c = castle_(rightDate_(q));
+  var count = 0;
+  if (!Array.isArray(q.sets) || q.sets.length > 60) throw problem_('bad', 'The changes could not be read.');
+  var sets = q.sets.map(function (set) {
+    if (!Array.isArray(set) || !set.length) throw problem_('bad', 'The changes could not be read.');
+    count += set.length;
+    return set.map(function (x) {
+      var k = ['spot', 'sphere', 'speed', 'quad', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
+      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0)) throw problem_('bad', 'The changes could not be read.');
+      return { k: k, i: k === 'quad' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
+    });
+  });
+  if (count > 1000) throw problem_('bad', 'The changes could not be read.');
+  var names = {};
+  all_().forEach(function (r) { names[r.m.id] = shownName_(r.m); });
+  guests_().forEach(function (g) { names[g.id] = g.name; });
+  var before = JSON.parse(JSON.stringify(c.state));
+  var me = shownName_(staff.m);
+  var missed = [];
+  var did = [];
+  sets.forEach(function (set, n) {
+    var next = JSON.parse(JSON.stringify(c.state));
+    var clash = castleSet_(next, set, names);
+    if (clash) { missed.push({ n: n, by: (c.log.filter(function (l) { return l[0] === clash; })[0] || [])[1] || '' }); return; }
+    if (JSON.stringify(next) === JSON.stringify(c.state)) return;
+    c.state = next;
+    set.forEach(function (x) {
+      var key = x.k + ':' + x.i;
+      c.log = [[key, me]].concat(c.log.filter(function (l) { return l[0] !== key; }));
+      did.push((names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? 'X:' + x.to[0] + ' Y:' + x.to[1] : 'off the map') : x.k === 'sphere' ? 'Frost Sphere ' + x.to : x.k === 'quad' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
+    });
+  });
+  var who = q.who && typeof q.who === 'object' ? q.who : {};
+  var was = JSON.stringify(c.who);
+  Object.keys(c.state.spots).forEach(function (id) { if (Array.isArray(who[id])) c.who[id] = [line_(who[id][0], 40), who[id][1] ? 1 : 0]; });
+  if (did.length || JSON.stringify(c.who) !== was) {
+    storeCastle_(c, me, before);
+    if (did.length) log_(staff.m.name, line_('castle map: ' + did.join('; '), 1000), { id: '', tag: staff.m.tag || '', name: '' });
+  }
+  var out = castleAnswer_(castle_(c.date));
+  out.missed = missed;
+  return out;
+}
+function openCastle_(q) {
+  var staff = needPerm_(q, 'manageAdmins', 'Only a Master Admin can show the castle map to players.');
+  if (staff.access.scope !== 'all') throw problem_('denied', 'Only a Master Admin can show the castle map to players.');
+  var s = settings_();
+  s.castle = q.open ? rightDate_(q) : '';
+  PropertiesService.getScriptProperties().setProperty('settings', JSON.stringify(s));
+  log_(staff.m.name, q.open ? 'showed the castle map to players' : 'hid the castle map from players', { id: '', tag: '', name: '' });
+  return { open: castleOpen_() };
+}
+/* When a row added by hand becomes a registered player, their place goes along. With the same ID twice, the player just leaves the map. */
+function moveCastle_(from, to) {
+  var c = castle_(battleDate_());
+  var before = JSON.parse(JSON.stringify(c.state));
+  var s = c.state;
+  [s.spots, s.spheres, s.speeds, c.who].forEach(function (part) {
+    if (part[from] === undefined) return;
+    if (to !== from && part[to] === undefined) part[to] = part[from];
+    delete part[from];
+  });
+  if (JSON.stringify(s) !== JSON.stringify(before)) storeCastle_(c, c.by, before);
+}
+
 /* ---------- Players an admin added, because they have not registered ----------
    Their own registration replaces this row: by itself when alliance and name are the same, or when an admin says who it is.
    What they enter themselves counts then, and only the Assignment moves over. */
@@ -1122,6 +1287,7 @@ function moveGuest_(from, to) {
     storePlan_(plan.by, plan);
   }
   moveSeen_(from, to);
+  moveCastle_(from, to);
   var at = rowOf_(sheet_('_guests'), from);
   if (at) sheet_('_guests').deleteRow(at);
 }
@@ -1410,7 +1576,15 @@ function setRole_(q) {
     rawAccess.editPlan = !!(targetAcc && targetAcc.editPlan); // the Rally Plan stays as a Master Admin set it
     rawAccess.pages = rawAccess.pages || {};
     rawAccess.pages.plan = !!(targetAcc && targetAcc.pages.plan);
+    rawAccess.editCastle = !!(targetAcc && targetAcc.editCastle); // and so does the castle map
+    rawAccess.pages.castle = !!(targetAcc && targetAcc.pages.castle);
     if (!rawAccess.manageAdmins) rawAccess.pages.settings = false;
+  }
+  /* A page from before the castle map says nothing about it. Then nobody gets more there than they had. */
+  if (targetAcc && rawAccess && rawAccess.editCastle === undefined && rawAccess.editPlan !== undefined) {
+    rawAccess.pages = rawAccess.pages || {};
+    rawAccess.editCastle = !!(rawAccess.editPlan && targetAcc.editCastle);
+    rawAccess.pages.castle = !!((rawAccess.pages.plan || rawAccess.editPlan) && targetAcc.pages.castle);
   }
   var nextAccess = role ? sanitizeAccess_(role, rawAccess, set) : null;
   if (nextAccess && nextAccess.manageAdmins) role = 'admin';
@@ -1589,6 +1763,7 @@ var HEADS = {
   _guests: ['Row', 'Player'],
   _versions: ['Account ID', 'Chief Profile', 'Troops'],
   _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
+  _castle: ['Battle', 'Version', 'Map', 'Saved by', 'Saved'],
   Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
 };
 var book = null;
@@ -1665,6 +1840,7 @@ function gearText_(g) {
   return p[0].charAt(0).toUpperCase() + p[0].slice(1) + (p[1] !== '0' ? ' T' + p[1] : '') + (p[2] === '0' ? '' : ', ' + '★★★'.slice(0, Number(p[2])));
 }
 function erase_(rec) {
+  moveCastle_(rec.m.id, rec.m.id);
   var plan = plan_(battleDate_());
   if (plan.words[rec.m.id]) { delete plan.words[rec.m.id]; storePlan_(plan.by, plan, true); }
   if (plan.groups && cellKey_(cellOf_(plan, rec.m.id)) !== cellKey_({ leads: [], joins: [], text: '' })) {

@@ -1138,6 +1138,162 @@ test('earlier versions: a record from before starts with what it still knows, an
   ask('saveChief', { chief: gearAt(2, 7) });
   assert.deepStrictEqual(ask('versions').chief.map(x => x.v[0]), [501, 502, 503, 507]);
 });
+/* ---- The castle map ---- */
+const castleCast = b => {
+  const out = { boss: join(b, '100000001', 'AVG') };
+  b.admin('100000001');
+  ['100000002', '100000003', '100000004', '100000005'].forEach(id => { out[id] = join(b, id, id === '100000005' ? 'ZZZ' : 'AVG'); });
+  out.planner = b.call({ action: 'setRole', token: out.boss.token, id: '100000002', preset: 'planner' });
+  out.ask = (who, action, more) => b.call({ action, token: (who === 'boss' ? out.boss : out[who]).token, date: out.boss.battle, ...more });
+  out.save = (who, sets, more) => out.ask(who, 'saveCastle', { sets, ...more });
+  return out;
+};
+const spot = (i, was, to) => ({ k: 'spot', i, was, to });
+test('castle map: saved one by one, kept for the battle, spheres and speeds kept for good', b => {
+  const t = castleCast(b);
+  const first = t.ask('boss', 'castle');
+  assert.deepStrictEqual([first.ok, first.open, first.map.spots, first.map.base], [true, false, {}, { bonus: 0, pet: 8 }]);
+  const one = t.save('boss', [[spot('100000003', null, [606, 596])], [{ k: 'sphere', i: '100000003', was: 0, to: 4 }], [{ k: 'speed', i: '100000003', was: null, to: { bonus: 12.5, pet: 6 } }], [{ k: 'quad', i: 'NW', was: '', to: '*' }, { k: 'enemy', i: 'enemy', was: '', to: '2930' }], [{ k: 'base', i: 'base', was: { bonus: 0, pet: 8 }, to: { bonus: 5, pet: 7 } }]], { who: { 100000003: ['DAZ primary', 1], 100000004: ['not placed', 1] } });
+  assert.ok(one.ok, one.error);
+  assert.deepStrictEqual(one.missed, []);
+  assert.deepStrictEqual(one.people, { 100000003: { name: 'Player 100000003', tag: 'AVG', fc: 0, group: 'DAZ primary', lead: true } });
+  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
+  assert.deepStrictEqual(t.ask('100000002', 'castle', { rev: one.rev }), { ok: true, rev: one.rev, open: false }); // nothing new: a short answer
+  assert.strictEqual(b.sheets._castle.hidden, true);
+  const logged = b.sheets.Log.rows.length;
+  assert.strictEqual(t.save('boss', []).rev, one.rev); // nothing to save changes nothing
+  assert.strictEqual(b.sheets.Log.rows.length, logged);
+  /* The next battle starts empty, but everybody keeps their sphere and speed */
+  b.call({ action: 'openCastle', token: t.boss.token, date: t.boss.battle, open: true });
+  assert.strictEqual(b.call({ action: 'me', token: t['100000003'].token }).castle.open, true);
+  b.clock.now = Date.parse(`${t.boss.battle}T18:00:00Z`);
+  const me = b.call({ action: 'me', token: t.boss.token });
+  assert.notStrictEqual(me.battle, t.boss.battle);
+  assert.strictEqual(me.castle.open, false);
+  code(t.ask('boss', 'castle'), 'date');
+  const next = b.call({ action: 'castle', token: t.boss.token, date: me.battle });
+  assert.deepStrictEqual([next.map.spots, next.map.spheres, next.map.quads.NW], [{}, { 100000003: 4 }, '']);
+});
+test('castle map: two admins at once. The first one counts, and the second one hears who it was', b => {
+  const t = castleCast(b);
+  const A = '100000003';
+  const B = '100000004';
+  assert.deepStrictEqual(t.save('boss', [[spot(A, null, [606, 596])]]).missed, []);
+  /* the same player, another spot */
+  let r = t.save('100000002', [[spot(A, null, [608, 594])]]);
+  assert.deepStrictEqual([r.missed, r.map.spots], [[{ n: 0, by: 'Player 100000001' }], { [A]: [606, 596] }]);
+  /* another player, the same spot or half of it. The other sets of the same save still count. */
+  r = t.save('100000002', [[spot(B, null, [607, 597])], [{ k: 'sphere', i: B, was: 0, to: 2 }]]);
+  assert.deepStrictEqual([r.missed, r.map.spots, r.map.spheres], [[{ n: 0, by: 'Player 100000001' }], { [A]: [606, 596] }, { [B]: 2 }]);
+  /* sent twice, because the first answer got lost */
+  const set = [[spot(B, null, [610, 594])]];
+  const once = t.save('100000002', set);
+  const again = t.save('100000002', set);
+  assert.deepStrictEqual([again.missed, again.rev], [[], once.rev]);
+  /* two change places, whole or not at all */
+  r = t.save('100000002', [[spot(A, [606, 596], [610, 594]), spot(B, [610, 594], [606, 596])]]);
+  assert.deepStrictEqual([r.missed, r.map.spots], [[], { [A]: [610, 594], [B]: [606, 596] }]);
+  r = t.save('boss', [[spot(A, [606, 596], null), spot(B, [606, 596], [612, 594])]]);
+  assert.deepStrictEqual([r.missed, r.map.spots], [[{ n: 0, by: 'Player 100000002' }], { [A]: [610, 594], [B]: [606, 596] }]);
+  /* a player who is gone */
+  assert.deepStrictEqual(t.save('boss', [[spot('100000099', null, [612, 594])]]).missed, [{ n: 0, by: '' }]);
+});
+test('castle map: no city where none fits, and nothing that is not a change', b => {
+  const t = castleCast(b);
+  const A = '100000003';
+  [[604, 604], [594, 594], [616, 582], [580, 600], [617, 600]].forEach(to => code(t.save('boss', [[spot(A, null, to)]]), 'bad'));
+  [[[spot('x', null, [606, 596])]], [[{ k: 'spot', i: A, was: null, to: [606.5, 596] }]], [[{ k: 'sphere', i: A, was: 0, to: 7 }]], [[{ k: 'speed', i: A, was: null, to: { bonus: -1 } }]], [[{ k: 'quad', i: '__proto__', was: '', to: 'DAZ' }]], [[{ k: 'role', i: A, was: '', to: 'admin' }]], [[]], 'x', null].forEach(sets => code(t.save('boss', sets), 'bad'));
+  assert.deepStrictEqual(t.ask('boss', 'castle').map.spots, {});
+});
+test('castle map: who may see it and who may change it', b => {
+  const t = castleCast(b);
+  t.save('boss', [[spot('100000003', null, [606, 596])]], { who: { 100000003: ['DAZ primary', 1] } });
+  /* A player: nothing at all while it is hidden */
+  const no = t.ask('100000004', 'castle');
+  code(no, 'closed');
+  assert.deepStrictEqual(Object.keys(no).sort(), ['code', 'error', 'ok']);
+  code(t.save('100000004', [[spot('100000004', null, [608, 594])]]), 'denied');
+  code(t.ask('100000004', 'openCastle', { open: true }), 'denied');
+  code(t.ask('100000002', 'openCastle', { open: true }), 'denied'); // a Rally Planner
+  code(b.call({ action: 'castle', date: t.boss.battle }), 'signin');
+  /* shown: the whole map, to look at */
+  assert.strictEqual(t.ask('boss', 'openCastle', { open: true }).open, true);
+  const see = t.ask('100000005', 'castle');
+  assert.deepStrictEqual([see.ok, see.open, see.map.spots, see.people['100000003'].group], [true, true, { 100000003: [606, 596] }, 'DAZ primary']);
+  code(t.save('100000005', [[spot('100000005', null, [608, 594])]]), 'denied');
+  t.ask('boss', 'openCastle', { open: false });
+  code(t.ask('100000005', 'castle'), 'closed');
+  /* the two switches. Without them, a role has what it has for the Rally Plan. */
+  const give = access => b.call({ action: 'setRole', token: t.boss.token, id: '100000004', role: 'rep', roleTag: 'AVG', access }).member.access;
+  const pages = { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false };
+  let a = give({ scope: 'own', editPlan: false, pages });
+  assert.deepStrictEqual([a.pages.castle, a.editCastle], [false, false]);
+  code(t.ask('100000004', 'castle'), 'closed');
+  a = give({ scope: 'own', editPlan: false, editCastle: false, pages: { ...pages, castle: true } });
+  assert.deepStrictEqual([a.pages.castle, a.pages.plan, a.editCastle], [true, false, false]);
+  assert.strictEqual(t.ask('100000004', 'castle').ok, true);
+  code(t.save('100000004', [[spot('100000004', null, [608, 594])]]), 'denied');
+  a = give({ scope: 'own', editPlan: false, editCastle: true, pages });
+  assert.deepStrictEqual([a.pages.castle, a.pages.plan, a.editPlan, a.editCastle], [true, true, false, true]);
+  assert.strictEqual(t.save('100000004', [[spot('100000004', null, [608, 594])]]).ok, true);
+  /* A page from before the map: nobody gets more there than they had */
+  give({ scope: 'own', editPlan: true, editCastle: false, pages: { ...pages, plan: true, castle: false } });
+  a = give({ scope: 'own', editPlan: true, pages: { ...pages, plan: true } });
+  assert.deepStrictEqual([a.pages.castle, a.editCastle, a.editPlan], [false, false, true]);
+  /* An Alliance Admin can't give it */
+  b.call({ action: 'setRole', token: t.boss.token, id: '100000003', preset: 'alliance_admin', roleTag: 'AVG' });
+  const by = b.call({ action: 'setRole', token: t['100000003'].token, id: '100000004', role: 'rep', access: { scope: 'own', editPlan: true, editCastle: true, pages: { ...pages, castle: true } } });
+  assert.deepStrictEqual([by.member.access.pages.castle, by.member.access.editCastle], [false, false]);
+  /* Roles that were saved before the map */
+  const row = b.sheets._data.rows.find(r => r[0] === '100000002');
+  const m = JSON.parse(row[1]);
+  delete m.access.editCastle; delete m.access.pages.castle;
+  row[1] = JSON.stringify(m);
+  const old = b.call({ action: 'me', token: t['100000002'].token }).me.access;
+  assert.deepStrictEqual([old.pages.castle, old.editCastle], [true, true]);
+});
+test('castle map: players who leave, and rows added by hand', b => {
+  const t = castleCast(b);
+  const g = b.call({ action: 'saveGuests', token: t.boss.token, date: t.boss.battle, players: [{ tag: 'AVG', name: 'By hand', troops: {} }, { tag: 'AVG', name: 'Another', troops: {} }] }).members.map(m => m.id);
+  const r = t.save('boss', [[spot(g[0], null, [606, 596])], [spot(g[1], null, [608, 594])], [{ k: 'sphere', i: g[0], was: 0, to: 3 }], [spot('100000003', null, [610, 592])], [{ k: 'sphere', i: '100000003', was: 0, to: 5 }]], { who: { [g[0]]: ['ASH GROUP 1', 0] } });
+  assert.deepStrictEqual([r.missed, r.people[g[0]].name], [[], 'By hand']);
+  join(b, '100000007', 'AVG', { name: 'by HAND' }); // the same name: their row becomes theirs
+  let now = t.ask('boss', 'castle');
+  assert.deepStrictEqual([now.map.spots['100000007'], now.map.spheres, now.people['100000007'].group, now.map.spots[g[0]]], [[606, 596], { 100000007: 3, 100000003: 5 }, 'ASH GROUP 1', undefined]);
+  b.call({ action: 'remove', token: t.boss.token, id: g[1] });
+  b.call({ action: 'deleteMe', token: t['100000003'].token });
+  now = t.ask('boss', 'castle');
+  assert.deepStrictEqual([Object.keys(now.map.spots), now.map.spheres], [['100000007'], { 100000007: 3 }]);
+});
+test('castle map: castle.js and Code.gs judge a thousand random changes alike, and a full map fits', b => {
+  const t = castleCast(b);
+  const { rules: R } = require('../castle.js');
+  let seed = 5;
+  const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  const ids = ['100000001', '100000002', '100000003', '100000004', '100000005'];
+  const names = Object.fromEntries(ids.map(id => [id, id]));
+  let state = R.fresh();
+  let missed = 0;
+  for (let i = 0; i < 1000; i += 1) {
+    const id = ids[rnd(5)];
+    const to = rnd(6) ? R.SLOTS[rnd(12)].map(v => v + (rnd(4) ? 0 : 1)) : null;
+    const was = rnd(4) ? state.spots[id] || null : null;
+    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }]][rnd(4)];
+    const mine = R.apply(state, set);
+    if (['edge', 'rock', 'castle'].includes(mine.clash)) continue;
+    const theirs = JSON.parse(JSON.stringify(state));
+    const clash = b.box.castleSet_(theirs, JSON.parse(JSON.stringify(set)), names);
+    assert.strictEqual(clash, mine.clash || '', JSON.stringify(set));
+    if (clash) missed += 1; else { assert.deepStrictEqual(theirs, mine.state); state = mine.state; }
+  }
+  assert.ok(missed > 50 && missed < 800, String(missed));
+  /* every spot taken, with the longest group names: fits into one cell */
+  const c = b.box.castle_(t.boss.battle);
+  const before = JSON.parse(JSON.stringify(c.state));
+  R.SLOTS.forEach(([x, y], i) => { const id = String(100000000000 + i); c.state.spots[id] = [x, y]; c.who[id] = ['G'.repeat(40), 1]; });
+  b.box.storeCastle_(c, 'Somebody', before);
+  assert.strictEqual(Object.keys(t.ask('boss', 'castle').map.spots).length, R.SLOTS.length);
+});
 console.log(`${n} checks passed`);
 
 

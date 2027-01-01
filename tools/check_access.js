@@ -154,6 +154,11 @@ const server = http.createServer((req, res) => {
     await boss.click(`[data-act="openAccessEdit"][data-id="${PERSON}"]`);
     await boss.click('[data-act="pickPreset"][data-v="planner"]');
     await boss.click(edit);
+    if (!script) {
+      assert.strictEqual(await boss.locator(view).isDisabled(), true, 'whoever edits the castle map needs the plan');
+      await boss.click('[data-accfunc="editCastle"]');
+      assert.strictEqual(await boss.locator(view).isDisabled(), false);
+    }
     await boss.click('[data-accsure]');
     await boss.click('[data-act="saveAccess"]');
     await boss.waitForSelector('text=Access permissions saved.');

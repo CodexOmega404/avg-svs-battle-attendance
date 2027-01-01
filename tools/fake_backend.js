@@ -65,6 +65,8 @@ function create(script = path.join(__dirname, '../backend/Code.gs')) {
       computeDigest: (a, v) => signed(crypto.createHash('sha256').update(bytes(v)).digest()),
       computeHmacSha256Signature: (v, k) => signed(crypto.createHmac('sha256', k).update(v).digest()),
       base64Encode: v => Buffer.from(bytes(v)).toString('base64'),
+      Charset: { UTF_8: 'utf8' },
+      computeRsaSha256Signature: (v, k) => signed(crypto.sign('sha256', Buffer.from(v), k)),
       base64EncodeWebSafe: v => Buffer.from(bytes(v)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_')
     }
   };

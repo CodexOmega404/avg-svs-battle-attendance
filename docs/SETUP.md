@@ -55,6 +55,47 @@ A representative sees and verifies only the alliance you give them. In **Setting
 
 A **state planner** sees every alliance and the Rally Plan, but can't verify, remove or reset anyone.
 
+## 8. Protect the Rally Plan
+
+The live Rally Plan is in Firebase. With these steps only your staff can open it. Do them in this order, and not on a battle day: every step works with the one before it, so nobody is locked out in between. It takes about 15 minutes, on a computer.
+
+**Before you start:** the live page has to show version 34.20.0 or higher.
+
+**A. Make the key**
+
+1. Open [Service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts?project=gen-lang-client-0620717123) in the Google account that owns the Firebase project.
+2. **Create service account**. Name: `svs-sign-in`. Then **Create and continue**.
+3. Give it **no role**: leave the next two parts empty, and choose **Done**. So the key can sign passes and nothing else. It can't open the database itself.
+4. Open the new account in the list, then **Keys > Add key > Create new key > JSON > Create**. A file is downloaded.
+
+This file is a secret. Never send it to anyone, and never put it on GitHub or in a chat.
+
+**B. Give it to the script**
+
+1. Update `Code.gs` in the Sheet and deploy it as a new version (below, "New version of `Code.gs`"). Reload the Sheet.
+2. **SvS Tracker > 5. Connect the live Rally Plan**. Open the file in a text editor, copy everything, paste it, **OK**. "Done" means it worked. Anything else says what is wrong, and then nothing was changed.
+3. Delete the file, and empty the trash.
+
+**C. Check it**
+
+1. Reload the tracker and open **Settings**. Under "Protection of the live Rally Plan" it has to say **The script signed you in to the live plan**. If it doesn't, stop here. Everything still works as before.
+2. Open the Rally Plan, change a note, save it, and change it back.
+3. Ask everybody who uses the Rally Plan to reload the page. A page that stays open from before can't save the plan after the next step.
+
+**D. Publish the rules**
+
+1. Open [the rules in Firebase](https://console.firebase.google.com/project/gen-lang-client-0620717123/firestore/databases/ai-studio-avgsvsbattleatte-3b2b7445-8010-47d7-9270-fe9cd88bbbfe/rules). Copy what is there into a text file, in case you want to go back.
+2. Replace everything with [firestore.rules](../firestore.rules), then **Publish**. It can take a minute to count.
+3. In the tracker: **Settings > Check the protection**. It has to say **Protected**. Then save a note in the Rally Plan once more.
+
+**Going back:** publish the earlier rules again. That alone is enough, and it can be done at any time. Plans, edit log and copies stay as they are, in both directions.
+
+**From then on**
+
+- Don't let Google AI Studio work on this Firebase project's rules. It doesn't see changes that were made in the console, and publishes its own rules over them.
+- If the key file ever gets out: delete the key in the same place (Keys), make a new one, and do B.2 and B.3 again.
+- Whoever can open the Sheet's script can read the key. Keep the Sheet to yourself.
+
 ## Later
 
 - **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address. New tabs appear in the Sheet by themselves, and nothing that is there changes. The page works with an older script meanwhile, and says in the Roster, in History or in Settings when it needs the new one.

@@ -1,67 +1,40 @@
 #!/usr/bin/env node
-/* The Rally Plan can't be lost unnoticed: two admins in two browsers, with the page as it is, our firestore.rules in Google's own Firestore emulator, and
-   backend/Code.gs with stand-ins for Google's services. Only the Firebase sign-in is a stand-in. Nothing reaches the real Firebase or Sheet.
-   Needs Playwright, and the folder that tools/check_rules.js describes. Usage: node tools/check_copies.js <folder> [folder for screenshots] */
-const http = require('http');
+/* The Rally Plan can't be lost unnoticed: two admins in two browsers, with the page as it is, our firestore.rules in Google's own emulators, and
+   backend/Code.gs with stand-ins for Google's services. Nothing reaches the real Firebase or Sheet.
+   Needs Playwright, and the folder that tools/firebase_stage.js describes. Usage: node tools/check_copies.js <folder> [folder for screenshots] */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const { spawn } = require('child_process');
 const { chromium } = require('playwright');
 const fake = require('./fake_backend.js');
+const { start, keyFile, ROOT } = require('./firebase_stage.js');
 
-const ROOT = path.resolve(__dirname, '..');
 const folder = path.resolve(process.argv[2] || '.');
 const shots = process.argv[3];
-const PORT = 8124;
-const PROJECT = 'demo-pages';
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp' };
 const PEOPLE = [['100000001', 'Frostbite', 'AAA'], ['100000002', 'Glacier', 'BBB'], ['100000003', 'Ember', 'AAA'], ['100000004', 'Pebble', 'AAA'], ['100000005', 'Hazel', 'BBB']];
-const auth = `let u = null; const on = [];
-  export const getAuth = () => ({ get currentUser() { return u; } });
-  export const onAuthStateChanged = (a, f) => { on.push(f); setTimeout(() => f(u)); };
-  export const signInAnonymously = async () => { u = { uid: window.UID, isAnonymous: true }; on.forEach(f => f(u)); return { user: u }; };`;
-let backendUrl = '';
-let down = false; // Firebase can't be reached
-const server = http.createServer((req, res) => {
-  const file = path.join(ROOT, path.normalize(decodeURIComponent(req.url.split('?')[0])).replace(/\/$/, '/index.html'));
-  const name = path.basename(file);
-  if (!file.startsWith(ROOT) || !fs.existsSync(file) || (down && name === 'firebase-applet-config.json')) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-  if (name === 'config.js') res.end(`window.SVS_BACKEND = '${backendUrl}';`);
-  else if (name === 'firebase-applet-config.json') res.end(JSON.stringify({ apiKey: 'x', projectId: PROJECT, firestoreDatabaseId: '(default)' }));
-  else if (name === 'firebase-plan.js') res.end(fs.readFileSync(file, 'utf8').replace('  getFirestore,', '  getFirestore,\n  connectFirestoreEmulator,').replace(/db = getFirestore\(.*\);/, all => `${all} connectFirestoreEmulator(db, '127.0.0.1', ${PORT}, { mockUserToken: { sub: window.UID } });`));
-  else res.end(fs.readFileSync(file));
-});
 
 (async () => {
-  const java = spawn('java', ['-jar', path.join(folder, 'firestore.jar'), '--host', '127.0.0.1', '--port', String(PORT)], { stdio: 'ignore' });
+  const stage = await start(folder, { project: 'demo-copies', port: 8130 });
   const browser = await chromium.launch();
   try {
-    for (let i = 0; i < 60; i += 1) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (e) { await new Promise(r => setTimeout(r, 500)); } }
-    const put = await fetch(`http://127.0.0.1:${PORT}/emulator/v1/projects/${PROJECT}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8') }] } }) });
-    assert(put.ok);
+    await stage.rules(fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8'));
     const backend = fake.create();
     const api = await fake.serve(backend, 0);
-    backendUrl = `http://127.0.0.1:${api.address().port}/`;
-    await new Promise(done => server.listen(0, done));
+    stage.backendUrl = `http://127.0.0.1:${api.address().port}/`;
+    backend.answers.push(keyFile(backend.box.FIREBASE_PROJECT).text);
+    backend.box.connectFirebase();
     PEOPLE.forEach(([id, name, tag]) => assert(backend.call({ action: 'register', id, pin: '482913', tag, rank: 'R4', name }).ok));
     backend.admin(PEOPLE[0][0]);
     backend.admin(PEOPLE[1][0]);
     const problems = [];
     const enter = async (id, width, change) => {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
-      await context.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), r => {
-        const m = r.request().url().match(/^https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/(firebase-(app|auth|firestore)\.js)$/);
-        if (!m) return r.abort();
-        return r.fulfill({ contentType: 'text/javascript', body: m[2] === 'auth' ? auth : fs.readFileSync(path.join(folder, 'node_modules/firebase', m[1])) });
-      });
+      await stage.route(context);
       if (change) await context.route('**/firebase-plan.js*', async r => { const res = await r.fetch(); await r.fulfill({ response: res, body: change(await res.text()) }); });
       const page = await context.newPage();
-      await page.addInitScript(uid => { window.UID = uid; }, `uid${id}`);
       page.setDefaultTimeout(10000);
       page.on('pageerror', e => problems.push(e.message));
-      await page.goto(`http://127.0.0.1:${server.address().port}/`);
+      await page.goto(stage.url());
       await page.waitForSelector('#main .card');
       if (await page.locator('#lang-modal:not(.hidden)').count()) await page.click('#lang-footer-close-btn');
       await page.locator('[data-bind="id"]').fill(id);
@@ -204,7 +177,7 @@ const server = http.createServer((req, res) => {
       await photo(e, 'no-copy-computer', '[data-planlog]');
     });
     await step('without Firebase the page says that the plan goes to the Sheet', async () => {
-      down = true;
+      stage.down = true;
       const c = await enter(PEOPLE[0][0], 390);
       await says(c, "The live plan can't be reached right now.");
       await photo(c, 'no-live-plan-phone');
@@ -219,5 +192,5 @@ const server = http.createServer((req, res) => {
     });
     assert.deepStrictEqual(problems, []);
     console.log('Passed.');
-  } finally { java.kill(); await browser.close(); }
+  } finally { stage.stop(); await browser.close(); }
 })().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

@@ -4,6 +4,7 @@ Members of State 2931 say when they can fight in the SvS castle battle (12:00 to
 
 - **The page** is plain HTML, CSS and JavaScript, with no build step. Without a backend it runs as a demo with made-up players.
 - **The data** lives in a private Google Sheet, reached through `backend/Code.gs`. Setup: [docs/SETUP.md](docs/SETUP.md).
+- **The live Rally Plan** is in Firebase, where every open page sees a change at once. Only staff get in, with a pass from that script ("Who gets into Firebase" below).
 - **Auto Mode** reads game screenshots on the player's device: [docs/READER.md](docs/READER.md).
 
 This repository is public. Real player names, IDs, screenshots, PINs and the Sheet's link stay out of it.
@@ -23,6 +24,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `config.js` | Address of the backend, and which addresses are test pages |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
+| `firebase-plan.js`, `firestore.rules` | The live Rally Plan in Firebase, and who may do what there |
 
 ## Roster
 
@@ -127,7 +129,7 @@ One list of what staff changed, newest first, with who, what, and the time as `J
 - **The Rally Plan's Edit log** shows its entries in the same words and with the same chips (`planLines`).
 - Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
 - PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
-- The Sheet's part can be trusted, because the script knows who is signed in. In Firebase anybody could write an entry (see `firestore.rules`).
+- The Sheet's part can be trusted, because the script knows who is signed in. In Firebase the rules compare the name in each entry with the writer's pass. Entries from before the rules of 34.20.0 were not compared.
 - With an older script in the Sheet, only the Rally Plan's part shows, and the page says so.
 
 ### Super Admins and site settings
@@ -206,7 +208,18 @@ The main lead stands on top. Under it, each row says who takes over, when, and w
 - **Before a save that takes something out,** the page names the players who would be in no group and the groups that would be empty or gone (`planLoss` in `core.js`), and asks.
 - **The top of the page** says whether the plan is saved, when, by whom, and how many leads and joiners it has. Without Firebase it says that the plan goes to the Sheet.
 - **If the rules refuse a copy,** the plan is still saved, and the page says that there is no copy.
-- **Limits:** the Sheet, which is used only when Firebase can't be reached, keeps no copies of its own; Google's version history of the Sheet has them. Copies are as open as the plan itself: the rules let any visitor with Firebase's silent sign-in read or change them. A copy that was changed has a `rev` above 1 and is not brought back.
+- **Limits:** the Sheet, which is used only when Firebase can't be reached, keeps no copies of its own; Google's version history of the Sheet has them. Nobody can change a copy. One that was changed before the rules of 34.20.0 has a `rev` above 1 and is not brought back.
+
+### Who gets into Firebase (since 34.20.0)
+
+Firebase doesn't know our members, and the script does. So the script gives each member of the staff a **pass**, and Firebase takes it as their sign-in. Nobody's own sign-in changes.
+
+- **What it says:** the Account ID, name and alliance, whether they may see or edit the plan, whether they see the Logs, and until when it counts (`firebasePass_` in `Code.gs`). It is signed with a key that only the script has.
+- **The rules** go by the pass alone (`firestore.rules`). Without one, nothing can be read or written. Everything that is written carries the writer's own name.
+- **Six hours, renewed every hour** while the plan is open. So the script can be out of reach for hours without anyone noticing, and a role that was taken away ends here within six hours.
+- **Members never get one.** Nothing of theirs is in Firebase: Auto-Help is in the Sheet. The answers from the days before that, for battles until Jan 2, 2027, are still in `battle_extras`, and staff can read them. `staff_access`, an old copy of the roles, is closed.
+- **Without a key in the script** the page signs in without a name, as before. That works until the new rules are published, so page, key and rules can go live one after the other. Afterwards such a page says that the live plan can't be reached.
+- **Setting it up, and going back:** docs/SETUP.md, "Protect the Rally Plan". Settings shows the owner of the script how far it is, and **Check the protection** tries to get in as a visitor.
 
 ## Castle Map
 
@@ -221,7 +234,7 @@ The page **Castle Map** (`castle.js` draws it, `castle-page.js` loads and saves 
 - **Chat messages** use the measured widths in `chat-format.js`. The compass has its own widths, measured in a screenshot of its first version in the game; JP tried the corrected one on 1 January 2027 and is happy with it. There the middle column is straight within about 11 pixels of a 1206 wide screenshot, a little more than calculated. Emojis must stand out from the game's blue bubble, so no 👥.
 - **Quadrants (JP, 1 January 2027):** each takes one to three alliances, the first one first, or the other state. AVG, BLS, HOT and RTS can always be chosen, besides ASH, DAZ and those of the Rally Plan's groups. They are kept as one short text, `DAZ•AVG•BLS`, for which the script has 12 characters. In the chat message three take two lines, and several have no emoji, for lack of room. The width of • in the game is a guess, not measured.
 - **Castle and turrets (JP, 1 January 2027):** one alliance, or the other state, for each. Its tag stands at the building on the map. Needs the Code.gs from 34.17.0; with an older one the page says so and the rest works.
-- **Saving:** placements are battle plans, so they stay in the private Sheet (hidden tab `_castle`) and never go to Firebase, which outsiders can read. One row per battle holds the map, so the next battle starts empty. The row `players` holds each player's Frost Sphere and march speed, which stay.
+- **Saving:** placements are battle plans, so they stay in the private Sheet (hidden tab `_castle`) and never go to Firebase. One row per battle holds the map, so the next battle starts empty. The row `players` holds each player's Frost Sphere and march speed, which stay.
 - **Two admins at once:** every change saves by itself and says what the page showed before. If the Sheet holds something else by then, or somebody else stands there, that change is left out and the page names who was faster. Changes that belong together, such as two players who swap, count whole or not at all. Undo takes back only the own last change, and not once somebody else has changed it. Open pages ask for news every 20 seconds.
 - **Lost connection:** changes wait in the page, in order, and are sent again. The page says so, and the browser asks before it closes.
 - **Who may what:** View and Edit are two switches of their own in the access editor, for Super Admins only. Roles from before the map have the same rights there as for the Rally Plan. Editing includes seeing the Rally Plan, because the leads and joiners come from it.
@@ -268,8 +281,9 @@ node tools/check_core.js
 node tools/check_castle.js
 node tools/check_backend.js
 node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Firebase
-node tools/check_rules.js <folder>   # the same with Google's Firestore emulator and our firestore.rules; the file says what the folder needs
-node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with that emulator; also needs Playwright
+node tools/check_rules.js <folder>   # the same with Google's Firestore emulator and our firestore.rules, and who is refused; the file says what the folder needs
+node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with the emulators (tools/firebase_stage.js); needs Playwright
+node tools/check_passes.js <folder> <rules from before>   # the pass for the live Rally Plan, and every step of switching it on and back; needs Playwright
 node tools/check_castle_page.js  # the Castle Map page: saving, two admins at once, a lost connection, what players see; needs Playwright
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_logs.js         # Logs, who may see them, the battle date and the site settings; needs Playwright

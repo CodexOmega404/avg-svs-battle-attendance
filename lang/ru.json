@@ -1333,5 +1333,15 @@
   "Edited": "Изменено",
   "Deleted": "Удалено",
   "Restored": "Восстановлено",
-  "New value": "Новое"
+  "New value": "Новое",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "Общий план не принял это изменение. Возможно, ваш доступ изменился. Скопируйте то, что хотите сохранить, и обновите страницу.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "У скрипта ещё нет ключа. Шаги описаны в docs/SETUP.md, в разделе \"Protect the Rally Plan\".",
+  "The script signed you in to the live plan.": "Скрипт выполнил ваш вход в общий план.",
+  "The script has a key, but its sign-in to the live plan did not work.": "У скрипта есть ключ, но войти в общий план не удалось.",
+  "Protected. Only staff with access can open the live plan.": "Защищено. Открыть общий план могут только администраторы с доступом.",
+  "Protection of the live Rally Plan": "Защита общего плана рейдов",
+  "Check the protection": "Проверить защиту",
+  "This could not be checked. Please try again.": "Не удалось проверить. Попробуйте ещё раз.",
+  "Not protected yet.": "Пока не защищено.",
+  "The new rules can be published in Firebase now.": "Теперь новые правила можно опубликовать в Firebase."
 }

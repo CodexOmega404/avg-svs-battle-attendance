@@ -14,7 +14,8 @@ let refuse = false; // the published rules don't take the copies
 const user = { uid: 'u1', isAnonymous: true };
 const fake = {
   initializeApp: () => ({}),
-  getAuth: () => ({ currentUser: user }),
+  initializeAuth: () => ({ currentUser: user }),
+  browserSessionPersistence: {},
   signInAnonymously: async () => ({ user }),
   onAuthStateChanged: (auth, fn) => fn(user),
   getFirestore: () => ({}),

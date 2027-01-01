@@ -1333,5 +1333,15 @@
   "Edited": "Diubah",
   "Deleted": "Dihapus",
   "Restored": "Dipulihkan",
-  "New value": "Baru"
+  "New value": "Baru",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "Rencana live tidak menerima perubahan ini. Aksesmu mungkin sudah berubah. Salin yang ingin kamu simpan, lalu muat ulang halaman.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "Skrip belum punya kunci. Langkahnya ada di docs/SETUP.md, di bagian \"Protect the Rally Plan\".",
+  "The script signed you in to the live plan.": "Skrip sudah memasukkanmu ke rencana live.",
+  "The script has a key, but its sign-in to the live plan did not work.": "Skrip punya kunci, tetapi gagal masuk ke rencana live.",
+  "Protected. Only staff with access can open the live plan.": "Terlindungi. Hanya staf yang punya akses bisa membuka rencana live.",
+  "Protection of the live Rally Plan": "Perlindungan rencana rally live",
+  "Check the protection": "Periksa perlindungan",
+  "This could not be checked. Please try again.": "Tidak bisa diperiksa. Coba lagi.",
+  "Not protected yet.": "Belum terlindungi.",
+  "The new rules can be published in Firebase now.": "Aturan baru sekarang bisa dipublikasikan di Firebase."
 }

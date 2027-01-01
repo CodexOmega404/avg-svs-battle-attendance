@@ -1333,5 +1333,15 @@
   "Edited": "Modificato",
   "Deleted": "Eliminato",
   "Restored": "Ripristinato",
-  "New value": "Nuovo"
+  "New value": "Nuovo",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "Il piano live non ha accettato questa modifica. Il tuo accesso potrebbe essere cambiato. Copia ciò che vuoi conservare, poi ricarica la pagina.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "Lo script non ha ancora una chiave. I passaggi sono in docs/SETUP.md, alla voce \"Protect the Rally Plan\".",
+  "The script signed you in to the live plan.": "Lo script ti ha fatto accedere al piano live.",
+  "The script has a key, but its sign-in to the live plan did not work.": "Lo script ha una chiave, ma l'accesso al piano live non è riuscito.",
+  "Protected. Only staff with access can open the live plan.": "Protetto. Solo lo staff con accesso può aprire il piano live.",
+  "Protection of the live Rally Plan": "Protezione del piano dei raduni live",
+  "Check the protection": "Controlla la protezione",
+  "This could not be checked. Please try again.": "Impossibile controllare. Riprova.",
+  "Not protected yet.": "Non ancora protetto.",
+  "The new rules can be published in Firebase now.": "Ora le nuove regole possono essere pubblicate in Firebase."
 }

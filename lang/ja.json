@@ -1333,5 +1333,15 @@
   "Edited": "変更",
   "Deleted": "削除",
   "Restored": "復元",
-  "New value": "新しい値"
+  "New value": "新しい値",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "共有の計画がこの変更を受け付けませんでした。権限が変わった可能性があります。残したい内容をコピーしてから、ページを再読み込みしてください。",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "スクリプトにはまだキーがありません。手順は docs/SETUP.md の「Protect the Rally Plan」にあります。",
+  "The script signed you in to the live plan.": "スクリプトがあなたを共有の計画にサインインさせました。",
+  "The script has a key, but its sign-in to the live plan did not work.": "スクリプトにキーはありますが、共有の計画へのサインインに失敗しました。",
+  "Protected. Only staff with access can open the live plan.": "保護されています。権限のあるスタッフだけが共有の計画を開けます。",
+  "Protection of the live Rally Plan": "共有の集結計画の保護",
+  "Check the protection": "保護を確認",
+  "This could not be checked. Please try again.": "確認できませんでした。もう一度お試しください。",
+  "Not protected yet.": "まだ保護されていません。",
+  "The new rules can be published in Firebase now.": "これで Firebase で新しいルールを公開できます。"
 }

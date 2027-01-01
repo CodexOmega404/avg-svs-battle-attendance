@@ -567,6 +567,7 @@
     drawHeroPopup();
     drawPlayerPopup();
     drawCopyPopup();
+    drawAccessPopup();
     drawChatPopup();
     syncPresenceTimer();
     if (window.Guests) window.Guests.offerUpdate();
@@ -595,6 +596,7 @@
   /* The player who is open in the Roster, in a pop-up */
   function drawChief() {
     if ((S.heroPick || S.playerPick || S.chatExport) && S.view === 'plan') return;
+    if (S.accessEdit && S.view === 'settings') return;
     const m = S.open && S.data && S.staff && S.view === 'roster' ? table.person(S.open) : null;
     if (!m) { S.open = ''; S.edit = null; if ($('popup')) $('popup').classList.remove('wide-edit'); if (window.Popup.shows('assign')) return; if (window.Popup.hide() && S.view === 'roster' && S.staff) table.back(); return; }
     const role = roleText(m);
@@ -806,6 +808,39 @@
       head: `<h2 id="popup-title">${T`Plan saved by ${`<bdi>${esc(c.by)}</bdi>`}`}</h2><span class="muted">${past(c.at)}</span>`,
       body: `<div class="pc">${body}</div>`
     });
+  }
+  /* Add staff and Edit access, over the Admin page */
+  function drawAccessPopup() {
+    const ed = S.accessEdit;
+    if (!ed || S.view !== 'settings' || !S.staff || !can('manageAdmins')) {
+      if (window.Popup.shows('access')) {
+        $('popup').classList.remove('wide-edit');
+        window.Popup.hide();
+      }
+      return;
+    }
+    /* Drawing it anew must not take the keyboard's place */
+    const at = document.activeElement;
+    const spot = window.Popup.shows('access') && window.Popup.holds(at) ? Object.entries(at.dataset) : [];
+    window.Popup.show({
+      id: 'access',
+      /* What was chosen must not be lost by accident: the cross and Escape ask once, and a tap beside the pop-up does nothing */
+      close: () => {
+        if (S.busy) return;
+        if (!accessChanged(ed) || ed.leave) { acts.closeAccessEdit(); return; }
+        ed.leave = true;
+        S.about = 'access';
+        S.msg = { text: T`These choices are not saved. Close again to drop them.` };
+        draw();
+        show($('msg'));
+      },
+      outside: () => !S.busy && !accessChanged(ed),
+      head: `<h2 id="popup-title">${ed.isNew ? T`Add staff` : T`Edit access`}</h2>`,
+      body: `<div class="acc-pop stack">${S.about === 'access' ? message() : ''}${accessFormHtml(ed, false)}</div>`
+    });
+    $('popup').classList.add('wide-edit');
+    const again = spot.length && $('popup').querySelector(spot.map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join(''));
+    if (again) again.focus({ preventScroll: true });
   }
   function drawPlayerPopup() {
     const p = S.playerPick;
@@ -1107,7 +1142,7 @@
   function unsaved() {
     const f = S.form;
     if (S.wake) return false;
-    if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
+    if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.accessEdit && accessChanged(S.accessEdit)) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
     if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
     const plain = o => JSON.stringify(o).toUpperCase();
     return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
@@ -2877,6 +2912,12 @@ ${standing(now)}
     const role = m.role || C.ROLE_PRESETS[defaultPreset].role;
     return { id: m.id, isNew: false, role, preset, roleTag: ownTag || m.roleTag || m.tag || '', access: C.sanitizeAccess(role, base, S.data.settings), sure: false };
   }
+  /* Was anything chosen in Add staff or Edit access? */
+  function accessChanged(ed) {
+    if (ed.isNew) return !!ed.id || ed.sure || ed.roleTag !== makeAccessDraft(null).roleTag || JSON.stringify(ed.access) !== JSON.stringify(makeAccessDraft(null).access);
+    const was = makeAccessDraft(member(ed.id));
+    return ed.sure || ed.roleTag !== was.roleTag || JSON.stringify(ed.access) !== JSON.stringify(was.access);
+  }
   /* An older Code.gs keeps the role alone, so the switches are kept in Firebase. When that fails there, they are not saved at all. */
   async function keepAccess(id, role, roleTag, access) {
     if (!LIVE) return;
@@ -3034,15 +3075,9 @@ ${standing(now)}
   function accessPanel() {
     const master = isMasterAdmin();
     const ownTag = ownScopeTag();
-    const tierOf = m => {
-      const a = accessOfMember(m);
-      if (a && a.manageAdmins && a.scope === 'all') return 0;
-      if (m.role === 'admin' && a && a.scope === 'all') return 1;
-      if (a && a.manageAdmins && a.scope === 'own') return 2;
-      if (m.role === 'planner') return 3;
-      if (a && a.editProfile) return 4;
-      return 5;
-    };
+    /* Highest first. The names are those that roleShort gives. */
+    const order = [T`Super Admin`, T`State Admin`, T`Alliance Admin`, T`Rally Planner`, T`Alliance Rep (R4)`, T`Alliance Rep`, T`Alliance Rep (View only)`];
+    const tierOf = m => order.indexOf(roleShort(m));
     const team = visibleMembers()
       .filter(m => m.role && !m.manual && (master || String(m.roleTag || m.tag || '').toUpperCase() === ownTag))
       .sort((a, b) => tierOf(a) - tierOf(b) || a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b));
@@ -3077,33 +3112,34 @@ ${standing(now)}
         </div>
       </div>`;
     })() : '';
+    const staffRow = m => {
+      const self = m.id === selfId;
+      const canEdit = canManageTargetRole(m);
+      const canPrev = canAssume() && !S.assume && !self;
+      return `<div class="acc-item">
+        <div class="acc-main">
+          <div class="acc-top">
+            <div class="acc-id"><b><bdi>${esc(m.name)}</bdi></b><span class="acc-meta">${esc(m.tag)} · ${esc(m.id)}${self ? ` · ${T`You`}` : ''}</span></div>
+            <span class="acc-scope">${accessScopeLabel(m)}</span>
+          </div>
+          <div class="acc-desc">${accessSummaryLine(m)}</div>
+        </div>
+        ${canPrev || canEdit ? `<div class="acc-act">${canPrev ? btn('assumeMember', T`Preview`, `data-id="${m.id}"`, 'x') : ''}${canEdit ? btn('openAccessEdit', T`Edit access`, `data-id="${m.id}"`, 'x') : ''}</div>` : ''}
+      </div>`;
+    };
+    const groups = order.map((title, i) => [title, team.filter(m => tierOf(m) === i)]).filter(([, list]) => list.length);
     return `<div class="card stack" id="access">
       <div class="row spread">
         <div>
           <h2>${master ? T`Admin & Access Control` : T`Alliance Access Control (${esc(ownTag)})`}</h2>
           <p class="muted" style="margin:4px 0 0">${master ? T`Assign role presets and guardrails so each admin, planner, or alliance rep only edits what they should.` : T`Create and manage roles for ${esc(ownTag)}. Alliance Admins and R4 Reps are locked to your alliance.`}</p>
         </div>
-        ${btn(S.accessEdit ? 'closeAccessEdit' : 'openAccessAdd', S.accessEdit ? T`Close` : `+ ${T`Add staff`}`, '', S.accessEdit ? '' : 'main')}
+        ${btn('openAccessAdd', `+ ${T`Add staff`}`, '', 'main')}
       </div>
-      ${S.about === 'access' ? message() : ''}
+      ${S.about === 'access' && !S.accessEdit ? message() : ''}
       ${!S.staff.rbac && isScriptOwner() ? (S.fb.connected || S.staff.fbRbac ? `<div class="note good"><b>${T`Role presets & guardrails sync live via Firebase.`}</b> ${T`You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.`}${codeGsBtns()}</div>` : `<div class="note"><b>${T`Update Code.gs to enforce guardrails on the server.`}</b> ${T`The Google Sheet still runs an older script. Paste the updated <b>Code.gs</b> and deploy a new version so these role presets and alliance guardrails are enforced everywhere.`}${codeGsBtns()}</div>`) : ''}
-      ${S.accessEdit ? accessFormHtml(S.accessEdit, false) : ''}
       ${assumeBox}
-      <div class="acc-list">${team.map(m => {
-        const self = m.id === selfId;
-        const canEdit = canManageTargetRole(m);
-        const canPrev = canAssume() && !S.assume && !self;
-        return `<div class="acc-item">
-          <div class="acc-main">
-            <div class="acc-top">
-              <div class="acc-id"><b><bdi>${esc(m.name)}</bdi></b><span class="acc-meta">${esc(m.tag)} · ${esc(m.id)}${self ? ` · ${T`You`}` : ''}</span></div>
-              <div class="acc-role-line"><span class="acc-role ${roleCls(m)}">${roleShort(m)}</span><span class="acc-sep" aria-hidden="true">·</span><span class="acc-scope">${accessScopeLabel(m)}</span></div>
-            </div>
-            <div class="acc-desc">${accessSummaryLine(m)}</div>
-          </div>
-          ${canPrev || canEdit ? `<div class="acc-act">${canPrev ? btn('assumeMember', T`Preview`, `data-id="${m.id}"`, 'x') : ''}${canEdit ? btn('openAccessEdit', T`Edit access`, `data-id="${m.id}"`, 'x') : ''}</div>` : ''}
-        </div>`;
-      }).join('') || `<p class="muted">${T`No staff roles assigned yet.`}</p>`}</div>
+      ${groups.map(([title, list]) => `<section class="acc-group"><h3 class="acc-role ${roleCls(list[0])}">${title} <span class="acc-count">${list.length}</span></h3><div class="acc-list">${list.map(staffRow).join('')}</div></section>`).join('') || `<p class="muted">${T`No staff roles assigned yet.`}</p>`}
     </div>`;
   }
 
@@ -3124,7 +3160,7 @@ ${standing(now)}
   });
 
   /* ---------- Logs: logs.js ---------- */
-  const logs = window.Logs.create({ S, esc, btn, ask, draw, isScriptOwner, codeGsBtns, shortDate, serverSays, live: LIVE, firebase: () => ensureFirebasePlan(), dates: () => dates() });
+  const logs = window.Logs.create({ S, esc, seesAll: () => !!meAccess() && (meAccess().scope === 'all' || !!meAccess().viewAll) && (!S.assume || meAccess().scope === 'all'), btn, ask, draw, isScriptOwner, codeGsBtns, shortDate, serverSays, live: LIVE, firebase: () => ensureFirebasePlan(), dates: () => dates() });
   const logsPage = needStaff(logs.page);
 
   /* ---------- What the buttons do ---------- */

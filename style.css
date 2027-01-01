@@ -807,6 +807,9 @@ select[data-word] { margin-inline-end: 6px; }
 .acc-switch input:checked::after { inset-inline-start: 23px; }
 .acc-switch input:disabled { opacity: .55; cursor: default; }
 .acc-list { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.acc-group h3 { margin: 6px 0 8px; display: flex; align-items: center; gap: 8px; }
+.acc-count { min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); font-size: .76rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.acc-pop .acc-editor { padding: 0; border: 0; background: none; }
 .acc-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 18px; padding: 14px 2px; border-bottom: 1px solid var(--border); }
 .acc-item:last-child { border-bottom: 0; padding-bottom: 4px; }
 .acc-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 260px; }
@@ -814,13 +817,11 @@ select[data-word] { margin-inline-end: 6px; }
 .acc-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .acc-id b { font-size: .98rem; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
 .acc-meta { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.acc-role-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 5px; font-size: .83rem; }
 .acc-role { font-weight: 700; color: var(--ink); }
 .acc-role.master { color: var(--gold); }
 .acc-role.aadmin { color: var(--teal); }
 .acc-role.planner { color: #3C45A5; }
-.acc-sep { color: var(--muted); opacity: .55; }
-.acc-scope { color: var(--muted); font-weight: 500; }
+.acc-scope { color: var(--muted); font-weight: 500; font-size: .83rem; }
 .acc-desc { font-size: .82rem; color: var(--muted); line-height: 1.44; }
 .acc-act { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding-top: 1px; }
 
@@ -880,7 +881,7 @@ select[data-word] { margin-inline-end: 6px; }
 .lg { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); font-size: .9rem; overflow-wrap: anywhere; }
 .lg-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .lg-who time { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
-.lg small { color: var(--muted); font-weight: 700; }
+.lg .me-tag { display: inline-block; margin-inline-end: 2px; padding: 1px 5px; vertical-align: 1px; }
 .lg ul { margin: 0; padding: 0; list-style: none; }
 .lg li + li { margin-top: 3px; }
 .lg details { margin-top: 3px; }

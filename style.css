@@ -752,7 +752,8 @@ select[data-word] { margin-inline-end: 6px; }
 .pc-row { display: grid; grid-template-columns: minmax(96px, 30%) 1fr; gap: 10px; }
 .pc-row dt { color: var(--muted); }
 .pc-row dd { margin: 0; white-space: pre-line; }
-.rp-log-row ul { margin: 0; padding-inline-start: 18px; font-size: .82rem; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.rp-log-row { font-size: .88rem; overflow-wrap: anywhere; }
+.rp-log-head time { font-size: .8rem; font-variant-numeric: tabular-nums; }
 
 /* Priority joiner pairing, lead order, inspector/note, alternate/Plan C & Alliance Chat export */
 .rp-head-fields { display: flex; flex-wrap: wrap; gap: 8px 12px; flex: 1 1 220px; min-width: 0; }
@@ -941,11 +942,11 @@ select[data-word] { margin-inline-end: 6px; }
 .lg { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); font-size: .9rem; overflow-wrap: anywhere; }
 .lg-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .lg-who time { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
-.lg .me-tag { display: inline-block; margin-inline-end: 2px; padding: 1px 5px; vertical-align: 1px; }
-.lg ul { margin: 0; padding: 0; list-style: none; }
-.lg li { display: flex; align-items: baseline; gap: 8px; }
-.lg-for + ul { margin-top: 5px; }
-.lg li + li, .lg details li { margin-top: 5px; }
+:is(.lg, .rp-log) .me-tag { display: inline-block; margin-inline-end: 2px; padding: 1px 5px; vertical-align: 1px; }
+.lg-lines { margin: 0; padding: 0; list-style: none; }
+.lg-lines li { display: flex; align-items: baseline; gap: 8px; }
+.lg-for + .lg-lines { margin-top: 5px; }
+.lg-lines li + li, .lg details .lg-lines li { margin-top: 5px; }
 .lg-act { flex: none; min-width: 66px; padding: 1px 7px; text-align: center; font-size: .7rem; }
 .lg-act.add { background: #E3F3E1; border-color: #9BCE92; color: #1F5B24; }
 .lg-act.edit { background: #E4E7FB; border-color: #A9B2EC; color: #2C377F; }

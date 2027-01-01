@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const { T, K, P, say: serverSays, dated, english, locale } = window.I18N;
+  const { T, K, P, say: serverSays, english, locale } = window.I18N;
   const LIVE = !!window.SVS_BACKEND;
   const KEY = 'svs-tracker-session';
   const SEEN = 'svs-tracker-seen';
@@ -2806,19 +2806,13 @@ ${standing(now)}
     /* Copies began with 34.10.0. Of the saves before it, only the last one can have one: the next save added it. */
     const before = e => LIVE && e.at < '2027-01-01T08:00:00';
     const noCopy = (e, i) => before(e) && (!i || before(entries[i - 1]));
-    const when = iso => {
-      if (!iso) return '';
-      try {
-        const d = new Date(iso);
-        return `${d.toLocaleDateString(localeHere(), { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString(localeHere(), { hour: '2-digit', minute: '2-digit' })}`;
-      } catch (e) { return iso.slice(0, 16); }
-    };
+    const said = logs.planLines(entries); // as on the page Logs
     return `<details class="card kept" ${S.planLogOpen ? 'open' : ''} data-planlog>
       <summary><span>${T`Edit log`} (${entries.length}${more ? '+' : ''})</span></summary>
       ${copies ? `<p class="muted">${S.view === 'plan' ? T`Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.` : T`To bring back an earlier plan, open the Edit log on the Rally Plan page.`}</p>` : ''}
       <div class="rp-log">${entries.map((e, i) => `<div class="rp-log-row">
-        <div class="rp-log-head"><b>${e.tag ? `<small class="pp-tag">${esc(e.tag)}</small> ` : ''}<bdi>${esc(e.by || '')}</bdi></b><span class="muted">${esc(when(e.at))}${past(e.at)}</span></div>
-        <ul>${(e.changes || []).map(c => `<li><bdi>${esc(dated(c))}</bdi></li>`).join('')}</ul>
+        <div class="rp-log-head"><b>${said[i].by}</b><time class="muted" datetime="${esc(e.at || '')}" title="${esc(window.Logs.clock(e.at, true))}"><bdi>${esc(window.Logs.clock(e.at))}</bdi></time></div>
+        ${said[i].lines}
         ${copies && S.view === 'plan' && e.id ? noCopy(e, i) ? `<p class="muted">${T`No copy: this was saved before copies were kept.`}</p>` : `<div class="row">${btn('seeCopy', T`See this version`, `data-v="${esc(e.id)}"`, 'link')}</div>` : ''}
       </div>`).join('') || `<p class="muted">${T`No edits logged yet.`}</p>`}</div>
       ${more ? `<div class="row">${btn('olderLogs', S.busy ? T`Loading…` : T`Show earlier edits`)}</div>` : ''}

@@ -1267,5 +1267,8 @@
   "No city fits at this place.": "この場所には都市を置けません。",
   "The castle map is not shown to players right now.": "城マップは現在プレイヤーに表示されていません。",
   "Only a Master Admin can show the castle map to players.": "城マップをプレイヤーに表示できるのはマスター管理者だけです。",
-  "Your role does not allow editing the castle map.": "あなたの役割では城マップを編集できません。"
+  "Your role does not allow editing the castle map.": "あなたの役割では城マップを編集できません。",
+  "Loading the Rally Plan…": "集結計画を読み込んでいます…",
+  "No leads or joiners in the Rally Plan yet": "集結計画にはまだ集結主も参加者もいません",
+  "No Fire Crystal level yet": "火晶レベル未登録"
 }

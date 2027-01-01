@@ -1267,5 +1267,8 @@
   "No city fits at this place.": "这个位置放不下城市。",
   "The castle map is not shown to players right now.": "城堡地图目前不对玩家显示。",
   "Only a Master Admin can show the castle map to players.": "只有超级管理员才能向玩家显示城堡地图。",
-  "Your role does not allow editing the castle map.": "你的角色无权编辑城堡地图。"
+  "Your role does not allow editing the castle map.": "你的角色无权编辑城堡地图。",
+  "Loading the Rally Plan…": "正在加载集结计划…",
+  "No leads or joiners in the Rally Plan yet": "集结计划中还没有车头和车身",
+  "No Fire Crystal level yet": "尚无火晶等级"
 }

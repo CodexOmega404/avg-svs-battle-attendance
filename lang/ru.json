@@ -1267,5 +1267,8 @@
   "No city fits at this place.": "Город на этом месте не поместится.",
   "The castle map is not shown to players right now.": "Карта замка сейчас не показывается игрокам.",
   "Only a Master Admin can show the castle map to players.": "Только Главный админ может показать карту замка игрокам.",
-  "Your role does not allow editing the castle map.": "Ваша роль не позволяет редактировать карту замка."
+  "Your role does not allow editing the castle map.": "Ваша роль не позволяет редактировать карту замка.",
+  "Loading the Rally Plan…": "Загрузка плана рейдов…",
+  "No leads or joiners in the Rally Plan yet": "В плане рейдов пока нет лидеров и участников",
+  "No Fire Crystal level yet": "Уровень Огненного кристалла ещё не указан"
 }

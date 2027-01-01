@@ -21,7 +21,7 @@ const standIn = `
   const state = { ready: true, available: true, connected: true, needsAnon: false, failed: false, uid: 'u' + Math.random() };
   window.FirebasePlan = {
     onState: fn => fn(state), connect: async () => state,
-    subscribe: (battle, on) => { fetch('/plan').then(r => r.json()).then(p => { on.onPlan(p); on.onPresence([]); on.onLogs([]); window.newPlan = on.onPlan; }); return () => {}; },
+    subscribe: (battle, on) => { new Promise(r => setTimeout(r, +localStorage.lag || 0)).then(() => fetch('/plan')).then(r => r.json()).then(p => { if (localStorage.empty) p = null; on.onPlan(p); on.onPresence([]); on.onLogs([]); window.newPlan = on.onPlan; }); return () => {}; },
     setPresence() {}, clearPresence() {}, savePlan: async () => null,
     saveStaffAccess: async () => null, getStaffAccess: async () => null, loadAllStaffAccess: async () => ({}),
     getBattleExtra: async () => null, loadBattleExtras: async () => ({}), saveBattleExtra: async () => null
@@ -103,6 +103,40 @@ const server = http.createServer((req, res) => {
       assert.strictEqual(await player.locator(tab).count(), 0);
     });
   } else {
+    await step('while the Rally Plan loads the map says so, and an empty plan is told apart from it', async () => {
+      const page = await enter(BOSS);
+      await page.evaluate(() => { localStorage.lag = '2500'; });
+      await page.reload();
+      await page.waitForSelector(tab);
+      await open(page);
+      assert.strictEqual(await page.textContent('.cp-count'), 'Loading the Rally Plan…');
+      await page.waitForSelector('text=0 of 3 leads and joiners on the map');
+      await page.evaluate(() => { localStorage.lag = '1500'; localStorage.empty = '1'; });
+      await page.reload();
+      await page.waitForSelector(tab);
+      await open(page);
+      assert.strictEqual(await page.textContent('.cp-count'), 'Loading the Rally Plan…');
+      await page.waitForSelector('.cp-count:has-text("No leads or joiners in the Rally Plan yet")');
+      await page.context().close();
+    });
+    await step('the list tells a city below FC5 from a level that nobody has entered', async () => {
+      const save = (id, v) => { const out = backend.call({ action: 'saveChief', token: token[id], chief: v }); assert(out.ok, out.error); };
+      save(FREE, { fc: 3 });
+      save(JOINER, { level: 28 });
+      save(LEAD, { fc: 8 });
+      const page = await enter(BOSS);
+      await open(page);
+      await tap(page, 606, 594);
+      const row = name => page.locator('.cp-choice .cp-row', { hasText: name });
+      assert.match(await row('Tundra').textContent(), /FC3/);
+      assert.match(await row('Birch').textContent(), /Level 28/);
+      assert.match(await row('Ember').textContent(), /FC8/);
+      assert.match(await row('fox').textContent(), /No Fire Crystal level yet/);
+      assert.deepStrictEqual(await Promise.all(['Tundra', 'Birch', 'fox'].map(n => row(n).locator('use').getAttribute('href'))), ['#cp-town', '#cp-town', '#cp-blank']);
+      assert.strictEqual(await row('Ember').locator('img').count(), 1);
+      await shot(page, 'levels');
+      await page.context().close();
+    });
     const boss = await enter(BOSS);
     const fox = await enter(PLANNER);
     await open(boss);

@@ -25,7 +25,7 @@
     let bell = 0;
     let tries = 0;
 
-    const admin = () => !!S.data && S.data.me.role === 'admin';
+    const admin = () => !!S.data && x.can('markAttendance');
     /* Code.gs is pasted by hand, so it can be older than the page and know no marks */
     const able = () => Array.isArray(S.staff.seen);
     const started = d => Date.now() >= Date.parse(`${d}T00:00:00Z`) + START;
@@ -44,7 +44,7 @@
 
     /* ---------- The list to mark ---------- */
     const said = m => (m.a && m.a.answer) || '';
-    const people = d => C.insights(x.scope(), S.staff.attendance, d).list.sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || SAID.findIndex(s => s[0] === said(a)) - SAID.findIndex(s => s[0] === said(b)) || C.byName(a, b));
+    const people = d => C.insights(x.scope().filter(m => m.mine || (m.manual && x.reachesGuest(m))), S.staff.attendance, d).list.sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || SAID.findIndex(s => s[0] === said(a)) - SAID.findIndex(s => s[0] === said(b)) || C.byName(a, b));
     /* Who shows stays the same while somebody marks: a row that left the list at once would put the next one under the finger */
     function shown(d) {
       const key = [d, S.tag, G.find, G.show].join('|');
@@ -91,7 +91,7 @@
       return `<span>${P(open)`<b>{0} player</b> below is not marked. Mark this one as|<b>{0} players</b> below are not marked. Mark all of them as`}</span><span class="row">${btn('cMany', T`Seen`, 'data-v="yes"', 'x')}${btn('cMany', T`Not seen`, 'data-v="no"', 'x')}</span>`;
     }
     function reason(d) {
-      if (!able()) return `<div class="note"><b>${T`Marking doesn't work yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>`;
+      if (!able()) return `<div class="note"><b>${T`Marking doesn't work yet.`}</b>${x.isScriptOwner && x.isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
       if (started(d)) return '';
       clearTimeout(bell);
       const left = Date.parse(`${d}T00:00:00Z`) + START - Date.now();

@@ -80,6 +80,60 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBattleExtra(data) {
+      return data.keys().hasAll(['battleId', 'accountId', 'autoHelp', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['battleId', 'accountId', 'autoHelp', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.autoHelp is string && data.autoHelp in ['', 'yes', 'no']
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessPages(p) {
+      return p is map
+        && p.keys().hasOnly(['roster', 'insights', 'history', 'sheet', 'plan', 'settings'])
+        && (!('roster' in p) || p.roster is bool)
+        && (!('insights' in p) || p.insights is bool)
+        && (!('history' in p) || p.history is bool)
+        && (!('sheet' in p) || p.sheet is bool)
+        && (!('plan' in p) || p.plan is bool)
+        && (!('settings' in p) || p.settings is bool);
+    }
+
+    function isValidAccessMap(a) {
+      return a is map
+        && a.keys().hasOnly(['scope', 'viewAll', 'pages', 'verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'])
+        && (!('scope' in a) || (a.scope is string && a.scope in ['own', 'all']))
+        && (!('viewAll' in a) || a.viewAll is bool)
+        && (!('pages' in a) || isValidAccessPages(a.pages))
+        && (!('verify' in a) || a.verify is bool)
+        && (!('editProfile' in a) || a.editProfile is bool)
+        && (!('manageMembers' in a) || a.manageMembers is bool)
+        && (!('fixNames' in a) || a.fixNames is bool)
+        && (!('editPlan' in a) || a.editPlan is bool)
+        && (!('markAttendance' in a) || a.markAttendance is bool)
+        && (!('manageSettings' in a) || a.manageSettings is bool)
+        && (!('manageAdmins' in a) || a.manageAdmins is bool);
+    }
+
+    function isValidStaffAccess(data) {
+      return data.keys().hasAll(['accountId', 'role', 'roleTag', 'updatedBy', 'updatedById', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['accountId', 'role', 'roleTag', 'access', 'updatedBy', 'updatedById', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.role is string && data.role in ['', 'rep', 'planner', 'admin']
+        && data.roleTag is string && data.roleTag.size() <= 10
+        && (!('access' in data) || isValidAccessMap(data.access))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
+        && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---------- Collections ----------
     match /rally_plans/{battleId} {
       allow get: if isValidId(battleId) && isSignedIn();
@@ -135,6 +189,48 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/rally_plans/$(battleId));
         allow update, delete: if false;
       }
+    }
+
+    match /battle_extras/{battleId}/members/{accountId} {
+      allow get: if isValidId(battleId) && isValidId(accountId) && isSignedIn();
+      allow list: if isValidId(battleId) && isSignedIn() && resource.data.battleId == battleId;
+      allow create: if isSignedIn()
+        && isValidId(battleId)
+        && isValidId(accountId)
+        && isValidBattleExtra(incoming())
+        && incoming().battleId == battleId
+        && incoming().accountId == accountId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(battleId)
+        && isValidId(accountId)
+        && isValidBattleExtra(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['autoHelp', 'updatedByUid', 'updatedAt'])
+        && incoming().battleId == existing().battleId
+        && incoming().accountId == existing().accountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /staff_access/{accountId} {
+      allow get: if isValidId(accountId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.role in ['', 'rep', 'planner', 'admin'];
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidStaffAccess(incoming())
+        && incoming().accountId == accountId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && isValidStaffAccess(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'roleTag', 'access', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedAt'])
+        && incoming().accountId == existing().accountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

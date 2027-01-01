@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
 
   /* ---------- Lazy-loaded scripts (admin Rally Plan, Firebase sync, local Demo) ---------- */
   const LAZY_VER = Object.fromEntries(
@@ -87,6 +87,9 @@
   /* ---------- Talking to the Sheet ---------- */
   const wait = ms => new Promise(done => setTimeout(done, ms));
   async function ask(action, body) {
+    if (S.assume && !['list', 'me'].includes(action)) {
+      throw Object.assign(new Error(T`Preview mode is active. Exit preview to save real changes.`), { code: 'preview' });
+    }
     const q = { ...body, action, token: S.token };
     if (!LIVE) {
       const demo = await getDemo();
@@ -125,23 +128,104 @@
   /* For the moment after a reload, before the Sheet has answered: whose tabs to show, and the page this browser tab was on. Signs nobody in. */
   function remember() {
     if (!LIVE || !S.token) return;
-    const { tag, name, role, mustChange, chief } = S.data.me;
-    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, mustChange, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
+    const { tag, name, role, roleTag, access, mustChange, chief } = S.data.me;
+    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
+  }
+  let fbMySyncKey = '';
+  async function syncMyFirebaseExtras() {
+    if (!LIVE || !S.data || !S.data.me) return;
+    const { me, battle, battles } = S.data;
+    const key = `${me.id}:${battle}`;
+    if (fbMySyncKey === key) return;
+    fbMySyncKey = key;
+    const fp = await ensureFirebasePlan();
+    if (!fp || !S.data || !S.data.me || S.data.me.id !== me.id || S.data.battle !== battle) return;
+    const prev = battles.filter(b => b.date < battle && b.answer === 'yes').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    const [curEx, prevEx, staffEx] = await Promise.all([
+      fp.getBattleExtra(battle, me.id),
+      prev ? fp.getBattleExtra(prev.date, me.id) : Promise.resolve(null),
+      me.role && !me.access ? fp.getStaffAccess(me.id) : Promise.resolve(null)
+    ]);
+    if (!S.data || !S.data.me || S.data.me.id !== me.id || S.data.battle !== battle) return;
+    let dirty = false;
+    if (curEx && curEx.autoHelp) {
+      const a = answerFor(battle);
+      if (a && !a.autoHelp) {
+        a.autoHelp = curEx.autoHelp;
+        if (!S.form.autoHelp) S.form.autoHelp = curEx.autoHelp;
+        dirty = true;
+      }
+    }
+    if (prev && prevEx && prevEx.autoHelp && !prev.autoHelp) {
+      prev.autoHelp = prevEx.autoHelp;
+      dirty = true;
+    }
+    if (staffEx && staffEx.access && !S.data.me.access) {
+      S.data.me.access = staffEx.access;
+      if (staffEx.roleTag) S.data.me.roleTag = staffEx.roleTag;
+      remember();
+      dirty = true;
+    }
+    if (dirty) draw();
+  }
+  async function syncStaffFirebaseExtras(date) {
+    if (!LIVE || !S.staff || !S.data) return;
+    const targetDate = date || S.date || S.data.battle;
+    const fp = await ensureFirebasePlan();
+    if (!fp || !S.staff || !S.data) return;
+    const [extras, staffMap] = await Promise.all([
+      fp.loadBattleExtras(targetDate),
+      !S.staff.rbac ? fp.loadAllStaffAccess() : Promise.resolve(null)
+    ]);
+    if (!S.staff || !S.data) return;
+    let dirty = false;
+    if (extras && Object.keys(extras).length) {
+      S.staff.attendance.forEach(a => {
+        if (a.date === targetDate && !a.autoHelp && extras[a.id] && extras[a.id].autoHelp) {
+          a.autoHelp = extras[a.id].autoHelp;
+          dirty = true;
+        }
+      });
+    }
+    if (staffMap && Object.keys(staffMap).length) {
+      S.staff.members.forEach(m => {
+        const ov = staffMap[m.id];
+        if (!ov || !ov.access) return;
+        if (!m.access) {
+          m.access = ov.access;
+          if (ov.roleTag) m.roleTag = ov.roleTag;
+          if (ov.role && !m.role) m.role = ov.role;
+          dirty = true;
+        }
+      });
+      const mine = staffMap[S.data.me.id];
+      if (mine && mine.access && !S.data.me.access) {
+        S.data.me.access = mine.access;
+        if (mine.roleTag) S.data.me.roleTag = mine.roleTag;
+        remember();
+        dirty = true;
+      }
+      S.staff.fbRbac = true;
+      dirty = true;
+    }
+    if (dirty) draw();
   }
   function leave() {
     if (S.view === 'plan' || S.view === 'roster') pingPlan({ leave: true });
     clearPlanTimer();
     stopFirebasePlan();
+    fbMySyncKey = '';
     keep('');
     table.forget();
     came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, notes: {}, read: new Map() });
+    Object.assign(S, { wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
     S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings };
     S.date = S.date || out.battle;
+    if (LIVE) syncMyFirebaseExtras();
   }
   /* Runs something that talks to the Sheet, with the buttons off meanwhile and the outcome as a message */
   async function work(job, good, about = '') {
@@ -286,14 +370,123 @@
   const checkPill = m => { const [cls, text] = m.manual ? ['', K`Added by hand`] : CHECKS[C.checkOf(m)]; return `<span class="pill ${cls}">${T(text)}</span>`; };
   const answerFor = date => S.data.battles.find(b => b.date === date);
 
-  const planner = () => !!S.data && ['admin', 'planner'].includes(S.data.me.role);
+  const realAccess = () => (S.data ? C.accessOf(S.data.me, S.data.settings, S.staff && S.staff.members) : null);
+  const realIsMasterAdmin = () => !!(realAccess() && realAccess().manageAdmins && realAccess().scope === 'all');
+  const canAssume = () => !!(S.data && S.data.me && (C.isScriptOwner(S.data.me) || (!LIVE && realIsMasterAdmin())));
+  const meAccess = () => (S.assume ? S.assume.access : realAccess());
+  const can = perm => !!(meAccess() && meAccess()[perm]);
+  const canPage = page => !!(meAccess() && meAccess().pages && meAccess().pages[page]);
+  const isMasterAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'all');
+  const isScriptOwner = () => !S.assume && !!(S.data && S.data.me && C.isScriptOwner(S.data.me));
+  const isAllianceAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'own');
+  const ownScopeTag = () => {
+    const a = meAccess();
+    if (!a || a.scope !== 'own') return '';
+    if (S.assume) return String(S.assume.roleTag || (S.data && S.data.me.tag) || '').toUpperCase();
+    return String((S.data && (S.data.me.roleTag || S.data.me.tag)) || '').toUpperCase();
+  };
+  const reachesGuest = m => {
+    const tag = ownScopeTag();
+    return !tag || (m && String(m.tag || '').toUpperCase() === tag);
+  };
+  const planner = () => can('editPlan');
+  const accessOfMember = m => C.accessOf(m, S.data && S.data.settings, S.staff && S.staff.members);
+  const canManageTargetRole = m => {
+    const selfId = S.assume && S.assume.memberId ? S.assume.memberId : (S.data && S.data.me.id);
+    if (!m || !S.data || m.id === selfId || m.manual) return false;
+    if (!can('manageAdmins')) return false;
+    if (isMasterAdmin()) return true;
+    const tag = ownScopeTag();
+    if (!tag || String(m.tag || '').toUpperCase() !== tag) return false;
+    const ta = accessOfMember(m);
+    return !(ta && ta.scope === 'all');
+  };
+  function visibleMembers() {
+    if (!S.staff) return [];
+    if (!S.assume) return S.staff.members;
+    const a = S.assume.access;
+    if (!a) return [];
+    if (a.scope === 'all') return S.staff.members.map(m => ({ ...m, mine: true }));
+    const own = String(S.assume.roleTag || (S.data && S.data.me.tag) || '').toUpperCase();
+    if (a.viewAll) return S.staff.members.map(m => ({ ...m, mine: String(m.tag || '').toUpperCase() === own }));
+    return S.staff.members.filter(m => String(m.tag || '').toUpperCase() === own).map(m => ({ ...m, mine: true }));
+  }
+  function applyAssume(next) {
+    S.assume = next;
+    S.tag = '';
+    S.open = '';
+    S.act = null;
+    S.edit = null;
+    S.accessEdit = null;
+    S.msg = null;
+    if (next) {
+      if (!next.access) S.view = 'time';
+      else if (C.ACCESS_PAGES.includes(S.view) && !next.access.pages[S.view]) {
+        S.view = C.ACCESS_PAGES.find(p => next.access.pages[p]) || 'time';
+      }
+    }
+    draw();
+  }
+  function buildPresetAssume(preset, tag, viewAll) {
+    if (preset === 'member') return { preset: 'member', role: '', roleTag: '', access: null, label: T`Regular Player` };
+    const p = C.ROLE_PRESETS[preset] || C.ROLE_PRESETS.rep_viewer;
+    const a = JSON.parse(JSON.stringify(p));
+    const isOwn = a.scope === 'own';
+    if (isOwn) a.viewAll = !!viewAll;
+    const ownTag = isOwn ? String(tag || (S.data && S.data.me.tag) || '').toUpperCase() : '';
+    const titles = {
+      site_admin: T`Master Admin`,
+      alliance_admin: T`Alliance Admin`,
+      planner: T`Rally Planner`,
+      rep_editor: T`Alliance Rep (R4)`,
+      rep_viewer: T`Alliance Rep (View only)`
+    };
+    const scopeTxt = isOwn ? (a.viewAll ? T`${ownTag} only · Views all alliances` : T`${ownTag} only`) : T`All alliances`;
+    return { preset, role: p.role, roleTag: ownTag, access: C.sanitizeAccess(p.role, a, S.data && S.data.settings), label: `${titles[preset] || preset} · ${scopeTxt}` };
+  }
+  function assumeBanner() {
+    if (!S.assume || !S.data) return '';
+    const all = S.staff ? [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort() : [String(S.data.me.tag || '').toUpperCase()];
+    const isOwn = !!(S.assume.access && S.assume.access.scope === 'own');
+    const presets = [
+      ['site_admin', T`Master Admin`],
+      ['alliance_admin', T`Alliance Admin`],
+      ['planner', T`Rally Planner`],
+      ['rep_editor', T`Alliance Rep (R4)`],
+      ['rep_viewer', T`Alliance Rep (View only)`],
+      ['member', T`Regular Player`]
+    ];
+    return `<div class="assume-bar" role="region" aria-label="${T`Role preview`}">
+      <div class="assume-info">
+        <span class="assume-kicker">${T`Role preview`}</span>
+        <b><bdi>${esc(S.assume.label)}</bdi></b>
+        <span class="muted">${T`Read-only preview. Exit to save changes.`}</span>
+      </div>
+      <div class="assume-ctrl">
+        <select data-assumeswitch aria-label="${T`Preview as role`}">${options(S.assume.memberId ? [['@member', S.assume.label], ...presets] : presets, S.assume.memberId ? '@member' : S.assume.preset)}</select>
+        ${isOwn && !S.assume.memberId && all.length ? `<select data-assumeswitchtag aria-label="${T`Alliance`}">${options(all, S.assume.roleTag || all[0])}</select>
+          <label class="check assume-chk"><input type="checkbox" data-assumeswitchall ${S.assume.access.viewAll ? 'checked' : ''}> ${T`View other alliances`}</label>` : ''}
+        ${btn('exitAssume', T`Exit preview`, '', 'x main')}
+      </div>
+    </div>`;
+  }
 
   /* ---------- The whole page ---------- */
   /* Everybody's tabs, and those of representatives, planners and admins */
   function tabs(me) {
-    const staff = me.role && !me.mustChange;
-    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ['account', T`Account`]],
-      staff ? [['roster', T`Roster`], ['insights', T`Insights`], ['history', T`History`], ['sheet', T`State Sheet`], ...(['admin', 'planner'].includes(me.role) ? [['plan', T`Rally Plan`]] : []), ...(me.role === 'admin' ? [['settings', T`Settings`]] : [])] : []];
+    const isSelf = !!(S.data && me === S.data.me);
+    const a = isSelf ? (!me.mustChange ? meAccess() : null) : (me.role && !me.mustChange ? C.accessOf(me, S.data && S.data.settings, S.staff && S.staff.members) : null);
+    const pages = (a && a.pages) || {};
+    const adminLabel = a && a.manageAdmins ? T`Admin` : T`Settings`;
+    const staffTabs = a ? [
+      ...(pages.roster ? [['roster', T`Roster`]] : []),
+      ...(pages.insights ? [['insights', T`Insights`]] : []),
+      ...(pages.history ? [['history', T`History`]] : []),
+      ...(pages.sheet ? [['sheet', T`State Sheet`]] : []),
+      ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
+      ...(pages.settings ? [['settings', adminLabel]] : [])
+    ] : [];
+    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ['account', T`Account`]], staffTabs];
   }
   /* The signed-in player in the header: Furnace sign (or a figure), alliance and name. It opens My Account, but not while a new PIN has to be
      chosen or saved first. Its own act, "me", keeps the keyboard's place apart from the Account tab's. */
@@ -306,6 +499,9 @@
   function draw() {
     const d = S.data;
     const me = d ? d.me : S.wake && S.wake.me;
+    if (d && !d.me.mustChange && !S.made && C.ACCESS_PAGES.includes(S.view) && !canPage(S.view)) {
+      S.view = 'time';
+    }
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
@@ -318,7 +514,7 @@
     const old = $('grid');
     const place = old && [old.scrollTop, old.scrollLeft];
     const cards = [...$('main').querySelectorAll('.card')];
-    $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + page();
+    $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + assumeBanner() + page();
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
     if ($('grid')) table.aim();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
@@ -334,7 +530,27 @@
     syncPresenceTimer();
     if (window.Guests) window.Guests.offerUpdate();
   }
-  const roleText = m => (m.role === 'admin' ? T`Admin` : m.role === 'rep' ? T`Represents ${esc(m.roleTag)}` : m.role === 'planner' ? T`State planner` : '');
+  function roleShort(m) {
+    if (!m || !m.role) return '';
+    const a = accessOfMember(m);
+    if (a && a.manageAdmins && a.scope === 'all') return T`Master Admin`;
+    if (a && a.manageAdmins && a.scope === 'own') return T`Alliance Admin`;
+    if (m.role === 'admin') return T`State Admin`;
+    if (m.role === 'planner') return T`Rally Planner`;
+    if (a && a.editProfile) return T`Alliance Rep (R4)`;
+    if (a && !a.verify && !a.manageMembers) return T`Alliance Rep (View only)`;
+    return T`Alliance Rep`;
+  }
+  function roleText(m) {
+    if (!m || !m.role) return '';
+    const a = accessOfMember(m);
+    const base = roleShort(m);
+    if (a && a.scope === 'own') {
+      const tag = esc(m.roleTag || m.tag);
+      return `${base} · ${tag}`;
+    }
+    return base;
+  }
   /* The player who is open in the Roster, in a pop-up */
   function drawChief() {
     if ((S.heroPick || S.playerPick || S.chatExport) && S.view === 'plan') return;
@@ -787,7 +1003,7 @@
     const a = answerFor(battle);
     return {
       name: me.name, tag: me.tag, rank: me.rank,
-      answer: a ? a.answer : '', slots: a ? a.slots.split('') : Array(10).fill('0'),
+      answer: a ? a.answer : '', slots: a ? a.slots.split('') : Array(10).fill('0'), autoHelp: a && a.autoHelp ? a.autoHelp : '',
       ...profileFormOf(me),
       rally: rallyForm(me.rally)
     };
@@ -833,8 +1049,11 @@
     /* The date stands above the first half hour of each day, when the battle passes midnight here */
     const newDay = i => (S.local && twoDays(battle) && (!i || dayHere(i) !== dayHere(i - 1)) ? `<div class="daybreak">${esc(dateHere(i))}</div>` : '');
     const half = (title, list) => `<div class="half"><h3>${title}</h3><div class="slots">${list.map(i => `${newDay(i)}<button type="button" class="slot" data-act="slot" data-v="${i}" aria-pressed="${f.answer === 'yes' && f.slots[i] === '1'}"><span>${both(i)[0]}</span><span class="tick"></span><small>${both(i)[1]}</small></button>`).join('')}</div></div>`;
-    const now = saved ? (saved.answer === 'yes' ? when(saved.slots) : saved.answer === 'no' ? T`I can't join` : T`I'm not sure yet`) : '';
-    const changed = f.answer !== (saved ? saved.answer : '') || (f.answer === 'yes' && on !== saved.slots);
+    const savedAh = saved && saved.autoHelp ? saved.autoHelp : '';
+    const lastAh = !!(last && last.autoHelp === 'yes');
+    const ahText = saved && saved.answer !== 'no' && savedAh ? ` · ${savedAh === 'yes' ? T`Auto-Help: Active` : T`Auto-Help: Not active`}` : '';
+    const now = saved ? `${saved.answer === 'yes' ? when(saved.slots) : saved.answer === 'no' ? T`I can't join` : T`I'm not sure yet`}${ahText}` : '';
+    const changed = f.answer !== (saved ? saved.answer : '') || (f.answer === 'yes' && on !== saved.slots) || (f.answer !== 'no' && (f.autoHelp || '') !== savedAh);
     const todo = [!me.chief && 'chief', !me.troops && 'troops', RALLY_PAGE && !me.rally && 'rally'].filter(Boolean);
     return `${adminEditNotice('time')}<div class="card"><div><div class="eyebrow">${esc(S.local ? dateHere(0) : longDate(battle))}</div><h2>${T`When can you fight?`}</h2></div>
       <div class="battle">${T`Castle battle: ${when(ALL)}`}</div>
@@ -843,6 +1062,10 @@
       <div class="row">${btn('quick', T`Full battle`, 'data-v="1111111111"')}${btn('quick', T`First half`, `data-v="${C.HALVES.first}"`)}${btn('quick', T`Second half`, `data-v="${C.HALVES.second}"`)}${last && last.slots !== on ? btn('quick', T`Same as last battle`, `data-v="${last.slots}"`) : ''}${on.includes('1') && f.answer === 'yes' ? btn('quick', T`Clear`, 'data-v="0000000000"', 'link') : ''}</div>
       ${half(T`First half`, C.SLOTS.filter(i => i < C.FIRST_HALF))}${half(T`Second half`, C.SLOTS.filter(i => i >= C.FIRST_HALF))}
       <div class="row"><span class="muted">${T`Or:`}</span>${btn('answer', T`I can't join`, `data-v="no" aria-pressed="${f.answer === 'no'}"`)}${btn('answer', T`I'm not sure yet`, `data-v="unsure" aria-pressed="${f.answer === 'unsure'}"`)}</div>
+      ${f.answer !== 'no' ? `<div class="ah-box"><div class="ah-head"><b>♥ ${T`Ultra Value Monthly Card (Auto-Help)`}</b><span class="pill">${T`Optional`}</span></div>
+        <p class="muted">${T`Will your Ultra Value Monthly Card be active on SvS day? Keeps auto-help running for faster alliance healing while you are online.`}</p>
+        ${!savedAh && !f.autoHelp && lastAh ? `<p class="ah-hint">${T`Active in your last SvS. Confirm if renewed for this battle.`}</p>` : ''}
+        <div class="row">${btn('autoHelp', T`✓ Yes, active on SvS day`, `data-v="yes" aria-pressed="${f.autoHelp === 'yes'}"`)}${btn('autoHelp', T`No, not active`, `data-v="no" aria-pressed="${f.autoHelp === 'no'}"`)}</div></div>` : ''}
       ${message()}
       <div class="row">${btn('saveTime', S.busy ? T`Saving…` : saved ? T`Save my changes` : T`Save my times`, changed && f.answer && (f.answer !== 'yes' || on.includes('1')) ? '' : 'disabled', 'main')}<div class="muted">${now ? T`Saved: ${now}` : T`Not saved yet.`}</div></div></div>
       ${saved && todo.length ? `<div class="card"><h3>${T`You are done. Want to help the planners more?`}</h3><p class="muted">${T`Optional: your gear, charms and troops help them build stronger rallies. You can add them later.`}</p><div class="row">${todo.includes('chief') ? btn('view', T`Add my Chief Profile`, 'data-v="chief"') : ''}${todo.includes('troops') ? btn('view', T`Add my troops`, 'data-v="troops"') : ''}${todo.includes('rally') ? btn('view', T`Rally: heroes and leading`, 'data-v="rally"') : ''}</div></div>` : ''}`;
@@ -1370,7 +1593,7 @@
   function account() {
     /* The boxes for a PIN come only when asked for: password managers open on any page that has one */
     const { me } = S.data;
-    const role = me.role === 'admin' ? T`You are an admin.` : me.role === 'rep' ? T`You represent ${esc(me.roleTag)}.` : me.role === 'planner' ? T`You are a state planner.` : '';
+    const role = me.role ? T`Your role: ${roleText(me)}.` : '';
     return `${adminEditNotice('account')}<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
       <div class="fields">${input('name', T`In-game chief name`, 'dir="auto" maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
       ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
@@ -1384,7 +1607,7 @@
   async function getStaff() {
     await came.idle();
     const out = await ask('list', {});
-    S.staff = { members: out.members.map(C.named), names: out.names || null, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, edits: !!out.edits, planRules: !!out.planRules, words: out.words || {}, seen: out.seen || null };
+    S.staff = { members: out.members.map(C.named), names: out.names || null, attendance: out.attendance, code: out.code || '', assigns: !!out.assigns, rechecks: !!out.rechecks, edits: !!out.edits, planRules: !!out.planRules, rbac: !!out.rbac, words: out.words || {}, seen: out.seen || null };
     if (!fbLive() && Array.isArray(out.editors)) S.editors = out.editors;
     if (out.plan && !(S.plan && S.plan.dirty) && !(fbLive() && S.fbRemote)) {
       S.plan = { ...out.plan, rev: fbLive() ? 0 : (out.plan.rev || 0), groups: out.plan.groups || JSON.parse(JSON.stringify(C.GROUPS)), log: fbLive() ? (S.fbLogs || []) : (out.plan.log || []), dirty: false };
@@ -1394,15 +1617,14 @@
     S.data.battle = out.battle;
     S.data.settings = out.settings;
     if (!dates().includes(S.date)) S.date = out.battle;
-    if (S.data.me.role === 'admin' || !S.staff.planRules) prefetchScript();
-    if (planner()) {
-      ensurePlanAssets();
-      ensureFirebasePlan().then(() => syncFirebasePlan());
-    }
+    if (isScriptOwner()) prefetchScript();
+    if (canPage('plan')) ensurePlanAssets();
+    if (planner()) ensureFirebasePlan().then(() => syncFirebasePlan());
+    if (LIVE) syncStaffFirebaseExtras(S.date);
   }
   const dates = () => [...new Set([S.data.battle, ...S.staff.attendance.map(a => a.date)])].sort().reverse();
-  const allTags = () => [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort();
-  const scope = () => S.staff.members.filter(m => !S.tag || m.tag.toUpperCase() === S.tag);
+  const allTags = () => [...new Set(visibleMembers().map(m => m.tag.toUpperCase()))].sort();
+  const scope = () => visibleMembers().filter(m => !S.tag || m.tag.toUpperCase() === S.tag);
   function needStaff(page) {
     return () => (S.staff ? page() : `<div class="card"><h2>${T`One moment…`}</h2><p class="muted">${T`Loading the roster.`}</p>${message()}${S.busy ? '' : btn('reload', T`Try again`)}</div>`);
   }
@@ -1456,10 +1678,11 @@
       rest: rest.length ? `<details class="kept"><summary><span>${P(rest.length)`Already verified: {0} detail|Already verified: {0} details`}</span></summary><table class="diff"><tbody>${rest.map(f => `<tr><th scope="row">${esc(factName(f))}</th><td>${factHtml(f, f.v)}</td></tr>`).join('')}</tbody></table></details>` : ''
     };
   }
-  const noEdits = () => `<div class="note"><b>${T`Profiles can't be updated here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>`;
+  const noEdits = () => `<div class="note"><b>${T`Profiles can't be updated here yet.`}</b>${isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
   function adminEditor(m) {
     const ed = S.edit;
     if (!ed || ed.id !== m.id) return '';
+    const lockedTag = ownScopeTag();
     return `<div class="stack admin-edit">
       <div class="row spread"><h3>${T`Update profile & troops`}</h3>${seg('editMode', ed.mode, [['auto', T`Auto Mode`], ['manual', T`Manual Mode`]], T`How to fill this in`)}</div>
       ${S.staff.edits ? '' : noEdits()}
@@ -1467,7 +1690,7 @@
         ${dropBox('admin', '', T`Upload screenshots`, T`Battle report Chief Gear Comparison, a tapped gear window for charms, Chief Profile, Troops Preview or troop camps. Confirm the values below before saving.`, ed.reading, T`Choose screenshots`)}
         ${shotsHtml(ed.shots, true)}` : ''}
       <h4>${T`Alliance`}</h4>
-      <div class="fields">${input('tag', T`Alliance tag`, 'data-caps maxlength="3" autocomplete="off" autocapitalize="characters" required', '', true)}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`, '', true)}</label></div>
+      <div class="fields">${input('tag', T`Alliance tag`, lockedTag ? 'data-caps maxlength="3" readonly disabled' : 'data-caps maxlength="3" autocomplete="off" autocapitalize="characters" required', lockedTag ? T`Locked to your alliance` : '', true)}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`, '', true)}</label></div>
       <hr>
       <h4>${ed.mode === 'auto' ? T`Confirm Chief Profile` : T`Chief Profile`}</h4>
       ${ed.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
@@ -1486,13 +1709,21 @@
     const c = m.chief;
     const t = m.troops;
     const mine = m.mine !== false;
-    const admin = S.data.me.role === 'admin';
-    const self = m.id === S.data.me.id;
+    const self = m.id === (S.assume && S.assume.memberId ? S.assume.memberId : S.data.me.id);
+    const ta = accessOfMember(m);
+    const targetMaster = !!(ta && ta.manageAdmins && ta.scope === 'all');
+    const targetStateWide = !!(ta && ta.scope === 'all');
+    const canVerify = mine && can('verify');
+    const canEdit = mine && can('editProfile') && (!targetMaster || isMasterAdmin() || self);
+    const canManage = mine && can('manageMembers') && !self && (!m.role || isMasterAdmin() || (isAllianceAdmin() && !targetStateWide));
+    const canFix = mine && can('fixNames') && (!targetMaster || isMasterAdmin() || self);
+    const canRole = canManageTargetRole(m);
     const f = S.act && S.act.id === m.id ? S.act : {};
-    if (admin && f.kind === 'edit' && S.edit && S.edit.id === m.id) return `<div class="detail">${adminEditor(m)}</div>`;
+    if (canEdit && f.kind === 'edit' && S.edit && S.edit.id === m.id) return `<div class="detail">${adminEditor(m)}</div>`;
     const state = C.checkOf(m);
     const again = m.verified && state !== 'ok' ? changes(m) : null;
     const hours = `<div><b>${T`Battle time:`}</b> ${m.a ? (m.a.answer === 'yes' ? when(m.a.slots) : esc(T(C.SHIFTS[m.a.answer]))) : T`no answer yet`}</div>
+      ${!m.a || m.a.answer !== 'no' ? `<div><b>${T`Ultra Value Monthly Card (Auto-Help):`}</b> ${m.a && m.a.autoHelp === 'yes' ? `<span class="pill ok">♥ ${T`Active`}</span>` : m.a && m.a.autoHelp === 'no' ? `<span class="muted">${T`Not active`}</span>` : `<span class="muted">${T`not answered`}</span>`}</div>` : ''}
       ${m.shift === 'no' ? '' : `<div class="wordrow"><b>${T`Availability in the sheet:`}</b> <span>${wordBox(m) || '–'}</span></div>`}`;
     const pendingEdit = m.adminEdit && C.adminDiff(m.adminEdit).fresh.length ? `<div class="note">${T`Updated by ${`<b><bdi>${esc(m.adminEdit.by)}</bdi></b>`}`}${past(m.adminEdit.at)} ${T`Waiting for the player to confirm.`}</div>` : '';
     const what = `<section class="stack"><div><b>${T`Chief Profile`}:</b> ${c ? source(c.from) : T`not entered`}</div>${c ? chiefView(c) : ''}</section>
@@ -1502,17 +1733,16 @@
     const id = `<div class="muted">${T`Account ID`} ${esc(m.id)} · ${T`registered ${esc(shortDate(m.at.slice(0, 10)))}`}</div>`;
     /* A script from before this can't tell a first check from a later one, so then nothing is said */
     const first = state === 'none' && S.staff.rechecks ? `<div class="note"><b>${T`First check.`}</b> ${c || t ? T`The tracker has no earlier check of this player, so please look at everything.` : T`There is nothing to verify yet: no Chief Profile and no troops.`}</div>` : '';
+    const hasActions = canVerify || canEdit || canManage || canFix || canRole;
     return `<div class="detail">${again ? `${id}${again.top}${verdict}${pendingEdit}` : `${id}${first}${hours}<hr>${what}${verdict}${pendingEdit}`}
-      ${message(true)}${!mine ? `<p class="muted">${T`You can look at other alliances, but only their own representative can verify them.`}</p>` : `
-      ${f.kind === 'fix' ? `<label class="f">${T`What should they fix?`}<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', T`Send`, `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : f.kind === 'pin' ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old PIN stops working.`}</div><div class="row">${btn('resetPin', T`Reset the PIN`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
-        : f.kind === 'name' ? (S.staff.names ? `<form data-form="fixName" class="stack" novalidate>${newName(f.name)}<p class="muted">${registered(m)} ${T`Their own profile keeps it, and they can change it there.`}</p>
+      ${message(true)}${!mine ? `<p class="muted">${T`View-only: this player belongs to another alliance.`}</p>` : !hasActions ? `<p class="muted">${T`Your role has view-only access to member details.`}</p>` : `
+      ${f.kind === 'fix' && canVerify ? `<label class="f">${T`What should they fix?`}<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', T`Send`, `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
+        : f.kind === 'pin' && canManage ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old PIN stops working.`}</div><div class="row">${btn('resetPin', T`Reset the PIN`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
+        : f.kind === 'name' && canFix ? (S.staff.names ? `<form data-form="fixName" class="stack" novalidate>${newName(f.name)}<p class="muted">${registered(m)} ${T`Their own profile keeps it, and they can change it there.`}</p>
           <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${m.own === undefined ? '' : btn('nameBack', T`Use the registered name again`, `data-id="${m.id}"`)}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div></form>` : `${noNames()}<div class="row">${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
-        : f.kind === 'remove' ? `<div class="note bad">${T`This deletes the details of ${`<b><bdi>${esc(m.name)}</bdi></b>`} and all their battle times for good.`}</div><div class="row">${btn('remove', T`Remove this player`, `data-id="${m.id}"`, 'danger')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : f.kind === 'role' ? `<div class="note"><b>${T`Ask ${`<bdi>${esc(m.name)}</bdi>`} in the game first whether they registered here themselves.`}</b> ${T`The tracker cannot prove who registered an Account ID.`}</div>
-          <div class="fields"><label class="f">${T`Role`}<select data-role>${options([['', T`Member`], ['rep', T`Alliance representative`], ['planner', T`State planner: sees all, plans rallies`], ['admin', T`Admin, can do everything`]], m.role)}</select></label><label class="f">${T`Represents`}<input data-roletag maxlength="3" value="${esc(m.roleTag || m.tag)}"></label></div>
-          <label class="check"><input type="checkbox" data-sure> ${T`I confirmed it with them in the game`}</label><div class="row">${btn('setRole', T`Save the role`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : `<div class="row">${m.chief || m.troops ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || admin ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${admin ? btn('staffAct', T`Update profile & troops`, `data-id="${m.id}" data-v="edit"`) : ''}${self ? '' : btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`)}${self || (m.role && !admin) ? '' : btn('staffAct', T`Reset PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger')}${admin && !self ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${admin ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
+        : f.kind === 'remove' && canManage ? `<div class="note bad">${T`This deletes the details of ${`<b><bdi>${esc(m.name)}</bdi></b>`} and all their battle times for good.`}</div><div class="row">${btn('remove', T`Remove this player`, `data-id="${m.id}"`, 'danger')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
+        : f.kind === 'role' && canRole && f.accessEdit ? accessFormHtml(f.accessEdit, true)
+        : `<div class="row">${canVerify && (m.chief || m.troops) ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || isMasterAdmin() ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${canEdit ? btn('staffAct', T`Update profile & troops`, `data-id="${m.id}" data-v="edit"`) : ''}${canVerify && !self ? btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`) : ''}${canManage ? btn('staffAct', T`Reset PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger') : ''}${canRole ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${canFix ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
   }
 
   /* The Roster itself is in roster.js */
@@ -1524,7 +1754,8 @@
   /* Admins and planners change it, with a backend that can save it */
   const wordBox = m => (planner() && S.staff.assigns && S.date === S.data.battle ? `<select data-word="${m.id}" class="${byHand(m) ? 'hand' : ''}" aria-label="${T`Availability of ${esc(m.name)}`}">${options([['', byHand(m) ? T`${sheetWordText(auto(m)) || T`empty`} (automatic)` : sheetWordText(auto(m)) || T`empty`], ...C.WORDS.filter(w => w !== auto(m)).map(w => [w, sheetWordText(w)])], byHand(m))}</select>${byHand(m) ? `<small class="muted">✎ ${T`by hand`}</small>` : ''}` : sheetWord(word(m)));
   const table = window.Roster.create({
-    S, esc, btn, options, planner, message, strip, checkPill, gearIcon, fcIcon, TIER, withName, missing, detail, copy, ask, draw, shortDate, inOne, utcSpan, gearLabel, sheetWord, sheetWordText,
+    S, esc, btn, options, planner, can, canPage, isScriptOwner, roleShort, ownScopeTag, reachesGuest, message, strip, checkPill, gearIcon, fcIcon, TIER, withName, missing, detail, copy, ask, draw, shortDate, inOne, utcSpan, gearLabel, sheetWord, sheetWordText,
+    members: () => visibleMembers(),
     loadStaff: () => loadStaff(), hourHead, dates: () => dates(), pct: v => `${Math.round(v).toLocaleString('en-US')}%`,
     word, byHand,
     fbLive: () => fbLive(),
@@ -1613,6 +1844,7 @@
       few.length ? `<b>${T`Fewest players:`}</b> ${few[0].n}${hours(few)}` : '',
       weak.length ? `<b>${T`Least city power:`}</b> ${C.power(weak[0].power)}${hours(weak)}${weak[0].missing.length ? T`Strongest players missing then: ${names(weak[0].missing)}.` : ''}` : '',
       `<b>${T`There for the full battle:`}</b> ${players(x.full.length)}${x.full.length ? `. ${T`The strongest: ${names(x.full.slice(0, 5))}`}` : ''}.`,
+      x.autoHelp ? `<b>${T`Auto-Help healing:`}</b> ${T`${players(x.autoHelp)} with Ultra Value Monthly Card (peak ${x.autoHelpPeak} online at once).`}` : '',
       x.total - x.answered ? `<b>${T`No answer yet:`}</b> ${P(x.total, x.total - x.answered)`{1} of {0} player|{1} of {0} players`}.` : ''
     ].filter(Boolean);
     const shiftKeys = ['full', 'first', 'second', 'flex', 'unsure'];
@@ -1628,13 +1860,17 @@
       <div class="card"><h3>${T`First half or second half`}</h3><div class="muted">${T`The second half starts at:`}${whenAt(C.FIRST_HALF)}${T`"${T(C.SHIFTS.flex)}" means times in both, but not all.`}</div>${legend(shiftKeys.map((k, i) => [colour(i), T(C.SHIFTS[k])]))}
         ${shares(x.alliances.map(a => ({ name: a.tag, parts: shiftKeys.map(k => a.shifts[k]), tip: `<b>${esc(a.tag)}</b>${Object.keys(C.SHIFTS).map(k => `<br>${esc(T(C.SHIFTS[k]))}: ${a.shifts[k]}`).join('')}` })), shiftKeys.map((k, i) => colour(i)))}
         ${tableOf([T`Alliance`, ...Object.values(C.SHIFTS).map(w => T(w))], x.alliances.map(a => [a.tag, ...Object.keys(C.SHIFTS).map(k => a.shifts[k])]))}</div>
-      <div class="card"><h3>${T`Troop readiness`}</h3><p class="muted">${T`Share of the players who entered that troop type. Each counts with the tier that counts in the Roster.`}</p>${legend([['var(--s1)', T`T11 (Helios) or higher`], ['var(--s2)', fcIcon(10), true], ['var(--s3)', fcIcon(9), true]])}
-        <div class="scroll pinned"><table><thead><tr><th>${T`Troop`}</th><th class="wrap">${T`T11 (Helios) or higher`}</th><th class="fc-th">${fcIcon(10)}</th><th class="fc-th">${fcIcon(9)}</th><th class="n">${T`Entered`}</th></tr></thead><tbody>${x.troops.map((t, i) => `<tr><td>${T(TROOPS[i][1])}</td>${[t.t11, t.fc10, t.fc9].map((n, k) => { const p = t.known ? Math.round(n / t.known * 100) : 0; return `<td style="min-width:104px"><div>${t.known ? `${p}%` : '–'} <span class="muted">(${n})</span></div><div style="height:8px;border-radius:4px;background:#EDE6D8"><div style="height:8px;border-radius:4px;width:${p}%;background:var(--s${k + 1})"></div></div></td>`; }).join('')}<td class="n">${t.known}</td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>${T`Alliances`}</h3><div class="scroll pinned"><table><thead><tr><th>${T`Alliance`}</th><th class="n">${T`Chiefs`}</th><th class="n">${T`Answered`}</th><th class="n">${T`Average power`}</th><th class="n">${T`Average Furnace`}</th><th class="n">${T`Peak`}</th></tr></thead><tbody>${x.alliances.map(a => `<tr><td><b>${esc(a.tag)}</b></td><td class="n">${a.n}</td><td class="n">${a.answered}</td><td class="n">${C.power(a.power)}</td><td class="n">${fcAvg(a.fc)}</td><td class="n">${a.peak}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <div class="card"><h3>${T`Healing Auto-Help (Ultra Value Monthly Card)`}</h3><p class="muted">${T`Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.`} ${x.autoHelp || x.autoHelpNo ? T`${x.autoHelp} active · ${x.autoHelpNo} not active.` : T`No one has answered this yet.`}</p>
+        ${x.autoHelp ? `${clockNote()}${x.tags.length > 1 ? legend(x.tags.map((t, i) => [tint[i], t])) : ''}
+        ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: s.autoHelpTags, tip: `${when(s.i)}${players(s.autoHelp)}${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.autoHelpTags[i]}`).join('') : ''}` })), tint, { name: T`Auto-Help online per half hour`, axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
+        ${tableOf([T`Half hour`, ...x.tags, T`Total`], x.slots.map(s => [inOne(s.i), ...s.autoHelpTags, s.autoHelp]))}` : ''}</div>
+      <div class="card"><h3>${T`Troop readiness`}</h3><p class="muted">${T`Helios (T11+) breakdown by Furnace level among players who entered that troop type.`}</p>${legend([['var(--s1)', `${fcIcon(10)} Helios`, true], ['var(--s2)', `${fcIcon(9)} Helios`, true], ['var(--s3)', `${fcIcon(8)} Helios`, true]])}
+        <div class="scroll pinned"><table><thead><tr><th>${T`Troop`}</th><th class="fc-th"><span class="fc-h">${fcIcon(10)} <span>Helios</span></span></th><th class="fc-th"><span class="fc-h">${fcIcon(9)} <span>Helios</span></span></th><th class="fc-th"><span class="fc-h">${fcIcon(8)} <span>Helios</span></span></th><th class="n">${T`Entered`}</th></tr></thead><tbody>${x.troops.map((t, i) => `<tr><td>${T(TROOPS[i][1])}</td>${[t.h10, t.h9, t.h8].map((n, k) => { const p = t.known ? Math.round(n / t.known * 100) : 0; return `<td style="min-width:104px"><div>${t.known ? `${p}%` : '–'} <span class="muted">(${n})</span></div><div style="height:8px;border-radius:4px;background:#EDE6D8"><div style="height:8px;border-radius:4px;width:${p}%;background:var(--s${k + 1})"></div></div></td>`; }).join('')}<td class="n">${t.known}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="card"><h3>${T`Alliances`}</h3><div class="scroll pinned"><table><thead><tr><th>${T`Alliance`}</th><th class="n">${T`Chiefs`}</th><th class="n">${T`Answered`}</th><th class="n">${T`Auto-Help`}</th><th class="n">${T`Average power`}</th><th class="n">${T`Average Furnace`}</th><th class="n">${T`Peak`}</th></tr></thead><tbody>${x.alliances.map(a => `<tr><td><b>${esc(a.tag)}</b></td><td class="n">${a.n}</td><td class="n">${a.answered}</td><td class="n">${a.autoHelp}</td><td class="n">${C.power(a.power)}</td><td class="n">${fcAvg(a.fc)}</td><td class="n">${a.peak}</td></tr>`).join('')}</tbody></table></div></div>`;
   });
 
   /* ---------- History, and who came: came.js ---------- */
-  const came = window.Came.create({ S, esc, btn, options, message, ask, draw, bar, shortDate, whenAt, hourHead, clockNote, dates: () => dates(), scope, allTags });
+  const came = window.Came.create({ S, esc, btn, options, can, isScriptOwner, reachesGuest, message, ask, draw, bar, shortDate, whenAt, hourHead, clockNote, dates: () => dates(), scope, allTags });
   const history = needStaff(came.page);
 
   /* ---------- State Sheet ---------- */
@@ -1733,10 +1969,10 @@
   let fbSubBattle = '';
   let fbBooted = false;
   function prefetchScript() {
-    if (scriptCache) return;
+    if (scriptCache || !isScriptOwner()) return;
     fetch('backend/Code.gs', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).then(txt => { if (txt) scriptCache = txt; }).catch(() => {});
   }
-  const codeGsBtns = () => `<div class="row" style="margin-top:8px">${btn('copyScript', S.copied === 'script' ? T`Copied ✓` : T`Copy Code.gs`, '', 'main')}<a class="btn" href="backend/Code.gs" download="Code.gs">${T`Download Code.gs`}</a></div>`;
+  const codeGsBtns = () => (isScriptOwner() ? `<div class="row" style="margin-top:8px">${btn('copyScript', S.copied === 'script' ? T`Copied ✓` : T`Copy Code.gs`, '', 'main')}<a class="btn" href="backend/Code.gs" download="Code.gs">${T`Download Code.gs`}</a></div>` : '');
   function clearPlanTimer() { if (planTimer) { clearInterval(planTimer); planTimer = null; } }
   function stopFirebasePlan() {
     if (fbUnsub) { try { fbUnsub(); } catch (e) { /* ignore */ } fbUnsub = null; }
@@ -1841,7 +2077,7 @@
     }
   }
   async function pingPlan(opts = {}) {
-    if (!S.data || !S.plan) return;
+    if (!S.data || !S.plan || S.assume) return;
     if (fbLive() && window.FirebasePlan) {
       if (opts.leave) { window.FirebasePlan.clearPresence(S.data.battle); return; }
       window.FirebasePlan.setPresence(S.data.battle, {
@@ -2147,6 +2383,7 @@
   const plan = needStaff(() => {
     const ap = activePlan();
     const isDemo = !!S.planDemo;
+    const readOnly = !isDemo && !can('editPlan');
     if (!ap) return `<div class="card"><p>${T`The plan could not be loaded. Tap Refresh in the Roster.`}</p></div>`;
     if (!window.Heroes || !window.ChatFormat) ensurePlanAssets();
     const H = window.Heroes;
@@ -2164,31 +2401,33 @@
           <div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', T`Exit Demo Mode`)}</div>
         </div>`
       : '';
+    const readOnlyBar = readOnly ? `<div class="note">${T`Read-only view. You can review the Rally Plan and copy Alliance Chat messages, but your role cannot edit it.`}</div>` : '';
     const saveBar = isDemo
       ? ''
-      : `<div id="plan-save-bar">${S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
-    const anonNote = !isDemo && LIVE && S.fb.needsAnon
+      : `<div id="plan-save-bar">${!readOnly && S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
+    const anonNote = !isDemo && !readOnly && LIVE && S.fb.needsAnon
       ? `<div class="note"><b>${T`One-time switch needed for live sync.`}</b> ${T`Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.`}</div>`
       : '';
-    const oldBackend = !isDemo && !fbLive() && !anonNote && (!LIVE || (S.fb.ready && !S.fb.available)) && !S.staff.planRules
+    const oldBackend = isScriptOwner() && !isDemo && !readOnly && !fbLive() && !anonNote && (!LIVE || (S.fb.ready && !S.fb.available)) && !S.staff.planRules
       ? `<div class="note"><b>${T`Hero slots and separate ratios need the updated script.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}${codeGsBtns()}</div>`
       : '';
     const stepHead = (n, title, right = '') => `<div class="rp-step-head"><span class="rp-step-l"><span class="rp-step-num">${T`Step ${n}`}</span><span class="rp-step-title">${title}</span></span>${right}</div>`;
     return `<div class="card">
       <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
       <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
-      ${demoBar}
+      ${demoBar}${readOnlyBar}
       ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
       ${message()}${anonNote}${oldBackend}${saveBar}
     </div>
+    <fieldset class="rp-fieldset" ${readOnly ? 'disabled' : ''}>
     ${groups.map((g, i) => {
       const r = C.groupRules(g);
       const rosterCount = g.leads.length + g.joiners.length;
       const autoLead = autoLeadText(g, byId);
       const altHeroes = Array.isArray(g.altHeroes) ? g.altHeroes : ['', '', '', ''];
       const hasAlt = !!(g.altLabel || g.altRatio || altHeroes.some(Boolean));
-      const leadBtn = `<button type="button" class="btn rp-add-btn" data-act="openPlayerPick" data-g="${i}" data-kind="lead">+ ${T`Select players`}</button>`;
-      const joinBtn = `<button type="button" class="btn rp-add-btn" data-act="openPlayerPick" data-g="${i}" data-kind="joiner">+ ${T`Select players`}</button>`;
+      const leadBtn = readOnly ? '' : `<button type="button" class="btn rp-add-btn" data-act="openPlayerPick" data-g="${i}" data-kind="lead">+ ${T`Select players`}</button>`;
+      const joinBtn = readOnly ? '' : `<button type="button" class="btn rp-add-btn" data-act="openPlayerPick" data-g="${i}" data-kind="joiner">+ ${T`Select players`}</button>`;
       return `<div class="card rp-card">
         <div class="rp-head">
           <div class="rp-head-fields">
@@ -2196,7 +2435,7 @@
           </div>
           <div class="row">
             ${rosterCount ? `<span class="pill">${T`${rosterCount} assigned`}</span>` : ''}
-            ${btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}
+            ${readOnly ? '' : btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}
           </div>
         </div>
         <section class="rp-sec">
@@ -2263,27 +2502,30 @@
         <label class="f">${T`Battle plans (Plan A / B / C)`}<textarea data-brief="plans" maxlength="800" placeholder="${T`Plan A, Plan B, Plan C overview`}">${esc(brief.plans || '')}</textarea></label>
       </div>
     </details>
-    <div class="card"><div class="row">${btn('addGroup', T`Add a group`)}${!isDemo && S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${isDemo ? btn('togglePlanDemo', T`Exit Demo Mode`) : ''}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
+    </fieldset>
+    <div class="card"><div class="row">${readOnly ? '' : btn('addGroup', T`Add a group`)}${!readOnly && !isDemo && S.plan.dirty && !S.planConflict ? btn('savePlan', S.busy ? T`Saving…` : T`Save the plan`, '', 'main') : ''}${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${isDemo ? btn('togglePlanDemo', T`Exit Demo Mode`) : ''}</div>${document.documentElement.lang === 'en' ? '' : `<p class="muted">${T`The copied plan is in English.`}</p>`}</div>
     ${isDemo ? '' : `<div id="plan-log-wrap">${planLogHtml()}</div>`}`;
   });
 
   /* ---------- Chief names that an admin corrected for the Roster ----------
      The profile keeps the registered name (core.js, named). Code.gs is pasted by hand, so it can be older than the page and not know this yet. */
-  const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>`;
+  const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b>${isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
   const registered = m => T`Registered as ${`<b><bdi>${esc(C.ownName(m))}</bdi></b>`}.`;
   const newName = value => `<label class="f">${T`Name in the Roster`}<input data-newname dir="auto" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(value)}"><small>${T`Exactly as in the game. You can copy and paste it.`}</small></label>`;
   const WHAT = { corrected: K`Corrected`, 'taken back': K`Taken back`, ended: K`The player changed their own name` };
   function corrections() {
     const head = `<h3>${T`Corrected chief names`}</h3><p class="muted">${T`The Roster, the State Sheet and the Rally Plan show the corrected name, and so does what you copy from them. The player's own profile keeps the name they registered. When they save another name there, that one counts and the correction ends.`}</p>${S.about === 'names' ? message() : ''}`;
     if (!S.staff.names) return `<div class="card" id="names">${head}${noNames()}</div>`;
-    const real = S.staff.members.filter(m => !m.manual).sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b));
+    const real = S.staff.members.filter(m => !m.manual && m.mine !== false).sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b));
     const now = real.filter(m => m.own !== undefined);
     const f = S.fix && real.find(m => m.id === S.fix.id);
+    const ownTag = ownScopeTag();
+    const log = ownTag ? S.staff.names.filter(n => String(n.tag || '').toUpperCase() === ownTag) : S.staff.names;
     return `<div class="card" id="names">${head}
       <form data-form="fixName" class="stack" novalidate><label class="f" style="max-width:420px">${T`Player`}<select data-fixwho>${options(real.map(m => [m.id, `[${m.tag}] ${C.apart(m.name)}`]), f ? f.id : '', T`Choose a player`)}</select></label>
       ${f ? `<div style="max-width:420px">${newName(S.fix.name)}</div><p class="muted">${registered(f)}</p><div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('fixOff', T`Cancel`)}</div>` : ''}</form>
       <h4>${T`Corrected now`} (${now.length})</h4>${now.map(m => `<div class="fixed"><div><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)}</span><div class="muted">${registered(m)}</div><div class="muted">${T`Corrected by ${`<bdi>${esc(m.fixed.by)}</bdi>`}`}${past(m.fixed.at)}</div></div><div class="row">${btn('fixAgain', T`Change`, `data-id="${m.id}"`)}${btn('nameBack', T`Take back`, `data-id="${m.id}"`)}</div></div>`).join('') || `<p class="muted">${T`None. Every player shows with the name they registered.`}</p>`}
-      <details class="kept" ${S.namesOpen ? 'open' : ''} data-namelog><summary><span>${T`Log of all corrections`} (${S.staff.names.length})</span></summary>${S.staff.names.map(n => `<div class="fixed"><div><b>${WHAT[n.what] ? T(WHAT[n.what]) : esc(n.what)}</b> <span class="muted">${esc(n.tag)} · ${esc(n.id)}</span><div>${T`Before: ${`<bdi>${esc(n.before)}</bdi>`}`}</div><div>${T`After: ${`<b><bdi>${esc(n.after)}</bdi></b>`}`}</div><div class="muted">${n.what === 'ended' ? T`By the player` : T`By ${`<bdi>${esc(n.by)}</bdi>`}`}${past(n.at)}</div></div></div>`).join('') || `<p class="muted">${T`Nothing yet.`}</p>`}</details></div>`;
+      <details class="kept" ${S.namesOpen ? 'open' : ''} data-namelog><summary><span>${T`Log of all corrections`} (${log.length})</span></summary>${log.map(n => `<div class="fixed"><div><b>${WHAT[n.what] ? T(WHAT[n.what]) : esc(n.what)}</b> <span class="muted">${esc(n.tag)} · ${esc(n.id)}</span><div>${T`Before: ${`<bdi>${esc(n.before)}</bdi>`}`}</div><div>${T`After: ${`<b><bdi>${esc(n.after)}</bdi></b>`}`}</div><div class="muted">${n.what === 'ended' ? T`By the player` : T`By ${`<bdi>${esc(n.by)}</bdi>`}`}${past(n.at)}</div></div></div>`).join('') || `<p class="muted">${T`Nothing yet.`}</p>`}</details></div>`;
   }
   /* An empty name takes the correction back */
   function saveName(m, name) {
@@ -2304,20 +2546,225 @@
     }, '', 'names');
   }
 
-  /* ---------- Settings ---------- */
+  /* ---------- Admin & Access Control (RBAC presets & guardrails) ---------- */
+  function makeAccessDraft(m) {
+    const ownTag = ownScopeTag();
+    const defaultPreset = ownTag ? 'rep_editor' : 'rep_editor';
+    if (!m) {
+      const p = JSON.parse(JSON.stringify(C.ROLE_PRESETS[defaultPreset]));
+      return { id: '', isNew: true, role: p.role, preset: defaultPreset, roleTag: ownTag || '', access: C.sanitizeAccess(p.role, p, S.data.settings), sure: false };
+    }
+    const existing = accessOfMember(m);
+    const preset = m.role ? C.presetOf(m, S.data.settings, S.staff.members) : defaultPreset;
+    const base = existing ? JSON.parse(JSON.stringify(existing)) : JSON.parse(JSON.stringify(C.ROLE_PRESETS[defaultPreset]));
+    const role = m.role || C.ROLE_PRESETS[defaultPreset].role;
+    return { id: m.id, isNew: false, role, preset, roleTag: ownTag || m.roleTag || m.tag || '', access: C.sanitizeAccess(role, base, S.data.settings), sure: false };
+  }
+  function detectPreset(ed) {
+    const a = ed.access;
+    for (const [id, p] of Object.entries(C.ROLE_PRESETS)) {
+      if (a.scope === p.scope && C.ACCESS_PAGES.every(k => !!a.pages[k] === !!p.pages[k]) && C.ACCESS_FUNCS.every(k => !!a[k] === !!p[k])) return id;
+    }
+    return 'custom';
+  }
+  function accessScopeLabel(m) {
+    const a = accessOfMember(m);
+    if (!a) return '';
+    if (a.scope === 'all') return T`All alliances`;
+    const tag = esc(m.roleTag || m.tag);
+    return a.viewAll ? T`${tag} only · Views all alliances` : T`${tag} only`;
+  }
+  function accessSummaryLine(m) {
+    const a = accessOfMember(m);
+    if (!a) return '';
+    const preset = C.presetOf(m, S.data.settings, S.staff.members);
+    if (preset === 'site_admin') return T`Full access to every page, setting & role`;
+    if (preset === 'alliance_admin') return T`Full control & create roles for own alliance`;
+    if (preset === 'planner') return T`Roster, State Sheet & Rally Plan (all alliances)`;
+    if (preset === 'rep_editor') return T`Own alliance: verify, add & edit player accounts`;
+    if (preset === 'rep_viewer') return T`View only`;
+    const parts = [];
+    if (a.manageAdmins) parts.push(a.scope === 'all' ? T`Manage all roles` : T`Create alliance roles`);
+    if (a.editPlan) parts.push(T`Rally Plan`);
+    if (a.editProfile) parts.push(T`Add & edit profiles`);
+    if (a.verify) parts.push(T`Verify`);
+    if (a.manageMembers) parts.push(T`PIN & Remove`);
+    if (a.markAttendance) parts.push(T`Mark attendance`);
+    if (a.manageSettings) parts.push(T`Site settings`);
+    return parts.length ? parts.join(' · ') : T`View only`;
+  }
+  function accessFormHtml(ed, inPopup = false) {
+    const master = isMasterAdmin();
+    const ownTag = ownScopeTag();
+    const target = ed.id ? member(ed.id) : null;
+    const allPresets = [
+      ['site_admin', T`Master Admin`, T`Full access to every page, setting & role`],
+      ['alliance_admin', T`Alliance Admin`, T`Full control & create roles for own alliance`],
+      ['planner', T`Rally Planner`, T`Roster, State Sheet & Rally Plan (all alliances)`],
+      ['rep_editor', T`Alliance Rep (R4)`, T`Own alliance: verify, add & edit player accounts`],
+      ['rep_viewer', T`Alliance Rep (View only)`, T`Own alliance: view only (toggle other alliances)`]
+    ];
+    const presets = master ? allPresets : allPresets.filter(([id]) => ['alliance_admin', 'rep_editor', 'rep_viewer'].includes(id));
+    const selfId = S.assume && S.assume.memberId ? S.assume.memberId : S.data.me.id;
+    const eligible = ed.isNew ? visibleMembers()
+      .filter(m => !m.manual && m.id !== selfId && (master || (String(m.tag || '').toUpperCase() === ownTag && !(accessOfMember(m) && accessOfMember(m).scope === 'all'))))
+      .sort((a, b) => a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b)) : [];
+    const a = ed.access;
+    const isOwn = a.scope === 'own';
+    const pageLabels = [
+      ['roster', T`Roster`],
+      ['insights', T`Insights`],
+      ['history', T`History`],
+      ['sheet', T`State Sheet`],
+      ...(master ? [['plan', T`Rally Plan`]] : []),
+      ['settings', master ? T`Admin / Settings` : T`Alliance Admin`]
+    ];
+    const funcLabels = [
+      ['verify', T`Verify & ask to fix`],
+      ['editProfile', T`Add & edit player accounts (profile & troops)`],
+      ['manageMembers', T`Reset PIN & remove members`],
+      ['fixNames', T`Correct chief names`],
+      ['markAttendance', T`Mark battle attendance`],
+      ...(master ? [['editPlan', T`Edit Rally Plan & roster assignments`], ['manageSettings', T`Manage site settings & registration code`]] : []),
+      ['manageAdmins', isOwn ? T`Create & manage roles for own alliance` : T`Manage all admins & roles (Master Admin)`]
+    ];
+    const masterCount = S.staff.members.filter(m => C.isMasterAdmin(m, S.data.settings, S.staff.members)).length;
+    const lastMaster = !!(target && C.isMasterAdmin(target, S.data.settings, S.staff.members) && masterCount <= 1);
+    const saveAct = inPopup ? 'setRole' : 'saveAccess';
+    const cancelAct = inPopup ? 'staffAct' : 'closeAccessEdit';
+    const cancelAttr = inPopup ? `data-id="${esc(ed.id)}" data-v=""` : '';
+    return `<div class="acc-editor stack">
+      ${ed.isNew ? `<label class="f">${T`Choose player`}<select data-accwho>${options(eligible.map(m => [m.id, `[${m.tag}] ${C.apart(m.name)}${m.role ? ` (${roleShort(m)})` : ''}`]), ed.id, T`Choose a registered player`)}</select></label>`
+        : `<div class="row spread"><div><b><bdi>${esc(target ? target.name : '')}</bdi></b> <span class="muted">${target ? `${esc(target.tag)} · ${esc(target.id)}` : ''}</span></div>${target && target.role ? `<span class="pill">${roleText(target)}</span>` : ''}</div>`}
+      <div class="note"><b>${T`Ask them in the game first whether they registered here themselves.`}</b> ${T`The tracker cannot prove who registered an Account ID.`}</div>
+      <div class="stack" style="gap:8px">
+        <span class="acc-lbl">${T`Role preset`}</span>
+        <div class="acc-presets">${presets.map(([id, title, desc]) => `<button type="button" class="acc-preset${ed.preset === id ? ' on' : ''}" data-act="pickPreset" data-v="${id}" data-in="${inPopup ? 'popup' : 'page'}"><b>${title}</b><small>${desc}</small></button>`).join('')}</div>
+      </div>
+      <div class="acc-box stack">
+        <span class="acc-lbl">${T`Alliance scope & visibility`}</span>
+        ${master ? `<div class="seg" role="group" aria-label="${T`Alliance scope`}">
+          <button type="button" data-act="setAccessScope" data-v="all" data-in="${inPopup ? 'popup' : 'page'}" aria-pressed="${!isOwn}">${T`All alliances`}</button>
+          <button type="button" data-act="setAccessScope" data-v="own" data-in="${inPopup ? 'popup' : 'page'}" aria-pressed="${isOwn}">${T`Own alliance only`}</button>
+        </div>` : `<p class="muted" style="margin:0">${T`Locked to alliance ${esc(ownTag)}. Alliance Admins can only create roles inside their own alliance.`}</p>`}
+        ${isOwn ? `<div class="fields" style="align-items:end">
+          <label class="f" style="max-width:180px">${T`Assigned alliance`}<input data-acctag data-caps maxlength="3" value="${esc(ownTag || ed.roleTag || (target ? target.tag : ''))}" ${ownTag ? 'readonly disabled' : ''}></label>
+          <label class="check" style="margin-bottom:8px"><input type="checkbox" data-accviewall data-in="${inPopup ? 'popup' : 'page'}" ${a.viewAll ? 'checked' : ''}> ${T`Can view other alliances (read-only)`}</label>
+        </div>
+        <p class="muted" style="margin:0">${a.viewAll ? T`Can view other alliances in Roster, Insights & State Sheet, but can only edit members inside their own alliance.` : T`Can only see and manage members inside their own alliance.`}</p>` : `<p class="muted" style="margin:0">${T`Can view and act across all alliances according to the permissions below.`}</p>`}
+      </div>
+      <div class="acc-box stack">
+        <span class="acc-lbl">${T`Pages they can view`}</span>
+        <div class="acc-grid">${pageLabels.map(([k, label]) => {
+          const locked = (k === 'settings' && (a.manageAdmins || a.manageSettings)) || (k === 'plan' && a.editPlan) || (k === 'history' && a.markAttendance) || (!master && k === 'settings' && !a.manageAdmins);
+          return `<label class="check"><input type="checkbox" data-accpage="${k}" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages[k] ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${label}</label>`;
+        }).join('')}</div>
+      </div>
+      <div class="acc-box stack">
+        <span class="acc-lbl">${T`Functions they can use`}</span>
+        <div class="acc-grid">${funcLabels.map(([k, label]) => `<label class="check"><input type="checkbox" data-accfunc="${k}" data-in="${inPopup ? 'popup' : 'page'}" ${a[k] ? 'checked' : ''}> ${label}</label>`).join('')}</div>
+      </div>
+      <label class="check"><input type="checkbox" data-accsure data-in="${inPopup ? 'popup' : 'page'}" ${ed.sure ? 'checked' : ''}> ${T`I confirmed it with them in the game`}</label>
+      <div class="row">
+        ${btn(saveAct, S.busy ? T`Saving…` : T`Save access`, `data-id="${esc(ed.id)}" ${!ed.id || !ed.sure || S.busy ? 'disabled' : ''}`, 'main')}
+        ${!ed.isNew && target && target.role ? btn('revokeAccess', T`Remove staff role`, `data-id="${esc(ed.id)}" data-in="${inPopup ? 'popup' : 'page'}" ${lastMaster || S.busy ? 'disabled' : ''}`, 'danger') : ''}
+        ${btn(cancelAct, T`Cancel`, cancelAttr)}
+      </div>
+      ${lastMaster ? `<p class="muted" style="margin:0">${T`At least one Master Admin must remain.`}</p>` : ''}
+    </div>`;
+  }
+  function accessPanel() {
+    const master = isMasterAdmin();
+    const ownTag = ownScopeTag();
+    const tierOf = m => {
+      const a = accessOfMember(m);
+      if (a && a.manageAdmins && a.scope === 'all') return 0;
+      if (m.role === 'admin' && a && a.scope === 'all') return 1;
+      if (a && a.manageAdmins && a.scope === 'own') return 2;
+      if (m.role === 'planner') return 3;
+      if (a && a.editProfile) return 4;
+      return 5;
+    };
+    const team = visibleMembers()
+      .filter(m => m.role && !m.manual && (master || String(m.roleTag || m.tag || '').toUpperCase() === ownTag))
+      .sort((a, b) => tierOf(a) - tierOf(b) || a.tag.toUpperCase().localeCompare(b.tag.toUpperCase()) || C.byName(a, b));
+    const roleCls = m => {
+      const a = accessOfMember(m);
+      if (a && a.manageAdmins && a.scope === 'all') return 'master';
+      if (a && a.manageAdmins) return 'aadmin';
+      if (m.role === 'planner') return 'planner';
+      return '';
+    };
+    const selfId = S.assume && S.assume.memberId ? S.assume.memberId : S.data.me.id;
+    const assumeBox = canAssume() && !S.assume ? (() => {
+      const p = S.assumePick;
+      const isOwnPick = ['alliance_admin', 'rep_editor', 'rep_viewer'].includes(p.preset);
+      const tags = allTags();
+      const curTag = p.tag && tags.includes(p.tag) ? p.tag : (S.data.me.tag ? S.data.me.tag.toUpperCase() : tags[0] || '');
+      const presets = [
+        ['site_admin', T`Master Admin`],
+        ['alliance_admin', T`Alliance Admin`],
+        ['planner', T`Rally Planner`],
+        ['rep_editor', T`Alliance Rep (R4)`],
+        ['rep_viewer', T`Alliance Rep (View only)`],
+        ['member', T`Regular Player`]
+      ];
+      return `<div class="assume-row">
+        <div class="assume-row-head"><b>${T`Assume role`}</b> <span class="muted">${T`Preview what another access level sees.`}</span></div>
+        <div class="assume-ctrl">
+          <select data-assumepreset aria-label="${T`Preview as role`}">${options(presets, p.preset)}</select>
+          ${isOwnPick && tags.length ? `<select data-assumetags aria-label="${T`Alliance`}">${options(tags, curTag)}</select>
+            <label class="check assume-chk"><input type="checkbox" data-assumeall ${p.viewAll ? 'checked' : ''}> ${T`View other alliances`}</label>` : ''}
+          ${btn('startAssume', T`Preview`, '', 'x')}
+        </div>
+      </div>`;
+    })() : '';
+    return `<div class="card stack" id="access">
+      <div class="row spread">
+        <div>
+          <h2>${master ? T`Admin & Access Control` : T`Alliance Access Control (${esc(ownTag)})`}</h2>
+          <p class="muted" style="margin:4px 0 0">${master ? T`Assign role presets and guardrails so each admin, planner, or alliance rep only edits what they should.` : T`Create and manage roles for ${esc(ownTag)}. Alliance Admins and R4 Reps are locked to your alliance.`}</p>
+        </div>
+        ${btn(S.accessEdit ? 'closeAccessEdit' : 'openAccessAdd', S.accessEdit ? T`Close` : `+ ${T`Add staff`}`, '', S.accessEdit ? '' : 'main')}
+      </div>
+      ${S.about === 'access' ? message() : ''}
+      ${!S.staff.rbac && isScriptOwner() ? (S.fb.connected || S.staff.fbRbac ? `<div class="note good"><b>${T`Role presets & guardrails sync live via Firebase.`}</b> ${T`You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.`}${codeGsBtns()}</div>` : `<div class="note"><b>${T`Update Code.gs to enforce guardrails on the server.`}</b> ${T`The Google Sheet still runs an older script. Paste the updated <b>Code.gs</b> and deploy a new version so these role presets and alliance guardrails are enforced everywhere.`}${codeGsBtns()}</div>`) : ''}
+      ${S.accessEdit ? accessFormHtml(S.accessEdit, false) : ''}
+      ${assumeBox}
+      <div class="acc-list">${team.map(m => {
+        const self = m.id === selfId;
+        const canEdit = canManageTargetRole(m);
+        const canPrev = canAssume() && !S.assume && !self;
+        return `<div class="acc-item">
+          <div class="acc-main">
+            <div class="acc-top">
+              <div class="acc-id"><b><bdi>${esc(m.name)}</bdi></b><span class="acc-meta">${esc(m.tag)} · ${esc(m.id)}${self ? ` · ${T`You`}` : ''}</span></div>
+              <div class="acc-role-line"><span class="acc-role ${roleCls(m)}">${roleShort(m)}</span><span class="acc-sep" aria-hidden="true">·</span><span class="acc-scope">${accessScopeLabel(m)}</span></div>
+            </div>
+            <div class="acc-desc">${accessSummaryLine(m)}</div>
+          </div>
+          ${canPrev || canEdit ? `<div class="acc-act">${canPrev ? btn('assumeMember', T`Preview`, `data-id="${m.id}"`, 'x') : ''}${canEdit ? btn('openAccessEdit', T`Edit access`, `data-id="${m.id}"`, 'x') : ''}</div>` : ''}
+        </div>`;
+      }).join('') || `<p class="muted">${T`No staff roles assigned yet.`}</p>`}</div>
+    </div>`;
+  }
+
+  /* ---------- Settings / Admin ---------- */
   const settings = needStaff(() => {
     const s = S.data.settings;
-    const team = S.staff.members.filter(m => m.role);
-    return `<div class="card"><h2>${T`Settings`}</h2>${S.about === 'names' ? '' : message()}
+    const canAdmin = can('manageAdmins');
+    const canSet = can('manageSettings');
+    const canFix = can('fixNames') || canSet;
+    return `${canAdmin ? accessPanel() : ''}
+      ${canSet ? `<div class="card"><h2>${T`Settings`}</h2>${S.about === 'names' || S.about === 'access' ? '' : message()}
       <label class="f" style="max-width:280px">${T`Next battle`}<input type="date" data-date value="${esc(S.data.battle)}"><small>${T`SvS comes every 28 days, and the tracker moves on by itself after 17:00 UTC. Change this only when the state moves the battle. Times already saved stay with their old date.`}</small></label>
       <div class="row">${btn('setDate', T`Save the date`)}${s.date ? btn('setDate', T`Back to every 28 days`, 'data-v="auto"', 'link') : ''}</div>
       <label class="check"><input type="checkbox" data-setting="closed" ${s.closed ? 'checked' : ''}> ${T`Close registration. Registered players can still sign in.`}</label>
-      <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Representatives may look at every alliance. They can still verify only their own.`}</label></div>
+      <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Default for older representatives without custom visibility: allow viewing every alliance.`}</label></div>
       <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
-      <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>
-      ${corrections()}
-      <div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>
-      <div class="card"><h3>${T`Representatives, state planners and admins`}</h3><p class="muted">${T`To add one, open the player in the Roster and tap Change role. They have to register first.`}</p>${team.map(m => `<div class="row spread" style="border-top:1px solid var(--border);padding-top:8px"><span><b><bdi>${esc(m.name)}</bdi></b> <span class="muted">${esc(m.tag)} · ${esc(m.id)}</span></span><span class="pill">${roleText(m)}</span></div>`).join('')}</div>`;
+      <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>` : ''}
+      ${canFix ? corrections() : ''}
+      ${canSet && isScriptOwner() ? `<div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>` : ''}`;
   });
 
   /* ---------- What the buttons do ---------- */
@@ -2325,6 +2772,7 @@
   const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = C.named({ ...m, mine: S.staff.members[i].mine }); };
   const changed = () => {
     if (S.planDemo) { S.setup = ''; draw(); return; }
+    if (!can('editPlan')) return;
     const wasDirty = S.plan.dirty;
     S.plan.dirty = true;
     S.setup = '';
@@ -2361,6 +2809,7 @@
       S.act = null;
       S.fix = null;
       S.edit = null;
+      S.accessEdit = null;
       S.open = '';
       S.heroPick = null;
       S.playerPick = null;
@@ -2375,9 +2824,20 @@
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
     quick: v => { S.form.slots = v.split(''); S.form.answer = v.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
-    answer: v => { S.form.answer = S.form.answer === v ? '' : v; S.form.slots = Array(10).fill('0'); S.msg = null; draw(); },
+    answer: v => { S.form.answer = S.form.answer === v ? '' : v; S.form.slots = Array(10).fill('0'); if (S.form.answer === 'no') S.form.autoHelp = ''; S.msg = null; draw(); },
+    autoHelp: v => { S.form.autoHelp = S.form.autoHelp === v ? '' : v; S.msg = null; draw(); },
     saveTime: () => work(async () => {
-      enter(await ask('saveBattle', { date: S.data.battle, answer: S.form.answer, slots: S.form.slots.join('') }));
+      const battle = S.data.battle;
+      const autoHelp = S.form.answer === 'no' ? '' : (S.form.autoHelp || '');
+      const out = await ask('saveBattle', { date: battle, answer: S.form.answer, slots: S.form.slots.join(''), autoHelp });
+      if (LIVE) {
+        const fp = await ensureFirebasePlan();
+        if (fp) await fp.saveBattleExtra(battle, out.me.id, autoHelp).catch(() => null);
+      }
+      enter(out);
+      const cur = answerFor(battle);
+      if (cur) cur.autoHelp = autoHelp;
+      S.form.autoHelp = autoHelp;
       S.staff = null;
       return S.form.answer === 'yes' ? T`Saved. Thank you! You can change your times until the battle.` : T`Saved. Thank you for telling us. You can still change your answer.`;
     }),
@@ -2424,7 +2884,8 @@
       if (!m || !S.edit || S.edit.id !== m.id) return;
       const f = S.edit.form;
       const stop = text => { S.msg = { text }; draw(); };
-      const tag = String(f.tag || '').trim();
+      const lockedTag = ownScopeTag();
+      const tag = lockedTag || String(f.tag || '').trim();
       if (!/^[A-Za-z0-9]{3}$/.test(tag)) { stop(T`The alliance tag has 3 letters or numbers, such as ABC.`); return; }
       const rank = String(f.rank || '');
       if (!/^R[1-5]$/.test(rank)) { stop(T`Please choose your alliance rank, R1 to R5.`); return; }
@@ -2494,6 +2955,7 @@
       work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
     savePlan: () => {
+      if (S.assume) { S.msg = { text: T`Preview mode is active. Exit preview to save real changes.` }; draw(); return; }
       if (S.planDemo || S.planConflict) return;
       if (otherEditing().length && S.setup !== 'saveAnyway') {
         S.setup = 'saveAnyway';
@@ -2570,6 +3032,7 @@
       loadStaff();
     },
     copyScript: () => {
+      if (!isScriptOwner()) return;
       const done = txt => copy(txt).then(
         () => { S.copied = 'script'; draw(); setTimeout(() => { S.copied = ''; if (S.view === 'plan' || S.view === 'settings') draw(); }, 2500); },
         () => { S.msg = { text: T`Your browser did not allow copying.` }; draw(); }
@@ -2870,7 +3333,7 @@
       if (!v) delete S.notes[id];
       if (v === 'edit') startEdit(member(id)); else S.edit = null;
       S.pasting = false;
-      S.act = v ? { id, kind: v, ...(v === 'name' ? { name: member(id).name } : {}) } : null;
+      S.act = v ? { id, kind: v, ...(v === 'name' ? { name: member(id).name } : {}), ...(v === 'role' ? { accessEdit: makeAccessDraft(member(id)) } : {}) } : null;
       S.msg = null;
       draw();
       const t = document.querySelector('[data-note], #popup [data-newname]');
@@ -2884,11 +3347,112 @@
     }); },
     resetPin: (v, el) => work(async () => { const { pin } = await ask('resetPin', { id: el.dataset.id }); S.act = { id: el.dataset.id, kind: 'pin', pin }; }),
     remove: (v, el) => work(async () => { await ask('remove', { id: el.dataset.id }); S.staff.members = S.staff.members.filter(m => m.id !== el.dataset.id); S.staff.attendance = S.staff.attendance.filter(a => a.id !== el.dataset.id); if (S.staff.seen) S.staff.seen = S.staff.seen.filter(s => s.id !== el.dataset.id); S.open = ''; S.act = null; }, T`Removed.`),
+    openAccessAdd: () => { S.accessEdit = makeAccessDraft(null); S.msg = null; draw(); },
+    openAccessEdit: (v, el) => { const m = member(el.dataset.id); if (!m) return; S.accessEdit = makeAccessDraft(m); S.msg = null; draw(); },
+    closeAccessEdit: () => { S.accessEdit = null; S.msg = null; draw(); },
+    pickPreset: (v, el) => {
+      const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
+      const p = C.ROLE_PRESETS[v];
+      if (!ed || !p) return;
+      if (!isMasterAdmin() && !['alliance_admin', 'rep_editor', 'rep_viewer'].includes(v)) return;
+      ed.preset = v;
+      ed.role = p.role;
+      ed.access = C.sanitizeAccess(p.role, JSON.parse(JSON.stringify(p)), S.data.settings);
+      if (ownScopeTag()) { ed.access.scope = 'own'; ed.roleTag = ownScopeTag(); }
+      draw();
+    },
+    setAccessScope: (v, el) => {
+      const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
+      if (!ed || !isMasterAdmin()) return;
+      ed.access.scope = v === 'all' ? 'all' : 'own';
+      if (ed.access.scope === 'all') {
+        ed.access.viewAll = true;
+        if (ed.role === 'rep') ed.role = ed.access.editPlan && !ed.access.verify && !ed.access.editProfile && !ed.access.manageMembers ? 'planner' : 'admin';
+      } else {
+        ed.access.manageSettings = false;
+        if (!ed.access.manageAdmins) ed.role = 'rep';
+        if (!ed.roleTag && ed.id && member(ed.id)) ed.roleTag = member(ed.id).tag;
+      }
+      ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
+      ed.preset = detectPreset(ed);
+      draw();
+    },
+    saveAccess: () => {
+      const ed = S.accessEdit;
+      if (!ed || !ed.id || !ed.sure) return;
+      const m = member(ed.id);
+      if (!m) return;
+      const ownTag = ownScopeTag();
+      const roleTag = ed.access.scope === 'own' ? String(ownTag || ed.roleTag || m.tag || '').trim().toUpperCase() : '';
+      if (ed.access.scope === 'own' && !/^[A-Z0-9]{3}$/.test(roleTag)) { S.about = 'access'; S.msg = { text: T`The alliance tag has 3 letters or numbers, such as ABC.` }; draw(); return; }
+      const role = ed.access.manageAdmins ? 'admin' : ed.access.scope === 'all' ? (ed.access.editPlan && !ed.access.verify && !ed.access.editProfile && !ed.access.manageMembers && !ed.access.manageSettings ? 'planner' : 'admin') : 'rep';
+      work(async () => {
+        const saved = (await ask('setRole', { id: m.id, role, preset: ed.preset, roleTag, access: ed.access })).member;
+        if (LIVE) {
+          const fp = await ensureFirebasePlan();
+          if (fp) await fp.saveStaffAccess(m.id, { role, roleTag, access: ed.access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
+        }
+        replace(S.staff.rbac ? saved : { ...saved, role, roleTag, access: ed.access });
+        S.accessEdit = null;
+      }, T`Access permissions saved.`, 'access');
+    },
     setRole: (v, el) => {
-      const role = document.querySelector('[data-role]').value;
-      const roleTag = document.querySelector('[data-roletag]').value.trim();
-      if (role && !document.querySelector('[data-sure]').checked) { document.querySelector('[data-sure]').focus(); return; }
-      work(async () => { replace((await ask('setRole', { id: el.dataset.id, role, roleTag })).member); S.act = null; }, T`The role is saved.`);
+      const ed = S.act && S.act.accessEdit;
+      if (!ed || !ed.id || !ed.sure) return;
+      const m = member(el.dataset.id);
+      if (!m) return;
+      const ownTag = ownScopeTag();
+      const roleTag = ed.access.scope === 'own' ? String(ownTag || ed.roleTag || m.tag || '').trim().toUpperCase() : '';
+      if (ed.access.scope === 'own' && !/^[A-Z0-9]{3}$/.test(roleTag)) { S.msg = { text: T`The alliance tag has 3 letters or numbers, such as ABC.` }; draw(); return; }
+      const role = ed.access.manageAdmins ? 'admin' : ed.access.scope === 'all' ? (ed.access.editPlan && !ed.access.verify && !ed.access.editProfile && !ed.access.manageMembers && !ed.access.manageSettings ? 'planner' : 'admin') : 'rep';
+      work(async () => {
+        const saved = (await ask('setRole', { id: m.id, role, preset: ed.preset, roleTag, access: ed.access })).member;
+        if (LIVE) {
+          const fp = await ensureFirebasePlan();
+          if (fp) await fp.saveStaffAccess(m.id, { role, roleTag, access: ed.access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
+        }
+        replace(S.staff.rbac ? saved : { ...saved, role, roleTag, access: ed.access });
+        S.act = null;
+      }, T`The role is saved.`);
+    },
+    revokeAccess: (v, el) => {
+      const m = member(el.dataset.id);
+      if (!m) return;
+      const inPopup = el.dataset.in === 'popup';
+      work(async () => {
+        const saved = (await ask('setRole', { id: m.id, role: '' })).member;
+        if (LIVE) {
+          const fp = await ensureFirebasePlan();
+          if (fp) await fp.saveStaffAccess(m.id, { role: '', roleTag: '', access: null, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
+        }
+        replace(S.staff.rbac ? saved : { ...saved, role: '', roleTag: '', access: undefined });
+        if (inPopup) S.act = null; else S.accessEdit = null;
+      }, T`Staff role removed.`, inPopup ? '' : 'access');
+    },
+    startAssume: () => {
+      if (!canAssume()) return;
+      const p = S.assumePick;
+      const tags = allTags();
+      const tag = p.tag && tags.includes(p.tag) ? p.tag : (S.data.me.tag ? S.data.me.tag.toUpperCase() : tags[0] || '');
+      applyAssume(buildPresetAssume(p.preset, tag, p.viewAll));
+    },
+    assumeMember: (v, el) => {
+      if (!canAssume() || !S.staff) return;
+      const m = member(el.dataset.id);
+      if (!m) return;
+      const a = C.accessOf(m, S.data.settings, S.staff.members);
+      const roleTag = a && a.scope === 'own' ? String(m.roleTag || m.tag || '').toUpperCase() : '';
+      applyAssume({
+        preset: m.role ? C.presetOf(m, S.data.settings, S.staff.members) : 'member',
+        role: m.role || '',
+        roleTag,
+        access: a ? JSON.parse(JSON.stringify(a)) : null,
+        label: `${m.name} (${m.role ? roleShort(m) : T`Regular Player`})`,
+        memberId: m.id
+      });
+    },
+    exitAssume: () => {
+      applyAssume(null);
     },
     full: v => saveWord('full', v === 'Full Battle' ? '' : v),
     copy: v => {
@@ -2985,6 +3549,10 @@
       }
       if (!S.planDemo && !S.plan.dirty) { S.plan.dirty = true; const bar = $('plan-save-bar'); if (bar) bar.innerHTML = planDirtyHtml(); pingPlan({ force: true }); }
     }
+    else if ('acctag' in el.dataset) {
+      const ed = el.closest('#popup') ? (S.act && S.act.accessEdit) : S.accessEdit;
+      if (ed) ed.roleTag = el.value.toUpperCase();
+    }
     else if ('find' in el.dataset) { S[el.dataset.find] = el.value; const at = el.selectionStart; draw(); const again = document.querySelector('[data-find]'); again.focus(); again.setSelectionRange(at, at); }
   });
   document.addEventListener('change', e => {
@@ -3020,9 +3588,68 @@
       if (g) { g[d.f] = el.value; if (d.f === 'leadRatio') g.ratio = el.value; changed(); }
       return;
     }
+    if ('accwho' in el.dataset && S.accessEdit) {
+      const m = el.value ? member(el.value) : null;
+      S.accessEdit = m ? { ...makeAccessDraft(m), isNew: true } : makeAccessDraft(null);
+      draw();
+      return;
+    }
+    if ('accsure' in el.dataset) {
+      const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
+      if (ed) { ed.sure = el.checked; draw(); }
+      return;
+    }
+    if ('accviewall' in el.dataset) {
+      const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
+      if (ed) { ed.access.viewAll = el.checked; ed.preset = detectPreset(ed); draw(); }
+      return;
+    }
+    if (el.dataset.accpage) {
+      const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
+      if (ed) {
+        ed.access.pages[el.dataset.accpage] = el.checked;
+        ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
+        ed.preset = detectPreset(ed);
+        draw();
+      }
+      return;
+    }
+    if (el.dataset.accfunc) {
+      const ed = el.dataset.in === 'popup' ? (S.act && S.act.accessEdit) : S.accessEdit;
+      if (ed) {
+        const k = el.dataset.accfunc;
+        ed.access[k] = el.checked;
+        if (k === 'manageAdmins') {
+          ed.role = el.checked ? 'admin' : (ed.access.scope === 'own' ? 'rep' : ed.role);
+          if (!isMasterAdmin() && !el.checked) ed.access.pages.settings = false;
+        }
+        ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
+        ed.preset = detectPreset(ed);
+        draw();
+      }
+      return;
+    }
+    if ('assumepreset' in el.dataset) { S.assumePick.preset = el.value; draw(); return; }
+    if ('assumetags' in el.dataset) { S.assumePick.tag = el.value; draw(); return; }
+    if ('assumeall' in el.dataset) { S.assumePick.viewAll = el.checked; draw(); return; }
+    if ('assumeswitch' in el.dataset && S.assume && el.value !== '@member') {
+      const tags = S.staff ? [...new Set(S.staff.members.map(m => m.tag.toUpperCase()))].sort() : [String(S.data.me.tag || '').toUpperCase()];
+      const tag = S.assume.roleTag || (S.data.me.tag ? S.data.me.tag.toUpperCase() : tags[0] || '');
+      const viewAll = !!(S.assume.access && S.assume.access.viewAll);
+      applyAssume(buildPresetAssume(el.value, tag, viewAll));
+      return;
+    }
+    if ('assumeswitchtag' in el.dataset && S.assume && !S.assume.memberId) {
+      applyAssume(buildPresetAssume(S.assume.preset, el.value, !!(S.assume.access && S.assume.access.viewAll)));
+      return;
+    }
+    if ('assumeswitchall' in el.dataset && S.assume && !S.assume.memberId) {
+      applyAssume(buildPresetAssume(S.assume.preset, S.assume.roleTag, el.checked));
+      return;
+    }
     if ('fixwho' in el.dataset) { S.fix = el.value ? { id: el.value, name: member(el.value).name } : null; S.msg = null; draw(); return; }
     if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; }
-    else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); }
+    else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); if (el.dataset.set === 'date' && LIVE) syncStaffFirebaseExtras(S.date); }
     else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); draw(); }
     else if ('eallCharms' in el.dataset && el.value !== '' && S.edit) { C.PIECES.forEach(p => { S.edit.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.edit.read.delete(`charms.${p}.${i}`)); }); draw(); }
     else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.piece = el.value; s.choices = null; draw(); }

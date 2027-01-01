@@ -29,6 +29,41 @@ var TROOPS = ['inf', 'lan', 'mrk'];
 var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
 var STATS = ['Atk', 'Def', 'Let', 'Hea'];
 var GEAR = /^(uncommon-0-[01]|rare-0-[0-3]|epic-[01]-[0-3]|mythic-[0-2]-[0-3]|legendary-[0-6]-[0-3])$/;
+var FOUNDER_ADMINS = ['xpro', 'ladylove'];
+var ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'settings'];
+var ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'];
+var ROLE_PRESETS = {
+  site_admin: {
+    role: 'admin', scope: 'all', viewAll: true,
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: true
+  },
+  alliance_admin: {
+    role: 'admin', scope: 'own', viewAll: false,
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: true },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: true, manageSettings: false, manageAdmins: true
+  },
+  planner: {
+    role: 'planner', scope: 'all', viewAll: true,
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: false },
+    verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: true, markAttendance: false, manageSettings: false, manageAdmins: false
+  },
+  rep_editor: {
+    role: 'rep', scope: 'own', viewAll: false,
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+  },
+  rep_viewer: {
+    role: 'rep', scope: 'own', viewAll: false,
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
+    verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+  }
+};
+var LEGACY_STATE_ADMIN = {
+  role: 'admin', scope: 'all', viewAll: true,
+  pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
+  verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: false
+};
 
 /* ---------- The Sheet's own menu ---------- */
 function onOpen() {
@@ -46,17 +81,18 @@ function setUp() {
 }
 function makeAdmin() {
   var ui = SpreadsheetApp.getUi();
-  var answer = ui.prompt('Make someone an admin', 'Their Account ID. They have to be registered in the tracker first.', ui.ButtonSet.OK_CANCEL);
+  var answer = ui.prompt('Make someone a Master Admin', 'Their Account ID. They have to be registered in the tracker first.', ui.ButtonSet.OK_CANCEL);
   if (answer.getSelectedButton() !== ui.Button.OK) return;
   var id = answer.getResponseText().replace(/\D/g, '');
   var rec = find_(id);
   if (!rec) { ui.alert('No member with Account ID ' + id + ' yet. Register on the page first.'); return; }
-  var sure = ui.alert('Make ' + rec.m.name + ' [' + rec.m.tag + '] an admin?', 'An admin sees every alliance and chooses the representatives.', ui.ButtonSet.YES_NO);
+  var sure = ui.alert('Make ' + rec.m.name + ' [' + rec.m.tag + '] a Master Admin?', 'A Master Admin has full access and can manage all admins, alliance roles, and settings.', ui.ButtonSet.YES_NO);
   if (sure !== ui.Button.YES) return;
   rec.m.role = 'admin';
   rec.m.roleTag = '';
+  rec.m.access = sanitizeAccess_('admin', ROLE_PRESETS.site_admin, settings_());
   store_(rec);
-  log_('Sheet owner', 'made admin', rec.m);
+  log_('Sheet owner', 'made Master Admin', rec.m);
   ui.alert('Done. They see the admin pages the next time they open the tracker.');
 }
 
@@ -154,7 +190,7 @@ function checkCode_(q) {
 }
 function plainCode_(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20); }
 function setCode_(q) {
-  var staff = admin_(q);
+  var staff = needPerm_(q, 'manageSettings', 'Only an admin with settings permission can do this.');
   var code = '';
   if (q.on) {
     while (code.length < 8) {
@@ -214,17 +250,19 @@ function entered_(rec) {
 function mine_(rec) {
   var id = rec.m.id;
   var battles = attendance_().filter(function (a) { return a.id === id; });
-  var me = open_(rec);
+  var me = open_(rec, rec.m.role ? all_() : null);
   delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
   return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_() };
 }
 /* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
-function open_(rec) {
+function open_(rec, allList) {
   var m = JSON.parse(JSON.stringify(rec.m));
   delete m.verifiedBefore;
   if (m.check && m.check.result === 'ok') delete m.verified;
   m.mustChange = !!rec.s.temp;
+  if (m.role) m.access = accessOf_(m, allList);
+  else delete m.access;
   return m;
 }
 function saveAccount_(q) {
@@ -244,8 +282,10 @@ function saveAccount_(q) {
    when the player saves another name, that one counts and the correction ends. Every step stands in the tab Name corrections. */
 function shownName_(m) { return m.fixed && m.fixed.of === m.name ? m.fixed.name : m.name; }
 function fixName_(q) {
-  var staff = admin_(q);
-  var rec = target_(staff, q.id);
+  var allList = all_();
+  var staff = needPerm_(q, 'fixNames', 'You do not have permission to correct chief names.', allList);
+  var rec = target_(staff, q.id, allList);
+  if (isSiteAdmin_(rec.m, allList) && !isSiteAdmin_(staff.m, allList) && rec.m.id !== staff.m.id) throw problem_('denied', 'Only a Master Admin can edit a Master Admin.');
   var m = rec.m;
   var was = shownName_(m);
   /* The player or another admin may have changed it after this admin opened it */
@@ -442,9 +482,10 @@ function saveBattle_(q) {
   if (!answer || !/^[01]{10}$/.test(slots)) throw problem_('bad', 'Please choose your times again.');
   if (answer === 'yes' && slots.indexOf('1') < 0) throw problem_('bad', 'Choose at least one time.');
   if (answer !== 'yes') slots = '0000000000';
+  var autoHelp = answer !== 'no' && (q.autoHelp === 'yes' || q.autoHelp === 'no') ? q.autoHelp : '';
   var row = [date + '|' + rec.m.id, date, rec.m.id, cell_(rec.m.tag), cell_(shownName_(rec.m)), answer];
   for (var i = 0; i < SLOTS; i += 1) row.push(slots.charAt(i) === '1');
-  row.push(new Date().toISOString());
+  row.push(new Date().toISOString(), autoHelp);
   put_(sheet_('Attendance'), row);
   return mine_(rec);
 }
@@ -469,24 +510,89 @@ function deleteMe_(q) {
   return {};
 }
 
-/* ---------- Representatives and admins ---------- */
+/* ---------- Representatives, planners and admins (RBAC guardrails) ---------- */
+function normFounderKey_(name) { return bare_(name).replace(/\s+/g, ''); }
+function isFounderName_(m) {
+  if (!m) return false;
+  var own = normFounderKey_(m.name);
+  var shown = normFounderKey_(shownName_(m));
+  return FOUNDER_ADMINS.indexOf(own) >= 0 || FOUNDER_ADMINS.indexOf(shown) >= 0;
+}
+function sanitizeAccess_(role, raw, set) {
+  if (!role) return null;
+  var base = role === 'admin' ? ROLE_PRESETS.site_admin : role === 'planner' ? ROLE_PRESETS.planner : {
+    role: 'rep', scope: 'own', viewAll: !!(set && set.seeAll),
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
+    verify: true, editProfile: false, manageMembers: true, fixNames: false, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+  };
+  var a = raw && typeof raw === 'object' ? raw : {};
+  var out = {
+    scope: a.scope === 'all' || a.scope === 'own' ? a.scope : base.scope,
+    viewAll: a.viewAll !== undefined ? !!a.viewAll : !!base.viewAll,
+    pages: {}
+  };
+  ACCESS_PAGES.forEach(function (p) {
+    out.pages[p] = a.pages && a.pages[p] !== undefined ? !!a.pages[p] : !!base.pages[p];
+  });
+  ACCESS_FUNCS.forEach(function (fn) {
+    out[fn] = a[fn] !== undefined ? !!a[fn] : !!base[fn];
+  });
+  if (role !== 'admin') out.manageAdmins = false;
+  if (out.manageAdmins) out.pages.settings = true;
+  if (out.scope === 'all') out.viewAll = true;
+  if (out.editPlan) { out.pages.plan = true; out.pages.roster = true; }
+  if (out.markAttendance) out.pages.history = true;
+  if (out.manageSettings) out.pages.settings = true;
+  if (!ACCESS_PAGES.some(function (p) { return out.pages[p]; })) out.pages.roster = true;
+  return out;
+}
+function accessOf_(m, allList) {
+  if (!m || !m.role) return null;
+  var set = settings_();
+  if (m.access && typeof m.access === 'object') return sanitizeAccess_(m.role, m.access, set);
+  if (m.role === 'admin') {
+    var list = allList || all_();
+    var hasDesignated = list.some(function (r) {
+      var x = r.m || r;
+      return x && x.role === 'admin' && ((x.access && x.access.manageAdmins && x.access.scope === 'all') || (!x.access && isFounderName_(x)));
+    });
+    if (hasDesignated && !isFounderName_(m)) return sanitizeAccess_('admin', LEGACY_STATE_ADMIN, set);
+    return sanitizeAccess_('admin', ROLE_PRESETS.site_admin, set);
+  }
+  return sanitizeAccess_(m.role, null, set);
+}
+function isSiteAdmin_(m, allList) {
+  var a = accessOf_(m, allList);
+  return !!(a && a.manageAdmins && a.scope === 'all');
+}
 function staff_(q) {
   var rec = session_(q);
   if (['admin', 'planner', 'rep'].indexOf(rec.m.role) < 0) throw problem_('denied', 'Only alliance representatives and admins can do this.');
   return rec;
 }
-function admin_(q) {
-  var rec = session_(q);
-  if (rec.m.role !== 'admin') throw problem_('denied', 'Only an admin can do this.');
+function needPerm_(q, perm, msg, allList) {
+  var rec = staff_(q);
+  var a = accessOf_(rec.m, allList);
+  if (!a || !a[perm]) {
+    if (msg) throw problem_('denied', msg);
+    throw problem_('denied', 'You do not have permission to do this.');
+  }
+  rec.access = a;
   return rec;
 }
-/* A representative reaches their own alliance only. The alliance is the one an admin gave them, not the tag they typed. */
-function reaches_(staff, m) {
-  return staff.m.role === 'admin' || (staff.m.role === 'rep' && staff.m.roleTag && String(m.tag).toUpperCase() === staff.m.roleTag.toUpperCase());
+function admin_(q) {
+  return needPerm_(q, 'manageSettings', 'Only an admin can do this.');
 }
-function target_(staff, id) {
+/* Alliance-scoped staff reach their assigned alliance only (roleTag). State/Site Admins reach every alliance. */
+function reaches_(staff, m, allList) {
+  var a = staff.access || accessOf_(staff.m, allList);
+  if (!a) return false;
+  if (a.scope === 'all') return true;
+  return !!(staff.m.roleTag && String(m.tag).toUpperCase() === staff.m.roleTag.toUpperCase());
+}
+function target_(staff, id, allList) {
   var rec = find_(accountId_(id));
-  if (!rec || !reaches_(staff, rec.m)) throw problem_('denied', 'This member is not in your alliance.');
+  if (!rec || !reaches_(staff, rec.m, allList)) throw problem_('denied', 'This member is not in your alliance.');
   return rec;
 }
 /* How many troops somebody has is for themselves, their own representative, planners and admins */
@@ -497,14 +603,19 @@ function uncounted_(t) {
 }
 function list_(q) {
   var staff = staff_(q);
-  var plans = staff.m.role !== 'rep';
-  var everyone = plans || settings_().seeAll;
-  var members = all_().filter(function (r) { return everyone || reaches_(staff, r.m); }).map(function (r) {
-    var m = open_(r);
-    m.mine = !!reaches_(staff, r.m);
-    if (!plans && !m.mine && m.troops) m.troops = uncounted_(m.troops);
-    if (!plans && !m.mine && m.verified && m.verified.troops) m.verified.troops = uncounted_(m.verified.troops);
-    if (!plans && !m.mine && m.adminEdit) {
+  var allList = all_();
+  var a = accessOf_(staff.m, allList);
+  staff.access = a;
+  var canPlan = !!a.editPlan;
+  var seePlan = !!(a.pages && a.pages.plan) || canPlan;
+  var everyone = a.scope === 'all' || !!a.viewAll;
+  var showCounts = a.scope === 'all' || canPlan;
+  var members = allList.filter(function (r) { return everyone || reaches_(staff, r.m, allList); }).map(function (r) {
+    var m = open_(r, allList);
+    m.mine = !!reaches_(staff, r.m, allList);
+    if (!showCounts && !m.mine && m.troops) m.troops = uncounted_(m.troops);
+    if (!showCounts && !m.mine && m.verified && m.verified.troops) m.verified.troops = uncounted_(m.verified.troops);
+    if (!showCounts && !m.mine && m.adminEdit) {
       if (m.adminEdit.before && m.adminEdit.before.troops) m.adminEdit.before.troops = uncounted_(m.adminEdit.before.troops);
       if (m.adminEdit.after && m.adminEdit.after.troops) m.adminEdit.after.troops = uncounted_(m.adminEdit.after.troops);
     }
@@ -512,36 +623,39 @@ function list_(q) {
   });
   var ids = {};
   members.forEach(function (m) { ids[m.id] = true; });
-  var rows = attendance_().filter(function (a) { return ids[a.id]; });
+  var rows = attendance_().filter(function (aRow) { return ids[aRow.id]; });
   var out = { members: members, attendance: rows, battle: battleDate_(), settings: publicSettings_() };
   out.assigns = true; // tells the page that this backend saves Assignments and players added by hand
   out.rechecks = true; // and that it remembers what was verified
-  out.edits = true; // and that admins can update a member's profile and troops
+  out.edits = true; // and that permitted staff can update a member's profile and troops
   out.planRules = true; // and that groups keep lead/joiner hero slots and ratios
-  out.seen = seen_().filter(function (s) { return plans || ids[s.id]; }); // its presence tells the page that this backend can save marks
+  out.rbac = true; // and that this backend enforces role presets and granular guardrails
+  out.seen = seen_().filter(function (s) { return everyone || ids[s.id]; }); // its presence tells the page that this backend can save marks
   var plan = plan_(out.battle);
   out.words = {};
-  Object.keys(plan.words).forEach(function (id) { if (plans || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
-  if (plans) {
+  Object.keys(plan.words).forEach(function (id) { if (everyone || ids[id] || id === 'full') out.words[id] = plan.words[id]; });
+  if (seePlan) {
     out.plan = plan;
     out.editors = activeEditors_();
+  }
+  if (seePlan || a.editProfile) {
     guests_().forEach(function (g) {
-      members.push(guest_(g));
-      if (g.answer) rows.push({ date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at });
+      if (everyone || (staff.m.roleTag && String(g.tag).toUpperCase() === staff.m.roleTag.toUpperCase())) {
+        var gm = guest_(g);
+        gm.mine = a.scope === 'all' || (staff.m.roleTag && String(g.tag).toUpperCase() === staff.m.roleTag.toUpperCase());
+        members.push(gm);
+        if (g.answer) rows.push({ date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at });
+      }
     });
   }
-  if (staff.m.role === 'admin') {
-    out.code = code_(); // nobody else gets it from here
-    out.names = nameLog_(); // its presence tells the page that this backend can correct names
-  }
+  if (a.manageSettings) out.code = code_();
+  if (a.fixNames || a.manageSettings || a.manageAdmins) out.names = nameLog_();
   return out;
 }
 
-/* ---------- Rally plan: admins and state planners ---------- */
+/* ---------- Rally plan: staff with editPlan permission ---------- */
 function planner_(q) {
-  var rec = session_(q);
-  if (rec.m.role !== 'admin' && rec.m.role !== 'planner') throw problem_('denied', 'Only admins and state planners can do this.');
-  return rec;
+  return needPerm_(q, 'editPlan', 'Only admins and state planners can do this.');
 }
 function plan_(date) {
   var sheet = sheet_('_plan');
@@ -688,9 +802,12 @@ function touchEditor_(member, editing, leave) {
   }).sort(function (a, b) { return (b.editing ? 1 : 0) - (a.editing ? 1 : 0) || a.name.localeCompare(b.name); });
 }
 function planPresence_(q) {
-  var staff = planner_(q);
+  var all = all_();
+  var staff = q.editing ? needPerm_(q, 'editPlan', 'Your role does not allow editing the Rally Plan.', all) : session_(q);
+  var acc = accessOf_(staff.m, all);
+  if (!acc || (!acc.editPlan && !(acc.pages && acc.pages.plan))) throw problem_('denied', 'Your role does not have access to the Rally Plan.');
   var date = rightDate_(q);
-  var editors = touchEditor_(staff.m, !!q.editing, !!q.leave);
+  var editors = acc.editPlan ? touchEditor_(staff.m, !!q.editing, !!q.leave) : activeEditors_();
   var cur = plan_(date);
   var out = { editors: editors, rev: cur.rev, by: cur.by, at: cur.at };
   if (q.rev !== undefined && q.rev !== null && Number(q.rev) !== cur.rev) out.plan = cur;
@@ -785,10 +902,19 @@ function guest_(g) {
   return { id: g.id, tag: g.tag, name: g.name, rank: '', role: '', roleTag: '', at: g.at, by: g.by, word: g.word, chief: null, troops: g.troops, check: null, manual: true, mine: false };
 }
 function playerId_(v) { return /^g[1-9]\d{0,5}$/.test(String(v)) ? String(v) : accountId_(v); }
+function guestEditor_(q, allList) {
+  var rec = staff_(q);
+  var a = accessOf_(rec.m, allList);
+  if (!a || (!a.editPlan && !a.editProfile)) throw problem_('denied', 'You do not have permission to add or edit players.');
+  rec.access = a;
+  return rec;
+}
 function saveGuests_(q) {
-  var staff = planner_(q);
+  var allList = all_();
+  var staff = guestEditor_(q, allList);
   var date = rightDate_(q);
   if (!Array.isArray(q.players) || !q.players.length || q.players.length > 250) throw problem_('bad', 'The players could not be read.');
+  var ownTag = staff.access.scope === 'own' ? String(staff.m.roleTag || staff.m.tag || '').toUpperCase() : '';
   var old = {};
   var last = 0;
   var count = 0;
@@ -797,8 +923,11 @@ function saveGuests_(q) {
   last = Number(props.getProperty('guest') || 0); // a number is never used again, so an old Assignment can't fall to a new player
   var made = q.players.map(function (p) {
     if (p.id && !old[p.id]) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
+    if (p.id && ownTag && String(old[p.id].tag || '').toUpperCase() !== ownTag) throw problem_('denied', 'You can only edit players in your own alliance.');
     var name = line_(name_(p.name), 60);
     if (!name) throw problem_('bad', 'Every player needs a chief name.');
+    var pTag = tag_(p.tag).toUpperCase();
+    if (ownTag && pTag !== ownTag) throw problem_('denied', 'You can only add or edit players in your own alliance.');
     var answer = ['yes', 'no', 'unsure'].indexOf(p.answer) < 0 ? '' : p.answer;
     var slots = answer === 'yes' && /^[01]{10}$/.test(p.slots) && p.slots.indexOf('1') >= 0 ? p.slots : '0000000000';
     if (answer === 'yes' && slots.indexOf('1') < 0) throw problem_('bad', 'Choose at least one time.');
@@ -807,7 +936,7 @@ function saveGuests_(q) {
     var any = false;
     TROOPS.forEach(function (k) { troops[k] = t[k] ? { fc: whole_(t[k].fc, 0, 10, 'A Fire Crystal level'), t: whole_(t[k].t, 1, 12, 'A troop tier') } : null; any = any || !!t[k]; });
     if (!p.id) { last += 1; count += 1; }
-    return { id: p.id || 'g' + last, tag: tag_(p.tag).toUpperCase(), name: name, date: date, answer: answer, slots: slots, word: line_(p.word, 40), troops: any ? troops : null, at: new Date().toISOString(), by: staff.m.name };
+    return { id: p.id || 'g' + last, tag: pTag, name: name, date: date, answer: answer, slots: slots, word: line_(p.word, 40), troops: any ? troops : null, at: new Date().toISOString(), by: staff.m.name };
   });
   if (count > MAX_GUESTS) throw problem_('full', 'There is room for ' + MAX_GUESTS + ' players who have not registered.');
   props.setProperty('guest', String(last));
@@ -822,7 +951,7 @@ function saveGuests_(q) {
     range.setValues(fresh.map(function (g) { return [g.id, JSON.stringify(g)]; }));
   }
   log_(staff.m.name, made.length === 1 ? (fresh.length ? 'added by hand' : 'changed by hand') : 'added ' + fresh.length + ' players by hand', made.length === 1 ? made[0] : { id: '', tag: '', name: '' });
-  return { members: made.map(guest_), attendance: made.filter(function (g) { return g.answer; }).map(function (g) { return { date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at }; }) };
+  return { members: made.map(function (g) { var gm = guest_(g); gm.mine = true; return gm; }), attendance: made.filter(function (g) { return g.answer; }).map(function (g) { return { date: g.date, id: g.id, answer: g.answer, slots: g.slots, at: g.at }; }) };
 }
 /* Capitals, spaces, invisible characters and the two ways to write é make no difference. core.js has the same. */
 function bare_(name) { return String(name || '').normalize('NFC').replace(/[\u200b-\u200f\u2060\ufe0e\ufe0f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
@@ -850,10 +979,18 @@ function moveGuest_(from, to) {
   if (at) sheet_('_guests').deleteRow(at);
 }
 function joinGuest_(q) {
-  var staff = planner_(q);
+  var allList = all_();
+  var staff = guestEditor_(q, allList);
   var from = playerId_(q.id);
+  var guest = guests_().filter(function (g) { return g.id === from; })[0];
   var rec = find_(accountId_(q.to));
-  if (!rec || !guests_().some(function (g) { return g.id === from; })) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
+  if (!rec || !guest) throw problem_('gone', 'This player is not in the list any more. Please tap Refresh.');
+  if (staff.access.scope === 'own') {
+    var ownTag = String(staff.m.roleTag || staff.m.tag || '').toUpperCase();
+    if (String(guest.tag || '').toUpperCase() !== ownTag || String(rec.m.tag || '').toUpperCase() !== ownTag) {
+      throw problem_('denied', 'You can only join players in your own alliance.');
+    }
+  }
   moveGuest_(from, rec.m.id);
   log_(staff.m.name, 'joined the row added by hand with', rec.m);
   return { plan: plan_(battleDate_()) };
@@ -864,14 +1001,27 @@ function joinGuest_(q) {
    Nothing means that nobody looked, never that the player was away. Every mark says what the page showed before. When the Sheet has something else
    by now, another admin was faster: that one mark is left out and named in `missed`, and the others are saved. */
 function mark_(q) {
-  var staff = admin_(q);
+  var all = all_();
+  var staff = needPerm_(q, 'markAttendance', 'Your role does not allow marking battle attendance.', all);
+  var acc = staff.access;
   var date = String(q.date || '');
   if (!battles_()[date]) throw problem_('bad', 'This battle is not in the tracker.');
   if (Date.now() < Date.parse(date + 'T00:00:00Z') + BATTLE_START_HOUR * 3600000) throw problem_('early', 'Marking opens when the battle starts, at UTC ' + BATTLE_START_HOUR + ':00.');
   if (!Array.isArray(q.marks) || !q.marks.length || q.marks.length > 200) throw problem_('bad', 'The marks could not be read.');
   var known = {};
-  all_().forEach(function (r) { r.m.name = shownName_(r.m); known[r.m.id] = r.m; });
-  guests_().forEach(function (g) { known[g.id] = g; });
+  var visible = {};
+  var myTag = String(staff.m.roleTag || staff.m.tag || '').toUpperCase();
+  all.forEach(function (r) {
+    r.m.name = shownName_(r.m);
+    if (acc.scope === 'all' || acc.viewAll || String(r.m.tag || '').toUpperCase() === myTag) visible[r.m.id] = true;
+    if (!reaches_(staff, r.m, all)) return;
+    known[r.m.id] = r.m;
+  });
+  guests_().forEach(function (g) {
+    if (acc.scope === 'all' || acc.viewAll || String(g.tag || '').toUpperCase() === myTag) visible[g.id] = true;
+    if (acc.scope === 'own' && String(g.tag || '').toUpperCase() !== myTag) return;
+    known[g.id] = g;
+  });
   var sheet = sheet_('Who came');
   var rows = rows_(sheet);
   var old = rows.length;
@@ -899,7 +1049,7 @@ function mark_(q) {
   Object.keys(over).forEach(function (i) { writeRows_(sheet, Number(i) + 2, [rows[i]]); });
   if (rows.length > old) writeRows_(sheet, old + 2, rows.slice(old)); // all new rows at once
   if (did.length) log_(staff.m.name, 'marked who came on ' + date + (did.length > 1 ? ', ' + did.length + ' players' : ''), did.length > 1 ? { id: '', tag: '', name: '' } : did[0]);
-  return { seen: seen_().filter(function (s) { return s.date === date; }), missed: missed };
+  return { seen: seen_().filter(function (s) { return s.date === date && visible[s.id]; }), missed: missed };
 }
 function markOf_(v) { return v === 'yes' || v === 'no' ? v : ''; }
 function writeRows_(sheet, at, rows) {
@@ -963,8 +1113,9 @@ function showPlan_(date, groups, texts) {
 }
 function clock_(i) { var h = 12 + Math.floor(i / 2); return h + ':' + (i % 2 ? '30' : '00'); }
 function verify_(q) {
-  var staff = staff_(q);
-  var rec = target_(staff, q.id);
+  var allList = all_();
+  var staff = needPerm_(q, 'verify', 'You do not have permission to verify members.', allList);
+  var rec = target_(staff, q.id, allList);
   if (rec.m.id === staff.m.id && staff.m.role !== 'admin') throw problem_('denied', 'Ask an admin to verify your own record.');
   /* Someone may have changed the record after the representative opened it */
   if (q.stamp !== stamp_(rec.m)) throw problem_('changed', 'This member has just changed their details. Look again before you verify them.');
@@ -974,22 +1125,27 @@ function verify_(q) {
   judge_(rec.m, q.result, note, staff.m.name, new Date().toISOString());
   store_(rec);
   log_(staff.m.name, { ok: 'verified', fix: 'asked to fix: ' + note, clear: 'took back the check of' }[q.result], rec.m);
-  return { member: open_(rec) };
+  return { member: open_(rec, allList) };
 }
 function adminSave_(q) {
-  var staff = admin_(q);
-  var rec = target_(staff, q.id);
+  var allList = all_();
+  var staff = needPerm_(q, 'editProfile', 'You do not have permission to edit member profiles.', allList);
+  var rec = target_(staff, q.id, allList);
   var m = rec.m;
+  if (isSiteAdmin_(m, allList) && !isSiteAdmin_(staff.m, allList) && m.id !== staff.m.id) throw problem_('denied', 'Only a Master Admin can edit a Master Admin.');
   if (q.stamp && q.stamp !== stamp_(m)) throw problem_('changed', 'This member has just changed their details. Look again before you update them.');
   var now = new Date().toISOString();
   var nextTag = q.tag !== undefined ? tag_(q.tag) : m.tag;
+  if (staff.access.scope === 'own' && String(nextTag).toUpperCase() !== String(staff.m.roleTag || '').toUpperCase()) {
+    throw problem_('denied', 'You cannot move a member to another alliance.');
+  }
   var nextRank = q.rank !== undefined ? String(q.rank || '') : m.rank;
   if (q.rank !== undefined && !/^R[1-5]$/.test(nextRank)) throw problem_('bad', 'Please choose your alliance rank, R1 to R5.');
   var nextChief = q.chief !== undefined ? parseChief_(q.chief, now) : m.chief;
   var nextTroops = q.troops !== undefined ? parseTroops_(q.troops, now) : m.troops;
   var wasState = profileState_(m);
   var newState = profileState_({ tag: nextTag, rank: nextRank, chief: nextChief, troops: nextTroops });
-  if (profileFacts_(wasState) === profileFacts_(newState)) return { member: open_(rec) };
+  if (profileFacts_(wasState) === profileFacts_(newState)) return { member: open_(rec, allList) };
   var tagChanged = wasState.tag !== newState.tag;
   var rankChanged = wasState.rank !== newState.rank;
   var chiefChanged = profileFacts_({ chief: wasState.chief, troops: null }) !== profileFacts_({ chief: newState.chief, troops: null });
@@ -1011,7 +1167,7 @@ function adminSave_(q) {
     if (plan.groups) showPlan_(plan.date, plan.groups, plan.texts);
   }
   log_(staff.m.name, 'updated the profile of', m);
-  return { member: open_(rec) };
+  return { member: open_(rec, allList) };
 }
 function judge_(m, result, note, by, at) {
   remember_(m);
@@ -1040,46 +1196,104 @@ function newPin_(rec) {
   return pin;
 }
 function resetPin_(q) {
-  var staff = staff_(q);
-  var rec = target_(staff, q.id);
-  /* Otherwise a representative could take over an admin who carries their tag */
-  if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can reset the PIN of a representative or an admin.');
+  var allList = all_();
+  var staff = needPerm_(q, 'manageMembers', 'You do not have permission to reset PINs.', allList);
+  var rec = target_(staff, q.id, allList);
+  var targetAcc = accessOf_(rec.m, allList);
+  /* Only a Master Admin can reset a Master Admin or state-wide staff PIN; Alliance Admin can reset own-alliance reps */
+  if (rec.m.role) {
+    if (!staff.access.manageAdmins) throw problem_('denied', 'Only an admin with role management can reset the PIN of a staff member.');
+    if (staff.access.scope === 'own' && targetAcc && targetAcc.scope === 'all') throw problem_('denied', 'Only a Master Admin can reset the PIN of a state-wide admin or planner.');
+  }
   var pin = newPin_(rec);
   log_(staff.m.name, 'reset the PIN of', rec.m);
   return { pin: pin };
 }
 function remove_(q) {
+  var allList = all_();
   var staff = staff_(q);
   if (/^g/.test(String(q.id))) {
-    planner_(q);
+    staff = guestEditor_(q, allList);
     var gone = guests_().filter(function (g) { return g.id === q.id; })[0];
+    if (gone && staff.access.scope === 'own' && String(gone.tag || '').toUpperCase() !== String(staff.m.roleTag || staff.m.tag || '').toUpperCase()) {
+      throw problem_('denied', 'You can only remove players in your own alliance.');
+    }
     var row = gone ? rowOf_(sheet_('_guests'), gone.id) : 0;
     if (row) { moveGuest_(gone.id, gone.id); log_(staff.m.name, 'removed the row added by hand of', gone); }
     return {};
   }
-  var rec = target_(staff, q.id);
+  staff = needPerm_(q, 'manageMembers', 'You do not have permission to remove members.', allList);
+  var rec = target_(staff, q.id, allList);
   if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot remove yourself here.');
-  if (rec.m.role && staff.m.role !== 'admin') throw problem_('denied', 'Only an admin can remove a representative or an admin.');
+  var targetAcc = accessOf_(rec.m, allList);
+  if (rec.m.role) {
+    if (!staff.access.manageAdmins) throw problem_('denied', 'Only an admin with role management can remove a staff member.');
+    if (staff.access.scope === 'own' && targetAcc && targetAcc.scope === 'all') throw problem_('denied', 'Only a Master Admin can remove a state-wide admin or planner.');
+  }
+  if (isSiteAdmin_(rec.m, allList)) {
+    var otherSiteAdmins = allList.filter(function (r) { return r.m.id !== rec.m.id && isSiteAdmin_(r.m, allList); });
+    if (!otherSiteAdmins.length) throw problem_('denied', 'At least one Master Admin must remain.');
+  }
   erase_(rec);
   log_(staff.m.name, 'removed', rec.m);
   return {};
 }
 function setRole_(q) {
-  var staff = admin_(q);
-  var rec = target_(staff, q.id);
+  var allList = all_();
+  var staff = needPerm_(q, 'manageAdmins', 'Only a Master Admin or Alliance Admin can manage roles.', allList);
+  var rec = target_(staff, q.id, allList);
   if (rec.m.id === staff.m.id) throw problem_('denied', 'You cannot change your own role.');
-  if (['', 'rep', 'planner', 'admin'].indexOf(q.role) < 0) throw problem_('bad', 'Unknown role.');
-  rec.m.role = q.role;
-  rec.m.roleTag = q.role === 'rep' ? tag_(q.roleTag || rec.m.tag) : '';
+  var isAllianceOnly = staff.access.scope === 'own';
+  var targetAcc = accessOf_(rec.m, allList);
+  if (isAllianceOnly && targetAcc && targetAcc.scope === 'all') {
+    throw problem_('denied', 'Only a Master Admin can change a state-wide admin or planner.');
+  }
+  var preset = q.preset && Object.prototype.hasOwnProperty.call(ROLE_PRESETS, q.preset) ? ROLE_PRESETS[q.preset] : null;
+  var role = q.role !== undefined ? String(q.role) : (preset ? preset.role : '');
+  if (['', 'rep', 'planner', 'admin'].indexOf(role) < 0) throw problem_('bad', 'Unknown role.');
+  if (isAllianceOnly && role === 'planner') throw problem_('denied', 'Only a Master Admin can assign Rally Planner or state-wide roles.');
+  var set = settings_();
+  var rawAccess = q.access && typeof q.access === 'object' ? JSON.parse(JSON.stringify(q.access)) : (preset ? JSON.parse(JSON.stringify(preset)) : null);
+  if (isAllianceOnly && role) {
+    rawAccess = rawAccess || {};
+    rawAccess.scope = 'own';
+    rawAccess.manageSettings = false;
+    rawAccess.editPlan = false;
+    rawAccess.pages = rawAccess.pages || {};
+    rawAccess.pages.plan = false;
+    if (!rawAccess.manageAdmins) rawAccess.pages.settings = false;
+  }
+  var nextAccess = role ? sanitizeAccess_(role, rawAccess, set) : null;
+  if (nextAccess && nextAccess.manageAdmins) role = 'admin';
+  else if (isAllianceOnly && role === 'admin') role = 'rep';
+  if (isSiteAdmin_(rec.m, allList) && (!nextAccess || !nextAccess.manageAdmins || nextAccess.scope !== 'all')) {
+    var otherSiteAdmins = allList.filter(function (r) { return r.m.id !== rec.m.id && isSiteAdmin_(r.m, allList); });
+    if (!otherSiteAdmins.length) throw problem_('denied', 'At least one Master Admin must remain.');
+  }
+  rec.m.role = role;
+  rec.m.roleTag = role && nextAccess && nextAccess.scope === 'own' ? tag_(isAllianceOnly ? (staff.m.roleTag || staff.m.tag) : (q.roleTag || rec.m.tag)) : '';
+  if (role && (rawAccess || isAllianceOnly)) rec.m.access = nextAccess;
+  else delete rec.m.access;
   store_(rec);
-  log_(staff.m.name, q.role ? 'made ' + (q.role === 'rep' ? 'representative of ' + rec.m.roleTag : q.role === 'planner' ? 'state planner' : 'admin') : 'took the role from', rec.m);
-  return { member: open_(rec) };
+  var label = !role ? 'took the role from' : ('set access (' + roleLabel_(rec.m, allList) + ') for');
+  log_(staff.m.name, label, rec.m);
+  return { member: open_(rec, allList) };
+}
+function roleLabel_(m, allList) {
+  if (!m || !m.role) return '';
+  var a = accessOf_(m, allList);
+  if (a && a.manageAdmins && a.scope === 'all') return 'Master Admin';
+  if (a && a.manageAdmins && a.scope === 'own') return 'Alliance Admin (' + (m.roleTag || m.tag) + ')';
+  if (m.role === 'admin') return 'State Admin';
+  if (m.role === 'planner') return 'Rally Planner';
+  var scope = m.roleTag ? m.roleTag : 'own';
+  return 'Alliance Rep (' + scope + (a && a.editProfile ? ' · R4 Editor' : a && !a.verify && !a.manageMembers ? ' · View only' : '') + (a && a.viewAll ? ' · View all' : '') + ')';
 }
 function setSettings_(q) {
-  var staff = admin_(q);
+  var staff = needPerm_(q, 'manageSettings', 'Only an admin with settings permission can do this.');
   var s = settings_();
   if (q.closed !== undefined) s.closed = !!q.closed;
-  if (q.seeAll !== undefined) s.seeAll = !!q.seeAll; // representatives may look at every alliance, but still act only in their own
+  if (q.seeAll !== undefined) s.seeAll = !!q.seeAll; // default for legacy representatives without individual visibility settings
   if (q.date !== undefined) {
     if (q.date && (!/^20\d\d-\d\d-\d\d$/.test(q.date) || isNaN(Date.parse(q.date + 'T00:00:00Z')))) throw problem_('bad', 'The date is not valid.');
     s.date = q.date || '';
@@ -1219,7 +1433,7 @@ function session_(q) {
 var HEADS = {
   _data: ['Account ID', 'Member', 'Sign-in'],
   Members: ['Account ID', 'Alliance', 'Rank', 'Chief name', 'City power (M)', 'Furnace', 'Infantry', 'Lancer', 'Marksman', 'Coat', 'Pants', 'Helm', 'Watch', 'Ring', 'Cane', 'Coat charms', 'Pants charms', 'Helm charms', 'Watch charms', 'Ring charms', 'Cane charms', 'Check', 'Checked by', 'Role', 'Registered'],
-  Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved'],
+  Attendance: ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Answer', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', 'Saved', 'Auto-Help'],
   'Who came': ['Key', 'Battle', 'Account ID', 'Alliance', 'Chief name', 'Seen in the game', 'Marked by', 'Marked'],
   'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
   'Name corrections': ['When', 'What', 'Account ID', 'Alliance', 'Registered name', 'Roster before', 'Roster after', 'Who'],
@@ -1234,7 +1448,13 @@ function book_() {
     if (!id) throw problem_('setup', 'The tracker is not set up yet.');
     book = SpreadsheetApp.openById(id);
     Object.keys(HEADS).forEach(function (name) {
-      if (book.getSheetByName(name)) return;
+      var existingSheet = book.getSheetByName(name);
+      if (existingSheet) {
+        if (name === 'Attendance' && existingSheet.getLastColumn() < HEADS[name].length) {
+          existingSheet.getRange(1, HEADS[name].length, 1, 1).setValues([[HEADS[name][HEADS[name].length - 1]]]).setFontWeight('bold');
+        }
+        return;
+      }
       var s = book.insertSheet(name);
       /* Plain text keeps IDs, dates and names such as 1-2 the way they were typed */
       s.getRange(1, 1, s.getMaxRows(), HEADS[name].length).setNumberFormat('@');
@@ -1286,7 +1506,7 @@ function store_(rec) {
   TROOPS.forEach(function (k) { row.push(t[k] ? (t[k].fc ? 'FC' + t[k].fc + ' ' : '') + 'T' + t[k].t : ''); });
   PIECES.forEach(function (p) { row.push(gearText_(c.gear[p])); });
   PIECES.forEach(function (p) { row.push((c.charms[p] || []).map(function (n) { return n === null ? '?' : n; }).join(' / ')); });
-  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : m.verified ? 'Changed, check again' : 'Waiting', m.check ? cell_(m.check.by) : '', m.role === 'rep' ? 'Representative of ' + m.roleTag : m.role === 'admin' ? 'Admin' : m.role === 'planner' ? 'State planner' : '', m.at);
+  row.push(m.check ? (m.check.result === 'ok' ? 'Verified' : cell_('To fix: ' + m.check.note)) : m.verified ? 'Changed, check again' : 'Waiting', m.check ? cell_(m.check.by) : '', roleLabel_(m), m.at);
   put_(sheet_('Members'), row);
 }
 function gearText_(g) {
@@ -1317,7 +1537,8 @@ function attendance_() {
     /* A text cell gives TRUE back as text */
     for (var i = 0; i < SLOTS; i += 1) slots += String(r[6 + i]).toUpperCase() === 'TRUE' ? '1' : '0';
     var key = String(r[0]).split('|');
-    return { date: key[0], id: key[1], answer: String(r[5]), slots: slots, at: String(r[16]) };
+    var ah = r.length > 17 && (String(r[17]) === 'yes' || String(r[17]) === 'no') ? String(r[17]) : '';
+    return { date: key[0], id: key[1], answer: String(r[5]), slots: slots, at: String(r[16]), autoHelp: ah };
   });
 }
 function log_(who, did, m) {

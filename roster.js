@@ -24,8 +24,11 @@
     const planning = () => x.planner() && S.plan && S.date === S.data.battle;
     /* The Assignment can change via silent Firebase live sync or the Google Sheet backend */
     const plans = () => planning() && (x.fbLive() || S.staff.assigns);
+    const canAdd = () => (plans() || (x.can('editProfile') && S.staff.assigns && S.date === S.data.battle));
+    const canEditGuest = m => plans() || (x.can('editProfile') && S.staff.assigns && x.reachesGuest(m));
+    const ownTag = () => (x.ownScopeTag ? x.ownScopeTag() : '');
     const cell = id => C.cellOf(S.plan, id);
-    const people = () => C.insights(S.staff.members, S.staff.attendance, S.date).list;
+    const people = () => C.insights(x.members ? x.members() : S.staff.members, S.staff.attendance, S.date).list;
 
     /* ---------- What a row shows ---------- */
     const side = name => {
@@ -76,8 +79,8 @@
       const miss = x.missing(m);
       const free = m.a && m.a.answer === 'yes';
       return `<tr data-id="${m.id}" class="${G.picked.has(m.id) ? 'on' : ''}" ${G.picked.has(m.id) ? 'aria-selected="true"' : ''}>
-        <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="${T`Select ${esc(m.name)}`}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b><bdi>${esc(m.name)}</bdi></b><small>${m.own === undefined ? '' : `<i class="by-hand" role="img" ${['title', 'aria-label'].map(a => `${a}="${T`Corrected by an admin. Registered as ${esc(C.apart(m.own))}`}"`).join(' ')}></i>`}${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? T`Not registered` : esc(m.rank)}${m.role === 'admin' ? ` · ${T`Admin`}` : m.role === 'rep' ? ` · ${T`Representative`}` : m.role === 'planner' ? ` · ${T`State planner`}` : ''}</small></button></span></th>
-        <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${x.sheetWord(avail(m), x.byHand(m) ? ` <i title="${T`Chosen by an admin`}">✎</i>` : '')}</span></td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
+        <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="${T`Select ${esc(m.name)}`}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b><bdi>${esc(m.name)}</bdi></b><small>${m.own === undefined ? '' : `<i class="by-hand" role="img" ${['title', 'aria-label'].map(a => `${a}="${T`Corrected by an admin. Registered as ${esc(C.apart(m.own))}`}"`).join(' ')}></i>`}${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? T`Not registered` : esc(m.rank)}${m.role ? ` · ${x.roleShort(m)}` : ''}</small></button></span></th>
+        <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${x.sheetWord(avail(m), x.byHand(m) ? ` <i title="${T`Chosen by an admin`}">✎</i>` : '')}</span>${m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes' ? `<span class="ah-pill" title="${T`Ultra Value Monthly Card (Auto-Help) active`}">♥ ${T`Auto-Help`}</span>` : ''}</td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
         <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td class="mid" data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
         <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check"><button type="button" class="look" data-act="person" data-id="${m.id}" aria-haspopup="dialog">${x.checkPill(m)}<span class="sr"> ${T`Open ${esc(m.name)}.`}</span>${S.notes[m.id] ? `<small class="miss">✎ ${T`Your note is not sent yet`}</small>` : ''}${miss ? `<small class="miss">${T`Missing: ${miss}`}</small>` : ''}</button></td></tr>`;
     }
@@ -97,7 +100,7 @@
       const f = G.f;
       const c = id => cell(id);
       const fits = m => (!f.name || C.finds(m, f.name)) && (!f.tag || m.tag.toUpperCase() === f.tag)
-        && (!f.av || (/^\d$/.test(f.av) ? m.a && m.a.answer === 'yes' && m.a.slots[+f.av] === '1' : avail(m) === f.av))
+        && (!f.av || (f.av === '@ah' ? m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes' : /^\d$/.test(f.av) ? m.a && m.a.answer === 'yes' && m.a.slots[+f.av] === '1' : avail(m) === f.av))
         && TROOPS.every(([k]) => !f[k] || (C.troopText(C.mainTroop(m, k)) || '-') === f[k])
         && (!f.asg || !plans() || (f.asg === '-' ? C.isEmpty(c(m.id)) : f.asg === '*' ? !C.isEmpty(c(m.id)) : f.asg === 'lead' ? c(m.id).leads.length || /^rally lead$/i.test(c(m.id).text) : f.asg === 'text' ? c(m.id).text : [...c(m.id).leads, ...c(m.id).joins].some(y => y.g === f.asg)))
         && (!f.fc || String((m.chief && m.chief.fc) || '-') === f.fc) && (!f.gear || (f.gear === 'all') === (C.kit(m).pieces === 6 && C.kit(m).levels === 18)) && (!f.check || SHOW[f.check][1](m));
@@ -110,7 +113,7 @@
       const pick = (k, list, any) => `<select data-rf="${k}" class="${G.f[k] ? 'set' : ''}" aria-label="${T`Filter`}">${options(list, G.f[k] || '', any)}</select>`;
       const cols = [
         ['name', K`Chief Name`, `<input data-rf="name" class="${G.f.name ? 'set' : ''}" value="${esc(G.f.name || '')}" placeholder="${T`Find`}" aria-label="${T`Find a player by name, ID or alliance`}" autocomplete="off">`],
-        ['av', K`Availability`, pick('av', [...[...new Set(all.map(avail))].map(w => [w, x.sheetWordText(w)]).sort((a, b) => a[1].localeCompare(b[1])), ...C.SLOTS.map(i => [String(i), T`At ${x.inOne(i)}`])], T`All`)],
+        ['av', K`Availability`, pick('av', [['@ah', T`Auto-Help active`], ...[...new Set(all.map(avail))].map(w => [w, x.sheetWordText(w)]).sort((a, b) => a[1].localeCompare(b[1])), ...C.SLOTS.map(i => [String(i), T`At ${x.inOne(i)}`])], T`All`)],
         ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k).map(v => [v, x.withName(v)]), ['-', T`Empty`]], T`All`)]),
         ...(plans() ? [['asg', K`Assignment`, pick('asg', [['-', T`Empty`], ['*', T`Assigned`], ['lead', T`Rally leads`], ...S.plan.groups.map(g => g.name), ['text', T`Own words`]], T`All`)]] : []),
         ['power', K`Power`, ''], ['fc', K`Furnace`, pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', T`Other`]]), T`All`)],
@@ -168,7 +171,7 @@
       const hints = [...G.hints.keys()].filter(id => C.isEmpty(cell(id)));
       return `<div class="rtools">
         ${tagsNow.length > 1 ? `<div class="seg" role="group" aria-label="${T`Alliance`}">${[['', T`All`], ...tagsNow.map(t => [t, t])].map(([v, t]) => `<button type="button" data-act="rTag" data-v="${esc(v)}" aria-pressed="${(G.f.tag || '') === v}">${esc(t)}</button>`).join('')}</div>` : ''}
-        ${plans() ? btn('rSuggest', T`Suggest a roster`, '', 'x') + btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') + btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') + btn('rGroups', T`Groups`, `aria-expanded="${!!G.grp}"`, 'x') : ''}
+        ${plans() ? btn('rSuggest', T`Suggest a roster`, '', 'x') + btn('rUndo', T`Undo`, past.length ? '' : 'disabled', 'x') : ''}${canAdd() ? btn('rAdd', T`Add players`, `aria-expanded="${!!G.add}"`, 'x') : ''}${plans() ? btn('rGroups', T`Groups`, `aria-expanded="${!!G.grp}"`, 'x') : ''}
         ${btn('rCopy', S.copied === 'roster' ? T`Copied ✓` : n ? P(n)`Copy {0} row|Copy {0} rows` : T`Copy for Google Sheets`, '', 'x')}
         <label class="check"><input type="checkbox" data-rby ${G.by ? 'checked' : ''}> ${T`By alliance`}</label>
         ${all.some(m => m.troops && TROOPS.some(([k]) => C.troopsOf(m, k).some(v => v.n !== undefined))) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
@@ -181,7 +184,7 @@
       const list = shown();
       const dates = x.dates();
       return `<div class="card rhead"><div class="row spread"><h2>${T`Roster`}</h2><div class="row"><select data-set="date" aria-label="${T`Battle`}" style="width:auto">${options(dates.map(d => [d, d === S.data.battle ? T`${x.shortDate(d)} (next)` : x.shortDate(d)]), S.date)}</select>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
-        <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${plans() ? `<div id="roster-editors">${x.editorsHtml('roster')}</div>` : ''}${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b> ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}</div>` : ''}</div>
+        <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${plans() ? `<div id="roster-editors">${x.editorsHtml('roster')}</div>` : ''}${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b>${x.isScriptOwner && x.isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>` : ''}</div>
         <div id="radd">${adding()}</div><div id="rgroups">${grouping()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
         <div class="grid" id="grid"><table>${heads(all)}${body(list)}</table></div></div>${plans() ? `<div id="roster-log-wrap">${x.logHtml()}</div>` : ''}`;
     }
@@ -212,15 +215,19 @@
        An admin adds them one by one, or pastes their rows from the state's sheet. Their own registration replaces the row (Code.gs, adopt_). */
     const ANSWERS = [['', K`No answer yet`], ['full', K`Full Battle`], ['first', K`First Half`], ['second', K`Second Half`], ['unsure', K`Unsure`], ['no', K`Can't fight`]];
     const WORD = { '': '', full: 'full battle', first: 'first half', second: 'second half', unsure: 'unsure', no: "can't fight" };
-    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: m ? m.tag : G.f.tag || '', av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(C.mainTroop(m, k))) : ''])) });
+    const guestForm = m => ({ id: m ? m.id : '', name: m ? m.name : '', tag: ownTag() || (m ? m.tag : G.f.tag || ''), av: m && m.a ? ANSWERS.map(a => a[0]).find(k => k && k === m.shift) || 'keep' : '', ...Object.fromEntries(TROOPS.map(([k]) => [k, m ? x.withName(C.troopText(C.mainTroop(m, k))) : ''])) });
     /* G.form is the form under "Add players", G.card the one of an added player who is open in the pop-up. Both can be there at once. */
     const field = (f, k, label, more) => `<label class="f">${label}<input data-rg="${k}" value="${esc(f[k])}" autocomplete="off" ${more}></label>`;
-    const boxes = f => `<div class="fields">${field(f, 'name', T`Chief Name`, 'dir="auto" maxlength="60"')}${field(f, 'tag', T`Alliance tag`, 'data-caps maxlength="3"')}<label class="f">${T`Availability`}<select data-rg="av">${options((f.av === 'keep' ? [...ANSWERS, ['keep', K`As it is now`]] : ANSWERS).map(([v, t]) => [v, T(t)]), f.av)}</select></label>${TROOPS.map(([k, t]) => field(f, k, T(t), 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
+    const boxes = f => {
+      const lockedTag = ownTag();
+      return `<div class="fields">${field(f, 'name', T`Chief Name`, 'dir="auto" maxlength="60"')}${field({ ...f, tag: lockedTag || f.tag }, 'tag', T`Alliance tag`, lockedTag ? 'data-caps maxlength="3" readonly disabled' : 'data-caps maxlength="3"')}<label class="f">${T`Availability`}<select data-rg="av">${options((f.av === 'keep' ? [...ANSWERS, ['keep', K`As it is now`]] : ANSWERS).map(([v, t]) => [v, T(t)]), f.av)}</select></label>${TROOPS.map(([k, t]) => field(f, k, T(t), 'data-caps maxlength="20" placeholder="FC9 T11 (Helios)"')).join('')}</div>`;
+    };
     const note = text => (text ? `<div class="note bad" role="alert">${esc(text)}</div>` : '');
     /* What a form or a pasted row becomes. Throws a sentence for the admin. */
     function player(f, m) {
       const name = f.name.trim();
-      const tagOk = f.tag.trim().toUpperCase();
+      const lockedTag = ownTag();
+      const tagOk = (lockedTag || f.tag).trim().toUpperCase();
       if (!name) throw new Error(T`Please enter the Chief Name.`);
       if (!/^[A-Z0-9]{3}$/.test(tagOk)) throw new Error(T`The alliance tag has 3 letters or numbers, such as ABC.`);
       const troops = {};
@@ -231,12 +238,21 @@
     /* By the name in the Roster or by the registered one: the state's sheet can have either */
     const twin = p => S.staff.members.find(m => C.sameName(m, p) || C.sameName({ tag: m.tag, name: C.ownName(m) }, p));
     function pasted() {
-      const got = C.rowsFrom(G.add.text, G.add.tag);
+      const lockedTag = ownTag();
+      const got = C.rowsFrom(G.add.text, lockedTag || G.add.tag);
       const seen = [];
       const fresh = [];
       const there = [];
-      got.players.forEach(p => { if (seen.some(o => C.sameName(o, p))) return; seen.push(p); const m = twin(p); if (m) there.push([m, p]); else fresh.push(p); });
-      return { ...got, fresh, there, set: there.filter(([m, p]) => p.assignment && C.isEmpty(cell(m.id))) };
+      let otherTag = 0;
+      got.players.forEach(p => {
+        if (lockedTag && p.tag && p.tag.toUpperCase() !== lockedTag) { otherTag += 1; return; }
+        if (seen.some(o => C.sameName(o, p))) return;
+        seen.push(p);
+        const m = twin(p);
+        if (m) there.push([m, p]);
+        else fresh.push(p);
+      });
+      return { ...got, fresh, there, otherTag, set: plans() ? there.filter(([m, p]) => p.assignment && C.isEmpty(cell(m.id))) : [] };
     }
     function summary() {
       if (!G.add.text.trim()) return `<p class="muted">${T`Copy the rows in the state's sheet, from the alliance line down, and paste them here. Columns: alliance, Chief Name, Availability, Infantry, Lancer, Marks, Assignment.`}</p>`;
@@ -248,16 +264,19 @@
       const list = [`<b>${P(n)`{0} new player|{0} new players`}</b>${n && !p.noTag ? `: ${Object.entries(by).map(([t, k]) => `${esc(t)} ${k}`).join(', ')}` : ''}`,
         p.there.length && T`${p.there.length} already in the Roster, not added again` + (p.set.length ? `. ${P(p.set.length)`{0} of them gets the Assignment from these rows, because it was still empty|{0} of them get the Assignment from these rows, because it was still empty`}` : ''),
         words && T`${words} with an availability that has no exact time (such as “${esc(p.fresh.find(o => o.word).word)}”). It is kept as text and counts as no answer`,
-        p.unclear && P(p.unclear)`{0} troop cell not readable, left empty|{0} troop cells not readable, left empty`, p.noTag && `<span class="nolead">${T`${p.noTag} without an alliance: type the tag above`}</span>`].filter(Boolean);
+        p.unclear && P(p.unclear)`{0} troop cell not readable, left empty|{0} troop cells not readable, left empty`,
+        p.otherTag && `<span class="nolead">${T`${p.otherTag} skipped (other alliances)`}</span>`,
+        p.noTag && `<span class="nolead">${T`${p.noTag} without an alliance: type the tag above`}</span>`].filter(Boolean);
       return `<ul class="found">${list.map(l => `<li>${l}</li>`).join('')}</ul>${(n || p.set.length) && !p.noTag ? `<div class="row">${btn('rAddRows', n ? P(n)`Add {0} player|Add {0} players` : T`Fill in the Assignments`, G.sending ? 'disabled' : '', 'main')}</div>` : ''}`;
     }
     function adding() {
-      if (!G.add || !plans()) return '';
+      if (!G.add || !canAdd()) return '';
       const one = G.add.mode === 'one';
+      const lockedTag = ownTag();
       return `<div class="card"><div class="row spread"><h3>${T`Add players who haven't registered`}</h3>${btn('rAdd', T`Close`, '', 'link')}</div>
         <div class="seg" role="group" aria-label="${T`How`}">${[['one', T`One player`], ['rows', T`Paste from the sheet`]].map(([v, t]) => `<button type="button" data-act="rAddMode" data-v="${v}" aria-pressed="${G.add.mode === v}">${t}</button>`).join('')}</div>
         ${one ? `${boxes(G.form)}${note(G.note)}<div class="row">${btn('rAddOne', T`Add this player`, G.sending ? 'disabled' : '', 'main')}<span class="muted">${T`When they register with the same alliance and name, this row becomes theirs.`}</span></div>`
-          : `<div class="fields"><label class="f">${T`Alliance, if the rows don't say it`}<input data-radd="tag" data-caps maxlength="3" value="${esc(G.add.tag)}" autocomplete="off"></label></div><label class="f">${T`Rows from the sheet`}<textarea data-radd="text" rows="5" spellcheck="false">${esc(G.add.text)}</textarea></label>${note(G.note)}<div id="rfound">${summary()}</div>`}</div>`;
+          : `<div class="fields"><label class="f">${T`Alliance, if the rows don't say it`}<input data-radd="tag" data-caps maxlength="3" value="${esc(lockedTag || G.add.tag)}" autocomplete="off" ${lockedTag ? 'readonly disabled' : ''}></label></div><label class="f">${T`Rows from the sheet`}<textarea data-radd="text" rows="5" spellcheck="false">${esc(G.add.text)}</textarea></label>${note(G.note)}<div id="rfound">${summary()}</div>`}</div>`;
     }
     const redraw = () => { const el = document.getElementById('radd'); if (el) el.innerHTML = adding(); };
     /* ---------- Assignment groups (add, rename, remove directly from the Roster) ---------- */
@@ -281,6 +300,7 @@
     }
     const redrawGroups = () => { const el = document.getElementById('rgroups'); if (el) el.innerHTML = grouping(); };
     async function saveGroups(nextGroups, onDone, onFail) {
+      if (S.assume) { onFail(T`Preview mode is active. Exit preview to save real changes.`); return false; }
       if (S.plan.dirty) { onFail(T`Save the Rally Plan first.`); return false; }
       if (wait.size || sending) { onFail(T`An Assignment is still being saved. Please try again in a moment.`); return false; }
       G.sending = true;
@@ -378,9 +398,10 @@
     }
     /* A row added by hand, opened */
     function card(m) {
-      if (!plans()) return `<div class="detail"><p class="muted">${T`Added by hand by ${`<bdi>${esc(m.by)}</bdi>`}. Not registered.`}</p></div>`;
+      if (!canEditGuest(m)) return `<div class="detail"><p class="muted">${T`Added by hand by ${`<bdi>${esc(m.by)}</bdi>`}. Not registered.`}</p></div>`;
       if (!G.card || G.card.id !== m.id) { G.card = guestForm(m); G.oops = ''; }
-      const real = S.staff.members.filter(y => !y.manual).sort((a, b) => (b.tag.toUpperCase() === m.tag.toUpperCase()) - (a.tag.toUpperCase() === m.tag.toUpperCase()) || a.tag.localeCompare(b.tag) || C.byName(a, b));
+      const lockedTag = ownTag();
+      const real = S.staff.members.filter(y => !y.manual && (!lockedTag || y.tag.toUpperCase() === lockedTag)).sort((a, b) => (b.tag.toUpperCase() === m.tag.toUpperCase()) - (a.tag.toUpperCase() === m.tag.toUpperCase()) || a.tag.localeCompare(b.tag) || C.byName(a, b));
       return `<div class="detail"><p class="muted">${T`Added by hand by ${`<bdi>${esc(m.by)}</bdi>`}, ${esc(x.shortDate(m.at.slice(0, 10)))}. This player has not registered.`}${m.word ? ` ${T`Availability in the sheet: “${esc(m.word)}”.`}` : ''}</p>${boxes(G.card)}${note(G.oops)}
         <div class="row">${btn('rSave', T`Save`, `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`, 'main')}${G.sure === m.id ? btn('rDrop', T`Yes, remove ${`<bdi>${esc(m.name)}</bdi>`}`, `data-id="${m.id}"`, 'danger') : btn('rSure', T`Remove`, `data-id="${m.id}"`, 'danger')}</div>
         <div class="fields"><label class="f">${T`Registered under another name? This is`}<select data-rjoin>${options(real.map(y => [y.id, `[${y.tag}] ${C.apart(y.name)}`]), '', T`Choose a player`)}</select></label></div><p class="muted">${T`Their own details count then. The Assignment moves over if theirs is still empty, and this row goes away.`}</p><div class="row">${btn('rJoin', T`Join them`, `data-id="${m.id}" ${G.sending ? 'disabled' : ''}`)}</div></div>`;
@@ -393,6 +414,7 @@
 
     /* ---------- Changing and saving ---------- */
     function change(list, undo, more) {
+      if (S.assume) { say(T`Preview mode is active. Exit preview to save real changes.`, true); return; }
       if (S.plan.dirty) { say(T`Save the Rally Plan first.`, true); return; }
       const wasEmpty = wait.size === 0;
       const step = [];
@@ -672,7 +694,7 @@
         const p = pasted();
         const own = p.set.map(([m, o]) => [m.id, o.assignment]);
         const done = (made, ok) => {
-          const list = own.concat(made.map((m, i) => [m.id, p.fresh[i].assignment])).filter(([, t]) => t);
+          const list = plans() ? own.concat(made.map((m, i) => [m.id, p.fresh[i].assignment])).filter(([, t]) => t) : [];
           if (list.length) many(list.map(([id]) => id), i => C.cellFrom(S.plan, list[i][1]));
           if (ok) { G.add = null; G.form = null; }
           say(P(made.length)`{0} player added.|{0} players added.`);

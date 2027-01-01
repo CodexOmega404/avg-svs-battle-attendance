@@ -243,4 +243,25 @@ assert.deepStrictEqual(C.rowsFrom(`AAA\n\t༺Frost_Fox༻\tFull Battle\n\t${'x'.
   });
   assert.deepStrictEqual([same.hasAccount, same.hasChief, same.hasTroops, same.fresh.length], [false, false, false, 0]);
 }
+/* Helios FC10/FC9/FC8 breakdown and Ultra Value Monthly Card (Auto-Help) insights */
+{
+  const hMembers = [
+    { ...person('1', 'H10', 'AAA', 700, 10, 11), troops: { inf: { fc: 10, t: 11 }, lan: { fc: 10, t: 10 }, mrk: { fc: 10, t: 12 } } },
+    { ...person('2', 'H9', 'AAA', 600, 9, 11), troops: { inf: { fc: 9, t: 11 }, lan: { fc: 9, t: 11 }, mrk: { fc: 8, t: 11 } } },
+    { ...person('3', 'H8', 'BBB', 500, 8, 11), troops: { inf: { fc: 8, t: 11 }, lan: { fc: 7, t: 11 }, mrk: { fc: 8, t: 10 } } }
+  ];
+  const hAtt = [
+    { id: '1', date: '2027-01-02', answer: 'yes', slots: '1111100000', autoHelp: 'yes' },
+    { id: '2', date: '2027-01-02', answer: 'yes', slots: '1111111111', autoHelp: 'no' },
+    { id: '3', date: '2027-01-02', answer: 'yes', slots: '1111111111', autoHelp: 'yes' }
+  ];
+  const hx = C.insights(hMembers, hAtt, '2027-01-02');
+  assert.deepStrictEqual([hx.troops[0].h10, hx.troops[0].h9, hx.troops[0].h8], [1, 1, 1]); // Inf: FC10 T11, FC9 T11, FC8 T11
+  assert.deepStrictEqual([hx.troops[1].h10, hx.troops[1].h9, hx.troops[1].h8], [0, 1, 0]); // Lan: FC10 T10 (not Helios), FC9 T11, FC7 T11 (not FC8)
+  assert.deepStrictEqual([hx.troops[2].h10, hx.troops[2].h9, hx.troops[2].h8], [1, 0, 1]); // Mrk: FC10 T12 (Helios+), FC8 T11, FC8 T10
+  assert.deepStrictEqual([hx.autoHelp, hx.autoHelpNo, hx.autoHelpPeak], [2, 1, 2]);
+  assert.deepStrictEqual([hx.slots[0].autoHelp, hx.slots[0].autoHelpTags, hx.slots[6].autoHelp, hx.slots[6].autoHelpTags], [2, [1, 1], 1, [0, 1]]);
+  assert.deepStrictEqual(hx.alliances.map(a => [a.tag, a.autoHelp, a.autoHelpPeak]), [['AAA', 1, 1], ['BBB', 1, 1]]);
+  assert.deepStrictEqual([C.isScriptOwner({ name: 'XPRO' }), C.isScriptOwner({ name: 'xpro' }), C.isScriptOwner({ name: 'LadyLove' }), C.isScriptOwner({ name: 'OtherAdmin' })], [true, true, false, false]);
+}
 console.log('Passed.');

@@ -253,23 +253,48 @@
     const slots = SLOTS.map(i => {
       const who = list.filter(there(i));
       const powers = who.map(m => m.chief && m.chief.power).filter(Boolean);
-      return { i, who, n: who.length, power: sum(powers), noPower: who.length - powers.length, tags: tags.map(t => who.filter(m => tagOf(m) === t).length), missing: list.filter(m => !there(i)(m) && m.chief && m.chief.power).slice(0, 5) };
+      const helpers = who.filter(m => m.a && m.a.autoHelp === 'yes');
+      return {
+        i, who, n: who.length, power: sum(powers), noPower: who.length - powers.length,
+        tags: tags.map(t => who.filter(m => tagOf(m) === t).length),
+        autoHelp: helpers.length,
+        autoHelpTags: tags.map(t => helpers.filter(m => tagOf(m) === t).length),
+        missing: list.filter(m => !there(i)(m) && m.chief && m.chief.power).slice(0, 5)
+      };
     });
     const troops = TROOP_TYPES.map(k => {
       const known = list.map(m => mainTroop(m, k)).filter(Boolean);
-      return { k, known: known.length, t11: known.filter(v => v.t >= 11).length, fc10: known.filter(v => v.fc === 10).length, fc9: known.filter(v => v.fc === 9).length };
+      const helios = known.filter(v => v.t >= 11);
+      return {
+        k, known: known.length, t11: helios.length,
+        h10: helios.filter(v => v.fc >= 10).length,
+        h9: helios.filter(v => v.fc === 9).length,
+        h8: helios.filter(v => v.fc === 8).length,
+        fc10: known.filter(v => v.fc === 10).length, fc9: known.filter(v => v.fc === 9).length
+      };
     });
     const furnaces = m => m.chief && m.chief.fc;
     const alliances = tags.map((t, k) => {
       const mine = list.filter(m => tagOf(m) === t);
       const shifts = {};
       Object.keys(SHIFTS).forEach(s => { shifts[s] = mine.filter(m => m.shift === s).length; });
-      return { tag: t, n: mine.length, answered: mine.length - shifts.none, power: mean(mine.map(m => m.chief && m.chief.power).filter(Boolean)), fc: mean(mine.map(furnaces).filter(Boolean)), peak: Math.max(0, ...slots.map(s => s.tags[k])), shifts };
+      return {
+        tag: t, n: mine.length, answered: mine.length - shifts.none,
+        power: mean(mine.map(m => m.chief && m.chief.power).filter(Boolean)),
+        fc: mean(mine.map(furnaces).filter(Boolean)),
+        peak: Math.max(0, ...slots.map(s => s.tags[k])),
+        autoHelp: mine.filter(m => m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes').length,
+        autoHelpPeak: Math.max(0, ...slots.map(s => s.autoHelpTags[k])),
+        shifts
+      };
     });
     const known = sum(troops.map(t => t.known));
     return {
       list, tags, slots, troops, alliances, total: list.length, answered: list.filter(m => m.shift !== 'none').length,
       peak: Math.max(0, ...slots.map(s => s.n)), t11: known ? sum(troops.map(t => t.t11)) / known : null, troopsKnown: known,
+      autoHelp: list.filter(m => m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes').length,
+      autoHelpNo: list.filter(m => m.a && m.a.answer !== 'no' && m.a.autoHelp === 'no').length,
+      autoHelpPeak: Math.max(0, ...slots.map(s => s.autoHelp)),
       power: mean(list.map(m => m.chief && m.chief.power).filter(Boolean)), fc: mean(list.map(furnaces).filter(Boolean)),
       full: list.filter(m => m.shift === 'full')
     };
@@ -691,7 +716,105 @@
     };
   }
 
-  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste };
+  /* ---------- Role presets & granular access guardrails ---------- */
+  const FOUNDER_ADMINS = ['xpro', 'ladylove'];
+  const ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'settings'];
+  const ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'];
+  const ROLE_PRESETS = {
+    site_admin: {
+      role: 'admin', scope: 'all', viewAll: true,
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
+      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: true
+    },
+    alliance_admin: {
+      role: 'admin', scope: 'own', viewAll: false,
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: true },
+      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: true, manageSettings: false, manageAdmins: true
+    },
+    planner: {
+      role: 'planner', scope: 'all', viewAll: true,
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: false },
+      verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: true, markAttendance: false, manageSettings: false, manageAdmins: false
+    },
+    rep_editor: {
+      role: 'rep', scope: 'own', viewAll: false,
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
+      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+    },
+    rep_viewer: {
+      role: 'rep', scope: 'own', viewAll: false,
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
+      verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+    }
+  };
+  const LEGACY_STATE_ADMIN = {
+    role: 'admin', scope: 'all', viewAll: true,
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: false
+  };
+  const SCRIPT_OWNER = ['xpro'];
+  const normKey = t => bare(t).replace(/\s+/g, '');
+  const isFounderName = m => !!(m && (FOUNDER_ADMINS.includes(normKey(ownName(m))) || FOUNDER_ADMINS.includes(normKey(m.name))));
+  const isScriptOwner = m => !!(m && (SCRIPT_OWNER.includes(normKey(ownName(m))) || SCRIPT_OWNER.includes(normKey(m.name))));
+  const clonePreset = id => JSON.parse(JSON.stringify(ROLE_PRESETS[id] || ROLE_PRESETS.rep_viewer));
+  function sanitizeAccess(role, raw, settings) {
+    if (!role) return null;
+    const base = role === 'admin' ? clonePreset('site_admin') : role === 'planner' ? clonePreset('planner') : {
+      ...clonePreset('rep_editor'),
+      editProfile: false,
+      fixNames: false,
+      viewAll: !!(settings && settings.seeAll)
+    };
+    const a = raw && typeof raw === 'object' ? raw : {};
+    const out = {
+      scope: a.scope === 'all' || a.scope === 'own' ? a.scope : base.scope,
+      viewAll: a.viewAll !== undefined ? !!a.viewAll : base.viewAll,
+      pages: {}
+    };
+    ACCESS_PAGES.forEach(p => {
+      out.pages[p] = a.pages && a.pages[p] !== undefined ? !!a.pages[p] : !!base.pages[p];
+    });
+    ACCESS_FUNCS.forEach(fn => {
+      out[fn] = a[fn] !== undefined ? !!a[fn] : !!base[fn];
+    });
+    if (role !== 'admin') out.manageAdmins = false;
+    if (out.manageAdmins) out.pages.settings = true;
+    if (out.scope === 'all') out.viewAll = true;
+    if (out.editPlan) { out.pages.plan = true; out.pages.roster = true; }
+    if (out.markAttendance) out.pages.history = true;
+    if (out.manageSettings) out.pages.settings = true;
+    if (!ACCESS_PAGES.some(p => out.pages[p])) out.pages.roster = true;
+    return out;
+  }
+  function accessOf(m, settings, allMembers) {
+    if (!m || !m.role) return null;
+    if (m.access && typeof m.access === 'object') return sanitizeAccess(m.role, m.access, settings);
+    if (m.role === 'admin') {
+      const list = Array.isArray(allMembers) ? allMembers : [];
+      const hasDesignated = list.some(x => x && x.role === 'admin' && ((x.access && x.access.manageAdmins && x.access.scope === 'all') || (!x.access && isFounderName(x))));
+      if (hasDesignated && !isFounderName(m)) return sanitizeAccess('admin', LEGACY_STATE_ADMIN, settings);
+      return sanitizeAccess('admin', ROLE_PRESETS.site_admin, settings);
+    }
+    return sanitizeAccess(m.role, null, settings);
+  }
+  function isMasterAdmin(m, settings, allMembers) {
+    const a = accessOf(m, settings, allMembers);
+    return !!(a && a.manageAdmins && a.scope === 'all');
+  }
+  function presetOf(m, settings, allMembers) {
+    if (!m || !m.role) return '';
+    const a = accessOf(m, settings, allMembers);
+    if (!a) return '';
+    for (const [id, p] of Object.entries(ROLE_PRESETS)) {
+      const sameScope = a.scope === p.scope;
+      const samePages = ACCESS_PAGES.every(k => !!a.pages[k] === !!p.pages[k]);
+      const sameFuncs = ACCESS_FUNCS.every(k => !!a[k] === !!p[k]);
+      if (sameScope && samePages && sameFuncs) return id;
+    }
+    return 'custom';
+  }
+
+  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

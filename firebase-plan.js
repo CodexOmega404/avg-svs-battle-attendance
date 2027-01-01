@@ -13,9 +13,11 @@ import {
   getFirestore,
   doc,
   getDoc,
+  getDocs,
   getDocFromServer,
   collection,
   query,
+  where,
   orderBy,
   limit,
   onSnapshot,
@@ -777,7 +779,178 @@ const FirebasePlan = {
       handleFirestoreError(err, OperationType.WRITE, `rally_plans/${safeBattle}`);
     }
   },
+
+  async saveBattleExtra(battleId, accountId, autoHelp) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    const user = auth && auth.currentUser;
+    if (!db || !user || !battleId || !accountId) return null;
+    const safeBattle = safeId(battleId, 20);
+    const safeAcc = safeId(accountId, 30);
+    const val = autoHelp === 'yes' || autoHelp === 'no' ? autoHelp : '';
+    const ref = doc(db, 'battle_extras', safeBattle, 'members', safeAcc);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) {
+          tx.set(ref, {
+            battleId: safeBattle,
+            accountId: safeAcc,
+            autoHelp: val,
+            updatedByUid: user.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(ref, {
+            autoHelp: val,
+            updatedByUid: user.uid,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+      return { battleId: safeBattle, accountId: safeAcc, autoHelp: val };
+    } catch (err) {
+      try { handleFirestoreError(err, OperationType.WRITE, `battle_extras/${safeBattle}/members/${safeAcc}`); } catch (e) { /* non-fatal fallback */ }
+      return null;
+    }
+  },
+
+  async getBattleExtra(battleId, accountId) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    if (!db || !auth || !auth.currentUser || !battleId || !accountId) return null;
+    const safeBattle = safeId(battleId, 20);
+    const safeAcc = safeId(accountId, 30);
+    try {
+      const snap = await getDoc(doc(db, 'battle_extras', safeBattle, 'members', safeAcc));
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      return { autoHelp: d.autoHelp === 'yes' || d.autoHelp === 'no' ? d.autoHelp : '' };
+    } catch (err) {
+      try { handleFirestoreError(err, OperationType.GET, `battle_extras/${safeBattle}/members/${safeAcc}`); } catch (e) { /* ignore */ }
+      return null;
+    }
+  },
+
+  async loadBattleExtras(battleId) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    if (!db || !auth || !auth.currentUser || !battleId) return {};
+    const safeBattle = safeId(battleId, 20);
+    try {
+      const q = query(collection(db, 'battle_extras', safeBattle, 'members'), where('battleId', '==', safeBattle), limit(500));
+      const snap = await getDocs(q);
+      const out = {};
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const id = d.accountId || docSnap.id;
+        if (id && (d.autoHelp === 'yes' || d.autoHelp === 'no')) out[id] = { autoHelp: d.autoHelp };
+      });
+      return out;
+    } catch (err) {
+      try { handleFirestoreError(err, OperationType.LIST, `battle_extras/${safeBattle}/members`); } catch (e) { /* ignore */ }
+      return {};
+    }
+  },
+
+  async saveStaffAccess(accountId, { role, roleTag, access, by, byId }) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    const user = auth && auth.currentUser;
+    if (!db || !user || !accountId) return null;
+    const safeAcc = safeId(accountId, 30);
+    const safeRole = ['', 'rep', 'planner', 'admin'].includes(String(role || '')) ? String(role || '') : '';
+    const safeTag = clampStr(roleTag || '', 10).toUpperCase();
+    const safeBy = clampStr(by || 'Admin', 60) || 'Admin';
+    const safeById = safeId(byId || user.uid, 30);
+    const cleanAccess = safeRole && access && typeof access === 'object' ? {
+      scope: access.scope === 'all' ? 'all' : 'own',
+      viewAll: !!access.viewAll,
+      pages: {
+        roster: !!(access.pages && access.pages.roster),
+        insights: !!(access.pages && access.pages.insights),
+        history: !!(access.pages && access.pages.history),
+        sheet: !!(access.pages && access.pages.sheet),
+        plan: !!(access.pages && access.pages.plan),
+        settings: !!(access.pages && access.pages.settings),
+      },
+      verify: !!access.verify,
+      editProfile: !!access.editProfile,
+      manageMembers: !!access.manageMembers,
+      fixNames: !!access.fixNames,
+      editPlan: !!access.editPlan,
+      markAttendance: !!access.markAttendance,
+      manageSettings: !!access.manageSettings,
+      manageAdmins: !!access.manageAdmins,
+    } : null;
+    const ref = doc(db, 'staff_access', safeAcc);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const base = {
+          role: safeRole,
+          roleTag: safeRole ? safeTag : '',
+          updatedBy: safeBy,
+          updatedById: safeById,
+          updatedByUid: user.uid,
+          updatedAt: serverTimestamp(),
+        };
+        if (cleanAccess) base.access = cleanAccess;
+        if (!snap.exists()) {
+          tx.set(ref, { accountId: safeAcc, ...base, createdAt: serverTimestamp() });
+        } else {
+          if (!cleanAccess) {
+            tx.set(ref, { accountId: safeAcc, ...base, createdAt: snap.data().createdAt });
+          } else {
+            tx.update(ref, base);
+          }
+        }
+      });
+      return { accountId: safeAcc, role: safeRole, roleTag: safeRole ? safeTag : '', access: cleanAccess };
+    } catch (err) {
+      try { handleFirestoreError(err, OperationType.WRITE, `staff_access/${safeAcc}`); } catch (e) { /* ignore */ }
+      return null;
+    }
+  },
+
+  async getStaffAccess(accountId) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    if (!db || !auth || !auth.currentUser || !accountId) return null;
+    const safeAcc = safeId(accountId, 30);
+    try {
+      const snap = await getDoc(doc(db, 'staff_access', safeAcc));
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      return { role: d.role || '', roleTag: d.roleTag || '', access: d.access || null };
+    } catch (err) {
+      try { handleFirestoreError(err, OperationType.GET, `staff_access/${safeAcc}`); } catch (e) { /* ignore */ }
+      return null;
+    }
+  },
+
+  async loadAllStaffAccess() {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    if (!db || !auth || !auth.currentUser) return {};
+    try {
+      const q = query(collection(db, 'staff_access'), where('role', 'in', ['rep', 'planner', 'admin']), limit(200));
+      const snap = await getDocs(q);
+      const out = {};
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const id = d.accountId || docSnap.id;
+        if (id && d.role) out[id] = { role: d.role, roleTag: d.roleTag || '', access: d.access || null };
+      });
+      return out;
+    } catch (err) {
+      try { handleFirestoreError(err, OperationType.LIST, 'staff_access'); } catch (e) { /* ignore */ }
+      return {};
+    }
+  },
 };
 
 window.FirebasePlan = FirebasePlan;
 window.dispatchEvent(new CustomEvent('firebase-plan-ready'));
+

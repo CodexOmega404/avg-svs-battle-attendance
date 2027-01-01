@@ -179,6 +179,110 @@
         }
       },
       "required": ["battleId", "rev", "byUid", "byId", "by", "tag", "changes", "createdAt"]
+    },
+    "BattleMemberExtra": {
+      "title": "BattleMemberExtra",
+      "description": "Per-battle player status stored in Firestore (such as Ultra Value Monthly Card Auto-Help healing availability) so mobile users do not have to manually update Google Apps Script.",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Battle date identifier (e.g. 2027-01-02)."
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Player Account ID."
+        },
+        "autoHelp": {
+          "type": "string",
+          "enum": ["", "yes", "no"],
+          "description": "Whether the player will have Ultra Value Monthly Card (Auto-Help healing) active on SvS day."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that saved this status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["battleId", "accountId", "autoHelp", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StaffAccessOverride": {
+      "title": "StaffAccessOverride",
+      "description": "Fine-grained RBAC role preset and guardrail configuration for a staff member, synced via Firestore so presets and visibility toggles work immediately without updating Code.gs.",
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target staff member Account ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["", "rep", "planner", "admin"],
+          "description": "Base role key."
+        },
+        "roleTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "description": "Assigned alliance tag when alliance-scoped."
+        },
+        "access": {
+          "type": "object",
+          "description": "Sanitized permission map (scope, viewAll, pages, and function booleans)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "In-game chief name of the admin who updated this access."
+        },
+        "updatedById": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Account ID of the admin who updated this access."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that saved this access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["accountId", "role", "roleTag", "updatedBy", "updatedById", "updatedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -193,6 +297,15 @@
     "/rally_plans/{battleId}/logs/{logId}": {
       "schema": { "$ref": "#/entities/PlanLogEntry" },
       "description": "Immutable edit audit log entries for a battle's Rally Plan."
+    },
+    "/battle_extras/{battleId}/members/{accountId}": {
+      "schema": { "$ref": "#/entities/BattleMemberExtra" },
+      "description": "Per-battle player extras (Ultra Value Monthly Card Auto-Help status)."
+    },
+    "/staff_access/{accountId}": {
+      "schema": { "$ref": "#/entities/StaffAccessOverride" },
+      "description": "Fine-grained RBAC role preset and guardrail configuration per staff member."
     }
   }
 }
+

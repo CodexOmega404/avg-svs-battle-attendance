@@ -898,5 +898,116 @@ test('rally plan tracks active editors, blocks stale overwrites, and logs exact 
   const expired = b.call({ action: 'list', token: a1.token });
   assert.strictEqual(expired.editors.length, 0);
 });
+test('RBAC: XPRO & LadyLove founder Master Admins, Alliance Admin, Planner, and Alliance Rep guardrails', b => {
+  const xpro = join(b, '200000001', 'AVG', { name: 'XPRO' });
+  const lady = join(b, '200000002', 'AVG', { name: 'Lady Love' });
+  const legacy = join(b, '200000003', 'AVG', { name: 'OldAdmin' });
+  const aadmin = join(b, '200000004', 'AVG', { name: 'AvgBoss' });
+  const r4 = join(b, '200000005', 'AVG', { name: 'AvgR4' });
+  const viewer = join(b, '200000006', 'AVG', { name: 'AvgViewer' });
+  const planner = join(b, '200000007', 'DAZ', { name: 'StatePlanner' });
+  const avgMem = join(b, '200000008', 'AVG', { name: 'AvgFighter' });
+  const dazMem = join(b, '200000009', 'DAZ', { name: 'DazFighter' });
+  /* Simulate pre-RBAC Sheet records: role='admin' with no saved access object */
+  ['200000001', '200000002', '200000003'].forEach(id => {
+    const rec = record(b, id);
+    const m = rec.get();
+    m.role = 'admin';
+    delete m.access;
+    rec.set(m);
+  });
+  /* Founders XPRO & Lady Love automatically get Master Admin; legacy non-founder admin cannot manage roles */
+  assert.strictEqual(b.call({ action: 'me', token: xpro.token }).me.access.manageAdmins, true);
+  assert.strictEqual(b.call({ action: 'me', token: lady.token }).me.access.manageAdmins, true);
+  assert.strictEqual(b.call({ action: 'me', token: legacy.token }).me.access.manageAdmins, false);
+  code(b.call({ action: 'setRole', token: legacy.token, id: '200000004', preset: 'rep_viewer', roleTag: 'AVG' }), 'denied');
+  /* LadyLove promotes AvgBoss to Alliance Admin (AVG) and StatePlanner to Rally Planner */
+  const setAA = b.call({ action: 'setRole', token: lady.token, id: '200000004', preset: 'alliance_admin', roleTag: 'AVG' });
+  assert.strictEqual(setAA.ok, true);
+  assert.strictEqual(setAA.member.access.manageAdmins, true);
+  assert.strictEqual(setAA.member.access.scope, 'own');
+  assert.strictEqual(setAA.member.access.manageSettings, false);
+  const setPl = b.call({ action: 'setRole', token: lady.token, id: '200000007', preset: 'planner' });
+  assert.strictEqual(setPl.ok, true);
+  assert.strictEqual(setPl.member.access.editPlan, true);
+  assert.strictEqual(setPl.member.access.editProfile, false);
+  /* Alliance Admin can create R4 Editor & View-only roles ONLY inside AVG */
+  const setR4 = b.call({ action: 'setRole', token: aadmin.token, id: '200000005', preset: 'rep_editor', roleTag: 'DAZ' });
+  assert.strictEqual(setR4.ok, true);
+  assert.strictEqual(setR4.member.roleTag, 'AVG'); // Forced to own alliance even if DAZ was sent
+  assert.strictEqual(setR4.member.access.editProfile, true);
+  assert.strictEqual(setR4.member.access.viewAll, false);
+  const setVw = b.call({ action: 'setRole', token: aadmin.token, id: '200000006', preset: 'rep_viewer', roleTag: 'AVG' });
+  assert.strictEqual(setVw.ok, true);
+  assert.strictEqual(setVw.member.access.verify, false);
+  assert.strictEqual(setVw.member.access.editProfile, false);
+  /* Alliance Admin is blocked from touching DAZ players, state-wide staff, Planner preset, or escalating to state-wide */
+  code(b.call({ action: 'setRole', token: aadmin.token, id: '200000009', preset: 'rep_viewer', roleTag: 'DAZ' }), 'denied');
+  code(b.call({ action: 'setRole', token: aadmin.token, id: '200000001', role: '' }), 'denied');
+  code(b.call({ action: 'setRole', token: aadmin.token, id: '200000007', role: '' }), 'denied');
+  code(b.call({ action: 'setRole', token: aadmin.token, id: '200000008', preset: 'planner' }), 'denied');
+  const escalated = b.call({ action: 'setRole', token: aadmin.token, id: '200000005', role: 'admin', access: { scope: 'all', manageAdmins: true, manageSettings: true, editPlan: true, editProfile: true, verify: true, pages: { roster: true, plan: true, settings: true } } });
+  assert.strictEqual(escalated.ok, true);
+  assert.strictEqual(escalated.member.access.scope, 'own');
+  assert.strictEqual(escalated.member.access.manageSettings, false);
+  assert.strictEqual(escalated.member.access.editPlan, false);
+  assert.strictEqual(escalated.member.access.pages.plan, false);
+  /* Re-set AvgR4 back to standard rep_editor for R4 tests */
+  b.call({ action: 'setRole', token: aadmin.token, id: '200000005', preset: 'rep_editor', roleTag: 'AVG' });
+  /* Alliance Rep (R4) can edit & add AVG players, but cannot move them to DAZ or touch DAZ players or staff */
+  b.call({ action: 'saveTroops', token: dazMem.token, troops: { inf: { fc: 9, t: 11, n: 222222 } } });
+  assert.strictEqual(b.call({ action: 'list', token: r4.token }).members.some(m => m.id === '200000009'), false);
+  assert.strictEqual(b.call({ action: 'adminSave', token: r4.token, id: '200000008', power: 420.5 }).ok, true);
+  code(b.call({ action: 'adminSave', token: r4.token, id: '200000008', tag: 'DAZ' }), 'denied');
+  code(b.call({ action: 'adminSave', token: r4.token, id: '200000009', power: 500 }), 'denied');
+  code(b.call({ action: 'saveGuests', token: r4.token, date: xpro.battle, players: [{ tag: 'DAZ', name: 'BadGuest' }] }), 'denied');
+  assert.strictEqual(b.call({ action: 'saveGuests', token: r4.token, date: xpro.battle, players: [{ tag: 'AVG', name: 'AvgGuest' }] }).ok, true);
+  code(b.call({ action: 'resetPin', token: r4.token, id: '200000006' }), 'denied'); // Cannot reset PIN of another staff member
+  assert.strictEqual(b.call({ action: 'resetPin', token: r4.token, id: '200000008' }).ok, true); // Can reset PIN of regular AVG member
+  code(b.call({ action: 'setSettings', token: r4.token, closed: true }), 'denied');
+  /* Toggling viewAll: true lets R4 see DAZ players read-only without troop counts */
+  b.call({ action: 'setRole', token: aadmin.token, id: '200000005', preset: 'rep_editor', roleTag: 'AVG', access: { ...b.call({ action: 'me', token: r4.token }).me.access, viewAll: true } });
+  const r4List = b.call({ action: 'list', token: r4.token });
+  const seenDaz = r4List.members.find(m => m.id === '200000009');
+  assert.ok(seenDaz && seenDaz.mine === false);
+  assert.ok(!JSON.stringify(seenDaz.troops).includes('222222'));
+  code(b.call({ action: 'adminSave', token: r4.token, id: '200000009', power: 600 }), 'denied');
+  /* Alliance Rep (View only) cannot verify, edit profiles, add guests, reset PINs, or remove */
+  code(b.call({ action: 'verify', token: viewer.token, id: '200000008', result: 'ok', stamp: stamp(avgMem.me) }), 'denied');
+  code(b.call({ action: 'adminSave', token: viewer.token, id: '200000008', power: 400 }), 'denied');
+  code(b.call({ action: 'saveGuests', token: viewer.token, date: xpro.battle, players: [{ tag: 'AVG', name: 'Nope' }] }), 'denied');
+  code(b.call({ action: 'resetPin', token: viewer.token, id: '200000008' }), 'denied');
+  code(b.call({ action: 'remove', token: viewer.token, id: '200000008' }), 'denied');
+  /* Rally Planner sees all alliances & edits Rally Plan, but cannot edit profiles, verify, manage roles, or change settings */
+  assert.ok(b.call({ action: 'list', token: planner.token }).members.some(m => m.id === '200000008'));
+  code(b.call({ action: 'adminSave', token: planner.token, id: '200000008', power: 410 }), 'denied');
+  code(b.call({ action: 'verify', token: planner.token, id: '200000008', result: 'ok', stamp: stamp(avgMem.me) }), 'denied');
+  code(b.call({ action: 'setRole', token: planner.token, id: '200000008', preset: 'rep_viewer', roleTag: 'AVG' }), 'denied');
+  code(b.call({ action: 'setSettings', token: planner.token, closed: true }), 'denied');
+  /* Anti-lockout: Master Admin cannot self-demote or remove the last remaining Master Admin */
+  code(b.call({ action: 'setRole', token: xpro.token, id: '200000001', role: '' }), 'denied');
+  assert.strictEqual(b.call({ action: 'setRole', token: xpro.token, id: '200000002', role: '' }).ok, true);
+  // Now XPRO is the only Master Admin; make LadyLove Master Admin again? Wait: test trying to remove XPRO isn't allowed by self or others
+  assert.strictEqual(b.call({ action: 'setRole', token: xpro.token, id: '200000002', preset: 'site_admin' }).ok, true);
+  assert.strictEqual(b.call({ action: 'setRole', token: lady.token, id: '200000001', role: '' }).ok, true);
+  code(b.call({ action: 'setRole', token: lady.token, id: '200000002', role: '' }), 'denied');
+  code(b.call({ action: 'remove', token: lady.token, id: '200000002' }), 'denied');
+});
+test('saveBattle persists Ultra Value Monthly Card (Auto-Help) and clears it when unable to join', b => {
+  const boss = join(b, '100000001');
+  const p1 = join(b, '100000002');
+  b.admin('100000001');
+  const r1 = b.call({ action: 'saveBattle', token: p1.token, date: p1.battle, answer: 'yes', slots: '1111100000', autoHelp: 'yes' });
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.battles[0].autoHelp, 'yes');
+  const listed = b.call({ action: 'list', token: boss.token });
+  assert.strictEqual(listed.attendance.find(a => a.id === '100000002').autoHelp, 'yes');
+  /* Invalid autoHelp value is ignored (stored as empty), and answer: 'no' clears autoHelp */
+  const r2 = b.call({ action: 'saveBattle', token: p1.token, date: p1.battle, answer: 'yes', slots: '1111111111', autoHelp: 'bogus' });
+  assert.strictEqual(r2.battles[0].autoHelp, '');
+  const r3 = b.call({ action: 'saveBattle', token: p1.token, date: p1.battle, answer: 'no', slots: '0000000000', autoHelp: 'yes' });
+  assert.strictEqual(r3.battles[0].autoHelp, '');
+});
 console.log(`${n} checks passed`);
+
 

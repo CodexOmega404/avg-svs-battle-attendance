@@ -26,18 +26,19 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 
 ## Roster
 
-One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then Auto-Help, power, Furnace, Chief Gear with the three charm levels beside each piece, and the check.
+One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then Auto-Help, power with the Furnace's sign, Chief Gear with the three charm levels beside each piece, and the check.
 
 - **Assignment** changes in its cell and saves by itself. Choices are the groups of the Rally Plan, as joiner or as lead, or any own words. It is the same data as the Rally Plan, so both always agree. Own words are kept beside it (`texts`).
 - **A player's details** open in a pop-up, from the name or from the check. A note that was begun under "Ask to fix" stays until it is sent or cancelled. In the Google Site a pop-up goes by our frame and not by the screen, and a phone's keyboard covers its lower half without telling us, so what is typed in moves to the top of the pop-up (`popup.js`).
 - **On a touch screen** an Assignment opens as a pop-up too, with a button for each choice. The keyboard comes only for own words. With a mouse or a keyboard it stays the list in the cell.
 - **Two admins at once:** every change says what the cell held before. If the Sheet holds something else by then, that one change is refused and the page says what is there now.
-- **Suggest a roster** fills only empty cells, and saves nothing until it is accepted. Leads: the highest gear and charms among those free. Joiners: the strongest troops, spread evenly over the groups. Players without times or troops stay empty.
 - **Players who haven't registered** can be added one by one, or pasted from the state's sheet. Only admins and state planners see them. When somebody registers with the same alliance and name, the row becomes theirs and keeps its Assignment. An admin can also say who it is.
 - Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). Wherever the page names one of these two tiers, its name stands with it (`tier` in `app.js`). What is copied or saved stays "FC9 T11", as in the state's sheet. Both ways can be typed or pasted.
 - Players can add every tier they have, with its number. The numbers are seen only by the player, their representative, state planners and admins. With one tier of a type the number is optional; with several, each needs one. In the Roster, "Troop numbers" shows the number of the tier that counts.
 - Representatives see only their own alliance, and no Assignments.
 - **Size of the table:** minus, plus, and the percentage, which goes back to 100%. "Fit width" makes the table just small enough to show every column, and shows only where that is possible at 50% or more. Only the table changes (`--z`, with `zoom` in `style.css`), so its heading and the names stay in place. The choice is kept on the device (`svs_roster_zoom`). Safari keeps letters at 9 pixels or more, so 70% is its smallest size.
+- **Power** has the Furnace's sign beside it. Its heading sorts by power and its filter goes by Furnace. Neither is copied for the state's sheet, which has only the first six columns and the alliance.
+- **Groups** are added, renamed and removed under "Add or edit groups", in the card "Players per group".
 - **Auto-Help** has its own column after Assignment, with a filter and sorting. "No answer" is never shown as "Not active". The column is not copied, because the state's sheet doesn't have it.
 
 ### Auto-Help by SvS alliance and group
@@ -59,7 +60,7 @@ A player often has several tiers of one troop type. **For each type, the highest
 | 50,000 at T10, 1,000,000 at T6 | T10. T1 to T6 don't count beside T7 or higher |
 
 
-- `deciding` in `core.js` is the rule, and `mainTroop` works it out from what is saved, for every page: the Roster with its colors, sorting, filter and copy, the State Sheet, Insights, the suggestions and the Rally Plan. Nothing saved is rewritten for it.
+- `deciding` in `core.js` is the rule, and `mainTroop` works it out from what is saved, for every page: the Roster with its colors, sorting, filter and copy, the State Sheet, Insights and the Rally Plan. Nothing saved is rewritten for it.
 - In the Roster cell, troops above that tier stand small under it: "+5K T11 (Helios)" is somebody who is still promoting. The details list every tier with its number and mark the one that counts.
 - With one tier, or no numbers, the entered troop counts, as before. Where a missing number leaves it open (only possible in older records), the troop entered as the main one counts until the player completes it.
 - A record keeps one troop of each type in `troops.inf`, `lan` and `mrk`, and the others in `troops.more`. Records from before v26 have the highest tier in front, newer ones the tier that counted when they were saved (`packTroops`). That way it also shows to representatives of other alliances, who don't get the numbers. For older records these still see the highest tier.

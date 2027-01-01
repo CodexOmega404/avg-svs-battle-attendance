@@ -198,6 +198,10 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 #rtools { display: flex; flex-direction: column; gap: 8px; }
 .rtools, .rbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .rtools .seg button { min-height: 34px; padding: 4px 11px; }
+.zoom { flex-wrap: nowrap; }
+.zoom button { min-width: 38px; white-space: nowrap; }
+.zoom button:disabled { opacity: .35; cursor: default; }
+.zoom [data-v="1"] { min-width: 54px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .rtools .check { min-height: 40px; font-size: .84rem; gap: 7px; }
 .rtools input[type=checkbox] { width: 19px; height: 19px; }
 .rbar { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; font-size: .86rem; }
@@ -205,10 +209,10 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 .rbar > span { flex: 1 1 300px; }
 #rsay { font-size: .84rem; font-weight: 700; color: #115E56; }
 #rsay.bad { color: var(--red); }
-.grid { scroll-padding-block-start: calc(var(--th) + 42px); scroll-padding-inline-start: 192px; overflow: auto; max-height: max(420px, 82vh); border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; container-type: inline-size; overscroll-behavior-x: contain; --nm: 190px; --th: 36px; } /* sideways only: up and down goes on to the page when the table's end is reached */
+.grid { scroll-padding-block-start: calc((var(--th) + 42px) * var(--z, 1)); scroll-padding-inline-start: calc((var(--nm) + 2px) * var(--z, 1)); overflow: auto; max-height: max(420px, 82vh); border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; container-type: inline-size; overscroll-behavior-x: contain; --nm: 190px; --th: 36px; } /* sideways only: up and down goes on to the page when the table's end is reached */
 :root:not(:lang(en)) .grid { --th: 48px; } /* two lines: the page's word and the sheet's */
 :root:not(:lang(en)) .grid thead .wide > button { white-space: normal; line-height: 1.15; }
-.grid table { border-collapse: separate; border-spacing: 0; font-size: .82rem; }
+.grid table { zoom: var(--z, 1); border-collapse: separate; border-spacing: 0; font-size: .82rem; }
 .grid th, .grid td { padding: 3px 8px; height: 40px; border-bottom: 1px solid var(--border); border-inline-end: 1px solid #EEE7DA; vertical-align: middle; }
 .grid thead th, .grid thead td { position: sticky; z-index: 2; background: #F1EADC; }
 .grid thead th { top: 0; height: var(--th); padding: 0; }
@@ -216,11 +220,11 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 .grid thead th button { width: 100%; height: var(--th); padding: 0 8px; border: 0; background: none; font-weight: 800; font-size: .78rem; text-align: inherit; color: var(--ink); white-space: nowrap; }
 .grid thead input:not([type=checkbox]):not([type=file]), .grid thead select { min-height: 32px; height: 32px; padding: 2px 5px; font-size: .78rem; border-radius: 6px; min-width: 74px; }
 .grid thead .set { border-color: var(--teal) !important; background: var(--teal-soft) !important; }
-@media (pointer: coarse) { .grid thead input:not([type=checkbox]):not([type=file]), .grid thead select { font-size: 16px; } }
+@media (pointer: coarse) { .grid thead input:not([type=checkbox]):not([type=file]), .grid thead select { font-size: max(16px, 16px / var(--z, 1)); height: max(32px, 26px / var(--z, 1)); } }
 .grid .nm { position: sticky; inset-inline-start: 0; z-index: 1; width: var(--nm); min-width: var(--nm); max-width: var(--nm); background: #fff; border-inline-end: 1px solid var(--border-strong); font-size: .84rem; color: var(--ink); }
 .grid thead .nm { z-index: 3; background: #F1EADC; }
 /* A column that can be wider than what a phone shows beside the names: its heading and its filter stay in view while it scrolls */
-.grid thead .wide > * { position: sticky; inset-inline-start: calc(var(--nm) + 4px); width: auto; max-width: calc(100cqw - var(--nm) - 12px); }
+.grid thead .wide > * { position: sticky; inset-inline-start: calc(var(--nm) + 4px); width: auto; max-width: calc(100cqw / var(--z, 1) - var(--nm) - 12px); }
 .grid .nm > span { display: flex; gap: 8px; align-items: center; }
 .grid .nm input[type=checkbox] { width: 18px; height: 18px; }
 .person { flex: 1; min-width: 0; padding: 2px 0; border: 0; background: none; text-align: start; line-height: 1.25; }
@@ -294,6 +298,7 @@ td.ah { white-space: nowrap; font-size: .8rem; font-weight: 600; }
 /* The level as on the Chief Profile, with the stars side by side, so that all fits a low row. The three charm levels stand beside it and are as high as the picture. */
 .kit { display: inline-flex; gap: 3px; align-items: center; margin-inline-end: 7px; vertical-align: middle; }
 .kit:last-child { margin-inline-end: 0; }
+.grid .gears, .grid thead .wide { width: 1px; } /* as wide as the six pieces: what is left over in a small table goes to the other columns */
 .gears .gi { width: 38px; height: 38px; border-radius: 7px; }
 .charms { width: 15px; font-size: 11.5px; line-height: 12.6px; font-variant-numeric: tabular-nums; }
 .charms b, .charms i { display: block; font-weight: 700; font-style: normal; }
@@ -316,7 +321,7 @@ td.ah { white-space: nowrap; font-size: .8rem; font-weight: 600; }
 #rpick li { padding: 6px 8px; min-height: 36px; border-radius: 8px; cursor: pointer; font-size: .86rem; }
 #rpick li[aria-selected=true], #rpick li:hover { background: #EDE5D5; }
 @media (max-width: 560px) {
-  .grid { scroll-padding-inline-start: 140px; --nm: 138px; }
+  .grid { --nm: 138px; }
   .grid thead .wide > select { max-width: 88px; }
   .grid th, .grid td { padding: 3px 6px; }
 }

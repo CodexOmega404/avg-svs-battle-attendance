@@ -74,7 +74,7 @@ The Account page, which the name badge in the header opens, shows players what i
 Chief Profile, the Account page, a player's details and the admins' editor show the gear where the game's Chief Profile has it: Helm and Watch at the top, Coat and Pants in the middle, Ring and Cane at the bottom (asked by JP, 1 January 2027; `stage` in `app.js`). Under each piece stand its three charms. Their shape and color are the troop type, and the number is the level.
 
 - **Changing:** every picture has the real box (`<select>`) over it, invisible, so a tap opens the device's own list. `paintStage` keeps the pictures in step. What was read from a screenshot has a green edge, what is empty a dashed one.
-- **The city in the middle** follows the Furnace level. There are pictures from FC5 on; before that only an outline shows.
+- **In the middle** stand the Furnace's sign and the city power. The city pictures of the Castle Map are too small for it: enlarged they looked blurred (JP, 1 January 2027).
 - It stays left to right in Arabic too, because the game's places do.
 
 ### Clear, earlier versions and My Progress

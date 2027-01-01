@@ -112,7 +112,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 #header-date-pill .when { margin: 0; padding-inline-start: 14px; line-height: 1.4; text-align: start; }
 /* Gear */
 /* The six pieces as the game's Chief Profile places them (stage in app.js). It stays left to right in every language, because the game's places do. */
-.stage { position: relative; isolation: isolate; container-type: inline-size; direction: ltr; width: 100%; max-width: 640px; margin-inline: auto; padding: 16px 8px; overflow: hidden; border-radius: 14px; background: radial-gradient(60% 50% at 50% 46%, #A79BE0 0, #6F66B8 55%, transparent 100%), linear-gradient(#5A54A6, #3A3A7C); color: #fff; }
+.stage { position: relative; isolation: isolate; container-type: inline-size; direction: ltr; width: 100%; max-width: 470px; margin-inline: auto; padding: 16px 8px; overflow: hidden; border-radius: 14px; background: linear-gradient(#5F58AE, #3A3A7C); color: #fff; }
 .kits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 16px 0; }
 .kits li { display: flex; flex-direction: column; gap: 4px; width: clamp(104px, 34cqw, 150px); min-width: 0; }
 .kits li:nth-child(even) { justify-self: end; }
@@ -136,11 +136,10 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .gem.lancer path { fill: #1766B5; }
 .gem.marksman path { fill: #B3500B; }
 .gem.gap path { fill: #2E2E68; stroke: #D9D5F5; stroke-dasharray: 4 3; }
-.city { position: absolute; z-index: -1; left: 50%; top: 50%; translate: -50% -50%; width: clamp(96px, 54cqw - 46px, 290px); display: flex; flex-direction: column; align-items: center; }
-.city img { display: block; width: 100%; height: auto; }
-.city img.ghost { filter: brightness(0); opacity: .22; }
-.city .fc { width: 44px; height: 47px; margin-top: -12px; }
-@container (max-width: 290px) { .city .fc { width: 34px; height: 36.3px; } }
+.hub { position: absolute; z-index: -1; left: 50%; top: 0; bottom: 0; translate: -50% 0; width: 44%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 17px; line-height: 1.2; text-shadow: 0 1px 3px #1B1B4A; white-space: nowrap; }
+.hub::before { content: ''; position: absolute; z-index: -1; inset: 6% 0 0; background: linear-gradient(#CFC4FF, #A99CEB 45%, #7C72C8 75%, transparent); opacity: .5; clip-path: polygon(50% 0, 88% 13%, 100% 24%, 100% 100%, 0 100%, 0 24%, 12% 13%); }
+.hub .fc { width: 60px; height: 64px; filter: drop-shadow(0 3px 6px #1B1B4A80); }
+@container (max-width: 300px) { .hub .fc { width: 36px; height: 38.4px; } .hub .pow { display: none; } .hub { font-size: 12px; } }
 /* The boxes lie over the pictures and can't be seen, so that a tap opens the device's own list */
 .pick { position: relative; border-radius: 10px; }
 .pick > select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }

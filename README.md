@@ -207,6 +207,7 @@ The main lead stands on top. Under it, each row says who takes over, when, and w
 - **Edit log > See this version** shows a copy, and **Bring this version back** saves it as a new version. So bringing back can be undone the same way. Only those who may edit the plan have the buttons.
 - **Before a save that takes something out,** the page names the players who would be in no group and the groups that would be empty or gone (`planLoss` in `core.js`), and asks.
 - **The top of the page** says whether the plan is saved, when, by whom, and how many leads and joiners it has. Without Firebase it says that the plan goes to the Sheet.
+- **Before the live plan has arrived** the page shows the Sheet's plan for a moment. What is typed then can't replace the live plan: the save is refused with "saved a newer plan while you were editing". A save, an Assignment or a group from that moment waits until Firebase has connected or failed, and doesn't go to the Sheet instead (since 34.19.1: `liveReady` and `liveRev` in `app.js`). Until then, the same version number in the Sheet and in Firebase was enough to replace the live plan without a word.
 - **If the rules refuse a copy,** the plan is still saved, and the page says that there is no copy.
 - **Limits:** the Sheet, which is used only when Firebase can't be reached, keeps no copies of its own; Google's version history of the Sheet has them. Nobody can change a copy. One that was changed before the rules of 34.20.0 has a `rev` above 1 and is not brought back.
 
@@ -216,7 +217,8 @@ Firebase doesn't know our members, and the script does. So the script gives each
 
 - **What it says:** the Account ID, name and alliance, whether they may see or edit the plan, whether they see the Logs, and until when it counts (`firebasePass_` in `Code.gs`). It is signed with a key that only the script has.
 - **The rules** go by the pass alone (`firestore.rules`). Without one, nothing can be read or written. Everything that is written carries the writer's own name.
-- **Six hours, renewed every hour** while the plan is open. So the script can be out of reach for hours without anyone noticing, and a role that was taken away ends here within six hours.
+- **Two hours, renewed every hour** while the plan is open. So the script can be out of reach for an hour without anyone noticing, and a role that was taken away ends here within two hours.
+- **Three hours at most:** the rules end every sign-in 3 hours after it was made, whatever its pass says. So passes that somebody made with a stolen key end soon after the key is deleted.
 - **Members never get one.** Nothing of theirs is in Firebase: Auto-Help is in the Sheet. The answers from the days before that, for battles until Jan 2, 2027, are still in `battle_extras`, and staff can read them. `staff_access`, an old copy of the roles, is closed.
 - **Without a key in the script** the page signs in without a name, as before. That works until the new rules are published, so page, key and rules can go live one after the other. Afterwards such a page says that the live plan can't be reached.
 - **Setting it up, and going back:** docs/SETUP.md, "Protect the Rally Plan". Settings shows the owner of the script how far it is, and **Check the protection** tries to get in as a visitor.

@@ -1915,6 +1915,11 @@
 
   /* ---------- Rally Plan (streamlined: 3 lead hero slots, 4 joiner hero slots, lead/joiner ratios, player selection, live multi-admin guardrails, and edit log) ---------- */
   const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
+  const emptyGroup = name => ({ name, ratio: '', leadRatio: '', joinerRatio: '', leadNote: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], joinerPriority: ['', '', '', ''], altLabel: '', altRatio: '', altHeroes: ['', '', '', ''], altPriority: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] });
+  const hasContent = v => (v && typeof v === 'object' ? Object.values(v).some(hasContent) : !!v);
+  const isCleared = g => !hasContent({ ...g, name: '' });
+  /* The question is about one group. When another admin's save moves the groups meanwhile, it goes away instead of clearing a different one. */
+  const clearKey = (g, i) => `clear${i}:${g.name}`;
   const activePlan = () => (S.planDemo ? S.planDemo.plan : S.plan);
   const planPeople = () => (S.planDemo ? { list: [...S.planDemo.byId.values()], byId: S.planDemo.byId } : people());
   const MAX_JOINERS = 14;
@@ -2435,9 +2440,12 @@
           </div>
           <div class="row">
             ${rosterCount ? `<span class="pill">${T`${rosterCount} assigned`}</span>` : ''}
+            ${readOnly || isCleared(g) ? '' : btn('askClear', T`Clear this rally`, `data-v="${i}"`, 'link')}
             ${readOnly ? '' : btn('dropGroup', S.setup === `drop${i}` ? T`Tap again to remove the group` : T`Remove the group`, `data-v="${i}"`, 'link')}
           </div>
         </div>
+        ${!readOnly && S.setup === clearKey(g, i) ? `<div class="note bad" role="alert"><b>${T`Are you sure you want to clear ${`<bdi>${esc(g.name)}</bdi>`}?`}</b> ${T`This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.`}<div class="row" style="margin-top:8px">${btn('clearGroup', T`Yes, clear it`, `data-v="${i}"`, 'danger')}${btn('keepGroup', T`Cancel`)}</div></div>` : ''}
+        ${!readOnly && S.cleared && S.cleared.now === g && isCleared(g) ? `<div class="note" role="status"><b>${T`This rally is cleared.`}</b> ${isDemo ? '' : T`The others see it after you save the plan.`}<div class="row" style="margin-top:8px">${btn('undoClear', T`Undo`, `data-v="${i}"`)}</div></div>` : ''}
         <section class="rp-sec">
           <div class="rp-sec-head"><h3>${T`Rally Lead`}</h3><span class="muted">${T`3 hero slots & required troop ratio`}</span></div>
           <div class="rp-step">
@@ -3261,7 +3269,7 @@
     addGroup: () => {
       const ap = activePlan();
       if (!ap) return;
-      ap.groups.push({ name: `Group ${ap.groups.length + 1}`, ratio: '', leadRatio: '', joinerRatio: '', leadNote: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], joinerPriority: ['', '', '', ''], altLabel: '', altRatio: '', altHeroes: ['', '', '', ''], altPriority: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] });
+      ap.groups.push(emptyGroup(`Group ${ap.groups.length + 1}`));
       changed();
     },
     dropGroup: v => {
@@ -3273,6 +3281,32 @@
       ap.groups.splice(+v, 1);
       changed();
     },
+    /* Empties one group, here only: others see it after "Save the plan", which is refused when somebody saved a newer plan meanwhile */
+    askClear: v => {
+      const g = activePlan() && activePlan().groups[+v];
+      if (!g || (!S.planDemo && !can('editPlan'))) return;
+      S.setup = clearKey(g, +v);
+      draw();
+    },
+    clearGroup: v => {
+      const ap = activePlan();
+      const g = ap && ap.groups[+v];
+      if (!g || (!S.planDemo && !can('editPlan')) || S.setup !== clearKey(g, +v)) return;
+      const now = emptyGroup(g.name);
+      ap.groups[+v] = now;
+      S.cleared = { now, before: g };
+      S.customRatio = null;
+      changed();
+    },
+    undoClear: v => {
+      const ap = activePlan();
+      const g = ap && ap.groups[+v];
+      if (!g || !S.cleared || S.cleared.now !== g || !isCleared(g)) return;
+      ap.groups[+v] = { ...S.cleared.before, name: g.name };
+      S.cleared = null;
+      changed();
+    },
+    keepGroup: () => { S.setup = ''; draw(); },
     openChatExport: () => {
       S.heroPick = null;
       S.playerPick = null;

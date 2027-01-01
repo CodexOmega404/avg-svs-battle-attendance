@@ -1062,5 +1062,11 @@
   "View other alliances": "他同盟を表示",
   "Exit preview": "プレビューを終了",
   "Assume role": "ロールを体験",
-  "Preview what another access level sees.": "別のアクセス権限でどう見えるか確認できます。"
+  "Preview what another access level sees.": "別のアクセス権限でどう見えるか確認できます。",
+  "Clear this rally": "この集結をクリア",
+  "Are you sure you want to clear {0}?": "{0} をクリアしますか？",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "プレイヤー、英雄、比率、確認担当、メモが空になります。名前とほかの集結はそのまま残ります。",
+  "Yes, clear it": "はい、クリアする",
+  "This rally is cleared.": "この集結をクリアしました。",
+  "The others see it after you save the plan.": "計画を保存すると、ほかの人にも反映されます。"
 }

@@ -1062,5 +1062,11 @@
   "View other alliances": "查看其他联盟",
   "Exit preview": "退出预览",
   "Assume role": "切换角色预览",
-  "Preview what another access level sees.": "预览其他权限级别看到的界面。"
+  "Preview what another access level sees.": "预览其他权限级别看到的界面。",
+  "Clear this rally": "清空此集结",
+  "Are you sure you want to clear {0}?": "确定要清空 {0} 吗？",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "这会清空该集结的玩家、英雄、比例、检查员和备注。名称和其他所有集结保持不变。",
+  "Yes, clear it": "是的，清空",
+  "This rally is cleared.": "此集结已清空。",
+  "The others see it after you save the plan.": "保存计划后，其他人才会看到。"
 }

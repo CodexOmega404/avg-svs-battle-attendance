@@ -1062,5 +1062,11 @@
   "View other alliances": "Ver otras alianzas",
   "Exit preview": "Salir de vista previa",
   "Assume role": "Simular rol",
-  "Preview what another access level sees.": "Ve lo que muestra otro nivel de acceso."
+  "Preview what another access level sees.": "Ve lo que muestra otro nivel de acceso.",
+  "Clear this rally": "Vaciar este rally",
+  "Are you sure you want to clear {0}?": "¿Seguro que quieres vaciar {0}?",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Se quitan sus jugadores, héroes, proporciones, inspector y notas. Su nombre y los demás rallies quedan como están.",
+  "Yes, clear it": "Sí, vaciar",
+  "This rally is cleared.": "Este rally está vacío.",
+  "The others see it after you save the plan.": "Los demás lo verán cuando guardes el plan."
 }

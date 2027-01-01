@@ -108,6 +108,27 @@ async function choosePlayers(f, kind, group = 0, count = 1) {
   await f.click('[data-act="closePlayerPick"]');
 }
 
+/* Clearing one group asks first, leaves its name and every other group alone, and can be undone */
+async function clearing(page, f, size) {
+  const plan = () => f.evaluate(() => JSON.stringify([...document.querySelectorAll('.rp-card')].map(c => [[...c.querySelectorAll('input, select')].map(i => i.value), c.innerText, c.querySelectorAll('[data-act="openHeroPick"].empty').length])));
+  const before = JSON.parse(await plan());
+  await f.click('[data-act="askClear"][data-v="0"]');
+  await sound(f, `${size}, clear a group`);
+  await picture(page, f, `${size}-plan-clear`);
+  await f.click('[data-act="keepGroup"]');
+  expect(await plan() === JSON.stringify(before), `${size}: Cancel changes the plan`);
+  await f.click('[data-act="askClear"][data-v="0"]');
+  await f.click('[data-act="clearGroup"][data-v="0"]');
+  const after = JSON.parse(await plan());
+  const [[name, ...rest], text, empty] = after[0];
+  expect(name === before[0][0][0] && !rest.some(Boolean) && empty === 11 && /ASSIGN LEAD PLAYERS \(0\)/i.test(text) && /\(0\/14\)/.test(text), `${size}: after clearing, the group holds ${JSON.stringify(after[0])}`);
+  expect(JSON.stringify(after.slice(1)) === JSON.stringify(before.slice(1)), `${size}: clearing one group changes another`);
+  expect(!await f.locator('[data-act="askClear"][data-v="0"]').count(), `${size}: an empty group can be cleared`);
+  await picture(page, f, `${size}-plan-cleared`);
+  await f.click('[data-act="undoClear"]');
+  expect(await plan() === JSON.stringify(before), `${size}: Undo does not bring everything back`);
+}
+
 async function demo(browser, size) {
   const { context, page, f } = await open(browser, size);
   await sound(f, `${size}, sign-in`);
@@ -145,6 +166,7 @@ async function demo(browser, size) {
   const inspector = f.locator('[data-g="0"][data-f="inspector"]');
   await inspector.selectOption({ index: 1 });
   expect(!!await inspector.inputValue(), `${size}: the inspector is not kept`);
+  await clearing(page, f, size);
   await sound(f, `${size}, plan groups`);
   await picture(page, f, `${size}-plan-groups`);
   await go(f, 'sheet');

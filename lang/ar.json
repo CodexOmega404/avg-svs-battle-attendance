@@ -1062,5 +1062,11 @@
   "View other alliances": "عرض التحالفات الأخرى",
   "Exit preview": "إنهاء المعاينة",
   "Assume role": "تجربة دور",
-  "Preview what another access level sees.": "عاين ما يراه مستوى وصول آخر."
+  "Preview what another access level sees.": "عاين ما يراه مستوى وصول آخر.",
+  "Clear this rally": "مسح هذا الحشد",
+  "Are you sure you want to clear {0}?": "هل أنت متأكد من مسح {0}؟",
+  "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "سيؤدي هذا إلى إفراغ اللاعبين والأبطال والنسب والمراقب والملاحظات. يبقى الاسم وكل الحشود الأخرى كما هي.",
+  "Yes, clear it": "نعم، امسحه",
+  "This rally is cleared.": "تم مسح هذا الحشد.",
+  "The others see it after you save the plan.": "سيرى الآخرون ذلك بعد حفظ الخطة."
 }

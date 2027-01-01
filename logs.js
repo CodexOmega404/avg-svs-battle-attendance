@@ -126,7 +126,9 @@
       return says ? edit(`Set for ${name}: ${says}`) : del(`Cleared the march speed of ${name}`);
     }
     const quad = s.match(/^(NW|NE|SW|SE) = (.*)$/s);
-    if (quad) return edit(`Quadrant ${quad[1]} is now ${{ '*': 'enemy', enemy: 'enemy', '': 'open', open: 'open' }[quad[2]] || `for ${quad[2]}`}`);
+    if (quad) return edit(`Quadrant ${quad[1]} is now ${{ '*': 'enemy', enemy: 'enemy', '': 'open', open: 'open' }[quad[2]] || `for ${quad[2].replace(/•/g, ' • ')}`}`);
+    const hold = s.match(/^(Sunfire Castle|(?:North|East|South|West) turret) = (?!X:|off the map|Frost Sphere)(.*)$/s);
+    if (hold) return hold[2] === 'open' ? del(`${hold[1]} is for nobody now`) : edit(`${hold[1]} is now for ${hold[2] === 'enemy' ? 'the enemy' : hold[2].replace(/•/g, ' • ')}`);
     const enemy = s.match(/^enemy = ?(.*)$/s);
     if (enemy) { const v = enemy[1].replace(/^"(.*)"$/, '$1'); return v ? edit(`The enemy state is now ${v}`) : del('Cleared the enemy state'); }
     const place = s.match(/^(.+) = (?:(X:\d+ Y:\d+)|(off the map)|Frost Sphere (\d))(?:, (new)|, was (X:\d+ Y:\d+|\d))?$/s);

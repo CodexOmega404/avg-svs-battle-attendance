@@ -74,11 +74,11 @@
   }
   /* What the map keeps, as single values, so that each change can say what was there before. backend/Code.gs does the same (castleSet_).
      A change is { k: kind, i: whose, was, to }. A set of changes counts whole or not at all, such as two players who swap. */
-  const PARTS = { spot: ['spots', null], sphere: ['spheres', 0], speed: ['speeds', null], quad: ['quads', ''] };
+  const PARTS = { spot: ['spots', null], sphere: ['spheres', 0], speed: ['speeds', null], quad: ['quads', ''], hold: ['holds', ''] };
   const tidy = (k, v) => (k === 'speed' || k === 'base' ? (v && Object.keys(v).length ? Object.fromEntries(['bonus', 'pet'].filter(x => v[x] !== undefined).map(x => [x, v[x]])) : null) : v);
   const valueOf = (s, k, i) => (PARTS[k] ? tidy(k, s[PARTS[k][0]][i] === undefined ? PARTS[k][1] : s[PARTS[k][0]][i]) : tidy(k, s[k]));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const fresh = s => ({ spots: {}, spheres: {}, speeds: {}, enemy: '', ...JSON.parse(JSON.stringify(s || {})), quads: { NW: '', NE: '', SW: '', SE: '', ...(s && s.quads) }, base: { bonus: 0, pet: 8, ...(s && s.base) } });
+  const fresh = s => ({ spots: {}, spheres: {}, speeds: {}, enemy: '', ...JSON.parse(JSON.stringify(s || {})), quads: { NW: '', NE: '', SW: '', SE: '', ...(s && s.quads) }, holds: { C: '', N: '', E: '', S: '', W: '', ...(s && s.holds) }, base: { bonus: 0, pet: 8, ...(s && s.base) } });
   function diff(a, b) {
     const out = [];
     const add = (k, i) => { const was = valueOf(a, k, i); const to = valueOf(b, k, i); if (!same(was, to)) out.push({ k, i, was, to }); };
@@ -95,7 +95,7 @@
       if (same(cur, c.to)) continue;
       if (!same(cur, c.was)) return { clash: `${c.k}:${c.i}` };
       if (!PARTS[c.k]) s[c.k] = c.to;
-      else if (c.k !== 'quad' && !c.to) delete s[PARTS[c.k][0]][c.i];
+      else if (!['quad', 'hold'].includes(c.k) && !c.to) delete s[PARTS[c.k][0]][c.i];
       else s[PARTS[c.k][0]][c.i] = c.to;
     }
     for (const c of set) if (c.k === 'spot' && c.to) { const b = blocked(c.to[0], c.to[1], s.spots, c.i); if (b) return { clash: b.id ? `spot:${b.id}` : b.why }; }
@@ -114,14 +114,17 @@
   /* The castle and who has which quarter, as the alliances post it.
      Widths are in pixels of JP's iPhone screenshot of the first version (1206 wide, 1 January 2027): wide space, emoji, ｜ and — are 39.8, a normal space 8.
      Columns can only be moved by these two spaces, so `layout` tries the places for the middle and the right column, and takes the one where the rows agree best.
+     The • between two alliances is not measured yet; 16 is a guess from the iPhone's font.
      Never two normal spaces or more than five wide ones in a row: nobody has seen what the game does with those. */
   const WIDE = 39.8;
   const SPACE = 8;
-  const CAPS = Object.fromEntries(Object.entries({ 13: 'I', 18: 'J', 20: 'L', 23: 'CF', 23.5: 'S', 24: 'EPVYZ', 25: 'TR0123456789B', 26: 'KUX', 27: 'ADGO', 28: 'HNQ', 33: 'M', 45: 'W' }).flatMap(([w, l]) => [...l].map(c => [c, +w])));
+  const CAPS = Object.fromEntries(Object.entries({ 13: 'I', 16: '•', 18: 'J', 20: 'L', 23: 'CF', 23.5: 'S', 24: 'EPVYZ', 25: 'TR0123456789B', 26: 'KUX', 27: 'ADGO', 28: 'HNQ', 33: 'M', 45: 'W' }).flatMap(([w, l]) => [...l].map(c => [c, +w])));
   const wideOf = text => [...text].reduce((n, c) => n + (c === ' ' ? SPACE : CAPS[c] || (c.codePointAt(0) > 0x2000 ? WIDE : 25)), 0);
   const PADS = [];
   for (let n = 0; n <= 5; n += 1) for (let m = 0; m <= n + 1; m += 1) PADS.push({ w: n * WIDE + m * SPACE, t: Array.from({ length: n + 1 }, (_, i) => (i ? '\u3000' : '') + (i < m ? ' ' : '')).join('') });
-  const padTo = gap => PADS.reduce((a, b) => (Math.abs(b.w - gap) < Math.abs(a.w - gap) ? b : a));
+  const LONG = [...PADS]; // for a gap of more than five wide spaces: normal ones in between keep the runs short
+  for (let n = 6; n <= 9; n += 1) for (let m = n - 4; m <= n + 1; m += 1) LONG.push({ w: n * WIDE + m * SPACE, t: Array.from({ length: n + 1 }, (_, i) => (i ? '\u3000' : '') + (i < m ? ' ' : '')).join('') });
+  const padTo = gap => (gap > 240 ? LONG : PADS).reduce((a, b) => (Math.abs(b.w - gap) < Math.abs(a.w - gap) ? b : a));
   /* cells: [text, where its left edge should be]. Says where each one really starts. */
   function line(cells) {
     let at = 0;
@@ -129,7 +132,7 @@
     const starts = cells.map(([t, left]) => { const pad = padTo(left - at); text += pad.t + t; const x = at + pad.w; at = x + wideOf(t); return x; });
     return { text, starts, end: at };
   }
-  /* `owner`: { NW, NE, SW, SE } with the words to show. */
+  /* `owner`: { NW, NE, SW, SE } with the words to show: a text, or a list of texts that go under each other. */
   let kept = { key: '' };
   function layout(owner, tail) {
     const key = JSON.stringify([owner, tail]);
@@ -137,25 +140,50 @@
     return kept.plan;
   }
   function arrange(owner, tail) {
-    const words = { NORTH: 'NORTH', SOUTH: 'SOUTH', BAR: '｜', CASTLE: '🏰', WEST: 'WEST —', EAST: '— EAST' };
-    const mid = (t, c) => [t, c - wideOf(t) / 2];
-    const left = Math.max(...[owner.NW, owner.SW].map(wideOf)) + WIDE;
+    const words = Object.fromEntries(QUADS.map(z => [z, [].concat(owner[z])]));
+    const mid = (t, c) => ({ t, x: c - wideOf(t) / 2, k: 'mid' });
+    const half = (l, r, c, x) => Array.from({ length: Math.max(l.length, r.length) }, (_, i) => [l[i] && { t: l[i], x: WIDE, k: 'left' }, mid('｜', c), r[i] && { t: r[i], x, k: 'right' }].filter(Boolean));
+    const left = Math.max(...[...words.NW, ...words.SW].map(wideOf)) + WIDE;
+    const two = z => words[z].some(t => t.includes('•'));
+    const near = ((two('NW') || two('SW')) + (two('NE') || two('SE'))) * 10; // two alliances side by side need the room
     let best = null;
-    for (let c = left + 50; c < left + 130; c += 1) {
-      for (let r = c + 60; r < c + 120; r += 1) {
+    for (let c = left + 50 - near; c < left + 130 - near; c += 1) {
+      for (let r = c + 60 - near; r < c + 120 - near; r += 1) {
         const gap = r - c - 20; // from the middle to the dashes, the same on both sides
-        const rows = [[mid(words.NORTH, c)], [[owner.NW, WIDE], mid(words.BAR, c), [owner.NE, r]], [[words.WEST, c - gap - wideOf(words.WEST)], mid(words.CASTLE, c), [words.EAST, c + gap]], [[owner.SW, WIDE], mid(words.BAR, c), [owner.SE, r]], [mid(words.SOUTH, c)]];
-        const made = rows.map(line);
-        const off = rows.map((row, i) => row.map(([, x], k) => Math.abs(made[i].starts[k] - x)));
-        /* the middle column counts most, then the two alliances under each other, then the rest */
-        const middle = [off[0][0], off[1][1], off[2][1], off[3][1], off[4][0]];
-        const score = Math.max(...middle) * 4 + middle.reduce((a, b) => a + b, 0) + Math.abs(made[1].starts[2] - made[3].starts[2]) * 4 + off[2][0] + off[2][2] + (c - left) / 20 + (r - c) / 20;
-        if (!best || score < best.score) best = { score, made, cells: rows.map((row, i) => row.map(([t], k) => [t, made[i].starts[k], wideOf(t)])), middle: made.map((m, i) => { const k = rows[i].length > 1 ? 1 : 0; return m.starts[k] + wideOf(rows[i][k][0]) / 2; }) };
+        const rows = [[mid('NORTH', c)], ...half(words.NW, words.NE, c, r), [{ t: 'WEST —', x: c - gap - wideOf('WEST —'), k: 'side' }, mid('🏰', c), { t: '— EAST', x: c + gap, k: 'side' }], ...half(words.SW, words.SE, c, r), [mid('SOUTH', c)]];
+        const made = rows.map(row => line(row.map(({ t, x }) => [t, x])));
+        const cells = rows.flatMap((row, i) => row.map((cell, k) => ({ ...cell, i, at: made[i].starts[k] })));
+        const off = kind => cells.filter(x => x.k === kind).map(x => Math.abs(x.at - x.x));
+        /* the middle column counts most, then the alliances on the right under each other, then the rest */
+        const middle = off('mid');
+        const right = cells.filter(x => x.k === 'right').map(x => x.at);
+        const score = Math.max(...middle) * 4 + middle.reduce((a, b) => a + b, 0) + (Math.max(...right) - Math.min(...right)) * 4 + off('side').reduce((a, b) => a + b, 0) + (c - left) / 20 + (r - c) / 20;
+        if (!best || score < best.score) best = { score, made, right, cells: rows.map((row, i) => row.map(({ t, k: kind }, k) => [t, made[i].starts[k], wideOf(t), kind])), middle: cells.filter(x => x.k === 'mid').map(x => x.at + wideOf(x.t) / 2) };
       }
     }
-    return { text: ['📍 SVS CASTLE MAP', '', ...best.made.map(m => m.text), '', ...tail].join('\n'), head: '📍 SVS CASTLE MAP', rows: best.cells, middle: best.middle, right: [best.made[1].starts[2], best.made[3].starts[2]], width: Math.max(...best.made.map(m => m.end)), tail };
+    /* 11 lines are all the chat takes. More rows in the drawing: the last sentence wraps by itself, then the empty line below the title goes. */
+    const head = '📍 SVS CASTLE MAP';
+    const over = () => 1 + best.made.length + 1 + tail.length + 1 - 11;
+    let end = tail;
+    if (over() > 0) end = [...tail.slice(0, -2), tail.slice(-2).join(' ')];
+    const tight = over() > 1;
+    return { text: [head, ...(tight ? [] : ['']), ...best.made.map(m => m.text), '', ...end].join('\n'), head, tight, rows: best.cells, middle: best.middle, right: best.right, width: Math.max(...best.made.map(m => m.end)), tail: end };
   }
-  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, covers, QUADS, quads, messages, layout, fresh, diff, inverse, apply };
+  /* Who holds a quarter is one short text: '' for nobody, '*' for the other state, or up to three alliances, the first one first: 'DAZ•AVG•BLS'.
+     Code.gs keeps 12 characters of it. */
+  const SIDE = '•';
+  const MOST = 3;
+  const sidesOf = v => (!v || v === '*' ? [] : String(v).split(SIDE).filter(Boolean));
+  /* The text after a tap on `a`, or null when it has no room */
+  function toggle(v, a) {
+    if (a === '*') return v === '*' ? '' : '*';
+    const now = sidesOf(v);
+    const next = now.includes(a) ? now.filter(x => x !== a) : [...now, a];
+    const text = next.join(SIDE);
+    return next.length > MOST || text.length > 12 ? null : text;
+  }
+  const inRows = v => { const a = sidesOf(v); return a.length ? [a.slice(0, 2).join(' • '), a.slice(2).join(' • ')].filter(Boolean) : []; }; // three don't fit beside each other
+  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, covers, QUADS, quads, messages, layout, sidesOf, toggle, inRows, fresh, diff, inverse, apply };
   if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
 
   /* ---------- The page part ---------- */
@@ -188,14 +216,15 @@
   const fit = (name, px, room) => { if (measure(name, px) <= room) return name; const s = [...name]; while (s.length > 1 && measure(`${s.join('')}…`, px) > room) s.pop(); return `${s.join('')}…`; };
 
   /* el: where it goes. o.players: [{ id, name, tag, group, lead, fc }], fc from 1 to 10 or 0. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
-     o.quads: { NW, NE, SW, SE }, each an alliance, '*' for the other state, or ''. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
+     o.quads: { NW, NE, SW, SE }, each one to three alliances ('DAZ•AVG'), '*' for the other state, or ''. o.holds: { C, N, E, S, W }, who takes the castle and each turret, written the same way. o.old: what to say when the Sheet can't keep that yet.
+     o.sides: alliances that can always be chosen. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
      o.speeds: { id: { bonus, pet } }, what a player has of their own. o.base: { bonus, pet }, for everybody else.
      o.edit: may change things. o.whole: o.players are all players, not only those with a spot. o.changed(set): after every change, with what it changed.
      o.art(name): the address of a picture, for example 'castle/city-7' for images/castle/city-7.webp.
      Gives back { update({ state, players, groups, tints, note }), which brings in what others changed }. */
   function mount(el, o) {
-    const S = { ...fresh({ spots: o.spots, spheres: o.spheres, quads: o.quads, enemy: o.enemy || '', speeds: o.speeds, base: o.base }), pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: o.whole ? 'open' : 'all', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, undo: null, say: '', copy: '', done: '' };
-    const kept = () => ({ spots: S.spots, spheres: S.spheres, speeds: S.speeds, quads: S.quads, enemy: S.enemy, base: S.base });
+    const S = { ...fresh({ spots: o.spots, spheres: o.spheres, quads: o.quads, holds: o.holds, enemy: o.enemy || '', speeds: o.speeds, base: o.base }), pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: o.whole ? 'open' : 'all', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, undo: null, say: '', copy: '', done: '' };
+    const kept = () => ({ spots: S.spots, spheres: S.spheres, speeds: S.speeds, quads: S.quads, holds: S.holds, enemy: S.enemy, base: S.base });
     let by;
     let order;
     let sides;
@@ -206,13 +235,12 @@
     const arrangePlayers = () => {
       by = new Map(o.players.map(p => [p.id, p]));
       order = o.players.slice().sort((a, b) => (o.groups.indexOf(groupOf(a)) + 99) % 99 - (o.groups.indexOf(groupOf(b)) + 99) % 99 || !!b.lead - !!a.lead || level(b.id) - level(a.id) || a.name.localeCompare(b.name));
-      sides = [...new Set([...o.groups.map(g => g.alliance), ...Object.values(S.quads).filter(a => a !== ENEMY)].filter(Boolean))].sort();
+      sides = [...new Set([...o.groups.map(g => g.alliance), ...(o.sides || []), ...[...Object.values(S.quads), ...Object.values(S.holds)].flatMap(sidesOf)].filter(Boolean))].sort();
     };
     arrangePlayers();
     const QNAME = { NW: T`Northwest`, NE: T`Northeast`, SW: T`Southwest`, SE: T`Southeast` };
-    const ownerText = q => (S.quads[q] === ENEMY ? S.enemy || 'ENEMY' : S.quads[q] || 'OPEN');
-    const ours = (x, y) => quads(x, y).find(q => sides.includes(S.quads[q])); // the quarter of one of our alliances, if it is one
-    const home = id => { const a = groupOf(by.get(id) || {}).alliance; return a ? QUADS.filter(q => S.quads[q] === a) : []; };
+    const ours = (x, y) => quads(x, y).find(q => sidesOf(S.quads[q]).length); // the quarter of our alliances, if it is one
+    const home = id => { const a = groupOf(by.get(id) || {}).alliance; return a ? QUADS.filter(q => sidesOf(S.quads[q]).includes(a)) : []; };
     const athome = (id, x, y) => { const h = home(id); return !h.length || quads(x, y).some(q => h.includes(q)); };
     const inGroup = p => S.show === 'all' || (S.show === 'leads' && p.lead) || (S.show === 'joiners' && !p.lead && !!groupOf(p).name) || (S.show === 'open' && !!groupOf(p).name) || (S.show === 'none' ? !groupOf(p).name : p.group === S.show);
     const listed = () => order.filter(p => (S.find ? `${p.name} ${p.tag}`.toLowerCase().includes(S.find.toLowerCase()) : inGroup(p) && (S.show !== 'open' || !placed(p.id) || p.id === S.sel)));
@@ -235,9 +263,10 @@
     const look = (n, f) => (n ? `spheres/${n}` : f >= PICTURED ? `castle/city-${f}` : '');
     const globe = (n, f, cls = '', none = false) => (look(n, f) ? `<img class="cp-globe ${cls}" src="${o.art(look(n, f))}" alt="" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-${none ? 'blank' : 'town'}"/></svg>`);
 
+    const sign_ = d => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
     el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${BLANK}${WRECK}</svg>
       <div class="cp"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
-        <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
+        <button type="button" data-cp="out" aria-label="${T`Zoom out`}">${sign_('M4 10h12')}</button><button type="button" data-cp="in" aria-label="${T`Zoom in`}">${sign_('M4 10h12M10 4v12')}</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}">${sign_('M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500')}</button></div></div>
         <div class="cp-say" aria-live="polite"></div><div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg><section class="cp-now" role="dialog" hidden></section></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-pick"></section><section class="card cp-march"></section><section class="card cp-quads"></section>
         <section class="card cp-copy"></section></div>`;
     const q = s => el.querySelector(s);
@@ -259,7 +288,9 @@
       const n = Math.max(1, Math.min(ZOOM[ZOOM.length - 1], z));
       S.cx = px + (S.cx - px) * S.zoom / n; S.cy = py + (S.cy - py) * S.zoom / n; S.zoom = n; view(); map();
     }
-    const tint = z => (S.quads[z] === ENEMY ? '#991B1B' : (o.tints || {})[S.quads[z]] || '#78716C');
+    const colorOf = a => (o.tints || {})[a] || '#78716C';
+    const tint = z => (S.quads[z] === ENEMY ? '#991B1B' : colorOf(sidesOf(S.quads[z])[0]));
+    const foe = () => (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`);
     function city(id, over) {
       const [x, y] = S.spots[id];
       const p = by.get(id) || { name: id };
@@ -293,12 +324,24 @@
       const far = AREA.s * K;
       const TIP = { N: [0, -far], E: [far, 0], S: [0, far], W: [-far, 0] };
       const wedge = z => `<polygon class="cp-wedge${S.quads[z] === ENEMY ? ' foe' : ''}" style="--g:${tint(z)}" points="0,0 ${TIP[z[0]]} ${TIP[z[1]]}"/>`;
-      const sign = z => { const X = (z[1] === 'E' ? 1 : -1) * far * .74, Y = (z[0] === 'N' ? -1 : 1) * far * .74; const big = Math.min(30, 17 / k); return `<g class="cp-sign" style="--g:${tint(z)}"><text x="${X}" y="${Y}" font-size="${big}">${esc(S.quads[z] === ENEMY ? (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`) : S.quads[z] || T`Open`)}</text><text x="${X}" y="${Y + big * .8}" font-size="${big * .62}" class="sub">${QNAME[z]}</text></g>`; };
+      const sign = z => { const X = (z[1] === 'E' ? 1 : -1) * far * .74, Y = (z[0] === 'N' ? -1 : 1) * far * .74; const big = Math.min(30, 17 / k); const rows = inRows(S.quads[z]).map(r => r.split(' • ').map(a => `<tspan style="fill:${colorOf(a)}">${esc(a)}</tspan>`).join(' • ')); if (!rows.length) rows.push(esc(S.quads[z] === ENEMY ? foe() : T`Open`)); return `<g class="cp-sign" style="--g:${tint(z)}">${rows.map((r, i) => `<text x="${X}" y="${Y - (rows.length - 1 - i) * big * 1.050}" font-size="${big}">${r}</text>`).join('')}<text x="${X}" y="${Y + big * .8}" font-size="${big * .62}" class="sub">${QNAME[z]}</text></g>`; };
       const open = SLOTS.filter(([x, y]) => ours(x, y) && !blocked(x, y, S.spots)).map(([x, y]) => `<circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1)}" r="3.4"/>`).join('');
       const areas = (S.range === 'all' ? ids : S.range === 'sel' && S.sel ? [S.sel] : []).filter(id => placed(id) && level(id)).map(id => { const r = SPHERE[level(id)].range; return `<polygon class="cp-range${id === S.sel ? ' on' : ''}" points="${box(S.spots[id][0] - r, S.spots[id][1] - r, 2 + 2 * r)}"/>`; }).join('');
       const sorted = ids.sort((a, b) => (a === S.sel) - (b === S.sel) || sy(...S.spots[a]) - sy(...S.spots[b]));
       const t = 12 / k;
       const over = []; // names and levels, above all cities
+      /* Whose the castle or a turret is: above it, and for the southern turret below, where the castle's name is not in the way */
+      const flag = i => {
+        const v = S.holds[i];
+        if (!v) return '';
+        const t_ = v === ENEMY ? S.enemy || T`Enemy` : sidesOf(v).join(' • ');
+        const size = Math.min(i === 'C' ? 20 : 17, 12 / k);
+        const at = TURRETS.find(a => a[0] === i);
+        const X = at ? sx(at[1] + 1, at[2] + 1) : 0;
+        const Y = at ? sy(at[1] + 1, at[2] + 1) + (i === 'S' ? 24 + size * .7 : -30 - size * .4) : -58;
+        const w = measure(t_, size) + size * .9;
+        return `<g class="cp-flag" data-flag="${i}" style="--g:${v === ENEMY ? '#991B1B' : colorOf(sidesOf(v)[0])}"><rect x="${X - w / 2}" y="${Y - size * .7}" width="${w}" height="${size * 1.400}" rx="${size * .35}"/><text x="${X}" y="${Y + size * .36}" font-size="${size}">${esc(t_)}</text></g>`;
+      };
       const turret = ([d, x, y]) => `<image href="${o.art(`castle/turret-${d.toLowerCase()}`)}" x="${sx(x + 1, y + 1) - 16}" y="${sy(x + 1, y + 1) - 30}" width="32" height="44" preserveAspectRatio="xMidYMax meet"/><g class="cp-dir"><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1) + 12}" r="${Math.min(8, 8 / k)}"/><text x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + 12 + Math.min(4, 4 / k)}" font-size="${Math.min(11, 11 / k)}">${d}</text></g>`;
 const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2) - 33}" y="${sy(x + s / 2, y + s / 2) - 31}" width="66" height="62"><title>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</title></use>`;
       svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
@@ -306,6 +349,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
         <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
         ${S.spot ? `<polygon class="cp-here" points="${box(...S.spot, 2)}"/>` : ''}${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${k > .6 ? free.map(([x, y]) => `<text class="cp-sec" x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + Math.min(5, 3.5 / k)}" font-size="${Math.min(14, 10 / k)}">${seconds(S.sel, x, y)}</text>`).join('') : ''}${areas}
         ${turret(TURRETS[0])}<image href="${o.art('castle/castle')}" x="-56" y="-64" width="112" height="106"/>${TURRETS.slice(1).map(turret).join('')}
+        ${Object.keys(S.holds).map(flag).join('')}
         ${k > .5 ? `<text class="cp-name" y="${48 + t * .2}" font-size="${t}">${T`Sunfire Castle`}</text>` : ''}
         ${sorted.map(id => city(id, over)).join('')}${over.join('')}<g class="cp-run"></g><polygon class="cp-ghost" hidden/>`;
       paths();
@@ -380,12 +424,23 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       q('.cp-tools').innerHTML = o.edit ? btn('undo', T`Undo`, S.undo ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : '';
       q('.cp-rng').innerHTML = `<div class="row"><span class="cp-lab">${T`Show sphere range`}</span><div class="seg" role="group" aria-label="${T`Show sphere range`}">${[['sel', T`Selected`], ['all', T`All`], ['', T`Off`]].map(([v, t]) => `<button type="button" data-cp="range" data-v="${v}" aria-pressed="${S.range === v}">${t}</button>`).join('')}</div></div>`;
     }
+    let full = ''; // the quarter that was just refused one more alliance
     function quarters() {
+      const no = full;
+      full = '';
       const spots = q => SLOTS.filter(([x, y]) => ours(x, y) === q && !place(x, y).out);
       const count = z => { const all = spots(z); const free = all.filter(([x, y]) => !blocked(x, y, S.spots)).length; const here = Object.values(S.spots).filter(s => ours(...s) === z).length; return T`${here} reserved, ${free} free in the Alert Zone`; };
-      const pick = z => `<label class="f cp-q" style="--g:${tint(z)}"><span>${QNAME[z]}</span><select data-quad="${z}" ${o.edit ? '' : 'disabled'}>${[...sides.map(a => [a, a]), [ENEMY, S.enemy ? T`Enemy (${esc(S.enemy)})` : T`Enemy state`], ['', T`Open`]].map(([v, t]) => `<option value="${esc(v)}" ${S.quads[z] === v ? 'selected' : ''}>${t}</option>`).join('')}</select><small>${sides.includes(S.quads[z]) ? count(z) : S.quads[z] === ENEMY ? T`Held by the other state` : T`No side chosen`}</small></label>`;
-      q('.cp-quads').innerHTML = `<h3>${T`Who takes which quadrant`}</h3><div class="cp-four">${QUADS.map(pick).join('')}</div><label class="f">${T`Enemy state number`}<input data-enemy inputmode="numeric" maxlength="6" value="${esc(S.enemy)}" ${o.edit ? '' : 'disabled'}></label>
-        ${o.edit ? `<p class="muted">${T`Place the rally leads and joiners. Everybody else takes any free spot in their alliance's quadrant, so they don't need a place here.`}</p>` : ''}`;
+      const text = z => (S.quads[z] === ENEMY ? T`Held by the other state` : sidesOf(S.quads[z]).length ? count(z) : T`No side chosen`);
+      const chip = (z, v, t, act = 'side') => { const has = act === 'side' ? S.quads[z] : S.holds[z]; const on = v === ENEMY ? has === ENEMY : sidesOf(has).includes(v); return `<button type="button" class="cp-side" style="--g:${v === ENEMY ? '#991B1B' : colorOf(v)}" data-cp="${act}" data-id="${z}" data-v="${esc(v)}" aria-pressed="${on}">${t}</button>`; };
+      const who = z => `<b>${S.quads[z] === ENEMY ? esc(foe()) : esc(sidesOf(S.quads[z]).join(' • ')) || T`Open`}</b>`;
+      const foeText = S.enemy ? T`Enemy (${esc(S.enemy)})` : T`Enemy state`;
+      const BUILDING = { C: T`Sunfire Castle`, N: T`North turret`, E: T`East turret`, S: T`South turret`, W: T`West turret` };
+      const held = i => `<div class="cp-hold" role="group" aria-label="${BUILDING[i]}"><span class="cp-lab">${BUILDING[i]}</span>${o.edit ? `<div class="cp-sides">${sides.map(a => chip(i, a, esc(a), 'hold')).join('')}${chip(i, ENEMY, foeText, 'hold')}</div>` : `<b>${S.holds[i] === ENEMY ? esc(foe()) : esc(sidesOf(S.holds[i]).join(' • ')) || '–'}</b>`}</div>`;
+      const holds = o.old ? (o.edit ? `<h3>${T`Who takes the castle and the turrets`}</h3><p class="note">${o.old}</p>` : '')
+        : o.edit || Object.values(S.holds).some(Boolean) ? `<h3>${T`Who takes the castle and the turrets`}</h3>${o.edit ? `<p class="muted">${T`Tap an alliance, and its tag appears on the map. Tap it again to take it off.`}</p>` : ''}<div class="cp-holds">${Object.keys(BUILDING).map(held).join('')}</div>` : '';
+      const pick = z => `<div class="cp-q" style="--g:${tint(z)}" role="group" aria-label="${QNAME[z]}"><span class="cp-lab">${QNAME[z]}</span>${who(z)}${o.edit ? `<div class="cp-sides">${sides.map(a => chip(z, a, esc(a))).join('')}${chip(z, ENEMY, foeText)}</div>` : ''}<small>${no === z ? `<b class="cp-warn" role="alert">${T`Tap up to 3 alliances for each quadrant.`}</b>` : text(z)}</small></div>`;
+      q('.cp-quads').innerHTML = `<h3>${T`Who takes which quadrant`}</h3>${o.edit ? `<p class="muted">${T`Tap up to 3 alliances for each quadrant.`}</p>` : ''}<div class="cp-four">${QUADS.map(pick).join('')}</div><label class="f">${T`Enemy state number`}<input data-enemy inputmode="numeric" maxlength="6" value="${esc(S.enemy)}" ${o.edit ? '' : 'disabled'}></label>
+        ${o.edit ? `<p class="muted">${T`Place the rally leads and joiners. Everybody else takes any free spot in their alliance's quadrant, so they don't need a place here.`}</p>` : ''}${holds}`;
     }
     /* The line above the map: what just happened, or what a tap does next */
     function say() {
@@ -434,7 +489,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if (find && getComputedStyle(pop).position !== 'fixed' && matchMedia('(pointer: fine)').matches) find.focus({ preventScroll: true });
     }
     const there = () => Object.keys(S.spots).find(id => S.spot && S.spots[id][0] === S.spot[0] && S.spots[id][1] === S.spot[1]) || '';
-    const sideText = (x, y) => [...new Set(quads(x, y).map(z => (S.quads[z] === ENEMY ? (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`) : S.quads[z] || T`Open`)))].join(' / ');
+    const sideText = (x, y) => [...new Set(quads(x, y).map(z => (S.quads[z] === ENEMY ? foe() : sidesOf(S.quads[z]).join(' • ') || T`Open`)))].join(' / ');
     function chooser(pop) {
       const [x, y] = S.spot;
       const old = there();
@@ -485,19 +540,20 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
         <input type="search" data-find value="${esc(S.find)}" placeholder="${T`Find a name or a tag`}" aria-label="${T`Find a name or a tag`}"><div class="cp-cap"><span>${T`Player`}</span>${o.edit ? `<span>${T`Sphere`}</span>` : ''}</div><ul class="cp-list">${rows()}</ul>`;
       q('.cp-list').scrollTop = keep;
     }
+    const words = z => { const v = S.quads[z]; const rows = inRows(v); return v === ENEMY ? `🔴 ${S.enemy || 'ENEMY'}` : sidesOf(v).length > 1 ? rows : `${markOf(v)} ${v || 'OPEN'}`.trim(); }; // one alliance has its emoji, several have no room for it
     const markOf = a => (a === ENEMY ? '🔴' : (o.signs || {})[a] || '');
     function copies() {
       const g = o.groups.filter(x => o.players.some(p => p.group === x.name && placed(p.id)));
       if (!g.some(x => x.name === S.copy)) S.copy = g[0] ? g[0].name : '';
       const x = g.find(y => y.name === S.copy);
       const mine = order.filter(p => p.group === S.copy && placed(p.id));
-      const where = x ? QUADS.filter(z => x.alliance && S.quads[z] === x.alliance).map(z => QNAME[z].toUpperCase()).join(', ') : '';
+      const where = x ? QUADS.filter(z => x.alliance && sidesOf(S.quads[z]).includes(x.alliance)).map(z => QNAME[z].toUpperCase()).join(', ') : '';
       const out = x ? messages(`${markOf(x.alliance) || '📍'} ${x.name.toUpperCase()}${where ? ` - ${where}` : ''}`, mine.map(p => `${p.lead ? '👑' : '🔸'} ${p.name} X:${S.spots[p.id][0]} Y:${S.spots[p.id][1]}`)) : [];
-      const plan = layout(Object.fromEntries(QUADS.map(z => [z, `${markOf(S.quads[z])} ${ownerText(z)}`.trim()])), ['👑 Leads & joiners: your set spot', '✅ Others: any free spot in your', 'alliance quadrant']);
+      const plan = layout(Object.fromEntries(QUADS.map(z => [z, words(z)])), ['👑 Leads & joiners: your set spot', '✅ Others: any free spot in your', 'alliance quadrant']);
       const size = t => `<small class="muted">${T`${t.length} of 500 characters, ${t.split('\n').length - 1} of 10 line breaks`}</small>`;
       S.out = [plan.text, ...out.map(m => m.text)];
       const btnCopy = i => btn('copy', S.done === String(i) ? T`Copied ✓` : T`Copy`, `data-v="${i}"`, i ? '' : 'main');
-      q('.cp-copy').innerHTML = `<h3>${T`Messages for the in-game chat`}</h3><div class="cp-msgs"><div><h4>${T`The quadrants`}</h4><div class="cp-bubble"><b>${esc(plan.head)}</b><div class="cp-compass">${plan.rows.map(row => `<div>${row.map(([t, at, w]) => `<span style="left:${at / 576 * 100}%;width:${w / 576 * 100}%">${esc(t)}</span>`).join('')}</div>`).join('')}</div>${plan.tail.map(t => `<div>${esc(t)}</div>`).join('')}</div>${size(plan.text)}${btnCopy(0)}</div>
+      q('.cp-copy').innerHTML = `<h3>${T`Messages for the in-game chat`}</h3><div class="cp-msgs"><div><h4>${T`The quadrants`}</h4><div class="cp-bubble"><b>${esc(plan.head)}</b><div class="cp-compass${plan.tight ? ' tight' : ''}">${plan.rows.map(row => `<div>${row.map(([t, at, w, kind]) => `<span${kind === 'left' || kind === 'right' ? ' class="side"' : ''} style="left:${at / 576 * 100}%;width:${w / 576 * 100}%">${esc(t)}</span>`).join('')}</div>`).join('')}</div>${plan.tail.map(t => `<div>${esc(t)}</div>`).join('')}</div>${size(plan.text)}${btnCopy(0)}</div>
         <div class="cp-groups"><h4>${T`Spots of one group`}</h4>${g.length ? `<label class="f">${T`Group`}<select data-copy>${g.map(y => `<option ${y.name === S.copy ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></label>${out.map((m, i) => `<div class="cp-bubble" dir="auto">${esc(m.preview).replace(/\n/g, '<br>')}</div>${size(m.text)}${btnCopy(i + 1)}`).join('')}` : `<p class="muted">${T`Appears once players of a group are on the map.`}</p>`}</div></div>`;
     }
     function draw() { tools(); quarters(); map(); now(); marches(); list(); copies(); }
@@ -566,6 +622,8 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       move: () => { S.moving = true; S.say = ''; map(); now(); },
       off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`, ''),
       step: d => { const [x, y] = d.v.split(',').map(Number); const at = S.spots[S.sel]; const b = blocked(at[0] + x, at[1] + y, S.spots, S.sel); if (b) refuse(b); else change(() => { S.spots[S.sel] = [at[0] + x, at[1] + y]; }, ''); },
+      hold: d => change(() => { S.holds[d.id] = S.holds[d.id] === d.v ? '' : d.v; }, ''),
+      side: d => { const v = toggle(S.quads[d.id], d.v); if (v === null) { full = d.id; quarters(); return; } change(() => { S.quads[d.id] = v; }, ''); },
       level: d => change(() => { if (+d.v) S.spheres[S.sel] = +d.v; else delete S.spheres[S.sel]; }, ''),
       undo: () => {
         const u = S.undo;
@@ -592,7 +650,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if ('speed' in d) { own(d.speed, 'bonus', percent(e.target.value)); again(`${part} [data-speed="${CSS.escape(d.speed)}"]`); return; }
       if ('pet' in d) { own(d.pet, 'pet', e.target.value === '' ? undefined : +e.target.value); again(`${part} [data-pet="${CSS.escape(d.pet)}"]`); return; }
       if ('base' in d) { change(() => { S.base[d.base] = (d.base === 'pet' ? +e.target.value : percent(e.target.value)) || 0; }, ''); again(`[data-base="${d.base}"]`); return; }
-      if ('quad' in d) { change(() => { S.quads[d.quad] = e.target.value; }, ''); q(`[data-quad="${d.quad}"]`).focus({ preventScroll: true }); } else if ('enemy' in d) change(() => { S.enemy = e.target.value.trim(); }, ''); else if ('show' in d) { S.show = e.target.value; S.find = ''; list(); } else if ('copy' in d) { S.copy = e.target.value; S.done = ''; copies(); } else if ('level' in d) { const v = +e.target.value; change(() => { if (v) S.spheres[d.level] = v; else delete S.spheres[d.level]; }, ''); const again = el.querySelector(`[data-level="${CSS.escape(d.level)}"]`); if (again) again.focus({ preventScroll: true }); }
+      if ('enemy' in d) change(() => { S.enemy = e.target.value.trim(); }, ''); else if ('show' in d) { S.show = e.target.value; S.find = ''; list(); } else if ('copy' in d) { S.copy = e.target.value; S.done = ''; copies(); } else if ('level' in d) { const v = +e.target.value; change(() => { if (v) S.spheres[d.level] = v; else delete S.spheres[d.level]; }, ''); const again = el.querySelector(`[data-level="${CSS.escape(d.level)}"]`); if (again) again.focus({ preventScroll: true }); }
     });
     el.addEventListener('keydown', e => {
       if (e.key === 'Escape' && (S.spot || S.sel)) { choose(''); return; }

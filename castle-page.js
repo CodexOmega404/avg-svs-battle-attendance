@@ -9,6 +9,8 @@
   const AGAIN = 15000; // after a lost connection
   const COLORS = ['#1D4ED8', '#0E7490', '#7C3AED', '#BE185D', '#B45309', '#4D7C0F', '#9F1239', '#166534', '#6B21A8', '#1E3A8A'];
   const SIGNS = { DAZ: '🔵', ASH: '🔶' };
+  /* The alliances of the state that can always get a quadrant (JP, 1 January 2027), and their colors when no group of the Rally Plan gives one */
+  const SIDES = { ASH: '#7C3AED', AVG: '#B45309', BLS: '#0E7490', DAZ: '#1D4ED8', HOT: '#BE185D', RTS: '#4D7C0F' };
 
   /* o: { S, C, ask, esc, draw, serverSays, members(), sees(page), edits(), master(), planKnown(), shortDate } */
   function create(o) {
@@ -47,6 +49,7 @@
       const groups = names.map(name => ({ name, alliance: C.allianceOfGroup(name, tags), color: colors[name] }));
       const tints = {};
       groups.forEach(g => { if (g.alliance && !tints[g.alliance]) tints[g.alliance] = g.alliance === 'ASH' ? COLORS[2] : g.color; });
+      Object.keys(SIDES).forEach(a => { tints[a] = tints[a] || SIDES[a]; });
       return { state: now(), players, groups, tints, waits: all && !o.planKnown() };
     }
     const edits = () => o.edits() && whole() && !S.assume;
@@ -54,7 +57,7 @@
     function show(note) {
       if (!M.map) { top(); return; }
       const c = cast();
-      const key = [document.documentElement.lang, edits(), whole()].join();
+      const key = [document.documentElement.lang, edits(), whole(), M.old].join();
       if (!M.app || M.key !== key) {
         field.innerHTML = '';
         if (!node.isConnected) { M.app = null; return; }
@@ -63,7 +66,7 @@
         const box = document.createElement('div'); // a new one each time, so that the listeners of the old map go with it
         field.append(box);
         M.app = root.Castle.mount(box, {
-          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, signs: SIGNS, edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
+          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, signs: SIGNS, sides: Object.keys(SIDES), old: M.old ? T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".` : '', edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
           changed: set => { if (!current(m)) return; m.queue.push(set); m.fail = ''; send(); }
         });
       }
@@ -93,7 +96,7 @@
       M.rev = out.rev;
       M.open = !!out.open;
       if (S.data && S.data.castle) S.data.castle.open = M.open;
-      if (out.map) { M.map = R.fresh(out.map); M.people = out.people || {}; }
+      if (out.map) { M.old = !out.map.holds; M.map = R.fresh(out.map); M.people = out.people || {}; }
     }
     /* The groups of the placed players, for those who can't see the Rally Plan. Null when the Sheet has them already, or the plan is not known for sure. */
     function labels(state) {

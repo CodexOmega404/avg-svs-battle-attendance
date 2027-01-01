@@ -44,7 +44,7 @@ const FRAMES = {
   purple: { line: '#4A0A66', back: ['#F08CFF', '#A80BE0', '#C511E6', '#B90FE0', '#7D07B8', '#CF45FA'], star: [[0, '#F7B3FF'], [0.35, '#F08BFF'], [0.7, '#DE63F2'], [1, '#B92BCB']], edge: '#FFC4FF', rim: '#6C0F66' },
   gold: { line: '#5A2408', back: ['#FFA98A', '#E85C07', '#EF6A06', '#EB6206', '#B93F04', '#F58A62'], star: [[0, '#FFE9B8'], [0.35, '#FFD382'], [0.7, '#F9B544'], [1, '#DE8D0C']], edge: '#FFF0C6', rim: '#6A1E0A' }
 };
-const flames = (a, b) => `<path d="M-78 -2C-70 -22 -48 -30 -30 -34L-8 4L-34 46C-50 42 -62 26 -78 -2Z" fill="${a}"/><path d="M78 2C72 -24 54 -34 34 -40L10 0L38 40C56 38 70 24 78 2Z" fill="${b}"/>`;
+const flames = (a, b) => `<path d="M-88 -8C-80 -36 -56 -44 -30 -48L-4 0L-32 56C-54 50 -74 28 -88 -8Z" fill="${a}"/><path d="M88 10C84 -24 62 -40 34 -50L4 0L44 56C66 52 82 36 88 10Z" fill="${b}"/>`;
 function low(look, pale) {
   const f = FRAMES[look];
   const [o, m, i] = [hex(152, 170, 85), hex(137, 152, 77), hex(118, 130, 66)];
@@ -61,11 +61,11 @@ function low(look, pale) {
 function high(look) {
   const f = FRAMES[look];
   const o = hex(164, 182, 92);
-  const [outer, mid, inner] = [star(181, 119, [142, 42], 13), star(164, 104, [134, 39], 11), star(148, 88, [122, 42], 9)];
+  const [outer, mid, inner] = [star(181, 117, [144, 37], 16), star(161, 103, [132, 33], 12), star(138, 86, [116, 31], 10)];
   const facets = f.back.map((c, k) => { const [a, b] = [o[k], o[(k + 1) % 6]]; const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return `<path d="${poly([a, m, [0, 0]])}" fill="${c}"/><path d="${poly([m, b, [0, 0]])}" fill="${c}"/><path d="${poly([m, b, [0, 0]])}" fill="#3A0040" opacity=".1"/>`; }).join('');
   return `<path d="${poly(o)}" fill="${f.line}" stroke="${f.line}" stroke-width="10" stroke-linejoin="round"/><g clip-path="url(#hex)">${facets}
     <path d="${outer}" fill="url(#${look})" stroke="${f.rim}" stroke-opacity=".45" stroke-width="8" stroke-linejoin="round"/></g>
-    <path d="${outer}" fill="url(#${look})"/><path d="${mid}" fill="none" stroke="${f.edge}" stroke-width="7" stroke-opacity=".75" stroke-linejoin="round"/>
+    <path d="${outer}" fill="url(#${look})"/><path d="${mid}" fill="none" stroke="${f.edge}" stroke-width="12" stroke-opacity=".6" stroke-linejoin="round"/>
     <path d="${inner}" fill="url(#gemHigh)" stroke="${f.rim}" stroke-width="8" stroke-linejoin="round"/>
     <g clip-path="url(#petals)"><path d="${poly([[0, 0], [-150, -40], [-150, -110], [-44, -76]])}" fill="#E8483A" opacity=".5"/><path d="${poly([[0, 0], [44, -76], [150, -110], [150, -50]])}" fill="#FF5A2A" opacity=".5"/>
     <path d="${poly([[0, 0], [-44, 76], [-150, 120], [-150, 40]])}" fill="#5A0A2A" opacity=".4"/><path d="${poly([[0, 0], [-40, 80], [0, 160], [0, 0]])}" fill="#B01020" opacity=".4"/><path d="${poly([[0, 0], [44, 76], [150, 120], [150, 50]])}" fill="#5A0000" opacity=".4"/>${flames('url(#flamePale)', 'url(#flame)')}
@@ -76,13 +76,13 @@ function number(level) {
   const [size, gap] = level > 9 ? [1.12, 3] : [1.18, 0];
   const width = list.reduce((a, g) => a + g[0], 0) * size + gap * (list.length - 1);
   let x = -width / 2 - (level > 9 ? 4 : 0);
-  const shapes = list.map(([w, d]) => { const s = `<path transform="translate(${n(x)} ${n(-50 * size - 4)}) scale(${size})" d="${d}"/>`; x += w * size + gap; return s; }).join('');
-  return `<g fill="#2E120C" stroke="#2E120C" stroke-width="13" stroke-linejoin="round" transform="translate(0 4)">${shapes}</g><g fill="#fff">${shapes}</g>`;
+  const shapes = list.map(([w, d]) => { const s = `<path transform="translate(${n(x)} ${n(-50 * size - 11)}) scale(${size})" d="${d}"/>`; x += w * size + gap; return s; }).join('');
+  return `<g fill="#2E120C" stroke="#2E120C" stroke-width="11" stroke-linejoin="round" transform="translate(0 4)">${shapes}</g><g fill="#fff">${shapes}</g>`;
 }
 const cells = Array.from({ length: 10 }, (_, i) => i + 1).map(l => `<g transform="translate(${W * (l - 0.5)} ${H / 2})">${l < 4 ? low('brown') : l < 6 ? low('blue', true) : high(l < 9 ? 'purple' : 'gold')}${number(l)}</g>`);
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W * 10} ${H}"><defs>${gem('gem', '#B80000', '#EE0A00', '#FF4A0A')}${gem('gemPale', '#A51218', '#D3211C', '#EE4A1A')}${gem('gemHigh', '#8A0D14', '#CC2414', '#F0560F')}
   ${['flame:#FFC400:#FF6A00:1', 'flamePale:#FFA51E:#F0500F:.8'].map(t => { const [id, a, b, o] = t.split(':'); return `<radialGradient id="${id}"><stop offset="0" stop-color="${a}" stop-opacity="${o}"/><stop offset=".55" stop-color="${a}" stop-opacity="${o * 0.85}"/><stop offset="1" stop-color="${b}" stop-opacity="0"/></radialGradient>`; }).join('')}
-  ${down('purple', ...FRAMES.purple.star)}${down('gold', ...FRAMES.gold.star)}<clipPath id="hex"><path d="${poly(hex(164, 182, 92))}"/></clipPath><clipPath id="petals"><path d="${star(148, 88, [122, 42], 9)}"/></clipPath></defs>
+  ${down('purple', ...FRAMES.purple.star)}${down('gold', ...FRAMES.gold.star)}<clipPath id="hex"><path d="${poly(hex(164, 182, 92))}"/></clipPath><clipPath id="petals"><path d="${star(138, 86, [116, 31], 10)}"/></clipPath></defs>
   ${cells.join('\n  ')}</svg>\n`;
 
 (async () => {

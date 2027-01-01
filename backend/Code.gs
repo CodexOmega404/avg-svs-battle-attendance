@@ -688,7 +688,7 @@ function sanitizeAccess_(role, raw, set) {
   if (a.editCastle === undefined) out.editCastle = out.editPlan;
   if (!a.pages || a.pages.castle === undefined) out.pages.castle = out.pages.plan || out.editPlan;
   if (role !== 'admin') out.manageAdmins = false;
-  /* Site settings and the registration code belong to Super Admins. Others have them only when a Super Admin turned them on for that person since 34.11.0
+  /* Site settings and the registration code belong to Super Admins. Others have them only when a Super Admin turned them on for that person since 34.12.0
      (`settingsGiven`). Before that, every State Admin had them by default, and what was saved can't tell the two apart. */
   var top = out.manageAdmins && out.scope === 'all';
   out.manageSettings = top || (out.manageSettings && a.settingsGiven === true);

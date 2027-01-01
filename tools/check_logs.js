@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
   ask('setSettings', { date: '2027-02-03' });
   ask('setSettings', { date: '' });
   ask('resetPin', { id: '100000004' });
-  /* How the log looked before 34.11.0, and a long one */
+  /* How the log looked before 34.12.0, and a long one */
   const old = (at, did, id = '', tag = '', name = '') => backend.sheets.Log.rows.splice(1, 0, [at, 'XPRO', did, id, tag, name]);
   old('2026-12-27T08:00:00.000Z', 'set access (Master Admin) for', PLANNER, 'BBB', 'Snow fox');
   old('2026-12-27T07:00:00.000Z', 'changed the settings: {"closed":false,"seeAll":false,"date":"2027-01-02"}');

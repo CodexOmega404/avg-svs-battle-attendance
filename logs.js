@@ -53,7 +53,7 @@
     }
     return s.replace(/^(NW|NE|SW|SE) = /, 'Quadrant $1 = ').replace(/^enemy = ?$/, 'Enemy state = none').replace(/^enemy = /, 'Enemy state = ');
   }
-  /* Before 34.11.0 the log kept all settings as they were after a change, and not which one had changed */
+  /* Before 34.12.0 the log kept all settings as they were after a change, and not which one had changed */
   function older(text) {
     try {
       const s = JSON.parse(text);

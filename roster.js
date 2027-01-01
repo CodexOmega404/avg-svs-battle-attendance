@@ -11,12 +11,121 @@
   const players = n => P(n)`{0} player|{0} players`;
   const level = v => (v ? v.t * 11 + v.fc : -1);
 
+  /* ---------- The size of the table ----------
+     Only the table grows or shrinks (--z in style.css), not the page, so its heading and the names stay in place. The choice is kept on this device. */
+  const ZOOM_KEY = 'svs_roster_zoom';
+  const SIZES = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  /* Older Safari gives the place of something inside a zoomed table in the table's own pixels */
+  let own;
+  function rect(el) {
+    const b = el.getBoundingClientRect();
+    if (!el.closest('#grid table')) return b;
+    if (own === undefined) {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:absolute;visibility:hidden;width:10px;height:1px;zoom:2';
+      document.body.appendChild(box);
+      own = box.getBoundingClientRect().width < 15;
+      box.remove();
+    }
+    const z = own ? parseFloat(document.getElementById('grid').style.getPropertyValue('--z')) || 1 : 1;
+    return z === 1 ? b : new DOMRect(b.x * z, b.y * z, b.width * z, b.height * z);
+  }
+  /* Safari keeps letters at 9 pixels or more. Below 70% they would no longer fit their rows there, so that is its smallest size. */
+  let least = 0;
+  function smallest() {
+    if (least) return least;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;visibility:hidden;width:max-content;white-space:nowrap;font-size:12px';
+    box.textContent = 'mmmmmmmmmmmmmmmmmmmm';
+    document.body.appendChild(box);
+    const full = box.offsetWidth;
+    const line = document.createElement('div');
+    line.style.cssText = 'font-size:12px;zoom:.5;width:max-content';
+    line.textContent = box.textContent;
+    box.textContent = '';
+    box.appendChild(line);
+    least = box.offsetWidth > full * 0.6 ? 0.7 : SIZES[0];
+    box.remove();
+    return least;
+  }
+  function zoomer() {
+    let mode = '1'; // a size from SIZES, or 'fit'
+    let z = 1;
+    let can = true; // whether all columns fit at a size that can still be read
+    try { const kept = localStorage.getItem(ZOOM_KEY); if (kept === 'fit' || SIZES.includes(+kept)) mode = kept; } catch (e) { /* the browser blocks it */ }
+    if (mode !== 'fit') z = Math.max(smallest(), +mode);
+    const percent = () => `${Math.round(z * 100)}%`;
+    const html = () => `<div class="seg zoom" id="rzoom" role="group" aria-label="${T`Size of the table`}"><button type="button" data-act="rZoom" data-v="-" aria-label="${T`Make the table smaller`}" title="${T`Make the table smaller`}" ${z <= smallest() ? 'disabled' : ''}>−</button><button type="button" data-act="rZoom" data-v="1" aria-label="${T`Size of the table`}: ${percent()}. ${T`Back to 100%`}" title="${T`Back to 100%`}"><bdi>${percent()}</bdi></button><button type="button" data-act="rZoom" data-v="+" aria-label="${T`Make the table larger`}" title="${T`Make the table larger`}" ${z >= SIZES[SIZES.length - 1] ? 'disabled' : ''}>+</button><button type="button" data-act="rZoom" data-v="fit" aria-pressed="${mode === 'fit'}" ${can || mode === 'fit' ? '' : 'hidden'}>${T`Fit width`}</button></div>`;
+    function show() {
+      const bar = document.getElementById('rzoom');
+      const next = html();
+      if (!bar || bar.outerHTML === next) return;
+      const at = bar.contains(document.activeElement) ? document.activeElement.dataset.v : '';
+      bar.outerHTML = next;
+      const again = at && document.querySelector(`#rzoom [data-v="${at}"]:not([disabled])`);
+      if (again) again.focus({ preventScroll: true });
+    }
+    /* What was at the top and beside the names stays there */
+    function put(grid, to) {
+      const [top, left] = [grid.scrollTop / z, grid.scrollLeft / z];
+      z = to;
+      grid.style.setProperty('--z', z);
+      grid.scrollTop = top * z;
+      grid.scrollLeft = left * z;
+    }
+    /* The size at which every column shows, never above 100%. 0: not even the smallest one is enough. */
+    function widest(grid) {
+      const table = grid.querySelector('table');
+      const was = [grid.scrollTop, grid.scrollLeft];
+      const over = n => { grid.style.setProperty('--z', n); return grid.scrollWidth > grid.clientWidth; };
+      table.style.width = '1px'; // as narrow as its columns allow
+      const need = table.offsetWidth;
+      table.style.width = '';
+      let best = Math.min(1, Math.floor(grid.clientWidth / (need + 1) * 1000) / 1000);
+      /* Safari keeps small letters at 9 pixels, so its table shrinks less than the size says. Then the size is searched for */
+      if (best < smallest()) best = 0;
+      else if (over(best)) {
+        let [low, high] = [smallest(), best];
+        best = over(low) ? 0 : low;
+        for (let i = 0; best && i < 6; i += 1) { const mid = Math.round((low + high) * 500) / 1000; if (over(mid)) high = mid; else { low = mid; best = mid; } }
+      }
+      grid.style.setProperty('--z', z);
+      [grid.scrollTop, grid.scrollLeft] = was;
+      return best;
+    }
+    function fit() {
+      const grid = document.getElementById('grid');
+      if (!grid || !grid.clientWidth) return;
+      const best = widest(grid);
+      can = best > 0;
+      if (mode === 'fit' && Math.abs((best || smallest()) - z) > 0.002) put(grid, best || smallest());
+      show();
+    }
+    function set(v) {
+      const grid = document.getElementById('grid');
+      if (!grid) return;
+      if (v === 'fit') mode = mode === 'fit' ? '1' : 'fit';
+      else if (v === '-') mode = String([...SIZES].reverse().find(n => n < z - 0.004 && n >= smallest()) || smallest());
+      else if (v === '+') mode = String(SIZES.find(n => n > z + 0.004) || SIZES[SIZES.length - 1]);
+      else mode = '1';
+      try { localStorage.setItem(ZOOM_KEY, mode); } catch (e) { /* the browser blocks it: the size holds until the page closes */ }
+      if (mode !== 'fit') put(grid, +mode);
+      fit();
+    }
+    let wide = window.innerWidth;
+    window.addEventListener('resize', () => { if (window.innerWidth !== wide) { wide = window.innerWidth; fit(); } });
+    /* After one changed cell. Measuring takes time in a long table, so only when it no longer fits. */
+    const check = () => { const grid = document.getElementById('grid'); if (mode === 'fit' && can && grid.scrollWidth > grid.clientWidth) fit(); };
+    return { html, now: () => z, fit, check, set };
+  }
+
   function create(x) {
     const { S, esc, btn, options } = x;
     const G = { sort: '', down: false, by: true, f: {}, picked: new Set(), last: '', at: null, edit: null, hints: new Map(), left: null, add: null, form: null, grp: null, card: null, say: '', bad: false, sums: true };
     /* Cells on their way to the Sheet: id -> { was: what the Sheet had, to: what it should have } */
     const wait = new Map();
     const past = [];
+    const Z = zoomer();
     let sending = false;
     let timer = 0;
     let tries = 0;
@@ -182,6 +291,7 @@
         ${btn('rCopy', S.copied === 'roster' ? T`Copied ✓` : n ? P(n)`Copy {0} row|Copy {0} rows` : T`Copy for Google Sheets`, '', 'x')}
         <label class="check"><input type="checkbox" data-rby ${G.by ? 'checked' : ''}> ${T`By alliance`}</label>
         ${all.some(m => m.troops && TROOPS.some(([k]) => C.troopsOf(m, k).some(v => v.n !== undefined))) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
+        ${Z.html()}
         <span class="muted">${list.length === all.length ? players(all.length) : P(all.length, list.length)`{1} of {0} player|{1} of {0} players`}</span>${filtered ? btn('rAll', T`Clear the filters`, '', 'link') : ''}${status()}</div>
         ${n ? `<div class="rbar"><b>${T`${n} selected`}</b>${plans() ? btn('rMany', T`Assign…`, '', 'x main') + btn('rClear', G.sure === sureKey() ? T`Tap again to empty: ${T`${busyOnes().length} assigned`}` : T`Empty their Assignment`, '', G.sure === sureKey() ? 'x danger' : 'x') : ''}${btn('rNone', T`Unselect`, '', 'link')}</div>` : ''}
         ${hints.length || G.left ? `<div class="rbar soft"><span><b>${P(hints.length)`{0} suggestion.|{0} suggestions.`}</b> ${T`Nothing is saved until you accept.`}${G.left ? ` ${esc(G.left)}` : ''}</span>${hints.length ? btn('rYesAll', T`Accept all ${hints.length}`, '', 'x main') : ''}${btn('rNoAll', hints.length ? T`Discard them` : T`Close`, '', 'link')}</div>` : ''}`;
@@ -193,7 +303,7 @@
       return `<div class="card rhead"><div class="row spread"><h2>${T`Roster`}</h2><div class="row"><select data-set="date" aria-label="${T`Battle`}" style="width:auto">${options(dates.map(d => [d, d === S.data.battle ? T`${x.shortDate(d)} (next)` : x.shortDate(d)]), S.date)}</select>${btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
         <p class="muted">${plans() ? `${T`Click an Assignment to change it. It saves by itself.`} ` : ''}${T`Tap a name or a check for the details and to verify.`}</p>${plans() ? `<div id="roster-editors">${x.editorsHtml('roster')}</div>` : ''}${x.message()}${S.plan && S.plan.dirty && plans() ? `<div class="note"><b>${T`The Rally Plan has changes that are not saved.`}</b> ${T`Save them first, then assign here.`} <div class="row" style="margin-top:8px">${btn('savePlan', T`Save the plan`, '', 'main')}</div></div>` : ''}${planning() && !plans() ? `<div class="note"><b>${T`Assignments can't be changed here yet.`}</b>${x.isScriptOwner && x.isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>` : ''}</div>
         <div id="radd">${adding()}</div><div id="rgroups">${grouping()}</div><div id="rsums">${sums()}</div><div class="card rcard"><div id="rtools">${tools(list, all)}</div>
-        <div class="grid" id="grid"><table>${heads(all)}${body(list)}</table></div></div>${plans() ? `<div id="roster-log-wrap">${x.logHtml()}</div>` : ''}`;
+        <div class="grid" id="grid" style="--z:${Z.now()}"><table>${heads(all)}${body(list)}</table></div></div>${plans() ? `<div id="roster-log-wrap">${x.logHtml()}</div>` : ''}`;
     }
     /* Redraws the table alone, and keeps the place in it */
     function draw(only) {
@@ -213,6 +323,7 @@
         aim(inside && !G.edit && !now.matches('button, input'));
         grid.scrollTop = top;
         grid.scrollLeft = left;
+        Z.check();
       }
     }
     document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('#grid tbody tr[data-id] > [data-c]')) G.at = { id: e.target.parentNode.dataset.id, c: e.target.dataset.c }; });
@@ -522,7 +633,7 @@
       el.id = 'rpick';
       el.innerHTML = `<input aria-label="${T`Assignment`}${many ? `: ${players(G.picked.size)}` : ''}" role="combobox" aria-expanded="true" aria-controls="rlist" autocomplete="off" maxlength="60" placeholder="${T`Choose, or type your own`}"><ul id="rlist" role="listbox"></ul>`;
       document.body.appendChild(el);
-      const box = from.getBoundingClientRect();
+      const box = rect(from);
       const field = el.querySelector('input');
       field.value = first || '';
       list();
@@ -593,9 +704,9 @@
       if (!focus) return;
       el.focus({ preventScroll: true });
       /* Our own scrolling: the head and the names cover part of the table */
-      const top = grid.querySelector('thead').offsetHeight;
-      const left = grid.querySelector('th.nm').offsetWidth;
-      const a = el.getBoundingClientRect();
+      const top = rect(grid.querySelector('thead')).height;
+      const left = rect(grid.querySelector('th.nm')).width;
+      const a = rect(el);
       const b = grid.getBoundingClientRect();
       if (a.top < b.top + top) grid.scrollTop -= b.top + top - a.top; else if (a.bottom > b.top + grid.clientHeight) grid.scrollTop += a.bottom - b.top - grid.clientHeight;
       if (G.at.c === 'name') return;
@@ -676,6 +787,7 @@
     }
 
     const acts = {
+      rZoom: v => Z.set(v),
       rAdd: () => { G.add = G.add ? null : { mode: 'one', tag: G.f.tag || '', text: '' }; G.grp = null; G.note = ''; S.open = ''; G.form = G.add ? guestForm() : null; x.draw(); },
       rGroups: () => { G.grp = G.grp ? null : { add: '', edit: -1, editName: '', drop: -1, note: '' }; G.add = null; G.form = null; S.open = ''; x.draw(); if (G.grp) { const inp = document.querySelector('#rgroups [data-rgrp="add"]'); if (inp) inp.focus({ preventScroll: true }); } },
       rGroupEdit: v => { const i = +v; const g = S.plan.groups[i]; if (!g || !G.grp) return; G.grp.edit = i; G.grp.editName = g.name; G.grp.drop = -1; G.grp.note = ''; redrawGroups(); const inp = document.querySelector('#rgroups [data-rgrp="editName"]'); if (inp) { inp.focus({ preventScroll: true }); inp.select(); } },
@@ -796,7 +908,8 @@
     });
     document.addEventListener('toggle', e => { if (e.target.dataset && 'sums' in e.target.dataset) G.sums = e.target.open; }, true);
     return {
-      page, acts, aim, card, from, back, person: id => people().find(m => m.id === id),
+      page, acts, card, from, back, person: id => people().find(m => m.id === id),
+      drawn: () => { Z.fit(); aim(); },
       refresh: () => draw(),
       editing: () => wait.size > 0 || !!G.sending || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),
       busy: () => wait.size > 0 || !!G.sending || !!(G.add && (G.add.text || (G.form && G.form.name))) || !!(G.grp && (G.grp.add || G.grp.edit >= 0)),

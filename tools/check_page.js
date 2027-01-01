@@ -178,6 +178,35 @@ async function switching(page, f, size) {
   for (let i = 0; i < 2; i += 1) await f.locator('[data-act="dropPlanPlayer"][data-g="1"][data-kind="lead"]').first().click();
 }
 
+/* The hero cards of a row stay level, with the badge on one line and every name in full, also beside long names and in German */
+async function heroCards(f, size) {
+  await f.locator('[data-act="togglePlanDemo"]').first().click();
+  await f.locator('.rp-alt .rp-slot .h-tag').first().waitFor();
+  for (const lang of ['en', 'de']) {
+    const bad = await f.evaluate(lang => {
+      document.querySelectorAll('.rp-slots').forEach(g => { g.lang = lang; });
+      const old = [...document.querySelectorAll('.rp-slot .h-tag, .rp-slot-num bdi, .rp-jwho bdi')].map(e => [e, e.textContent]);
+      old.forEach(([e], i) => { e.textContent = e.matches('.h-tag') ? (lang === 'de' ? 'Gen 19 · Scharfschützen' : 'Gen 19 · Marksman') : ['Barry De Brook', 'Ivy', '꧁༺Frost༻꧂', 'Wwwwwwwwwwwwwww', 'Серебряный Лис'][i % 5]; });
+      const out = [];
+      document.querySelectorAll('.rp-alt').forEach(d => { d.open = true; });
+      document.querySelectorAll('.rp-slot .h-tag, .rp-slot-num, .rp-jwho').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push(`cut off: ${e.textContent}`); });
+      document.querySelectorAll('.rp-slots').forEach(g => {
+        const rows = {};
+        [...g.children].forEach(c => {
+          const list = c.querySelector('select');
+          const top = Math.round(c.getBoundingClientRect().top);
+          (rows[top] = rows[top] || new Set()).add([(c.matches('.rp-slot') ? c : c.querySelector('.rp-slot')).getBoundingClientRect().height, list ? list.getBoundingClientRect().top : 0].map(Math.round).join());
+        });
+        if (Object.values(rows).some(r => r.size > 1)) out.push('hero cards of one row are not level');
+      });
+      old.forEach(([e, text]) => { e.textContent = text; });
+      return [...new Set(out)];
+    }, lang);
+    expect(!bad.length, `${size}, ${lang}: ${bad.join('; ')}`);
+  }
+  await f.locator('[data-act="togglePlanDemo"]').first().click();
+}
+
 async function demo(browser, size) {
   const { context, page, f } = await open(browser, size);
   await sound(f, `${size}, sign-in`);
@@ -216,6 +245,7 @@ async function demo(browser, size) {
   await inspector.selectOption({ index: 1 });
   expect(!!await inspector.inputValue(), `${size}: the inspector is not kept`);
   await switching(page, f, size);
+  await heroCards(f, size);
   await clearing(page, f, size);
   await sound(f, `${size}, plan groups`);
   await picture(page, f, `${size}-plan-groups`);
@@ -1284,6 +1314,9 @@ async function live(browser, backend) {
   await box('power').fill('lots');
   await press('Save my Chief Profile');
   await done('The city power is not clear');
+  await box('power').fill('5000M');
+  await press('Save my Chief Profile');
+  await done('The city power 5.0B looks unusual');
   await box('power').fill('1.4b');
   await box('gear.coat').selectOption('legendary-6-3');
   await press('Save my Chief Profile');

@@ -189,6 +189,7 @@
   "Saved. Thank you! You can change your times until the battle.": "저장했습니다. 감사합니다! 전투 전까지 시간을 바꿀 수 있습니다.",
   "Saved. Thank you for telling us. You can still change your answer.": "저장했습니다. 알려 주셔서 감사합니다. 나중에 답변을 바꿀 수 있습니다.",
   "The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.": "도시 전투력이 명확하지 않습니다. 게임처럼 512.5M 또는 1.4B로 입력하세요.",
+  "The city power {0} looks unusual. If it is right, save again. If not, please correct it first.": "도시 전투력({0})이 평소와 달라 보입니다. 맞으면 다시 저장하세요. 아니면 먼저 수정해 주세요.",
   "There is nothing to save yet.": "아직 저장할 내용이 없습니다.",
   "Saved. Thank you!": "저장했습니다. 감사합니다!",
   "Please choose both the FC level and the tier: {0}.": "FC 레벨과 티어를 모두 선택하세요: {0}.",

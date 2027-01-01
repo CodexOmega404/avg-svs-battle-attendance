@@ -3,7 +3,8 @@
 
    Where the numbers come from: README.md, "Castle Placement". In short:
    - Positions: WOSTools' territory planner. WOS Guru's castle planner has the same sizes. Both are player tools, not the game's maker.
-   - March time: WOSTools' formula. It gives the same seconds as WOS Guru's own measured times.
+   - March time: WOSTools' formula. Within 2 seconds of WOS Guru's own measured times.
+   - Snow Leopard: WOSTools' wiki.
    - Frost Sphere: JP's in-game screenshots, 1 January 2027. */
 (function (root) {
   'use strict';
@@ -24,7 +25,8 @@
     { troops: 40, range: 4, guard: 25, train: 12, gather: 25 },
     { troops: 50, range: 6, guard: 30, train: 15, gather: 30 }];
   const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
-  const SPEEDS = [0, 10, 25, 55];
+  /* The pet Snow Leopard, skill Lightning Raid, levels 1 to 8: more march speed for 2 hours, in percent (WOSTools' wiki, the same on heaven-guardian.com) */
+  const LEOPARD = [0, 15, 17, 19, 21, 23, 25, 27, 30];
 
   const meet = (ax, ay, as, bx, by, bs) => ax < bx + bs && bx < ax + as && ay < by + bs && by < ay + as;
   const shared = (ax, ay, as, bx, by, bs) => Math.max(0, Math.min(ax + as, bx + bs) - Math.max(ax, bx)) * Math.max(0, Math.min(ay + as, by + bs) - Math.max(ay, by));
@@ -42,6 +44,13 @@
   const distance = (x, y) => Math.hypot(x + 1 - MID, y + 1 - MID);
   /* Seconds from the city to the castle. Everything on this map lies in the ruins, where troops march at half speed. */
   const march = (x, y, bonus) => { const d = distance(x, y); return Math.ceil(5 + d * (1300 / (1300 + d)) * 30 / (11 * 0.5 * (1 + (bonus || 0) / 100))); };
+  /* Rallies, each { id, at, bonus, pet }, where bonus is the march speed without the pet. Adds the seconds without and with the pet, and when each one starts and lands.
+     That the pet's percent are added to the other ones is our reading: WOSTools' formula takes one total. */
+  function rallies(list, on, mode) {
+    const all = list.map(r => { const off = march(...r.at, r.bonus); const pet = march(...r.at, r.bonus + LEOPARD[r.pet]); return { ...r, off, on: pet, sec: on ? pet : off }; });
+    const longest = Math.max(0, ...all.map(r => r.sec));
+    return all.map(r => { const start = mode === 'land' ? longest - r.sec : 0; return { ...r, start, land: start + r.sec }; }).sort((a, b) => a.start - b.start || a.land - b.land);
+  }
   /* Side, row (1 is beside the castle) and slot. Slots count from left to right as seen on the map. */
   function place(x, y) {
     const cx = x + 1 - MID;
@@ -117,7 +126,7 @@
     }
     return { text: ['📍 SVS CASTLE MAP', '', ...best.made.map(m => m.text), '', ...tail].join('\n'), head: '📍 SVS CASTLE MAP', rows: best.cells, middle: best.middle, right: [best.made[1].starts[2], best.made[3].starts[2]], width: Math.max(...best.made.map(m => m.end)), tail };
   }
-  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, SPEEDS, SLOTS, blocked, distance, march, place, covers, QUADS, quads, messages, layout };
+  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, covers, QUADS, quads, messages, layout };
   if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
 
   /* ---------- The page part ---------- */
@@ -157,9 +166,10 @@
 
   /* el: where it goes. o.players: [{ id, name, tag, group, lead }]. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
      o.quads: { NW, NE, SW, SE }, each an alliance, '*' for the other state, or ''. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
-     o.edit: may change things. o.changed(spots, spheres, quads, enemy): after every change. o.art(level): the address of a sphere's picture. */
+     o.speeds: { id: { bonus, pet } }, what a player has of their own. o.base: { bonus, pet }, for everybody else.
+     o.edit: may change things. o.changed(spots, spheres, quads, enemy, speeds, base): after every change. o.art(level): the address of a sphere's picture. */
   function mount(el, o) {
-    const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', sel: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
+    const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', speeds: { ...o.speeds }, base: { bonus: 0, pet: 8, ...o.base }, pet: true, mode: 'land', run: null, sel: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
     const by = new Map(o.players.map(p => [p.id, p]));
     const groupOf = p => o.groups.find(g => g.name === p.group) || { name: '', alliance: '', color: '#57534E' };
     const level = id => S.spheres[id] || 0;
@@ -178,12 +188,16 @@
     const allies = (a, b) => { const x = groupOf(by.get(a) || {}).alliance; return !!x && x === groupOf(by.get(b) || {}).alliance; };
     const coveredBy = id => Object.keys(S.spots).filter(k => k !== id && level(k) && allies(k, id) && covers(S.spots[k], level(k), S.spots[id])).sort((a, b) => level(b) - level(a));
     const inRange = id => Object.keys(S.spots).filter(k => k !== id && allies(k, id) && covers(S.spots[id], level(id), S.spots[k]));
+    const speed = id => ({ ...S.base, ...S.speeds[id] });
+    const seconds = (id, x, y) => { const v = speed(id); return march(x, y, v.bonus + (S.pet ? LEOPARD[v.pet] : 0)); };
+    const leads = () => order.filter(p => p.lead && placed(p.id));
+    const plan = () => rallies(leads().map(p => ({ id: p.id, at: S.spots[p.id], ...speed(p.id) })), S.pet, S.mode);
     const globe = (n, cls = '') => (n ? `<img class="cp-globe ${cls}" src="${o.art(n)}" alt="" width="186" height="160" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
 
     el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${TURRET}${WRECK}${CASTLEART}</svg>
       <div class="cp"><div class="cp-col"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
         <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
-        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-quads"></section></div>
+        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-march"></section><section class="card cp-quads"></section></div>
         <div class="cp-col"><section class="card cp-now" aria-live="polite"></section><section class="card cp-pick"></section></div>
         <section class="card cp-copy"></section></div>`;
     const q = s => el.querySelector(s);
@@ -245,10 +259,73 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
         <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}${ROCKS.map(rock).join('')}
         <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
-        ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${areas}
+        ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${k > .6 ? free.map(([x, y]) => `<text class="cp-sec" x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + Math.min(5, 3.5 / k)}" font-size="${Math.min(14, 10 / k)}">${seconds(S.sel, x, y)}</text>`).join('') : ''}${areas}
         ${turret(TURRETS[0])}<use href="#cp-castle" x="-58" y="-68" width="116" height="116"/>${TURRETS.slice(1).map(turret).join('')}
         ${k > .5 ? `<text class="cp-name" y="${48 + t * .2}" font-size="${t}">${T`Sunfire Castle`}</text>` : ''}
-        ${sorted.map(id => city(id, over)).join('')}${over.join('')}<polygon class="cp-ghost" hidden/>`;
+        ${sorted.map(id => city(id, over)).join('')}${over.join('')}<g class="cp-run"></g><polygon class="cp-ghost" hidden/>`;
+      paths();
+    }
+    /* ---------- March times ---------- */
+    const ANIM = 10; // the simulation runs ten times as fast as the game
+    /* The ways of the rallies, and where each one is while the simulation runs */
+    function paths() {
+      const g = svg.querySelector('.cp-run');
+      const k = scale();
+      const t = S.run ? S.run.t : -1;
+      const show = S.run ? S.run.plan : plan().filter(r => r.id === S.sel);
+      g.innerHTML = show.map(r => {
+        const X = sx(r.at[0] + 1, r.at[1] + 1);
+        const Y = sy(r.at[0] + 1, r.at[1] + 1);
+        const done = (t - r.start) / r.sec;
+        const left = 1 - Math.min(1, done);
+        return `<g style="--g:${groupOf(by.get(r.id)).color}"><path d="M${X} ${Y}L0 0" stroke-width="${2.5 / k}" stroke-dasharray="${6 / k} ${4 / k}"/>${done > 0 && left ? `<circle cx="${X * left}" cy="${Y * left}" r="${8 / k}" stroke-width="${2 / k}"/>` : ''}</g>`;
+      }).join('');
+    }
+    function stop() { if (!S.run) return; cancelAnimationFrame(S.run.frame); S.run = null; paths(); marches(); }
+    function play() {
+      const list = plan();
+      const end = Math.max(...list.map(r => r.land));
+      S.run = { plan: list, t: 0, frame: 0 };
+      marches();
+      const t0 = performance.now();
+      const step = at => {
+        if (!S.run) return;
+        if (!el.isConnected) { S.run = null; return; }
+        S.run.t = Math.max(0, (at - t0) / 1000 * ANIM);
+        if (S.run.t > end + ANIM) { stop(); return; }
+        paths(); clock();
+        S.run.frame = requestAnimationFrame(step);
+      };
+      S.run.frame = requestAnimationFrame(step);
+      if (q('.cp-stage').getBoundingClientRect().bottom < 200) q('.cp-map').scrollIntoView({ block: 'start' });
+    }
+    function clock() {
+      const { t, plan: list } = S.run;
+      q('.cp-clock').textContent = T`${Math.floor(Math.min(t, Math.max(...list.map(r => r.land))))} s`;
+      list.forEach(r => { const li = q(`[data-rally="${CSS.escape(r.id)}"]`); if (li) li.classList.toggle('in', t >= r.land); });
+    }
+    const petText = n => (n ? T`Lv.${n} · +${LEOPARD[n]}%` : T`No pet buff`);
+    /* The two numbers that a march time needs. Left alone, they follow the ones for everybody. */
+    function speedFields(id) {
+      const own = S.speeds[id] || {};
+      const off = o.edit ? '' : 'disabled';
+      return `<label class="f">${T`March speed, %`}<input data-speed="${esc(id)}" inputmode="decimal" maxlength="5" placeholder="${S.base.bonus}" value="${own.bonus === undefined ? '' : own.bonus}" ${off}></label>
+        <label class="f">${T`Snow Leopard skill`}<select data-pet="${esc(id)}" ${off}><option value="">${T`Default ${LEOPARD[S.base.pet]}%`}</option>${LEOPARD.map((_, n) => n).reverse().map(n => `<option value="${n}" ${own.pet === n ? 'selected' : ''}>${petText(n)}</option>`).join('')}</select></label>`;
+    }
+    const two = r => `<div class="cp-two"><span class="${S.pet ? '' : 'on'}"><small>${T`Buff off`}</small><b>${T`${r.off} s`}</b></span><span class="${S.pet ? 'on' : ''}"><small>${T`Buff on`}</small><b>${T`${r.on} s`}</b></span></div>`;
+    const seg = (act, now_, label, list) => `<div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) => `<button type="button" data-cp="${act}" data-v="${v}" aria-pressed="${now_ === v}">${t}</button>`).join('')}</div>`;
+    function marches() {
+      const list = plan();
+      const missing = o.players.filter(p => p.lead && !placed(p.id)).length;
+      const off = o.edit ? '' : 'disabled';
+      const when = (r, i) => { const gap = S.mode === 'land' ? r.start : r.land - list[0].land; return gap ? (S.mode === 'land' ? T`Starts ${gap} s later` : T`Lands ${gap} s later`) : S.mode === 'land' ? T`Starts first` : i ? T`Same time` : T`Lands first`; };
+      q('.cp-march').innerHTML = `<h3>${T`March times of the rallies`}</h3>
+        <div class="cp-opts"><div><span class="cp-lab">${T`Snow Leopard buff`}</span>${seg('pet', S.pet ? '1' : '', T`Snow Leopard buff`, [['', T`Off`], ['1', T`On`]])}</div><div><span class="cp-lab">${T`Rallies`}</span>${seg('mode', S.mode, T`Rallies`, [['land', T`Land together`], ['start', T`Leave together`]])}</div>
+        ${list.length ? `<div class="cp-play">${S.run ? btn('halt', T`Stop`) + '<b class="cp-clock" aria-hidden="true">0 s</b>' : btn('play', T`Play on the map`)}<small class="muted">${T`${ANIM} times as fast`}</small></div>` : ''}</div>
+        <fieldset class="cp-base"><legend>${T`Default for everybody`}</legend><label class="f">${T`March speed, %`}<input data-base="bonus" inputmode="decimal" maxlength="5" value="${S.base.bonus}" ${off}></label><label class="f">${T`Snow Leopard skill`}<select data-base="pet" ${off}>${LEOPARD.map((_, n) => n).reverse().map(n => `<option value="${n}" ${S.base.pet === n ? 'selected' : ''}>${petText(n)}</option>`).join('')}</select></label></fieldset>
+        ${list.length ? `<ol class="cp-rallies">${list.map((r, i) => { const p = by.get(r.id); const g = groupOf(p); return `<li data-rally="${esc(r.id)}" class="${r.id === S.sel ? 'on' : ''}" style="--g:${g.color}"><button type="button" class="cp-lead" data-cp="see" data-id="${esc(r.id)}"><b dir="auto">${esc(p.name)}</b><small>${esc(g.name)} · X:${r.at[0]} Y:${r.at[1]}</small></button><b class="cp-when">${when(r, i)}</b><div class="cp-nums">${speedFields(r.id)}${two(r)}</div></li>`; }).join('')}</ol>` : `<p class="muted">${T`Put a rally lead on the map to see the march time.`}</p>`}
+        ${missing ? `<p class="muted">${T`Rally leads without a spot: ${missing}`}</p>` : ''}
+        <p class="muted">${T`Estimates to Sunfire Castle, not to the turrets. "March speed" is the lead's Troops March Speed bonus without the pet. The pet buff lasts 2 hours, then needs 20 hours. When the game shows another time, go by the game.`}</p>`;
     }
     const btn = (act, text, more = '', cls = '') => `<button type="button" class="btn ${cls}" data-cp="${act}" ${more}>${text}</button>`;
     function tools() {
@@ -267,6 +344,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     }
     function now() {
       const p = by.get(S.sel);
+      const hint = o.edit && p && (!placed(p.id) || S.moving) ? `<p class="muted">${T`The numbers on the green spots are the seconds to the castle, with the Snow Leopard buff ${S.pet ? T`on` : T`off`}. Zoom in if you don't see them.`}</p>` : '';
       const say = S.say ? `<p class="note ${S.say.bad ? 'bad' : 'good'}">${S.say.text}</p>` : '';
       if (!p) { q('.cp-now').innerHTML = `${say}<p class="muted">${o.edit ? T`Choose a player in the list, then tap a spot on the map. Tap a city on the map to see its details or to move it.` : T`Tap a city on the map to see its details.`}</p>`; return; }
       const g = groupOf(p);
@@ -274,7 +352,8 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const at = S.spots[p.id];
       const head = `<div class="cp-who">${globe(n, 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta"><i class="me-tag">${esc(p.tag)}</i>${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}${p.lead ? ` · ${T`Lead`}` : ''}</i>` : `<i class="muted">${T`No rally group`}</i>`}</span>
         <span>${at ? `<b>X:${at[0]} Y:${at[1]}</b> · ${placeText(...at)}` : g.name ? (home(p.id).length ? T`Not on the map yet. Tap a green spot in the ${home(p.id).map(z => QNAME[z]).join(', ')}.` : T`Not on the map yet. Tap a green spot.`) : T`Takes any free spot in the alliance's quadrant. You can still reserve one.`}</span>${at && !athome(p.id, ...at) ? `<span class="cp-warn">${T`This spot is outside the quadrant of ${esc(g.alliance)}.`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>`;
-      const times = at ? `<div><h4>${T`March to the castle, by march speed bonus`}</h4><div class="cp-times">${SPEEDS.map(s => `<span><small>${s ? `+${s}%` : T`No bonus`}</small><b>${T`${march(...at, s)} s`}</b></span>`).join('')}</div></div>` : '';
+      const times = at ? `<div><h4>${T`March to the castle`}</h4>${two(rallies([{ id: p.id, at, ...speed(p.id) }], S.pet)[0])}</div>` : '';
+      const fields = p.lead || at ? `<div class="cp-nums">${speedFields(p.id)}</div>` : '';
       const sp = SPHERE[n];
       const from = at ? coveredBy(p.id) : [];
       const own = sp ? `<p>${T`Own troops' Attack +${sp.troops}%. Range ${sp.range} tiles, defenders' Attack and Defense +${sp.guard}% in the own city.`}${at ? ` <b>${T`Covers ${inRange(p.id).length} allies here.`}</b>` : ''}</p>` : '';
@@ -282,7 +361,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i)}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
       const arrows = [['1,0', '↗', T`One tile to the upper right (X +1)`], ['-1,0', '↙', T`One tile to the lower left (X −1)`], ['0,1', '↖', T`One tile to the upper left (Y +1)`], ['0,-1', '↘', T`One tile to the lower right (Y −1)`]];
       const move = !o.edit ? '' : at ? `<div class="row">${btn('move', S.moving ? T`Tap a green spot` : T`Move`, `aria-pressed="${S.moving}"`)}${btn('off', T`Take off the map`, '', 'danger')}<span class="cp-step" role="group" aria-label="${T`Move by one tile`}">${arrows.map(([v, a, t]) => `<button type="button" class="btn" data-cp="step" data-v="${v}" aria-label="${t}" title="${t}">${a}</button>`).join('')}</span></div>` : `<div class="row">${btn('skip', T`Skip to the next player`)}</div>`;
-      q('.cp-now').innerHTML = `${say}${head}${move}${times}${pick}`;
+      q('.cp-now').innerHTML = `${say}${head}${hint}${move}${times}${fields}${pick}`;
     }
     function rows() {
       const list = listed();
@@ -312,17 +391,18 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       q('.cp-copy').innerHTML = `<h3>${T`Messages for the in-game chat`}</h3><div class="cp-msgs"><div><h4>${T`The quadrants`}</h4><div class="cp-bubble"><b>${esc(plan.head)}</b><div class="cp-compass">${plan.rows.map(row => `<div>${row.map(([t, at, w]) => `<span style="left:${at / 576 * 100}%;width:${w / 576 * 100}%">${esc(t)}</span>`).join('')}</div>`).join('')}</div>${plan.tail.map(t => `<div>${esc(t)}</div>`).join('')}</div>${size(plan.text)}${btnCopy(0)}</div>
         <div class="cp-groups"><h4>${T`Spots of one group`}</h4>${g.length ? `<label class="f">${T`Group`}<select data-copy>${g.map(y => `<option ${y.name === S.copy ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></label>${out.map((m, i) => `<div class="cp-bubble" dir="auto">${esc(m.preview).replace(/\n/g, '<br>')}</div>${size(m.text)}${btnCopy(i + 1)}`).join('')}` : `<p class="muted">${T`Appears once players of a group are on the map.`}</p>`}</div></div>`;
     }
-    function draw() { tools(); quarters(); map(); now(); list(); copies(); }
+    function draw() { tools(); quarters(); map(); now(); marches(); list(); copies(); }
 
     /* ---------- Changes ---------- */
     function change(fn, text, sel) {
-      S.last = { spots: { ...S.spots }, spheres: { ...S.spheres }, quads: { ...S.quads }, enemy: S.enemy, sel: S.sel };
+      stop();
+      S.last = { speeds: { ...S.speeds }, base: { ...S.base }, spots: { ...S.spots }, spheres: { ...S.spheres }, quads: { ...S.quads }, enemy: S.enemy, sel: S.sel };
       fn();
       S.say = text ? { text } : ''; S.done = '';
       if (sel !== undefined) S.sel = sel;
       S.moving = false;
       draw();
-      if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy);
+      if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base);
     }
     const refuse = b => { S.say = { bad: true, text: { castle: T`No city fits there: the castle and its turrets need this ground.`, rock: T`A wreckage site is in the way there.`, edge: T`That is outside this map.`, taken: T`${esc(name(b.id))} is already there.` }[b.why] }; now(); map(); };
     function put(id, x, y) {
@@ -337,23 +417,32 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       change(() => { S.spots[id] = [x, y]; }, T`${esc(name(id))} is at X:${x} Y:${y}.` + (athome(id, x, y) ? '' : ` <b>${T`That is outside the quadrant of ${esc(groupOf(by.get(id)).alliance)}.`}</b>`));
       if (fresh) { const n = nextOpen(id); S.sel = n ? n.id : ''; if (n) S.say = { text: `${S.say.text} ${T`Next: ${esc(n.name)}.`}` }; draw(); }
     }
-    const choose = id => { S.sel = id; S.moving = false; S.say = ''; tools(); map(); now(); list(); };
+    const choose = id => { S.sel = id; S.moving = false; S.say = ''; tools(); map(); now(); list(); if (!S.run) marches(); };
     const acts = {
       in: () => zoomTo(ZOOM.find(z => z > S.zoom + .01) || S.zoom), out: () => zoomTo([...ZOOM].reverse().find(z => z < S.zoom - .01) || 1), fit: () => { S.cx = S.cy = 0; zoomTo(1, 0, 0); },
       range: d => { S.range = d.v; tools(); map(); },
+      pet: d => { stop(); S.pet = !!d.v; map(); now(); marches(); }, mode: d => { stop(); S.mode = d.v; marches(); }, play, halt: stop,
+      see: d => choose(S.sel === d.id ? '' : d.id),
       pick: d => { choose(S.sel === d.id ? '' : d.id); if (S.sel && innerWidth < 900) q('.cp-map').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
       close: () => choose(''), skip: () => { const n = nextOpen(S.sel); choose(n ? n.id : ''); },
       move: () => { S.moving = !S.moving; S.say = ''; map(); now(); },
       off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`),
       step: d => { const [x, y] = d.v.split(',').map(Number); const at = S.spots[S.sel]; const b = blocked(at[0] + x, at[1] + y, S.spots, S.sel); if (b) refuse(b); else change(() => { S.spots[S.sel] = [at[0] + x, at[1] + y]; }, ''); },
       level: d => change(() => { if (+d.v) S.spheres[S.sel] = +d.v; else delete S.spheres[S.sel]; }, ''),
-      undo: () => { const l = S.last; if (!l) return; S.spots = l.spots; S.spheres = l.spheres; S.quads = l.quads; S.enemy = l.enemy; S.sel = l.sel; S.last = null; S.moving = false; S.say = { text: T`The last change is undone.` }; draw(); if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy); },
+      undo: () => { const l = S.last; if (!l) return; stop(); S.speeds = l.speeds; S.base = l.base; S.spots = l.spots; S.spheres = l.spheres; S.quads = l.quads; S.enemy = l.enemy; S.sel = l.sel; S.last = null; S.moving = false; S.say = { text: T`The last change is undone.` }; draw(); if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base); },
       clear: () => change(() => { S.spots = {}; }, T`The map is empty. Undo brings everyone back.`, ''),
       copy: d => navigator.clipboard.writeText(S.out[+d.v]).then(() => { S.done = d.v; copies(); }, () => { S.say = { bad: true, text: T`Your browser did not allow copying.` }; now(); })
     };
     el.addEventListener('click', e => { const b = e.target.closest('[data-cp]'); if (!b || b.disabled) return; const { cp, v, id } = b.dataset; acts[cp](b.dataset); const again = el.querySelector(`[data-cp="${cp}"]${v !== undefined ? `[data-v="${CSS.escape(v)}"]` : ''}${id !== undefined ? `[data-id="${CSS.escape(id)}"]` : ''}`); if (again && !el.contains(document.activeElement)) again.focus({ preventScroll: true }); });
     el.addEventListener('change', e => {
       const d = e.target.dataset;
+      const again = s => { const f = q(s); if (f) f.focus({ preventScroll: true }); };
+      const percent = t => { const n = parseFloat(String(t).replace(',', '.')); return n >= 0 && n <= 500 ? n : undefined; }; // anything else counts as left empty
+      const own = (id, key, v) => change(() => { const now_ = { ...S.speeds[id], [key]: v }; if (v === undefined) delete now_[key]; if (Object.keys(now_).length) S.speeds[id] = now_; else delete S.speeds[id]; }, '');
+      const part = e.target.closest('.cp-now') ? '.cp-now' : '.cp-march';
+      if ('speed' in d) { own(d.speed, 'bonus', percent(e.target.value)); again(`${part} [data-speed="${CSS.escape(d.speed)}"]`); return; }
+      if ('pet' in d) { own(d.pet, 'pet', e.target.value === '' ? undefined : +e.target.value); again(`${part} [data-pet="${CSS.escape(d.pet)}"]`); return; }
+      if ('base' in d) { change(() => { S.base[d.base] = (d.base === 'pet' ? +e.target.value : percent(e.target.value)) || 0; }, ''); again(`[data-base="${d.base}"]`); return; }
       if ('quad' in d) { change(() => { S.quads[d.quad] = e.target.value; }, ''); q(`[data-quad="${d.quad}"]`).focus({ preventScroll: true }); } else if ('enemy' in d) change(() => { S.enemy = e.target.value.trim(); }, ''); else if ('show' in d) { S.show = e.target.value; S.find = ''; list(); } else if ('copy' in d) { S.copy = e.target.value; S.done = ''; copies(); } else if ('level' in d) { const v = +e.target.value; change(() => { if (v) S.spheres[d.level] = v; else delete S.spheres[d.level]; }, ''); const again = el.querySelector(`[data-level="${CSS.escape(d.level)}"]`); if (again) again.focus({ preventScroll: true }); }
     });
     el.addEventListener('input', e => { if ('find' in e.target.dataset) { S.find = e.target.value; q('.cp-list').innerHTML = rows(); } });

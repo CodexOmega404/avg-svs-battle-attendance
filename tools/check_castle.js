@@ -4,12 +4,25 @@ const assert = require('assert');
 const { rules: R } = require('../castle.js');
 /* WOS Guru's times, a line through its own measurements: seconds = m x tiles + b. Ours must agree within two seconds all over the Alert Zone. */
 const GURU = { 0: [5.293, 6.6677], 10: [4.9905, 4.8195], 25: [4.2813, 6.079], 55: [3.4322, 5.997] };
+const SPEEDS = [0, 10, 25, 55];
 let worst = 0;
-R.SLOTS.filter(([x, y]) => !R.place(x, y).out).forEach(([x, y]) => R.SPEEDS.forEach(s => { const d = Math.abs(R.march(x, y, s) - Math.round(GURU[s][0] * R.distance(x, y) + GURU[s][1])); worst = Math.max(worst, d); }));
+R.SLOTS.filter(([x, y]) => !R.place(x, y).out).forEach(([x, y]) => SPEEDS.forEach(s => { const d = Math.abs(R.march(x, y, s) - Math.round(GURU[s][0] * R.distance(x, y) + GURU[s][1])); worst = Math.max(worst, d); }));
 console.log('largest difference to WOS Guru, in seconds:', worst);
 assert(worst <= 2);
 /* JP's screenshot: third row, a slot beside the middle: 65, 60, 53 and 44 seconds */
-assert.deepStrictEqual(R.SPEEDS.map(s => R.march(588, 600, s)), [65, 60, 53, 44]);
+assert.deepStrictEqual(SPEEDS.map(s => R.march(588, 600, s)), [65, 60, 53, 44]);
+/* What WOSTools' Rally Timer itself answered on 1 January 2027: x, y, march speed bonus, seconds */
+[[588, 600, 0, 65], [588, 600, 10, 60], [588, 600, 30, 51], [588, 600, 40, 48], [606, 606, 0, 59], [606, 606, 30, 47], [606, 606, 45, 42], [612, 612, 15, 91]].forEach(([x, y, s, want]) => assert.strictEqual(R.march(x, y, s), want, `${x}:${y} +${s}%`));
+/* Snow Leopard: no pet, then the eight skill levels of WOSTools' wiki */
+assert.deepStrictEqual(R.LEOPARD, [0, 15, 17, 19, 21, 23, 25, 27, 30]);
+{
+  const two = [{ id: 'near', at: [606, 606], bonus: 15, pet: 8 }, { id: 'far', at: [612, 612], bonus: 15, pet: 0 }];
+  const land = R.rallies(two, true, 'land');
+  assert.deepStrictEqual(land.map(r => [r.id, r.off, r.on, r.start, r.land]), [['far', 91, 91, 0, 91], ['near', R.march(606, 606, 15), 42, 49, 91]]);
+  assert.deepStrictEqual(R.rallies(two, true, 'start').map(r => [r.id, r.start, r.land]), [['near', 0, 42], ['far', 0, 91]]);
+  assert.strictEqual(R.rallies(two, false, 'start')[0].sec, R.march(606, 606, 15));
+  assert.deepStrictEqual(R.rallies([], true, 'land'), []);
+}
 assert.strictEqual(R.SLOTS.filter(([x, y]) => !R.place(x, y).out).length, 160); // 14 x 14 cities, without the 6 x 6 of the castle
 assert.strictEqual(R.blocked(604, 606, {}), null);
 assert.strictEqual(R.blocked(604, 604, {}).why, 'castle');

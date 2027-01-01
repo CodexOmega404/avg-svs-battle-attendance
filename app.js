@@ -547,7 +547,7 @@
     const cards = [...$('main').querySelectorAll('.card')];
     $('main').innerHTML = testNote + assumeBanner() + page();
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
-    if ($('grid')) table.aim();
+    if ($('grid')) table.drawn();
     if (castle && S.view === 'castle') castle.placed();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */

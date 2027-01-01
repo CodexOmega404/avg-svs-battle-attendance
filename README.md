@@ -36,6 +36,7 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 - Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). Wherever the page names one of these two tiers, its name stands with it (`tier` in `app.js`). What is copied or saved stays "FC9 T11", as in the state's sheet. Both ways can be typed or pasted.
 - Players can add every tier they have, with its number. The numbers are seen only by the player, their representative, state planners and admins. With one tier of a type the number is optional; with several, each needs one. In the Roster, "Troop numbers" shows the number of the tier that counts.
 - Representatives see only their own alliance, and no Assignments.
+- **Size of the table:** minus, plus, and the percentage, which goes back to 100%. "Fit width" makes the table just small enough to show every column, and shows only where that is possible at 50% or more. Only the table changes (`--z`, with `zoom` in `style.css`), so its heading and the names stay in place. The choice is kept on the device (`svs_roster_zoom`). Safari keeps letters at 9 pixels or more, so 70% is its smallest size.
 - **Auto-Help** has its own column after Assignment, with a filter and sorting. "No answer" is never shown as "Not active". The column is not copied, because the state's sheet doesn't have it.
 
 ### Auto-Help by SvS alliance and group

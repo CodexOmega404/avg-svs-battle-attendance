@@ -236,6 +236,7 @@ async function demo(browser, size) {
   expect(await f.locator(`[data-word="${one}"]:not(.hand)`).count() === 1, `${size}: the word does not go back to automatic`);
   await go(f, 'roster');
   await table(page, f, size);
+  await sizes(page, f, size);
   await f.locator('.person').nth(4).click();
   for (const v of ['', 'fix', 'pin', 'role', 'remove']) {
     if (v) await f.click(`[data-act="staffAct"][data-v="${v}"]`);
@@ -596,6 +597,52 @@ async function table(page, f, size) {
   await f.click('[data-act="rJoin"]');
   await f.waitForSelector('#rsay:text("Joined.")');
   expect(!await f.locator('.person', { hasText: 'Pebble' }).count(), `${size}: the joined row is still there`);
+}
+
+/* The size of the Roster table: only the table changes, its heading and names stay in place, and an Assignment is chosen and saved at every size */
+async function sizes(page, f, size) {
+  const press = v => f.click(`#rzoom [data-v="${v}"]`);
+  const look = () => f.evaluate(() => {
+    const grid = document.getElementById('grid');
+    const g = grid.getBoundingClientRect();
+    const at = s => grid.querySelector(s).getBoundingClientRect();
+    return { z: +grid.style.getPropertyValue('--z'), says: document.querySelector('#rzoom [data-v="1"]').innerText.trim(), over: grid.scrollWidth - grid.clientWidth, row: at('tbody tr[data-id]').height,
+      pinned: Math.abs(at('thead .nm').top - g.top) < 3 && Math.abs(at('thead .nm').left - g.left) < 3 && Math.abs(at('tbody th.nm').left - g.left) < 3, page: document.documentElement.scrollWidth - window.innerWidth, can: !document.querySelector('#rzoom [data-v="fit"]').hidden };
+  });
+  await press('1');
+  const full = await look();
+  expect(full.z === 1 && full.says === '100%', `${size}: the table starts at ${JSON.stringify(full)}`);
+  for (let i = 0; i < 5; i += 1) await press('-');
+  await f.evaluate(() => { const g = document.getElementById('grid'); g.scrollTop = 200; g.scrollLeft = 120; });
+  const small = await look();
+  expect(small.z === 0.5 && small.says === '50%' && small.row < full.row * 0.7 && small.pinned && small.page <= 0, `${size}: the table at its smallest: ${JSON.stringify(small)}, before ${JSON.stringify(full)}`);
+  expect(await f.locator('#rzoom [data-v="-"]').isDisabled(), `${size}: the table can be made smaller than its smallest size`);
+  await picture(page, f, `${size}-roster-small`);
+  /* The choices open at the cell, and the choice is saved */
+  const cell = f.locator('#grid tr[data-id]', { hasText: 'Hazel' }).locator('.asg');
+  await cell.click();
+  await f.waitForSelector('#rpick');
+  const off = await f.evaluate(() => { const a = document.getElementById('rpick').getBoundingClientRect(); const b = [...document.querySelectorAll('#grid tr[data-id]')].find(r => r.innerText.includes('Hazel')).querySelector('.asg').getBoundingClientRect(); return Math.min(Math.abs(a.top - b.bottom), Math.abs(a.bottom - b.top)); });
+  expect(off < 6, `${size}: the choices open ${Math.round(off)} pixels away from a small cell`);
+  await f.locator('[data-ro]', { hasText: 'ASH GROUP 3' }).first().click();
+  await f.waitForSelector('#rsay:text("Saved ✓")');
+  expect(/ASH GROUP 3/.test(await cell.innerText()) && (await look()).z === 0.5, `${size}: an Assignment at the smallest size: ${await cell.innerText()}, ${JSON.stringify(await look())}`);
+  /* The arrow keys keep the cell beside the names and below the heading */
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowUp']) await page.keyboard.press(k);
+  expect(await f.evaluate(() => { const a = document.activeElement.getBoundingClientRect(); const g = document.getElementById('grid'); return a.left >= g.querySelector('thead .nm').getBoundingClientRect().right - 2 && a.top >= g.querySelector('thead').getBoundingClientRect().bottom - 2; }), `${size}: in a small table the arrow keys leave the cell behind the heading or the names`);
+  if (size === 'computer') {
+    await press('fit');
+    const fit = await look();
+    expect(fit.over <= 0 && fit.z < 1 && fit.z > 0.5 && fit.pinned, `${size}: Fit width: ${JSON.stringify(fit)}`);
+    await picture(page, f, `${size}-roster-fit`);
+    expect(await f.evaluate(() => localStorage.getItem('svs_roster_zoom')) === 'fit', `${size}: the size is not kept`);
+  } else expect(!small.can, `${size}: Fit width is offered where not all columns can fit`);
+  await sound(f, `${size}, roster, another size`);
+  await press('1');
+  expect((await look()).z === 1, `${size}: the table does not go back to 100%`);
+  await cell.click();
+  await f.locator('[data-ro]', { hasText: /^Empty$/ }).first().click();
+  await f.waitForSelector('#rsay:text("Saved ✓")');
 }
 
 /* A player changes details after a check: the admin sees only what is new. Then the same with a backend that doesn't remember checks. */

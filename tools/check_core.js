@@ -72,6 +72,19 @@ assert.deepStrictEqual([h.counted, h.always.length, h.battles.map(b => b.marked)
   assert.deepStrictEqual(C.history(members, [], [mark('3', 'yes', '2026-11-07')]).battles.map(y => [y.date, y.coming, ids(y.extra)]), [['2026-11-07', 0, ['3']]]);
 }
 
+/* What a save would take out of the plan: who is in no group any more, and which groups have nothing left */
+{
+  const g = (name, leads, joiners, more) => ({ name, leadRatio: '', note: '', leads: leads.map(id => ({ id, from: 0, to: 10 })), joiners: joiners.map(id => ({ id, hero: '' })), ...more });
+  const old = [g('A', ['1'], ['2', '3']), g('B', [], ['4']), g('C', [], [], { note: 'x' }), g('D', [], [])];
+  const loss = after => C.planLoss(old, after);
+  assert.deepStrictEqual(loss(old), { gone: [], emptied: [] });
+  assert.deepStrictEqual(loss([g('A', [], []), ...old.slice(1)]), { gone: ['1', '2', '3'], emptied: ['A'] });
+  assert.deepStrictEqual(loss([g('A', ['1'], ['2', '4']), g('B', [], ['3']), old[2], old[3]]), { gone: [], emptied: [] }, 'a player who changes the group is not lost');
+  assert.deepStrictEqual(loss([g('New name', ['1'], ['2', '3']), ...old.slice(1)]), { gone: [], emptied: [] }, 'a new name is no loss');
+  assert.deepStrictEqual(loss([old[0], old[1]]), { gone: [], emptied: ['C'] }, 'an empty group can go without a question');
+  assert.deepStrictEqual(C.planLoss(null, old), { gone: [], emptied: [] });
+}
+
 /* One Assignment: into the plan and out again, in the sheet's words */
 {
   const plan = { groups: JSON.parse(JSON.stringify(C.GROUPS)), texts: {} };

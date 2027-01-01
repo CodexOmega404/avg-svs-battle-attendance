@@ -479,6 +479,19 @@
     if ((groups || []).some(g => g.leads.some(l => l.id === id))) return 'RALLY LEAD';
     return (groups || []).filter(g => g.joiners.some(j => j.id === id)).map(g => g.name).join(', ');
   }
+  /* ---- What a save would take out of the Rally Plan ----
+     `gone`: players who were in a group and would be in none. `emptied`: groups that had something and would have nothing, or not be there. */
+  const hasContent = v => (v && typeof v === 'object' ? Object.values(v).some(hasContent) : !!v);
+  const inGroups = groups => new Set((groups || []).flatMap(g => [...g.leads, ...g.joiners].map(x => x.id)));
+  function planLoss(before, after) {
+    const still = inGroups(after);
+    const had = before || [];
+    const now = (g, i) => after.find(x => x.name === g.name) || (after[i] && !had.some(x => x.name === after[i].name) ? after[i] : null); // renamed
+    return {
+      gone: [...inGroups(before)].filter(id => !still.has(id)),
+      emptied: had.filter((g, i) => hasContent({ ...g, name: '' }) && !hasContent({ ...now(g, i), name: '' })).map(g => g.name)
+    };
+  }
   /* ---- One player's Assignment, as the Roster shows and changes it ----
      The groups of the plan stay the only place where it is kept, so the Roster and the Rally Plan can't differ. Words that name no group go to plan.texts.
      backend/Code.gs has the same three functions. */
@@ -954,7 +967,7 @@
     };
   }
 
-  const api = { packPart, unpackPart, sameRound, addVersion, gains, progress, balance, KEEP_VERSIONS, named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
+  const api = { hasContent, planLoss, packPart, unpackPart, sameRound, addVersion, gains, progress, balance, KEEP_VERSIONS, named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

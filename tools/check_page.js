@@ -467,6 +467,8 @@ async function table(page, f, size) {
   expect(charms.some(c => /^\d+, \d+, \d+$/.test(c[0])) && charms.every(([seen, said]) => seen === said || (said === 'empty' && seen === 'empty, empty, empty')), `${size}: the roster shows other charm levels than it says`);
   await f.evaluate(() => document.querySelectorAll('[data-pick]').forEach((b, i, all) => { if (!i || i === all.length - 1) document.querySelector(`[data-pick="${b.dataset.pick}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: i > 0 })); }));
   await f.click('[data-act="rClear"]');
+  expect(await f.locator('.asg .tag').count() > 0 && /^Tap again to empty: \d+ assigned$/.test(await f.locator('[data-act="rClear"]').innerText()), `${size}: emptying all Assignments does not ask first`);
+  await f.click('[data-act="rClear"]');
   await saved();
   expect(await f.locator('.asg .tag').count() === 0, `${size}: emptying all Assignments leaves ${await f.locator('.asg .tag').count()}`);
   await f.click('[data-act="rNone"]');

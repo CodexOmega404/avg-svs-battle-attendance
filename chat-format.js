@@ -205,11 +205,6 @@
     { group: 'Castle Hours (UTC)', v: '14:00-15:00 UTC · H3', label: '14:00–15:00 UTC (Castle Hr 3)' },
     { group: 'Castle Hours (UTC)', v: '15:00-16:00 UTC · H4', label: '15:00–16:00 UTC (Castle Hr 4)' },
     { group: 'Castle Hours (UTC)', v: '16:00-17:00 UTC · H5', label: '16:00–17:00 UTC (Castle Hr 5)' },
-    { group: 'Swap-in Marks', v: 'takes over when pet buffs end', label: 'When pet buffs end', takes: 'pets' },
-    { group: 'Swap-in Marks', v: 'takes over at midpoint', label: 'At midpoint', takes: 'mid' },
-    { group: 'Swap-in Marks', v: 'from 14:00 UTC · 2hr mark', label: 'From 14:00 UTC (2hr mark)' },
-    { group: 'Swap-in Marks', v: 'from 15:00 UTC · 3hr mark', label: 'From 15:00 UTC (3hr mark)' },
-    { group: 'Swap-in Marks', v: 'from 16:00 UTC · 4hr mark', label: 'From 16:00 UTC (4hr mark)' },
     { group: 'Shifts & Backup', v: 'Full Battle', label: 'Full Battle (12:00–17:00 UTC)' },
     { group: 'Shifts & Backup', v: '1st Half · 12:00-14:30', label: '1st Half (12:00–14:30 UTC)' },
     { group: 'Shifts & Backup', v: '2nd Half · 14:30-17:00', label: '2nd Half (14:30–17:00 UTC)' },
@@ -218,24 +213,40 @@
     { group: 'Shifts & Backup', v: 'Flexible', label: 'Flexible' },
   ];
 
-  /* Who takes over this rally during the battle, and from whom: the nearest lead above who is not only a reserve. `from` is empty when there is none. */
+  /* A lead who takes over later: when, and why the lead before them stops. Both are optional and are kept as words in that lead's timing (40
+     characters at most), so that every copy of the plan keeps them and the messages can show them as they are. The words from 34.5.0 still count. */
+  const SWITCH_WHEN = ['mid', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30'];
+  const SWITCH_WHY = { pets: 'pet buffs end', leave: 'lead has to leave', swap: 'planned swap' };
+  const HOUR_MARKS = { '14:00': '2hr', '15:00': '3hr', '16:00': '4hr' };
+  function switchTiming(when, why) {
+    const reason = SWITCH_WHY[why] || '';
+    if (when === 'mid') return reason ? `at midpoint · ${reason}` : 'takes over at midpoint';
+    if (when) return `from ${when} UTC${reason ? ` · ${reason}` : HOUR_MARKS[when] ? ` · ${HOUR_MARKS[when]} mark` : ''}`;
+    return why === 'swap' ? 'takes over in a planned swap' : reason ? `takes over when ${reason}` : 'takes over later';
+  }
+  const SWITCHES = new Map(['', ...SWITCH_WHEN].flatMap((when) => ['', ...Object.keys(SWITCH_WHY)].map((why) => [switchTiming(when, why), { when, why }])));
+
+  /* Who takes over this rally during the battle, and from whom: the nearest lead before them who is not only a reserve, or else the first lead of
+     the rally. `from` is empty when nobody leads first. `at` is the place in g.leads. */
   function leadSwitches(g) {
     const leads = (g && Array.isArray(g.leads)) ? g.leads : [];
     return leads.flatMap((l, i) => {
-      const t = LEAD_TIMINGS.find((x) => x.takes && x.v === l.timing);
+      const t = SWITCHES.get(l.timing);
       if (!t) return [];
-      const before = leads.slice(0, i).reverse().find((x) => !['Plan B/+', 'Backup', 'Flexible'].includes(x.timing));
-      return [{ id: l.id, timing: l.timing, takes: t.takes, from: before ? before.id : '' }];
+      const before = leads.slice(0, i).reverse().find((x) => !['Plan B/+', 'Backup', 'Flexible'].includes(x.timing)) || leads.find((x) => !SWITCHES.has(x.timing));
+      return [{ id: l.id, timing: l.timing, ...t, from: before ? before.id : '', at: i }];
     });
   }
 
   /* A lead note replaces the lead order in the messages, and the timings with it. A switch is still said then, on its own line. */
   function switchLines(g, byId) {
     if (!g || !String(g.leadNote || '').trim()) return [];
-    return leadSwitches(g).map((s) => [
-      s.takes === 'pets' ? 'When pet buffs end' : 'At midpoint',
-      `${playerLabel(s.id, byId)} takes over${s.from ? ` from ${playerLabel(s.from, byId)}` : ''}`,
-    ]);
+    return leadSwitches(g).map((s) => {
+      const pets = !s.when && s.why === 'pets';
+      const head = pets ? 'When pet buffs end' : s.when === 'mid' ? 'At midpoint' : s.when ? `From ${s.when} UTC` : 'Later';
+      const why = s.why && !pets ? ` (${SWITCH_WHY[s.why]})` : '';
+      return [head, `${playerLabel(s.id, byId)} takes over${s.from ? ` from ${playerLabel(s.from, byId)}` : ''}${why}`];
+    });
   }
 
   function autoLeadOrderLine(g, byId) {
@@ -813,6 +824,8 @@
     CHAT_LINES,
     LEAD_TIMINGS,
     leadSwitches,
+    SWITCH_WHEN,
+    switchTiming,
     gameWidth,
     joinGameLines,
     packSection,

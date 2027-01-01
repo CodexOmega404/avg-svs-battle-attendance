@@ -54,7 +54,7 @@ const from = PAGES.map(name => ({ name, ...texts(file(name)) }));
 const keys = [...new Set([...from.flatMap(f => f.found), ...answers(file('backend/Code.gs'))])];
 
 /* Left in English on purpose: what is copied or saved, the state sheet's and the game's own words, the demo's words, and the switched-off part of the Rally page */
-const ENGLISH = [/^(Full Battle|Full time)$/, /^Troops Preview/, /^Garrison:/, /^If this group defends/, /^(Demo\.|All players here|Look around|Pick whose|Member$|Admin$|Alliance representative$)/, /^(Alliance|Chief Name|Availability|Infantry troops|Lancer Troops|Marks Troops|Assignment)$/, /^(RALLY LEAD|Helios|Exalted|Lv\.|Group |FC9 T11 \(Helios\)$|(Atk|Def|Let|Hea)$)/, /^(Apple Computer)/, /^(This uses Tech Power|who is not a lead|a lead of this group)/];
+const ENGLISH = [/^(Full Battle|Full time)$/, /^Troops Preview/, /^Garrison:/, /^If this group defends/, /^(Demo\.|BETA\.|This page is for testing|Choose a view to test|Your real account doesn't work here|No sign-in is needed|To change to another view|Try the registration form|Practice only|Nothing you enter here|Back to the views|wos-svs-2931\.pages\.dev|All players here|Look around|Pick whose|Member$|Admin$|Alliance representative$)/, /^(Alliance|Chief Name|Availability|Infantry troops|Lancer Troops|Marks Troops|Assignment)$/, /^(RALLY LEAD|Helios|Exalted|Lv\.|Group |FC9 T11 \(Helios\)$|(Atk|Def|Let|Hea)$)/, /^(Apple Computer)/, /^(This uses Tech Power|who is not a lead|a lead of this group)/];
 /* A sentence or a label between tags, or a whole string that starts like one, outside T, K and P */
 from.filter(f => !['core.js', 'guests.js'].includes(f.name)).forEach(({ name, marked }) => {
   let code = file(name);

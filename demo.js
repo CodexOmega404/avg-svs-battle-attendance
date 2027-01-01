@@ -80,11 +80,12 @@
       m.fixed = { name: to, of: name, by: 'Frostbite', at };
       noted('corrected', m, name, to, 'Frostbite', at);
     });
+    /* Invented heroes and ratios: this file is public, so nothing here may show how the state really fights */
     const demoGroups = JSON.parse(JSON.stringify(root.Core.GROUPS));
-    Object.assign(demoGroups[0], { leadRatio: '50/20/30', ratio: '50/20/30', joinerRatio: '60/40/0', leadHeroes: ['gatot', 'sonya', 'hendrik'], joinerHeroes: ['jessie', 'jasser', 'seo-yoon', 'reina'], leads: [{ id: members[0].id, from: 0, to: 10 }], joiners: [{ id: members[2].id, hero: '' }, { id: members[3].id, hero: '' }] });
-    Object.assign(demoGroups[1], { leadRatio: '50/30/20', ratio: '50/30/20', joinerRatio: '50/20/30', leadHeroes: ['edith', 'gordon', 'bradley'], joinerHeroes: ['patrick', 'sergey', 'norah', 'mia'] });
+    Object.assign(demoGroups[0], { leadRatio: '40/30/30', ratio: '40/30/30', joinerRatio: '30/30/40', leadHeroes: ['natalia', 'molly', 'zinman'], joinerHeroes: ['jeronimo', 'flint', 'philly', 'alonso'], leads: [{ id: members[0].id, from: 0, to: 10 }], joiners: [{ id: members[2].id, hero: '' }, { id: members[3].id, hero: '' }] });
+    Object.assign(demoGroups[1], { leadRatio: '35/35/30', ratio: '35/35/30', joinerRatio: '30/40/30', leadHeroes: ['flint', 'philly', 'alonso'], joinerHeroes: ['natalia', 'molly', 'zinman', 'jeronimo'] });
     const planEditors = {};
-    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, log: [{ at: new Date(Date.now() - 2 * 36e5).toISOString(), by: 'Frostbite', tag: 'AVG', changes: ['DAZ primary: Lead heroes gatot, sonya, hendrik', 'DAZ primary: Lead ratio 50/20/30', 'DAZ primary: Joiner ratio 60/40/0'] }], by: 'Frostbite', at: now };
+    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, log: [{ at: new Date(Date.now() - 2 * 36e5).toISOString(), by: 'Frostbite', tag: 'AVG', changes: ['DAZ primary: Lead heroes natalia, molly, zinman', 'DAZ primary: Lead ratio 40/30/30', 'DAZ primary: Joiner ratio 30/30/40'] }], by: 'Frostbite', at: now };
     Object.assign(members[0], { role: 'admin', access: root.Core.sanitizeAccess('admin', root.Core.ROLE_PRESETS.site_admin, settings) });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA', access: root.Core.sanitizeAccess('rep', { ...root.Core.ROLE_PRESETS.rep_editor, viewAll: true }, settings) });
     if (members[2]) Object.assign(members[2], { role: 'planner', access: root.Core.sanitizeAccess('planner', root.Core.ROLE_PRESETS.planner, settings) });

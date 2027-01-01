@@ -152,7 +152,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .pick > select.read + .face .gem path { stroke: #4ADE80; stroke-width: 4; }
 .gaps .pick > select:has(option[value=""]:checked) + .face .gi { outline: 3px dashed #FFD166; outline-offset: 1px; }
 .gaps .pick > select:has(option[value=""]:checked) + .face .gem path { stroke: #FFD166; stroke-width: 3; }
-.fc { position: relative; display: inline-block; flex: none; width: 1.5em; height: 1.6em; min-width: 20px; min-height: 21.3px; vertical-align: -.45em; background: url(images/fire-crystal.webp?v=2) calc(var(--n) * 100% / 9) 0 / 1000% 100%; }
+.fc { position: relative; display: inline-block; flex: none; width: 1.5em; height: 1.6em; min-width: 20px; min-height: 21.3px; vertical-align: -.45em; background: url(images/fire-crystal.webp?v=3) calc(var(--n) * 100% / 9) 0 / 1000% 100%; }
 .fc > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fcrow { display: flex; gap: 8px; align-items: center; }
 .fcrow select { flex: 1; min-width: 0; }

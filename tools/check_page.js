@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin [phone | small | computer [languages, such as ar,tr]]]
+   Usage: node tools/check_page.js [folder for screenshots] [live | came | own | demo | guests | languages | admin [phone | small | computer [languages, such as ar,tr]]]
    (without a part: all of them; the size is for the demo and the admin pages, which on a slow computer need one at a time; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SHOTS = process.argv[2];
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.wasm': 'application/wasm' };
 const SIZES = { phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, small: { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, computer: { viewport: { width: 1280, height: 900 } } };
-const VIEWS = { time: 'Battle Time', chief: 'Chief Profile', troops: 'Troops', account: 'Account', roster: 'Roster', insights: 'Insights', history: 'History', sheet: 'State Sheet', plan: 'Rally Plan', settings: 'Settings' };
+const VIEWS = { time: 'Battle Time', chief: 'Chief Profile', troops: 'Troops', progress: 'My Progress', account: 'Account', roster: 'Roster', insights: 'Insights', history: 'History', sheet: 'State Sheet', plan: 'Rally Plan', settings: 'Settings' };
 const problems = [];
 let checks = 0;
 const expect = (ok, what) => { checks += 1; if (!ok) problems.push(what); };
@@ -174,7 +174,7 @@ async function demo(browser, size) {
   await picture(page, f, `${size}-register`);
   await f.click('[data-act="demo"][data-v="900000004"]');
   await f.waitForSelector('.slot');
-  expect(await f.locator('#nav button').count() === 4, `${size}: a member sees other pages than the four member pages`);
+  expect(await f.locator('#nav button').count() === 5, `${size}: a member sees other pages than the five member pages`);
   await f.click('#nav [data-v="account"]');
   await f.locator('[data-act="leave"]').first().click();
   await f.click('[data-act="demo"][data-v="900000001"]');
@@ -1712,6 +1712,105 @@ async function came(browser) {
   service.close();
 }
 
+/* A member clears their Chief Profile and troops, goes back, and sees their way over three SvS */
+async function own(browser, size, lang) {
+  const HOUR = 3600000;
+  const C = require('../core.js');
+  const backend = fake.create();
+  const service = await fake.serve(backend, 0);
+  const before = backendUrl;
+  backendUrl = `http://localhost:${service.address().port}/`;
+  const PIN = '481516';
+  const kit = (power, fc, gear, charm) => ({ power, fc, gear: Object.fromEntries(C.PIECES.map((p, i) => [p, gear[i % gear.length]])), charms: Object.fromEntries(C.PIECES.map((p, i) => [p, [charm, charm, charm - (i === 4 ? 1 : 0)]])), from: 'auto' });
+  const army = (fc, t, n) => ({ inf: { fc, t, n }, lan: { fc, t: 10, n: 800000 }, mrk: { fc, t: 10, n: 650000 }, more: t > 10 ? [{ k: 'inf', fc, t: 10, n: 400000 }] : undefined });
+  const say = (id, at, chief, troops) => {
+    backend.clock.now = at;
+    const { token } = backend.call({ action: 'login', id, pin: PIN });
+    if (chief) backend.call({ action: 'saveChief', token, chief });
+    if (troops) backend.call({ action: 'saveTroops', token, troops });
+  };
+  backend.clock.now = Date.UTC(2026, 11, 28, 8);
+  ['100001', '100002'].forEach((id, i) => backend.call({ action: 'register', id, name: ['Snowfox', 'Newcomer'][i], tag: 'AAA', rank: 'R3', pin: PIN }));
+  const D = 24 * HOUR;
+  const T0 = Date.UTC(2026, 11, 28, 8);
+  say('100001', T0, kit(480.2, 8, ['mythic-1-0', 'mythic-1-1'], 6), army(8, 10, 1000000));
+  say('100001', T0 + 4 * D, kit(512.6, 8, ['mythic-1-2', 'mythic-1-1'], 7));
+  say('100001', T0 + 31 * D, kit(560, 9, ['mythic-2-0', 'mythic-1-3'], 8), army(9, 11, 150000));
+  say('100001', T0 + 50 * D, kit(601.3, 9, ['mythic-2-2', 'mythic-2-0', 'mythic-2-1'], 9));
+  const at = T0 + 51 * D;
+  backend.clock.now = at;
+  const enter = async id => {
+    const o = await open(browser, size, true, lang, false, at);
+    await o.f.locator('[data-bind="id"]').fill(id);
+    await o.f.locator('[data-bind="pin"]').fill(PIN);
+    await o.f.locator('main .btn.main').click();
+    await o.f.waitForSelector('.slot');
+    return o;
+  };
+  const where = `own, ${size}, ${lang}`;
+  const saved = () => backend.box.find_('100001').m;
+  const { context, page, f } = await enter('100001');
+  const settle = () => f.waitForFunction(() => !document.querySelector('#main button[disabled]'));
+  const act = async (name, v) => { await f.locator(`#main [data-act="${name}"]${v ? `[data-v="${v}"]` : ''}`).first().click(); await page.waitForTimeout(60); await settle(); };
+  const plain = v => JSON.stringify(v, (k, x) => (k === 'at' ? undefined : x));
+  for (const part of ['chief', 'troops']) {
+    await go(f, part);
+    if (part === 'chief') await f.locator('[data-act="mode"][data-v="manual"]').click();
+    const was = plain(saved()[part]);
+    await act('askWipe', part);
+    expect(saved()[part] !== null, `${where}: ${part} was cleared without asking`);
+    await sound(f, `${where}, ${part}, the question`);
+    await picture(page, f, `own-${size}-${lang}-${part}-1-ask`);
+    await act('keepGroup');
+    expect(!await f.locator('#main [data-act="wipe"]').count(), `${where}: Cancel does not close the question`);
+    await act('askWipe', part);
+    await act('wipe', part);
+    expect(saved()[part] === null, `${where}: ${part} is not cleared`);
+    expect(saved()[part === 'chief' ? 'troops' : 'chief'] !== null, `${where}: clearing ${part} took the other part too`);
+    if (part === 'chief') expect(await f.locator('[data-bind="power"]').inputValue() === '', `${where}: the boxes still show the cleared values`);
+    await sound(f, `${where}, ${part}, cleared`);
+    await picture(page, f, `own-${size}-${lang}-${part}-2-cleared`);
+    await act('unwipe', part);
+    expect(plain(saved()[part]) === was, `${where}: Undo does not bring ${part} back`);
+    /* Also long after: from the list */
+    await act('askWipe', part); await act('wipe', part);
+    await go(f, 'time'); await go(f, part);
+    expect(!await f.locator('#main [data-act="unwipe"]').count(), `${where}: Undo is still there after leaving`);
+    await act('versions', part);
+    await f.waitForSelector('.version');
+    await f.locator('.version details').first().evaluate(d => { d.open = true; });
+    await sound(f, `${where}, ${part}, the list`);
+    if (lang === 'en') await clocks(f, `${where}, ${part}, the list`); // it knows the English words
+    await picture(page, f, `own-${size}-${lang}-${part}-3-versions`);
+    await f.locator('.version [data-act="bringBack"]').first().click();
+    await page.waitForTimeout(60); await settle();
+    expect(plain(saved()[part]) === was, `${where}: the newest version of ${part} did not come back`);
+  }
+  await go(f, 'progress');
+  await f.waitForSelector('#standing');
+  const rounds = await f.locator('[data-round]').evaluateAll(l => l.map(e => e.dataset.round));
+  expect(JSON.stringify(rounds) === JSON.stringify(['2027-02-27', '2027-01-30', '2027-01-02']), `${where}: the rounds are ${rounds}`);
+  expect(/121\.1M/.test(await f.locator('.tiles').innerText()), `${where}: the power gained is wrong: ${await f.locator('.tiles').innerText()}`);
+  await sound(f, `${where}, progress`);
+  await picture(page, f, `own-${size}-${lang}-progress`);
+  /* After a reload the tab stays */
+  await page.reload();
+  const g = page.frames()[1];
+  await g.waitForSelector('#standing');
+  await context.close();
+  if (lang === 'en') {
+    const n = await enter('100002');
+    await go(n.f, 'progress');
+    await n.f.waitForFunction(() => document.querySelectorAll('#main [data-act="view"]').length === 2);
+    await sound(n.f, `${where}, progress without anything`);
+    await go(n.f, 'troops');
+    expect(!await n.f.locator('[data-act="askWipe"]').count(), `${where}: Clear shows with nothing to clear`);
+    await n.context.close();
+  }
+  backendUrl = before;
+  service.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   await new Promise(done => server.listen(0, done));
@@ -1722,6 +1821,7 @@ async function came(browser) {
   const part = name => !process.argv[3] || process.argv[3] === name;
   await Promise.all([...(part('demo') ? Object.keys(SIZES).filter(s => !process.argv[4] || process.argv[4] === s) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
   if (part('came')) await came(browser).catch(e => problems.push(`came: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
+  if (part('own')) for (const [size, lang] of [['phone', 'en'], ['computer', 'en'], ['small', 'de'], ['small', 'ar'], ['small', 'ru']]) await own(browser, size, lang).catch(e => problems.push(`own, ${size}, ${lang}: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
   if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
   if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
   if (part('admin')) for (const size of ['phone', 'small', 'computer'].filter(z => !process.argv[4] || process.argv[4] === z)) {

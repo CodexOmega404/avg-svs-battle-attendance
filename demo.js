@@ -103,9 +103,15 @@
     const acc = m => root.Core.accessOf(m, settings, members);
     const need = (q, perm, msg) => { const s = who(q); const a = acc(s); if (!a || !a[perm]) fail('denied', msg || 'You do not have permission to do this.'); return [s, a]; };
     const open = m => (m.role ? { ...m, access: acc(m) } : { ...m, access: undefined });
-    const mine = m => ({ me: { ...open(m), fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, token: m.id });
+    const mine = m => ({ me: { ...open(m), fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, token: m.id });
     const reach = (s, m) => { const a = acc(s); return !!a && (a.scope === 'all' || (s.roleTag && String(m.tag).toUpperCase() === String(s.roleTag).toUpperCase())); };
     const other = (q, perm, msg) => { const [s, a] = perm ? need(q, perm, msg) : [who(q), acc(who(q))]; const m = members.find(x => x.id === q.id); if (!m || !reach(s, m)) fail('denied', 'This member is not in your alliance.'); return [m, s, a]; };
+    /* Earlier versions, as backend/Code.gs keeps them */
+    const earlier = {};
+    const Core = root.Core;
+    const versionOf = (part, v) => ({ a: (v && v.at) || new Date().toISOString(), b: battle, v: Core.packPart(part, v) });
+    const listOf = (m, was = m) => earlier[m.id] || { chief: was.chief ? [versionOf('chief', was.chief)] : [], troops: was.troops ? [versionOf('troops', was.troops)] : [] };
+    const keep = (m, was) => { const old = listOf(m, was); earlier[m.id] = { chief: Core.addVersion(old.chief, versionOf('chief', m.chief)), troops: Core.addVersion(old.troops, versionOf('troops', m.troops)) }; };
     const act = {
       register(q) { if (code && String(q.code || '').toUpperCase() !== code) fail('code', 'The registration code is wrong.'); if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(m); },
       login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
@@ -139,7 +145,9 @@
       },
       saveChief(q) {
         const m = who(q);
-        change(m, { chief: { ...q.chief, at: new Date().toISOString() } });
+        const was = { chief: m.chief, troops: m.troops };
+        change(m, { chief: q.clear ? null : { ...q.chief, at: new Date().toISOString() } });
+        keep(m, was);
         if (m.adminEdit) {
           m.adminEdit.before.chief = JSON.parse(JSON.stringify(m.chief));
           m.adminEdit.after.chief = JSON.parse(JSON.stringify(m.chief));
@@ -149,7 +157,9 @@
       },
       saveTroops(q) {
         const m = who(q);
-        change(m, { troops: { ...q.troops, at: new Date().toISOString() } });
+        const was = { chief: m.chief, troops: m.troops };
+        change(m, { troops: q.clear ? null : { ...q.troops, at: new Date().toISOString() } });
+        keep(m, was);
         if (m.adminEdit) {
           m.adminEdit.before.troops = JSON.parse(JSON.stringify(m.troops));
           m.adminEdit.after.troops = JSON.parse(JSON.stringify(m.troops));
@@ -157,6 +167,7 @@
         }
         return mine(m);
       },
+      versions: q => listOf(who(q)),
       ackAdminEdit(q) { const m = who(q); delete m.adminEdit; return mine(m); },
       adminSave(q) {
         const [m, s, a] = other(q, 'editProfile', 'You do not have permission to edit member profiles.');

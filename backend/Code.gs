@@ -10,6 +10,7 @@
  *   Rally Plan   who leads and joins which group, for reading
  *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
  *   Log          who verified, sent back, reset or removed what
+ *   _versions    hidden: earlier Chief Profiles and troops of each player, for going back and for their own progress page
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
  * Members holds the name each player registered. Attendance, Who came and Rally Plan hold the name that the Roster shows when the row is written.
  * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
@@ -70,6 +71,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('SvS Tracker')
     .addItem('1. Set up', 'setUp')
     .addItem('2. Make someone an admin', 'makeAdmin').addItem('3. Reset a sign-in', 'resetFromSheet')
+    .addItem('4. Add starting points from an older copy', 'addFromCopy')
     .addToUi();
 }
 function setUp() {
@@ -107,6 +109,51 @@ function resetFromSheet() {
   var pin = newPin_(rec);
   log_('Sheet owner', 'reset the PIN of', rec.m);
   ui.alert('New PIN for ' + rec.m.name + ' [' + rec.m.tag + ']: ' + pin, 'It is shown only now. They sign in with their Account ID and this PIN, then choose their own PIN or a long code.', ui.ButtonSet.OK);
+}
+
+/* Chief Profiles and troops that were saved over before this script kept earlier versions. Google still has them: File > Version history, the three dots beside a
+   version, Make a copy. This only adds versions to the players' lists. What is saved now stays as it is, and a second time adds nothing. */
+function addFromCopy() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.prompt('Add starting points', 'The link of the copy you made from an older version of this Sheet.', ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  var id = (answer.getResponseText().match(/[\w-]{25,}/) || [])[0];
+  var tab = null;
+  try { tab = id ? SpreadsheetApp.openById(id).getSheetByName('_data') : null; } catch (e) { console.error(e); }
+  if (!tab) { ui.alert('That link does not open a copy of this Sheet. Nothing was changed.'); return; }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) { ui.alert('Many people are saving right now. Please try again in a moment.'); return; }
+  var changed = 0;
+  try {
+    var older = {};
+    rows_(tab).forEach(function (r) { if (r[1]) older[String(r[0])] = JSON.parse(r[1]); });
+    var sheet = sheet_('_versions');
+    var kept = {};
+    var rows = rows_(sheet).map(function (r) { return [String(r[0]), r[1], r[2]]; });
+    rows.forEach(function (r) { kept[r[0]] = r; });
+    all_().forEach(function (rec) {
+      var m = rec.m;
+      if (!older[m.id]) return;
+      var row = kept[m.id];
+      var added = false;
+      var next = ['chief', 'troops'].map(function (part, i) {
+        var now = row && row[i + 1] ? JSON.parse(row[i + 1]) : firstVersions_(m, part);
+        var all = now.concat(firstVersions_(older[m.id], part).filter(function (x) { return !now.some(function (y) { return JSON.stringify(x.v) === JSON.stringify(y.v); }); }));
+        if (all.length === now.length) return JSON.stringify(now);
+        added = true;
+        all.sort(function (a, b) { return Date.parse(a.a) - Date.parse(b.a); });
+        return JSON.stringify(all.reduce(addVersion_, []));
+      });
+      if (!added || (row && row[1] === next[0] && row[2] === next[1])) return;
+      if (!row) { row = [m.id, '', '']; rows.push(row); }
+      row[1] = next[0];
+      row[2] = next[1];
+      changed += 1;
+    });
+    if (changed) writeRows_(sheet, 2, rows);
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  ui.alert('Done. Members who got an earlier version: ' + changed + '. You can delete the copy now.');
 }
 
 /* ---------- Web app ---------- */
@@ -154,6 +201,7 @@ var ACTIONS = {
   saveAccount: { write: true, run: saveAccount_ },
   saveChief: { write: true, run: saveChief_ },
   saveTroops: { write: true, run: saveTroops_ },
+  versions: { run: versions_ },
   saveBattle: { write: true, run: saveBattle_ },
   saveRally: { write: true, run: saveRally_ },
   ackAdminEdit: { write: true, run: ackAdminEdit_ },
@@ -253,7 +301,7 @@ function mine_(rec) {
   var me = open_(rec, rec.m.role ? all_() : null);
   delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
-  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_() };
+  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), versions: true }; // versions: this backend keeps earlier ones
 }
 /* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
 function open_(rec, allList) {
@@ -413,17 +461,108 @@ function clearAdminEdit_(m, part) {
   });
   if (profileFacts_(m.adminEdit.before) === profileFacts_(m.adminEdit.after)) delete m.adminEdit;
 }
+/* With q.clear, everything of this part goes. Without it, a page that sends nothing can't empty a profile by mistake. */
 function saveChief_(q) {
   var rec = session_(q);
-  var out = parseChief_(q.chief, new Date().toISOString());
-  update_(rec, function (m) { m.chief = out; clearAdminEdit_(m, 'chief'); });
+  var out = q.clear === true ? null : parseChief_(q.chief, new Date().toISOString());
+  var before = copy_(rec.m);
+  update_(rec, function (m) { m.chief = out; clearAdminEdit_(m, 'chief'); keepVersions_(before, m, ''); });
   return mine_(rec);
 }
 function saveTroops_(q) {
   var rec = session_(q);
-  var out = parseTroops_(q.troops, new Date().toISOString());
-  update_(rec, function (m) { m.troops = out; clearAdminEdit_(m, 'troops'); });
+  var out = q.clear === true ? null : parseTroops_(q.troops, new Date().toISOString());
+  var before = copy_(rec.m);
+  update_(rec, function (m) { m.troops = out; clearAdminEdit_(m, 'troops'); keepVersions_(before, m, ''); });
   return mine_(rec);
+}
+
+/* ---------- Earlier versions of a Chief Profile and of troops ----------
+   One row per player in the hidden tab _versions, with a short list for each part. It is read only when that player saves or asks for it, so the other
+   requests are as fast as before. A version is { a: when, b: the next battle then, v: the values, w: the admin who saved it, f: how it was entered }, and v is null when
+   the part was cleared. Saving the same values again adds nothing. Kept are: the newest 10, the start, and the last one before each battle. The start is the
+   last one within an hour of the very first, because a first entry is often corrected right away.
+   So a player can go back, and sees what changed from one SvS to the next, and the list grows by about one version per battle.
+   packPart_, sameRound_ and addVersion_ are the same as in core.js. */
+var KEEP_VERSIONS = 10;
+var VERSION_CELL = 45000; // a cell of a Sheet holds 50,000 characters
+function copy_(v) { return JSON.parse(JSON.stringify(v === undefined ? null : v)); }
+function packPart_(part, v) {
+  if (!v) return null;
+  var or = function (x) { return x === undefined || x === '' ? null : x; };
+  if (part === 'troops') {
+    var list = [];
+    TROOPS.forEach(function (k) { if (v[k]) list.push([k, v[k].fc, v[k].t, or(v[k].n)]); });
+    (v.more || []).forEach(function (x) { list.push([x.k, x.fc, x.t, or(x.n)]); });
+    return list.length ? list : null;
+  }
+  var gear = PIECES.map(function (p) { return or((v.gear || {})[p]); });
+  var charms = PIECES.map(function (p) { return [0, 1, 2].map(function (i) { return or(((v.charms || {})[p] || [])[i]); }); });
+  var out = [or(v.power), or(v.fc), or(v.level), gear, charms];
+  return out.slice(0, 3).concat(gear).concat(Array.prototype.concat.apply([], charms)).some(function (x) { return x !== null; }) ? out : null;
+}
+/* Battles come every 28 days. One that was moved by some days is still the same round. */
+function sameRound_(a, b) {
+  var round = function (d) { return Math.round((Date.parse(d) - BATTLE_DAY) / (28 * DAY)); };
+  return round(a) === round(b);
+}
+function addVersion_(list, x) {
+  var last = list[list.length - 1];
+  if (JSON.stringify(last ? last.v : null) === JSON.stringify(x.v)) return list;
+  var prev = list[list.length - 2];
+  if (last && !last.v && prev && JSON.stringify(prev.v) === JSON.stringify(x.v)) return list.slice(0, -1); // cleared and brought back
+  var all = list.concat([x]);
+  var real = all.filter(function (y) { return y.v; });
+  var first = real.filter(function (y) { return Date.parse(y.a) <= Date.parse(real[0].a) + 3600000; }).pop();
+  var out = all.filter(function (y, i) {
+    return i >= all.length - KEEP_VERSIONS || y === first || (y.v && !all.slice(i + 1).some(function (z) { return z.v && sameRound_(y.b, z.b); }));
+  });
+  while (JSON.stringify(out).length > VERSION_CELL) out.splice(1, 1);
+  return out;
+}
+/* The battle that was next at some moment in the past */
+function battleAt_(at) {
+  var d = BATTLE_DAY;
+  while (Date.parse(at) >= d + BATTLE_END_HOUR * 3600000) d += 28 * DAY;
+  var next = battleDate_();
+  return sameRound_(iso_(d), next) ? next : iso_(d);
+}
+/* Where a player has no list yet: what the record still knows from before. That is what somebody verified, what an admin changed, and what is saved now. */
+function firstVersions_(m, part) {
+  var now = packPart_(part, m[part]);
+  var known = [m.verifiedBefore, m.verified, m.adminEdit && m.adminEdit.before ? { at: m.adminEdit.at, chief: m.adminEdit.before.chief, troops: m.adminEdit.before.troops } : null]
+    .filter(function (s) { return s && s.at && packPart_(part, s[part]) && JSON.stringify(packPart_(part, s[part])) !== JSON.stringify(now); })
+    .map(function (s) { return { a: s.at, b: battleAt_(s.at), v: packPart_(part, s[part]) }; })
+    .sort(function (a, b) { return a.a < b.a ? -1 : a.a > b.a ? 1 : 0; });
+  var out = [];
+  known.forEach(function (x) { out = addVersion_(out, x); });
+  if (now) { var x = version_(m[part], now, ''); x.b = battleAt_(x.a); out = addVersion_(out, x); }
+  return out;
+}
+function version_(part, packed, by) {
+  var out = { a: (part && part.at) || new Date().toISOString(), b: battleDate_(), v: packed };
+  if (by) out.w = by;
+  if (part && part.from && part.from !== 'manual') out.f = part.from;
+  return out;
+}
+function versionsOf_(m) {
+  var sheet = sheet_('_versions');
+  var at = rowOf_(sheet, m.id);
+  var row = at ? sheet.getRange(at, 1, 1, 3).getValues()[0] : null;
+  return { chief: row && row[1] ? JSON.parse(row[1]) : firstVersions_(m, 'chief'), troops: row && row[2] ? JSON.parse(row[2]) : firstVersions_(m, 'troops'), kept: !!row };
+}
+/* Before a change is saved: `before` is the record as it was, `m` as it will be */
+function keepVersions_(before, m, by) {
+  var old = versionsOf_(before);
+  var next = {};
+  ['chief', 'troops'].forEach(function (part) { next[part] = addVersion_(old[part], version_(m[part], packPart_(part, m[part]), by)); });
+  if (old.kept && next.chief === old.chief && next.troops === old.troops) return;
+  put_(sheet_('_versions'), [m.id, JSON.stringify(next.chief), JSON.stringify(next.troops)]);
+}
+/* Only for the player: nobody else can ask for it */
+function versions_(q) {
+  var own = versionsOf_(session_(q).m);
+  return { chief: own.chief, troops: own.troops };
 }
 function ackAdminEdit_(q) {
   var rec = session_(q);
@@ -1158,6 +1297,7 @@ function adminSave_(q) {
   var rankChanged = wasState.rank !== newState.rank;
   var chiefChanged = profileFacts_({ chief: wasState.chief, troops: null }) !== profileFacts_({ chief: newState.chief, troops: null });
   var troopsChanged = profileFacts_({ chief: null, troops: wasState.troops }) !== profileFacts_({ chief: null, troops: newState.troops });
+  var earlier = copy_(m);
   var before = m.adminEdit && m.adminEdit.before ? JSON.parse(JSON.stringify(m.adminEdit.before)) : wasState;
   if (!before.tag) before.tag = wasState.tag;
   if (!before.rank) before.rank = wasState.rank;
@@ -1169,6 +1309,7 @@ function adminSave_(q) {
   if (m.id === staff.m.id || profileFacts_(before) === profileFacts_(after)) delete m.adminEdit;
   else m.adminEdit = { by: shownName_(staff.m), at: now, before: before, after: after };
   judge_(m, 'ok', '', staff.m.name, now);
+  if (chiefChanged || troopsChanged) keepVersions_(earlier, m, m.id === staff.m.id ? '' : shownName_(staff.m));
   store_(rec);
   if (tagChanged) {
     var plan = plan_(battleDate_());
@@ -1446,6 +1587,7 @@ var HEADS = {
   'Rally Plan': ['Battle', 'Group', 'Role', 'Account ID', 'Alliance', 'Chief name', 'From (UTC)', 'To (UTC)', 'First hero', 'Troop ratio'],
   'Name corrections': ['When', 'What', 'Account ID', 'Alliance', 'Registered name', 'Roster before', 'Roster after', 'Who'],
   _guests: ['Row', 'Player'],
+  _versions: ['Account ID', 'Chief Profile', 'Troops'],
   _plan: ['Battle', 'Version', 'Plan', 'Saved by', 'Saved'],
   Log: ['When', 'Who', 'Did', 'Account ID', 'Alliance', 'Chief name']
 };
@@ -1529,7 +1671,7 @@ function erase_(rec) {
     setCell_(plan, rec.m.id, { leads: [], joins: [], text: '' });
     storePlan_(plan.by, plan);
   }
-  ['_data', 'Members'].forEach(function (name) {
+  ['_data', 'Members', '_versions'].forEach(function (name) {
     var at = rowOf_(sheet_(name), rec.m.id);
     if (at) sheet_(name).deleteRow(at);
   });

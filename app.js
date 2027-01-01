@@ -129,7 +129,8 @@
   function remember() {
     if (!LIVE || !S.token) return;
     const { tag, name, role, roleTag, access, mustChange, chief } = S.data.me;
-    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
+    const { versions } = S.data;
+    try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, versions, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
   }
   let fbMySyncKey = '';
   async function syncMyFirebaseExtras() {
@@ -221,11 +222,12 @@
     table.forget();
     came.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
-    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings };
+    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions };
+    S.vers = null; // what was just saved is a new version
     S.date = S.date || out.battle;
     if (LIVE) syncMyFirebaseExtras();
   }
@@ -488,7 +490,7 @@
       ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
       ...(pages.settings ? [['settings', adminLabel]] : [])
     ] : [];
-    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ['account', T`Account`]], staffTabs];
+    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ...((isSelf ? S.data : me).versions ? [['progress', T`My Progress`]] : []), ['account', T`Account`]], staffTabs];
   }
   /* The signed-in player in the header: Furnace sign (or a figure), alliance and name. It opens My Account, but not while a new PIN has to be
      chosen or saved first. Its own act, "me", keeps the keyboard's place apart from the Account tab's. */
@@ -508,7 +510,7 @@
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
-    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, account, roster, insights, history, sheet, plan, settings }[S.view];
+    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, settings }[S.view];
     if (d) remember();
     $('main').lang = document.documentElement.lang;
     $('main').dir = document.documentElement.dir || 'ltr';
@@ -1165,7 +1167,7 @@
       <div class="card${chiefGaps() ? ' gaps' : ''}"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>
       ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
       ${chiefFields(false)}
-      ${message()}<p id="gaps" class="note" role="status"${chiefGaps() ? '' : ' hidden'}>${esc(chiefGaps())}</p><div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div></div>`;
+      ${message()}<p id="gaps" class="note" role="status"${chiefGaps() ? '' : ' hidden'}>${esc(chiefGaps())}</p><div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div>${ownVersions('chief')}</div>`;
   }
   const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? T`Verified by your representative.` : T`Your representative asked for a fix.`) : S.data.me.verified ? T`You changed something after it was verified. Your representative only has to check what is new.` : T`Not checked by your representative yet.`; };
   const typeName = k => TROOPS.find(([t]) => t === k)[1];
@@ -1285,7 +1287,119 @@
       ${TROOPS.map(([k, t]) => `<section class="army"><h4>${T(t)}</h4><div data-army="${k}">${troopRows(k)}</div></section>`).join('')}
       <p class="note" data-sum role="status"${sumText() ? '' : ' hidden'}>${sumText()}</p>
       <p class="muted">🔒 ${T`How many you have is optional. Only you, your representative and the State Admins can see it.`}</p>
-      ${message()}<div class="row">${btn('saveTroops', S.busy ? T`Saving…` : T`Save my troops`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div></div>`;
+      ${message()}<div class="row">${btn('saveTroops', S.busy ? T`Saving…` : T`Save my troops`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div>${ownVersions('troops')}</div>`;
+  }
+
+  /* ---------- Clear, earlier versions and My Progress ----------
+     Only with a backend that keeps earlier versions (`versions` in its answer), so that nobody can clear what can't come back. */
+  const PART = {
+    chief: { action: 'saveChief', fields: ['power', 'furnace', 'gear', 'charms'], clear: K`Clear my Chief Profile`, sure: K`Clear your saved Chief Profile?`, done: K`Your Chief Profile is cleared.` },
+    troops: { action: 'saveTroops', fields: ['troops'], clear: K`Clear my troops`, sure: K`Clear your saved troops?`, done: K`Your troops are cleared.` }
+  };
+  /* The boxes of one part as they are saved. Those of the other pages keep what stands in them. */
+  function resetPart(part) {
+    const fresh = savedForm();
+    PART[part].fields.forEach(k => { S.form[k] = fresh[k]; });
+    S.read = new Map([...S.read].filter(([path]) => !PART[part].fields.includes(path.split('.')[0])));
+    S.shots = [];
+    S.seen = [];
+    S.total = null;
+    S.reading = '';
+  }
+  async function savePart(part, body) {
+    enter(await ask(PART[part].action, body));
+    S.staff = null;
+    resetPart(part);
+  }
+  async function loadVersions() {
+    const mine = S.data;
+    S.vers = 'loading';
+    S.versFail = '';
+    let vers = null;
+    try { const out = await ask('versions', {}); vers = { chief: out.chief, troops: out.troops }; } catch (e) { if (!e.code) console.error(e); if (S.data === mine) S.versFail = serverSays(e.message); }
+    if (S.data !== mine) return; // saved or signed out meanwhile
+    S.vers = vers;
+    draw();
+  }
+  /* The list, or what to show until it is there */
+  function versionsReady() {
+    if (S.vers && S.vers !== 'loading') return '';
+    if (S.versFail) return `<div class="note bad" role="alert">${esc(S.versFail)}</div><div class="row">${btn('retryVersions', T`Try again`)}</div>`;
+    if (!S.vers) loadVersions();
+    return `<p class="muted" role="status">${T`Loading…`}</p>`;
+  }
+  const dirtyPart = part => { const fresh = savedForm(); return PART[part].fields.some(k => JSON.stringify(fresh[k]) !== JSON.stringify(S.form[k])); };
+  function ownVersions(part) {
+    if (!S.data.versions) return '';
+    const p = PART[part];
+    const saved = S.data.me[part];
+    const open = S.versOpen === part;
+    return `${S.setup === `wipe-${part}` ? `<div class="note bad" role="alert"><b>${T(p.sure)}</b> ${T`The planners won't see it any more. You can bring it back under Earlier versions.`}<div class="row" style="margin-top:8px">${btn('wipe', T`Yes, clear it`, `data-v="${part}"`, 'danger')}${btn('keepGroup', T`Cancel`)}</div></div>` : ''}
+      ${S.wiped && S.wiped.part === part && !saved ? `<div class="note" role="status"><b>${T(p.done)}</b><div class="row" style="margin-top:8px">${btn('unwipe', T`Undo`, `data-v="${part}"`)}</div></div>` : ''}
+      <div class="row">${saved || dirtyPart(part) ? btn('askWipe', T(p.clear), `data-v="${part}"`, 'link') : ''}${btn('versions', T`Earlier versions`, `data-v="${part}" aria-expanded="${open}"`, 'link')}</div>
+      ${open ? versionList(part) : ''}`;
+  }
+  function versionList(part) {
+    const wait = versionsReady();
+    if (wait) return wait;
+    const all = S.vers[part];
+    const now = JSON.stringify(C.packPart(part, S.data.me[part]));
+    const list = all.map((x, i) => ({ x, i })).filter(({ x }) => x.v && JSON.stringify(x.v) !== now).reverse()
+      .filter(({ x }, k, l) => l.findIndex(o => JSON.stringify(o.x.v) === JSON.stringify(x.v)) === k); // the same values once, with their newest date
+    if (!list.length) return `<p class="muted">${T`There is no earlier version yet. One is kept each time you save something new.`}</p>`;
+    const row = ({ x, i }) => {
+      const m = { [part]: C.unpackPart(part, x) };
+      const diff = C.adminDiff({ before: { [part]: S.data.me[part] }, after: m }).fresh;
+      const c = m.chief;
+      const inside = c ? [c.power && C.power(c.power), c.fc ? fcIcon(c.fc) : c.level && T`Level ${c.level}`, T`Gear levels: ${Object.keys(c.gear).length} of 6`, T`Charms: ${Object.values(c.charms).flat().filter(n => n !== null).length} of 18`].filter(Boolean).map(t => `<span>${t}</span>`).join('') : TROOPS.map(([k, name]) => `<span>${T(name)}: ${troopTag(C.mainTroop(m, k))}</span>`).join('');
+      return `<li class="version"><div>${past(x.a)}</div><div class="facts">${inside}</div>${x.w ? `<p class="muted">${T`Updated by ${`<b><bdi>${esc(x.w)}</bdi></b>`}`}</p>` : ''}
+        <details><summary>${T`What is different from now`}</summary>${diffTable(diff, T`Now`, T`This version`)}</details>
+        <div class="row">${btn('bringBack', T`Bring this back`, `data-v="${part}" data-id="${i}"`)}</div></li>`;
+    };
+    return `<ul class="versions">${list.map(row).join('')}</ul><p class="muted">${T`Kept are your newest 10, where you started, and the last one before each SvS.`}</p>`;
+  }
+  const diffTable = (fresh, before, after) => `<div class="scroll"><table class="diff"><thead><tr><th>${T`What`}</th><th>${before}</th><th>${after}</th></tr></thead>
+    <tbody>${fresh.map(f => `<tr><th scope="row">${esc(factName(f))}</th><td>${factHtml(f, f.was)}</td><td class="new">${factHtml(f, f.v, f.was)}</td></tr>`).join('')}</tbody></table></div>`;
+  const signed = (n, text = String(Math.abs(n))) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${text}`;
+  const percent = n => `${(Math.round(Math.abs(n) * 100) / 100).toLocaleString(locale(), { maximumFractionDigits: 2 })}%`;
+  function progress() {
+    const head = `<h2>${T`My Progress`}</h2><p class="muted">${T`What you upgrade from one SvS to the next, from what you save under Chief Profile and Troops. Other players can't see this page.`}</p>`;
+    const wait = versionsReady();
+    if (wait) return `<div class="card">${head}${wait}</div>`;
+    const p = C.progress(S.vers);
+    const links = `<div class="row">${btn('view', T`Update Chief Profile`, 'data-v="chief"')}${btn('view', T`Update Troops`, 'data-v="troops"')}</div>`;
+    if (!p) return `<div class="card">${head}<p>${T`Nothing is saved yet. Your first save is your starting point.`}</p>${links}</div>`;
+    const { now, gains } = p;
+    const c = now.chief;
+    const day = iso => esc(shortDate(iso.slice(0, 10)));
+    const tile = (value, label, more) => `<div class="tile"><b>${value}</b><span>${label}</span>${more ? `<div class="muted">${more}</div>` : ''}</div>`;
+    const tiles = c ? `<div class="tiles">${c.power ? tile(`<bdi>${C.power(c.power)}</bdi>`, T`City power`, gains.power ? `<bdi>${signed(gains.power, C.power(Math.abs(gains.power)))}</bdi>` : '') : ''}
+      ${tile(`<bdi>${signed(gains.gear)}</bdi>`, T`Gear levels gained`, gains.gear ? `${T`Attack and Defense`}: <bdi>${signed(gains.gearPct, percent(gains.gearPct))}</bdi>` : '')}
+      ${tile(`<bdi>${signed(gains.charms)}</bdi>`, T`Charm levels gained`, gains.charms ? `${T`Lethality and Health`}: <bdi>${signed(gains.charmPct, percent(gains.charmPct))}</bdi>` : '')}</div>${gains.gear || gains.charms ? `<p class="muted">${T`Each star and each T counts as one gear level. The percentages are the average of your three troop types.`}</p>` : ''}` : '';
+    /* The latest one is open. The older ones show their sums, and the rest on a tap. */
+    const round = (x, open) => {
+      const sums = [x.gains.power && `${T`City power`}: <bdi>${signed(x.gains.power, C.power(Math.abs(x.gains.power)))}</bdi>`, x.gains.gear && `${T`Gear levels gained`}: <bdi>${signed(x.gains.gear)}</bdi>`, x.gains.charms && `${T`Charm levels gained`}: <bdi>${signed(x.gains.charms)}</bdi>`].filter(Boolean);
+      const head_ = `<h3>${T`SvS on ${esc(shortDate(x.date))}`}</h3>${sums.length ? `<div class="facts">${sums.map(t => `<span>${t}</span>`).join('')}</div>` : ''}`;
+      return `<section class="card round" data-round="${x.date}">${!x.fresh.length ? `${head_}<p class="muted">${T`No change was saved for this SvS.`}</p>` : `<details ${open ? 'open' : ''}><summary>${head_}</summary>${diffTable(x.fresh, T`Before`, T`After`)}</details>`}</section>`;
+    };
+    const moved = p.rounds.filter(x => x.fresh.length);
+    const best = moved.length > 1 ? moved.map(x => [x, x.gains.gear + x.gains.charms]).sort((a, b) => b[1] - a[1])[0] : null;
+    return `<div class="card">${head}<h3>${T`Since ${day(p.since)}`}</h3>${tiles}
+      ${p.fresh.length ? '' : `<p class="note">${T`Your starting point is saved. After you upgrade, save your Chief Profile and Troops again, and the difference shows here.`}</p>`}
+      ${best && best[1] > 0 ? `<p>${T`Your biggest step in gear and charms: the SvS on ${esc(shortDate(best[0].date))}.`}</p>` : ''}${links}</div>
+${standing(now)}
+      ${moved.length ? p.rounds.slice().reverse().map((x, i) => round(x, i === 0)).join('') : ''}`;
+  }
+  /* How gear and charms stand against each other, to see what is behind */
+  function standing(now) {
+    const b = C.balance(now);
+    const all = b && b.gear && b.charms;
+    const names = list => esc(list.map(p => T(C.PIECE[p].name)).join(', '));
+    const low = k => { const v = b.types.map(t => t[k]); const min = Math.min(...v); return n => n === min && Math.max(...v) > min; };
+    const cell = (t, k) => (t[k] === null ? '–' : `<bdi>${percent(t[k])}</bdi>${low(k)(t[k]) ? ` <span class="pill again">${T`Lowest`}</span>` : ''}`);
+    return `<section class="card" id="standing"><h3>${T`Where your gear and charms stand`}</h3>${b ? `<div class="scroll"><table class="stand"><thead><tr><th>${T`Troops`}</th><th>${T`Attack and Defense`}</th><th>${T`Lethality and Health`}</th></tr></thead><tbody>${b.types.map(t => `<tr><th scope="row">${T(typeName(t.k))}</th><td>${cell(t, 'gear')}</td><td>${cell(t, 'charms')}</td></tr>`).join('')}</tbody></table></div>
+      <ul>${b.gear ? `<li>${b.gear.behind ? P(b.gear.behind, names(b.gear.low))`Lowest gear: {1}. {0} level behind your best piece.|Lowest gear: {1}. {0} levels behind your best piece.` : T`All six pieces are at the same level.`}</li>` : ''}${b.charms ? `<li>${b.charms.top > b.charms.level ? T`Lowest charms: level ${b.charms.level}, on ${names(b.charms.low)}.` : T`All 18 charms are at level ${b.charms.level}.`}</li>` : ''}</ul>
+      <p class="muted">${T`From your Chief Gear and charms alone, without heroes, research and pets.`}</p>` : ''}${all ? '' : `<p class="muted">${T`Add all six gear levels and all 18 charms to compare everything.`}</p>`}</section>`;
   }
   /* ---------- Rally: joiner heroes for everyone, more for those who can lead ---------- */
   const STAT_NAMES = [['Atk', K`Attack`], ['Def', K`Defense`], ['Let', K`Lethality`], ['Hea', K`Health`]];
@@ -2892,6 +3006,8 @@
       S.playerPick = null;
       S.chatExport = null;
       if (leaving === 'plan' && v !== 'plan') S.planDemo = null;
+      S.versOpen = '';
+      S.wiped = null;
       if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
       draw();
       window.scrollTo(0, 0);
@@ -2921,6 +3037,30 @@
     mode: v => { S.mode[S.view] = v; S.pasting = false; S.msg = null; draw(); },
     editMode: v => { if (!S.edit) return; S.edit.mode = v; S.pasting = false; S.msg = null; draw(); },
     ackAdminEdit: () => work(async () => { enter(await ask('ackAdminEdit', {})); S.staff = null; }, T`Confirmed. Thank you!`),
+    askWipe: v => {
+      if (S.data.me[v]) S.setup = `wipe-${v}`; else resetPart(v); // nothing saved: only the boxes
+      S.msg = null;
+      draw();
+    },
+    wipe: v => {
+      if (S.assume) { S.msg = { text: T`Preview mode is active. Exit preview to save real changes.` }; draw(); return; }
+      const before = S.data.me[v];
+      if (S.setup !== `wipe-${v}` || !before) return;
+      S.setup = '';
+      work(async () => { await savePart(v, { clear: true }); S.wiped = { part: v, before }; });
+    },
+    unwipe: v => {
+      if (!S.wiped || S.wiped.part !== v || S.data.me[v]) return;
+      work(async () => { await savePart(v, { [v]: S.wiped.before }); S.wiped = null; }, T`This version is back.`);
+    },
+    versions: v => { S.versOpen = S.versOpen === v ? '' : v; S.msg = null; draw(); },
+    retryVersions: () => { S.versFail = ''; draw(); },
+    bringBack: (v, el) => {
+      if (S.assume) { S.msg = { text: T`Preview mode is active. Exit preview to save real changes.` }; draw(); return; }
+      const body = S.vers && S.vers[v] && C.unpackPart(v, S.vers[v][+el.dataset.id]);
+      if (!body) return;
+      work(async () => { await savePart(v, { [v]: body }); S.wiped = null; }, T`This version is back.`);
+    },
     saveChief: () => {
       const f = S.form;
       const power = f.power ? C.powerFrom(f.power) : null;

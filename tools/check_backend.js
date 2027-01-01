@@ -1030,6 +1030,114 @@ test('saveBattle persists Ultra Value Monthly Card (Auto-Help) and clears it whe
   const r3 = b.call({ action: 'saveBattle', token: p1.token, date: p1.battle, answer: 'no', slots: '0000000000', autoHelp: 'yes' });
   assert.strictEqual(r3.battles[0].autoHelp, '');
 });
+/* Earlier versions */
+const HOUR = 3600000;
+const gearAt = (t, n) => ({ power: 500 + n, fc: 8, gear: { coat: `mythic-${t}-${n % 4}`, ring: 'mythic-1-0' }, charms: { coat: [5, 5, n % 19] } });
+const ARMY = (t, n) => ({ inf: { fc: 8, t, n }, lan: { fc: 8, t: 10 }, mrk: null, more: [{ k: 'inf', fc: 8, t: 9, n: 50 }] });
+const versRow = (b, id) => b.sheets._versions.rows.find(r => r[0] === id);
+test('earlier versions: clearing, going back, and a check that comes back with the values', b => {
+  b.clock.now = Date.UTC(2026, 11, 28, 8);
+  const boss = join(b, '100000001');
+  b.admin('100000001');
+  const { token, versions } = join(b, '100000002');
+  assert.strictEqual(versions, true);
+  const ask = (action, more) => b.call({ action, token, ...more });
+  assert.deepStrictEqual([ask('versions').chief, ask('versions').troops], [[], []]);
+  let me = ask('saveChief', { chief: { ...gearAt(1, 1), from: 'auto' } }).me;
+  me = ask('saveTroops', { troops: ARMY(10, 5) }).me;
+  assert.strictEqual(b.call({ action: 'verify', token: boss.token, id: me.id, result: 'ok', stamp: stamp(me) }).ok, true);
+  b.clock.now += HOUR;
+  const empty = ask('saveChief', { clear: true });
+  assert.deepStrictEqual([empty.me.chief, empty.me.check, !!empty.me.troops], [null, null, true]);
+  const { chief, troops } = ask('versions');
+  assert.deepStrictEqual(chief.map(x => !!x.v), [true, false]);
+  assert.strictEqual(troops.length, 1);
+  const back = ask('saveChief', { chief: C.unpackPart('chief', chief[0]) }).me;
+  const plain = ({ at, ...c }) => c;
+  assert.deepStrictEqual(plain(back.chief), plain(me.chief)); // also that it was read from screenshots
+  assert.strictEqual(back.check.result, 'ok');
+  ask('saveTroops', { clear: true });
+  assert.deepStrictEqual(plain(ask('saveTroops', { troops: C.unpackPart('troops', troops[0]) }).me.troops), plain(me.troops));
+  /* Only "clear" itself empties a part, and the same values again add nothing */
+  const n = ask('versions').chief.length;
+  ask('saveChief', { chief: C.unpackPart('chief', chief[0]) });
+  assert.strictEqual(ask('versions').chief.length, n);
+  /* Never in what others get, and gone with the player */
+  assert.ok(!JSON.stringify(b.call({ action: 'list', token: boss.token })).includes('"versions"'));
+  assert.deepStrictEqual(b.call({ action: 'versions', token: boss.token, id: me.id }).chief, []);
+  code(b.call({ action: 'versions' }), 'signin');
+  /* An admin's change stands with the admin's name */
+  const was = b.call({ action: 'list', token: boss.token }).members.find(m => m.id === me.id);
+  b.call({ action: 'adminSave', token: boss.token, id: me.id, stamp: stamp(was), chief: gearAt(2, 2) });
+  assert.strictEqual(ask('versions').chief.pop().w, 'Player 100000001');
+  assert.ok(versRow(b, me.id) && b.sheets._versions.hidden);
+  ask('deleteMe');
+  assert.ok(!versRow(b, me.id));
+});
+test('earlier versions: what is kept over a year, the same in core.js', b => {
+  b.clock.now = Date.UTC(2026, 11, 28, 8);
+  let { token } = join(b, '100000002');
+  let mine = [];
+  let all = 0;
+  for (let round = 0; round < 13; round += 1) {
+    for (let i = 0; i < 12; i += 1) {
+      const out = b.call({ action: 'saveChief', token, chief: gearAt(round % 3, all) });
+      mine = C.addVersion(mine, { a: out.me.chief.at, b: out.battle, v: C.packPart('chief', out.me.chief) });
+      all += 1;
+      b.clock.now += i < 2 ? HOUR / 4 : 10 * HOUR;
+    }
+    b.clock.now += 28 * 24 * HOUR - 2 * HOUR / 4 - 10 * 10 * HOUR;
+    ({ token } = b.call({ action: 'login', id: '100000002', pin: PIN }));
+  }
+  const { chief } = b.call({ action: 'versions', token });
+  assert.deepStrictEqual(chief.length, mine.length);
+  assert.deepStrictEqual(chief, JSON.parse(JSON.stringify(mine)));
+  assert.strictEqual(chief.length, 10 + 1 + 12); // the newest 10, the start, and one before each of the 12 earlier battles
+  assert.strictEqual(chief[0].v[0], 502); // the start: corrected twice within the first hour
+  assert.ok(versRow(b, '100000002')[1].length < 6000);
+  const p = C.progress({ chief, troops: [] });
+  assert.strictEqual(p.rounds.length, 13);
+  p.rounds.slice(1).forEach((r, i) => assert.deepStrictEqual(r.before, p.rounds[i].after));
+});
+test('earlier versions: the longest troop lists still fit in a cell', b => {
+  join(b, '100000002');
+  for (let i = 0; i < 60; i += 1) {
+    const more = Array.from({ length: 40 }, (_, k) => ({ k: 'lan', fc: 10, t: 12, n: 99999000 - i - k }));
+    b.clock.now = Date.UTC(2027, 0, 3) + i * 28 * 24 * HOUR;
+    const t = b.call({ action: 'login', id: '100000002', pin: PIN }).token;
+    assert.strictEqual(b.call({ action: 'saveTroops', token: t, troops: { ...ARMY(10, i), more } }).ok, true, `${i}`);
+  }
+  assert.ok(versRow(b, '100000002')[2].length <= 45000);
+});
+test('earlier versions: a record from before starts with what it still knows, and an older copy of the Sheet adds more', b => {
+  b.clock.now = Date.UTC(2026, 11, 28, 8);
+  const boss = join(b, '100000001');
+  b.admin('100000001');
+  const { token } = join(b, '100000002');
+  const ask = (action, more) => b.call({ action, token, ...more });
+  ask('saveChief', { chief: gearAt(0, 1) });
+  const copy = { getSheetByName: n => b.sheets[n] && { getLastRow: () => rows.length, getLastColumn: () => 3, getRange: () => ({ getValues: () => rows.slice(1) }) } };
+  const rows = JSON.parse(JSON.stringify(b.sheets._data.rows));
+  b.clock.now += 5 * HOUR;
+  const me = ask('saveChief', { chief: gearAt(1, 2) }).me;
+  b.call({ action: 'verify', token: boss.token, id: me.id, result: 'ok', stamp: stamp(me) });
+  b.clock.now += 5 * HOUR;
+  ask('saveChief', { chief: gearAt(2, 3) });
+  b.sheets._versions.rows.length = 1; // as the script before this one left it
+  assert.deepStrictEqual(ask('versions').chief.map(x => x.v[0]), [502, 503]); // the verified one, and the one now
+  const add = id => { b.answers.push(`https://docs.google.com/spreadsheets/d/${id}/edit#gid=0`); b.box.addFromCopy(); return b.said[b.said.length - 1]; };
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd';
+  b.copies[id] = copy;
+  const now = JSON.stringify(b.sheets._data.rows);
+  assert.match(add(id), /earlier version: 1\./);
+  assert.deepStrictEqual(ask('versions').chief.map(x => x.v[0]), [501, 502, 503]);
+  assert.match(add(id), /earlier version: 0\./);
+  assert.strictEqual(JSON.stringify(b.sheets._data.rows), now);
+  b.copies[id] = { getSheetByName: () => null };
+  assert.match(add(id), /Nothing was changed/);
+  ask('saveChief', { chief: gearAt(2, 7) });
+  assert.deepStrictEqual(ask('versions').chief.map(x => x.v[0]), [501, 502, 503, 507]);
+});
 console.log(`${n} checks passed`);
 
 

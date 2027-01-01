@@ -1308,7 +1308,6 @@
   "The current plan stays in the Edit log and can be brought back.": "Şimdiki plan Düzenleme günlüğünde kalır ve geri getirilebilir.",
   "Save anyway": "Yine de kaydet",
   "Other admins can't see your changes.": "Diğer yöneticiler değişikliklerini göremez.",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "Her kayıt planın tamamını saklar. Bakmak veya geri getirmek için birini aç.",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "Önceki bir planı geri getirmek için Ralli planı sayfasındaki Düzenleme günlüğünü aç.",
   "See this version": "Bu sürümü gör",
   "Show earlier edits": "Önceki düzenlemeleri göster",
@@ -1319,5 +1318,7 @@
   "This version could not be loaded. Check your connection and try again.": "Bu sürüm yüklenemedi. Bağlantını kontrol edip tekrar dene.",
   "{0} lead|{0} leads": "{0} lider",
   "{0} joiner|{0} joiners": "{0} katılımcı",
-  "Tap again to empty: {0}": "Boşaltmak için tekrar dokun: {0}"
+  "Tap again to empty: {0}": "Boşaltmak için tekrar dokun: {0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "Her kayıt, planın tamamını o kayıttan sonraki haliyle saklar. Bakmak veya geri getirmek için birini aç.",
+  "No copy: this was saved before copies were kept.": "Kopya yok: kopyalar saklanmaya başlamadan önce kaydedildi."
 }

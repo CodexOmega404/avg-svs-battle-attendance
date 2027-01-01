@@ -1308,7 +1308,6 @@
   "The current plan stays in the Edit log and can be brought back.": "Der aktuelle Plan bleibt im Änderungsprotokoll und lässt sich zurückholen.",
   "Save anyway": "Trotzdem speichern",
   "Other admins can't see your changes.": "Andere Admins können deine Änderungen nicht sehen.",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "Jedes Speichern behält den ganzen Plan. Öffne einen, um ihn anzusehen oder zurückzuholen.",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "Um einen früheren Plan zurückzuholen, öffne das Änderungsprotokoll auf der Seite Rally-Plan.",
   "See this version": "Diese Version ansehen",
   "Show earlier edits": "Frühere Änderungen zeigen",
@@ -1319,5 +1318,7 @@
   "This version could not be loaded. Check your connection and try again.": "Diese Version konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
   "{0} lead|{0} leads": "{0} Anführer|{0} Anführer",
   "{0} joiner|{0} joiners": "{0} Beitreter|{0} Beitreter",
-  "Tap again to empty: {0}": "Zum Leeren erneut tippen: {0}"
+  "Tap again to empty: {0}": "Zum Leeren erneut tippen: {0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "Jedes Speichern behält den ganzen Plan, so wie er danach war. Öffne einen, um ihn anzusehen oder zurückzuholen.",
+  "No copy: this was saved before copies were kept.": "Keine Kopie: Das wurde gespeichert, bevor Kopien behalten wurden."
 }

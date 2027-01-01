@@ -1308,7 +1308,6 @@
   "The current plan stays in the Edit log and can be brought back.": "現在の計画は編集ログに残り、元に戻せます。",
   "Save anyway": "このまま保存",
   "Other admins can't see your changes.": "ほかの管理者にはまだ変更が見えません。",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "保存するたびに計画全体が残ります。開いて確認したり、元に戻したりできます。",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "以前の計画に戻すには、集結計画ページの編集ログを開いてください。",
   "See this version": "このバージョンを見る",
   "Show earlier edits": "以前の編集を表示",
@@ -1319,5 +1318,7 @@
   "This version could not be loaded. Check your connection and try again.": "このバージョンを読み込めませんでした。接続を確認して、もう一度お試しください。",
   "{0} lead|{0} leads": "集結主{0}人",
   "{0} joiner|{0} joiners": "参加者{0}人",
-  "Tap again to empty: {0}": "もう一度タップすると空にします：{0}"
+  "Tap again to empty: {0}": "もう一度タップすると空にします：{0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "保存するたびに、保存後の計画全体が残ります。開いて確認したり、元に戻したりできます。",
+  "No copy: this was saved before copies were kept.": "コピーなし：コピーを残し始める前の保存です。"
 }

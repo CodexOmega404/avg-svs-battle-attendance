@@ -35,6 +35,16 @@ async function open(browser, host, phone, signedOut) {
   return { context, page, outside };
 }
 
+/* The demo is public, so its battle plan must stay invented: made-up alliances, and only heroes of the first generation */
+{
+  const { plan, byId } = require('../chat-format.js').buildDemoPlan();
+  const first = ['natalia', 'molly', 'zinman', 'jeronimo', 'flint', 'philly', 'alonso', ''];
+  expect([...byId.values()].every(m => /^(AAA|BBB|CCC|DDD)$/.test(m.tag)) && plan.groups.every(g => /^(AAA|BBB) /.test(g.name)), 'the sample battle plan names an alliance that is not made up');
+  expect(plan.groups.every(g => [...g.leadHeroes, ...g.joinerHeroes, ...g.altHeroes].every(h => first.includes(h))), 'the sample battle plan has other heroes than those of the first generation');
+  expect(Object.values(plan.brief).every(t => /sample/i.test(t)), 'the sample battle brief has other words than sample text');
+  expect(plan.groups.every(g => [...g.leads, ...g.joiners].every(x => byId.has(x.id))), 'the sample battle plan has a player who is not listed');
+}
+
 (async () => {
   const browser = await chromium.launch();
   for (const host of ['beta.wos-svs-2931.pages.dev', '13ab51ec.wos-svs-2931.pages.dev']) {
@@ -69,6 +79,11 @@ async function open(browser, host, phone, signedOut) {
       await page.click('[data-act="addGroup"]');
       await page.locator('[data-act="savePlan"]').first().click();
       await page.waitForFunction(() => !document.querySelector('[data-act="savePlan"]'));
+      await page.locator('[data-act="togglePlanDemo"]').first().click();
+      await page.waitForSelector('.rp-demo-bar');
+      expect(/Made-up battle plan/.test(await page.locator('.rp-demo-bar').innerText()), `${where}: Demo Mode doesn't say that its plan is made up`);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `beta-demo-plan-${phone ? 'phone' : 'computer'}.png`), fullPage: true });
+      await page.locator('[data-act="togglePlanDemo"]').first().click();
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `beta-plan-${phone ? 'phone' : 'computer'}.png`) });
       await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
       await page.waitForTimeout(300);

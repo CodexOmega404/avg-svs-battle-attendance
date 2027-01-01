@@ -2596,7 +2596,7 @@ ${standing(now)}
     const demoBar = isDemo
       ? `<div class="rp-demo-bar">
           <div>
-            <b>${T`Demo Mode: Previous SvS Final Battle (SFC)`}</b>
+            <b>${T`Demo Mode: Made-up battle plan`}</b>
             <p>${T`Previewing how a full battle plan looks. You can test editing groups or open Alliance Chat. Nothing here is saved to your live plan.`}</p>
           </div>
           <div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', T`Exit Demo Mode`)}</div>
@@ -2615,7 +2615,7 @@ ${standing(now)}
     const stepHead = (n, title, right = '') => `<div class="rp-step-head"><span class="rp-step-l"><span class="rp-step-num">${T`Step ${n}`}</span><span class="rp-step-title">${title}</span></span>${right}</div>`;
     return `<div class="card">
       <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
-      <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only staff with access to the Rally Plan see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
+      <p class="muted">${isDemo ? T`Everything in this battle plan is made up.` : T`For ${esc(longDate(S.data.battle))}. Only staff with access to the Rally Plan see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
       ${demoBar}${readOnlyBar}
       ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
       ${message()}${anonNote}${oldBackend}${saveBar}

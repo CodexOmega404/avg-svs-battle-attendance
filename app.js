@@ -522,7 +522,8 @@
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */
     const same = spot.bind ? `[data-bind="${CSS.escape(spot.bind)}"]` : spot.ebind ? `[data-ebind="${CSS.escape(spot.ebind)}"]` : spot.act ? `[data-act="${CSS.escape(spot.act)}"]${spot.v !== undefined ? `[data-v="${CSS.escape(spot.v)}"]` : ''}${spot.id !== undefined ? `[data-id="${CSS.escape(spot.id)}"]` : ''}` : '';
-    const again = same && document.querySelector(same);
+    const field = spot.g !== undefined && spot.f ? `[data-g="${CSS.escape(spot.g)}"][data-f="${CSS.escape(spot.f)}"]` : '';
+    const again = (same || field) && document.querySelector(same || field);
     if (again) again.focus({ preventScroll: true });
     $('tip').hidden = true;
     drawChief();
@@ -2806,13 +2807,21 @@
   /* ---------- What the buttons do ---------- */
   const member = id => S.staff.members.find(m => m.id === id);
   const replace = m => { const i = S.staff.members.findIndex(x => x.id === m.id); S.staff.members[i] = C.named({ ...m, mine: S.staff.members[i].mine }); };
-  const changed = () => {
-    if (S.planDemo) { S.setup = ''; draw(); return; }
+  /* Leaving a field by a tap on a button redraws the page between the press and the click, and the click is lost with the old button.
+     So a field's change is drawn only once the press is over. */
+  let pressed = false;
+  let late = false;
+  const released = () => setTimeout(() => { pressed = false; if (late) { late = false; draw(); } });
+  document.addEventListener('mousedown', () => { pressed = true; }, true);
+  ['mouseup', 'dragend', 'blur'].forEach(name => window.addEventListener(name, e => { if (name !== 'blur' || e.target === window) released(); }, true));
+  const drawLate = () => { if (pressed) late = true; else draw(); };
+  const changed = (redraw = draw) => {
+    if (S.planDemo) { S.setup = ''; redraw(); return; }
     if (!can('editPlan')) return;
     const wasDirty = S.plan.dirty;
     S.plan.dirty = true;
     S.setup = '';
-    draw();
+    redraw();
     if (!wasDirty) pingPlan({ force: true });
   };
   const acts = {
@@ -3648,7 +3657,7 @@
     }
     if (d.g !== undefined && d.f && activePlan()) {
       const g = activePlan().groups[+d.g];
-      if (g) { g[d.f] = el.value; if (d.f === 'leadRatio') g.ratio = el.value; changed(); }
+      if (g) { g[d.f] = el.value; if (d.f === 'leadRatio') g.ratio = el.value; changed(drawLate); }
       return;
     }
     if ('accwho' in el.dataset && S.accessEdit) {

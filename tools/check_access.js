@@ -69,8 +69,8 @@ const server = http.createServer((req, res) => {
 
   const browser = await chromium.launch();
   const problems = [];
-  const enter = async (id, width = 390) => {
-    const context = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: shots ? 2 : 1 });
+  const enter = async (id, width = 390, touch = false) => {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: shots ? 2 : 1 });
     await context.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), r => r.abort());
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
@@ -106,9 +106,9 @@ const server = http.createServer((req, res) => {
   };
   const planTab = '#nav [data-v="plan"]';
   /* Signs in as the person: nothing, view or edit */
-  const sees = async (what, shot = '') => {
+  const sees = async (what, shot = '', touch = false) => {
     kept.presence = [];
-    const page = await enter(PERSON);
+    const page = await enter(PERSON, 390, touch);
     await page.waitForSelector('#nav [data-v="roster"]');
     await page.click('#nav [data-v="roster"]');
     await page.waitForSelector('#grid tr[data-id]');
@@ -123,11 +123,20 @@ const server = http.createServer((req, res) => {
       if (shots && shot) await page.screenshot({ path: path.join(shots, `${shot}.png`) });
       if (what === 'edit') {
         const before = kept.saves;
+        /* From one field straight to the next, and from there straight to the button: one tap each */
+        await page.locator('.rp-card [data-f="note"]').fill('');
+        await page.locator('.rp-card [data-f="leadNote"]').fill('First');
+        await page.locator('.rp-card [data-f="note"]').click();
+        await page.waitForTimeout(100);
+        await page.keyboard.type('Typed on');
+        assert.strictEqual(await page.locator('.rp-card [data-f="note"]').inputValue(), 'Typed on', 'the next field loses the keyboard');
         await page.locator('.rp-card [data-f="note"]').fill('Written by the person');
-        await page.keyboard.press('Tab'); // leaving the field redraws the page
-        await page.locator('[data-act="savePlan"]').first().click();
+        await page.locator('[data-act="savePlan"]').first()[touch ? 'tap' : 'click']();
         await page.waitForSelector('text=The plan is saved.');
         assert.strictEqual(kept.saves, before + 1);
+        assert.deepStrictEqual([kept.plan.groups[0].leadNote, kept.plan.groups[0].note], ['First', 'Written by the person']);
+        await page.waitForTimeout(200);
+        assert.strictEqual(await page.locator('text=Not saved yet').count(), 0, 'a saved plan is called unsaved');
       }
     }
     await page.context().close();
@@ -138,6 +147,7 @@ const server = http.createServer((req, res) => {
   await step('a representative without the switches has no Rally Plan', async () => { await give(false, false); await sees(''); });
   await step('View: the live plan, and nothing in it can be changed', async () => { await give(true, false, undefined, 'editor-view'); await sees('view', 'plan-view-only'); });
   await step('Edit: the plan can be changed and saved', async () => { await give(true, true, undefined, 'editor-edit'); await sees('edit'); });
+  await step('the same by touch', () => sees('edit', '', true));
   await step('Edit off again leaves View on', async () => { await give(true, false); await sees('view'); });
   await step('both off hide the plan', async () => { await give(false, false); await sees(''); });
   await step('a Rally Planner who may only view stays a planner, not an admin', async () => {

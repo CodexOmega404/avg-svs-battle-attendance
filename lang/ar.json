@@ -443,7 +443,7 @@
   "Copy the roster": "نسخ القائمة",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "الرتبة والقوة وحجرة الاحتراق والقوات وأنصاف الساعات العشرة بصيغة TRUE أو FALSE، للصقها في علامة تبويب فارغة.",
   "The plan could not be loaded. Tap Refresh in the Roster.": "تعذر تحميل الخطة. اضغط \"تحديث\" في القائمة.",
-  "For {0}. Only admins and state planners see this page.": "لـ {0}. لا يرى هذه الصفحة إلا المشرفون ومخططو الولاية.",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "لـ {0}. لا يرى هذه الصفحة إلا من لديه صلاحية الوصول إلى خطة الحشود.",
   "Leads": "القادة",
   "Joiners": "المنضمون",
   "Groups": "المجموعات",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "سيؤدي هذا إلى إفراغ اللاعبين والأبطال والنسب والمراقب والملاحظات. يبقى الاسم وكل الحشود الأخرى كما هي.",
   "Yes, clear it": "نعم، امسحه",
   "This rally is cleared.": "تم مسح هذا الحشد.",
-  "The others see it after you save the plan.": "سيرى الآخرون ذلك بعد حفظ الخطة."
+  "The others see it after you save the plan.": "سيرى الآخرون ذلك بعد حفظ الخطة.",
+  "The role is saved, but its switches are not. Please try again.": "تم حفظ الدور، لكن لم تُحفظ مفاتيحه. يرجى المحاولة مرة أخرى.",
+  "View Rally Plan": "عرض خطة الحشود",
+  "Editing includes viewing.": "التعديل يشمل العرض.",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "يظهر لاعبو التحالفات الأخرى هناك بمعرّف الحساب، ما لم يكن بإمكان هذا الشخص رؤية التحالفات الأخرى."
 }

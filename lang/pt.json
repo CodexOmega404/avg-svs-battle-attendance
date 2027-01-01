@@ -443,7 +443,7 @@
   "Copy the roster": "Copiar a lista",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "Rank, poder, Fornalha, tropas e as dez meias horas como TRUE ou FALSE, para colar em uma aba vazia.",
   "The plan could not be loaded. Tap Refresh in the Roster.": "Não foi possível carregar o plano. Toque em Atualizar na lista.",
-  "For {0}. Only admins and state planners see this page.": "Para {0}. Só administradores e planejadores do estado veem esta página.",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "Para {0}. Só quem tem acesso ao Plano de Rally vê esta página.",
   "Leads": "Líderes",
   "Joiners": "Participantes",
   "Groups": "Grupos",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Isso remove jogadores, heróis, proporções, inspetor e notas. O nome e todos os outros rallies ficam como estão.",
   "Yes, clear it": "Sim, limpar",
   "This rally is cleared.": "Este rally foi limpo.",
-  "The others see it after you save the plan.": "Os outros verão isso depois que você salvar o plano."
+  "The others see it after you save the plan.": "Os outros verão isso depois que você salvar o plano.",
+  "The role is saved, but its switches are not. Please try again.": "O cargo foi salvo, mas as chaves dele não. Tente novamente.",
+  "View Rally Plan": "Ver o Plano de Rally",
+  "Editing includes viewing.": "Editar inclui ver.",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Jogadores de outras alianças aparecem ali como ID da conta, a menos que esta pessoa possa ver outras alianças."
 }

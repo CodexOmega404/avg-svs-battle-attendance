@@ -443,7 +443,7 @@
   "Copy the roster": "Salin daftar pemain",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "Pangkat, power, Tungku, pasukan, dan kesepuluh setengah jam sebagai TRUE atau FALSE, untuk ditempel di tab kosong.",
   "The plan could not be loaded. Tap Refresh in the Roster.": "Rencana tidak bisa dimuat. Ketuk Muat ulang di daftar pemain.",
-  "For {0}. Only admins and state planners see this page.": "Untuk {0}. Hanya admin dan perencana state yang melihat halaman ini.",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "Untuk {0}. Hanya staf dengan akses ke Rencana Rally yang melihat halaman ini.",
   "Leads": "Pemimpin",
   "Joiners": "Peserta",
   "Groups": "Grup",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Pemain, hero, rasio, inspektur, dan catatannya akan dikosongkan. Namanya dan semua rally lain tetap seperti semula.",
   "Yes, clear it": "Ya, kosongkan",
   "This rally is cleared.": "Rally ini sudah dikosongkan.",
-  "The others see it after you save the plan.": "Yang lain melihatnya setelah kamu menyimpan rencana."
+  "The others see it after you save the plan.": "Yang lain melihatnya setelah kamu menyimpan rencana.",
+  "The role is saved, but its switches are not. Please try again.": "Peran tersimpan, tetapi sakelarnya belum. Silakan coba lagi.",
+  "View Rally Plan": "Lihat Rencana Rally",
+  "Editing includes viewing.": "Mengedit sudah termasuk melihat.",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Pemain dari aliansi lain tampil di sana sebagai ID Akun, kecuali orang ini bisa melihat aliansi lain."
 }

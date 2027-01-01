@@ -165,6 +165,7 @@ The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17
 node tools/check_core.js
 node tools/check_backend.js
 node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Firebase
+node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js
 node tools/check_page.js [folder for screenshots] [live | came | demo | guests | languages | admin]

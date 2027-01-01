@@ -754,6 +754,14 @@ select[data-word] { margin-inline-end: 6px; }
 .acc-box { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
 .acc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 14px; }
 .acc-grid .check { min-height: 36px; font-size: .86rem; }
+.acc-switches { display: flex; flex-direction: column; }
+.acc-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; font-weight: 600; font-size: .9rem; cursor: pointer; }
+.acc-switch + .acc-switch { border-top: 1px solid var(--border); }
+.acc-switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; min-width: 46px; height: 26px; min-height: 26px; margin: 0; padding: 0; border: 0; border-radius: 13px; background: #7C8A93; cursor: pointer; transition: background .15s; }
+.acc-switch input::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: inset-inline-start .15s; }
+.acc-switch input:checked { background: var(--teal); }
+.acc-switch input:checked::after { inset-inline-start: 23px; }
+.acc-switch input:disabled { opacity: .55; cursor: default; }
 .acc-list { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
 .acc-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 18px; padding: 14px 2px; border-bottom: 1px solid var(--border); }
 .acc-item:last-child { border-bottom: 0; padding-bottom: 4px; }

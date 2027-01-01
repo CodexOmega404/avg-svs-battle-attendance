@@ -443,7 +443,7 @@
   "Copy the roster": "名簿をコピー",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "ランク、総力、大溶鉱炉、兵士と、10個の30分枠をTRUEまたはFALSEでコピーします。空のタブに貼り付けてください。",
   "The plan could not be loaded. Tap Refresh in the Roster.": "計画を読み込めませんでした。名簿で「更新」をタップしてください。",
-  "For {0}. Only admins and state planners see this page.": "{0}の計画です。このページは管理者と王国の計画担当だけに表示されます。",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "{0}の計画です。このページは集結プランの権限を持つスタッフだけに表示されます。",
   "Leads": "集結主",
   "Joiners": "参加者",
   "Groups": "グループ",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "プレイヤー、英雄、比率、確認担当、メモが空になります。名前とほかの集結はそのまま残ります。",
   "Yes, clear it": "はい、クリアする",
   "This rally is cleared.": "この集結をクリアしました。",
-  "The others see it after you save the plan.": "計画を保存すると、ほかの人にも反映されます。"
+  "The others see it after you save the plan.": "計画を保存すると、ほかの人にも反映されます。",
+  "The role is saved, but its switches are not. Please try again.": "ロールは保存されましたが、スイッチは保存されていません。もう一度お試しください。",
+  "View Rally Plan": "集結プランを閲覧",
+  "Editing includes viewing.": "編集には閲覧も含まれます。",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "この人が他の同盟を閲覧できない場合、他の同盟のプレイヤーはアカウントIDで表示されます。"
 }

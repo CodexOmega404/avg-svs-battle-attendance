@@ -1329,5 +1329,7 @@
   "Search the log": "Cerca nel registro",
   "Name, alliance or change": "Nome, alleanza o modifica",
   "Category": "Categoria",
-  "Your role does not allow seeing the Logs.": "Il tuo ruolo non permette di vedere il registro."
+  "Your role does not allow seeing the Logs.": "Il tuo ruolo non permette di vedere il registro.",
+  "These choices are not saved. Close again to drop them.": "Queste scelte non sono salvate. Chiudi di nuovo per scartarle.",
+  "As of {0}. New entries appear by themselves.": "Aggiornato al {0}. Le nuove voci compaiono da sole."
 }

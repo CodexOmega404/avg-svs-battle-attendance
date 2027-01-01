@@ -1329,5 +1329,7 @@
   "Search the log": "Protokoll durchsuchen",
   "Name, alliance or change": "Name, Allianz oder Änderung",
   "Category": "Kategorie",
-  "Your role does not allow seeing the Logs.": "Deine Rolle erlaubt es nicht, das Protokoll zu sehen."
+  "Your role does not allow seeing the Logs.": "Deine Rolle erlaubt es nicht, das Protokoll zu sehen.",
+  "These choices are not saved. Close again to drop them.": "Diese Auswahl ist nicht gespeichert. Zum Verwerfen erneut schließen.",
+  "As of {0}. New entries appear by themselves.": "Stand: {0}. Neue Einträge erscheinen von selbst."
 }

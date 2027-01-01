@@ -1329,5 +1329,7 @@
   "Search the log": "搜索日志",
   "Name, alliance or change": "名称、联盟或更改",
   "Category": "类别",
-  "Your role does not allow seeing the Logs.": "你的角色无权查看日志。"
+  "Your role does not allow seeing the Logs.": "你的角色无权查看日志。",
+  "These choices are not saved. Close again to drop them.": "这些选择尚未保存。再次关闭即可放弃。",
+  "As of {0}. New entries appear by themselves.": "截至 {0}。新记录会自动显示。"
 }

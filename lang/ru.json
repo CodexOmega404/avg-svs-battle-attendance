@@ -1329,5 +1329,7 @@
   "Search the log": "Поиск по журналу",
   "Name, alliance or change": "Имя, альянс или правка",
   "Category": "Категория",
-  "Your role does not allow seeing the Logs.": "Ваша роль не позволяет видеть журнал."
+  "Your role does not allow seeing the Logs.": "Ваша роль не позволяет видеть журнал.",
+  "These choices are not saved. Close again to drop them.": "Этот выбор не сохранён. Закройте ещё раз, чтобы отменить его.",
+  "As of {0}. New entries appear by themselves.": "По состоянию на {0}. Новые записи появляются сами."
 }

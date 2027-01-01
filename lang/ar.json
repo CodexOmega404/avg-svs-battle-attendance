@@ -1329,5 +1329,7 @@
   "Search the log": "البحث في السجل",
   "Name, alliance or change": "الاسم أو التحالف أو التغيير",
   "Category": "الفئة",
-  "Your role does not allow seeing the Logs.": "دورك لا يسمح برؤية السجل."
+  "Your role does not allow seeing the Logs.": "دورك لا يسمح برؤية السجل.",
+  "These choices are not saved. Close again to drop them.": "لم تُحفظ هذه الاختيارات. أغلق مرة أخرى لتجاهلها.",
+  "As of {0}. New entries appear by themselves.": "حتى {0}. تظهر الإدخالات الجديدة تلقائيًا."
 }

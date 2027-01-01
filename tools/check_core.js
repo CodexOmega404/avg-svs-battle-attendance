@@ -35,6 +35,8 @@ assert.strictEqual(C.pieceByName(["Pioneer's Helm"]), 'helm');
 assert.strictEqual(C.pieceByName(['Something else']), null);
 
 assert.deepStrictEqual([512.5, 999.94, 999.95, 1400, 12345, null].map(C.power), ['512.5M', '999.9M', '1.0B', '1.4B', '12B', '–']);
+/* A lost point or digit in a city power is asked about, a normal gain isn't, and a wrong saved one can be corrected */
+assert.deepStrictEqual([[6124, 610], [61.4, 610], [640, 610], [640, 6100], [640, null], [6124, null], [null, 610]].map(a => C.powerOdd(...a)), [true, true, false, false, false, true, false]);
 assert.deepStrictEqual(['512.5M', '1.4b', ' 612,4 m', '500', 'lots', '99999B', ''].map(C.powerFrom), [512.5, 1400, 612.4, 500, null, null, null]);
 assert.deepStrictEqual(C.splitName('[AAA]Snowfox'), { tag: 'AAA', name: 'Snowfox' });
 

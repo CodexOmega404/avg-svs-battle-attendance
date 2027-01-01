@@ -361,7 +361,7 @@
      What is saved, copied and compared is always the sheet's own word. */
   const sheetWordText = w => (T(w) === w ? w : `${T(w)} · ${w}`);
   const sheetWord = (w, more = '') => `${esc(T(w))}${more}${T(w) === w ? '' : `<small class="own" lang="en" dir="ltr">${esc(w)}</small>`}`;
-  const gearLabel = id => { const g = C.gearOf(id); return `${T(MORE_WORDS.find(w => w.toLowerCase() === g.q))}${g.t ? ` T${g.t}` : ''}${C.stars(g.star)}`; };
+  const gearLabel = level => { const g = typeof level === 'string' ? C.gearOf(level) : level; return `${T(MORE_WORDS.find(w => w.toLowerCase() === g.q))}${g.t ? ` T${g.t}` : ''}${C.stars(g.star)}`; };
   /* The game's picture of a piece at a level, from images/gear-looks.webp: one row per look, then the empty shape. Legendary has three looks: to T3, T4, and T5 with T6.
      The T and the stars are drawn on top, as in the game. The level always stands beside it in words. */
   const LOOKS = ['uncommon', 'rare', 'epic', 'mythic', 'legendary'];
@@ -370,6 +370,29 @@
     const g = C.gearOf(id);
     return `<span class="gi" data-icon="${p}" ${name ? `role="img" aria-label="${esc(name)}" title="${esc(name)}"` : 'aria-hidden="true"'} style="--c:${['helm', 'watch', 'coat', 'pants', 'ring', 'cane'].indexOf(p)};--r:${lookOf(g)}">${g && g.t ? `<b>T${g.t}</b>` : ''}${g && g.star ? `<i>${'<s>★</s>'.repeat(g.star)}</i>` : ''}</span>`;
   };
+  /* ---- The six pieces, placed as on the game's Chief Profile: Lancer at the top, Infantry in the middle, Marksman at the bottom ---- */
+  const PLACES = ['helm', 'watch', 'coat', 'pants', 'ring', 'cane'];
+  /* A charm: the shape and color tell the troop type, as in the game, and the number tells the level */
+  const GEM = { infantry: 'M20 2C26 5 32 6 37 6V20C37 29 30 35 20 38C10 35 3 29 3 20V6C8 6 14 5 20 2Z', lancer: 'M6 3H34Q37 3 37 6V34Q37 37 34 37H6Q3 37 3 34V6Q3 3 6 3Z', marksman: 'M7 3H33L38 15L20 38L2 15Z' };
+  const gem = (p, n) => `<i class="gem ${C.PIECE[p].troop}${n === '' ? ' gap' : ''}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${GEM[C.PIECE[p].troop]}"/></svg><b>${n === '' ? '–' : n}</b></i>`;
+  const pieceFace = (p, id) => {
+    const g = C.gearOf(id);
+    return `${gearIcon(p, id)}<span class="cap"><b>${T(C.PIECE[p].name)}</b><span class="${g ? '' : 'gap'}">${g ? gearLabel({ ...g, star: 0 }) : '–'}</span></span>`;
+  };
+  /* The player's city stands in the middle. There are pictures from FC5 on; before that, and without a Furnace level, only its outline. */
+  const cityFace = fc => `<img src="images/castle/city-${fc >= 5 && fc <= 10 ? fc : 7}.webp" alt="" class="${fc >= 5 ? '' : 'ghost'}" width="220" height="190" decoding="async">${fcIcon(fc)}`;
+  /* piece(p) gives what stands at a place */
+  const stage = (fc, piece, cls = '') => `<div class="stage ${cls}"><div class="city" data-city aria-hidden="true">${cityFace(fc)}</div><ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
+  /* After a change in the form: the pictures, words and numbers follow the boxes that lie over them */
+  function paintStage(root, f) {
+    const at = root && root.querySelector('.stage.edit');
+    if (!at) return;
+    C.PIECES.forEach(p => {
+      at.querySelector(`[data-face="gear.${p}"]`).innerHTML = pieceFace(p, f.gear[p]);
+      [0, 1, 2].forEach(i => { at.querySelector(`[data-face="charms.${p}.${i}"]`).innerHTML = gem(p, f.charms[p][i]); });
+    });
+    at.querySelector('[data-city]').innerHTML = cityFace(crystalIn(f));
+  }
   /* The game's sign for a building's Fire Crystal level. "FC9" stays inside as text, for screen readers and for copying. */
   const fcIcon = n => (n >= 1 && n <= 10 ? `<span class="fc" style="--n:${n - 1}"><span>FC${n}</span></span>` : '');
   /* A troop: the game's Fire Crystal sign, the tier and, for T11 and T12, its name. The names stay English: the game's own words in the other
@@ -1232,7 +1255,7 @@
     el.closest('.card').classList.toggle('gaps', !el.hidden);
     if ($('pieces')) $('pieces').outerHTML = pieces();
     $('furnaceIcon').innerHTML = furnaceIcon();
-    C.PIECES.forEach(p => { document.querySelector(`#main [data-icon="${p}"]`).outerHTML = gearIcon(p, S.form.gear[p]); });
+    paintStage($('main'), S.form);
   }
   function showEditGaps() {
     if (!S.edit) return;
@@ -1240,16 +1263,18 @@
     if (pBox) pBox.outerHTML = pieces(true);
     const fBox = document.querySelector('#popup [data-efurnace]');
     if (fBox) fBox.innerHTML = furnaceIcon(true);
-    C.PIECES.forEach(p => { const ic = document.querySelector(`#popup .gear [data-icon="${p}"]`); if (ic) ic.outerHTML = gearIcon(p, S.edit.form.gear[p]); });
+    paintStage($('popup'), S.edit.form);
   }
-  const furnaceIcon = admin => fcIcon(+(ctx(admin).form.furnace.match(/^fc(\d+)$/) || [])[1]);
+  const crystalIn = f => +(f.furnace.match(/^fc(\d+)$/) || [])[1];
+  const furnaceIcon = admin => fcIcon(crystalIn(ctx(admin).form));
   const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Lv. ${30 - i}`])];
   function chiefFields(admin) {
     const levels = C.GEAR.slice().reverse().map(g => [g.id, gearLabel(g.id)]);
     const charm = Array.from({ length: 19 }, (_, i) => [String(18 - i), i === 18 ? T`None` : `Lv. ${18 - i}`]);
     return `<div class="fields">${input('power', T`City power`, 'data-caps placeholder="512.5M" autocomplete="off"', T`As the game shows it, such as 512.5M or 1.4B`, admin)}<label class="f">${T`Furnace level`}<span class="fcrow"><span ${admin ? 'data-efurnace' : 'id="furnaceIcon"'}>${furnaceIcon(admin)}</span>${select('furnace', furnaces, T`Choose`, T`Furnace level`, '', admin)}</span></label></div>
-      <div class="gear"><span class="hd">${T`Piece`}</span><span class="hd">${T`Gear level`}</span><span class="hd">${T`Charm ${1}`}</span><span class="hd">${T`Charm ${2}`}</span><span class="hd">${T`Charm ${3}`}</span>
-      ${C.PIECES.map(p => `<span class="nm">${gearIcon(p, get(`gear.${p}`, admin))}<span>${T(C.PIECE[p].name)}</span></span>${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv', admin)}${[0, 1, 2].map(i => select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`, '', admin)).join('')}`).join('')}</div>
+      <p class="muted" style="margin:0">${T`Tap a piece or a charm to change its level.`}</p>
+      ${stage(crystalIn(ctx(admin).form), p => `<div class="pick">${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv', admin)}<div class="face" data-face="gear.${p}" aria-hidden="true">${pieceFace(p, get(`gear.${p}`, admin))}</div></div>
+        <div class="ch">${[0, 1, 2].map(i => `<div class="pick">${select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`, '', admin)}<div class="face" data-face="charms.${p}.${i}" aria-hidden="true">${gem(p, get(`charms.${p}.${i}`, admin))}</div></div>`).join('')}</div>`, 'edit')}
       <label class="f" style="max-width:260px">${T`Set all 18 charms at once`}<select ${admin ? 'data-eall-charms' : 'data-all-charms'}>${options(charm, '', T`Choose a level`)}</select></label>`;
   }
   function chief() {
@@ -1547,6 +1572,15 @@ ${standing(now)}
     return { out, bad };
   }
 
+  /* An unusual city power is saved only at the second try, so that a lost point (612.4M as 6.1B) is noticed */
+  let sure = '';
+  function askPower(power, saved, id) {
+    const key = `${id} ${power}`;
+    if (sure === key || power === saved || !C.powerOdd(power, saved)) return '';
+    sure = key;
+    return T`The city power ${C.power(power)} looks unusual. If it is right, save again. If not, please correct it first.`;
+  }
+
   /* Where the filled boxes of one page come from. A box left as it was saved counts as it did then. */
   const leaves = (v, path) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => leaves(x, `${path}.${k}`)) : [path]);
   function from(parts, saved, admin, target) {
@@ -1732,6 +1766,7 @@ ${standing(now)}
       if (n) got.push(`${T`Gear level`} ${n}/6`);
       /* A piece that wasn't read keeps the level from before in the form, so it is named */
       const dim = C.PIECES.filter(p => !r.gear[p]).map(p => pieceName(p));
+      if (!r.power || C.powerOdd(r.power, target.chief && target.chief.power)) dim.unshift(T`City power`);
       return { html: sentences(`<b>${T`Chief Profile`}.</b>`, got.length ? T`Read: ${got.join(', ')}.` : T`Nothing could be read clearly.`, dim.length && T`Not everything is clear. Please check: ${dim.join(', ')}.`, C.PIECES.some(p => c.form.charms[p].includes('')) ? T`Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.` : n < 6 && T`For the other pieces, tap each one in the game and add a screenshot.`) };
     }
     if (r.kind === 'gear') {
@@ -1785,10 +1820,10 @@ ${standing(now)}
     const piece = p => {
       const level = c.gear[p];
       const charms = [0, 1, 2].map(i => (c.charms[p] || [])[i] ?? null);
-      return `<li>${gearIcon(p, level)}<div><b>${T(C.PIECE[p].name)}</b><span class="${level ? '' : 'gap'}">${level ? gearLabel(level) : '–'}</span><span class="ch" role="img" aria-label="${T`Charm levels: ${charms.map(n => n ?? '–').join(', ')}.`}">${charms.map(n => `<i class="${n === null ? 'gap' : ''}">${n ?? '–'}</i>`).join('')}</span></div></li>`;
+      return `<div class="face">${pieceFace(p, level)}${level ? `<span class="sr">${gearLabel(level)}</span>` : ''}</div><div class="ch" role="img" aria-label="${T`Charm levels: ${charms.map(n => n ?? '–').join(', ')}.`}">${charms.map(n => gem(p, n ?? '')).join('')}</div>`;
     };
     return `<div class="facts"><span>${T`City power`}: <b>${c.power ? C.power(c.power) : '–'}</b></span><span>${T`Furnace level`}: <b>${c.fc ? fcIcon(c.fc) : c.level ? `Lv. ${c.level}` : '–'}</b></span></div>
-      <ul class="kits">${C.PIECES.map(piece).join('')}</ul><p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>`;
+      ${stage(c.fc, piece)}<p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>`;
   }
   /* What is saved about the player, to look at: changes are made on their own pages. Never what stands unsaved in the forms there. */
   function profile() {
@@ -3241,6 +3276,8 @@ ${standing(now)}
       const f = S.form;
       const power = f.power ? C.powerFrom(f.power) : null;
       if (f.power && power === null) { S.msg = { text: T`The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.` }; draw(); return; }
+      const odd = askPower(power, S.data.me.chief && S.data.me.chief.power, S.data.me.id);
+      if (odd) { S.msg = { text: odd }; draw(); return; }
       const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
       const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from(['power', 'furnace', 'gear', 'charms'], S.data.me.chief) };
       C.PIECES.forEach(p => { if (f.gear[p]) body.gear[p] = f.gear[p]; body.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });
@@ -3284,6 +3321,8 @@ ${standing(now)}
       if (!/^R[1-5]$/.test(rank)) { stop(T`Please choose your alliance rank, R1 to R5.`); return; }
       const power = f.power ? C.powerFrom(f.power) : null;
       if (f.power && power === null) { stop(T`The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.`); return; }
+      const unusual = askPower(power, m.chief && m.chief.power, m.id);
+      if (unusual) { stop(unusual); return; }
       const [, kind, n] = f.furnace.match(/^(fc|lv)(\d+)$/) || [];
       const chiefBody = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from(['power', 'furnace', 'gear', 'charms'], m.chief, true, m) };
       C.PIECES.forEach(p => { if (f.gear[p]) chiefBody.gear[p] = f.gear[p]; chiefBody.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });

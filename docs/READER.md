@@ -31,6 +31,12 @@ The number counts only when it surely belongs to the troop in the title: its por
 
 On one real account, the camp's number and the All tab of Troops Preview were the same for two troops and a handful apart for the third, in pictures taken at different times. When both screens are added, the All tab counts.
 
+### City power
+
+The game always writes one decimal, so a number without one has lost its point (6124M for 612.4M, which would be 6.1B) and is not used. The shapes of the game's digits are read first, six times, because the text reader likes to skip a thin 1. When they give nothing, two looks of the text reader have to agree, no look may contradict them, and the number of characters has to fit. Otherwise the power stays as it was, and the page names it.
+
+Saving a power above 3B, or one more than half as high again or a third lower than the saved one, asks first (`powerOdd` in `core.js`). That covers typed numbers too.
+
 ### Gear on the Chief Profile
 
 `gearFrames` looks for the orange frame of Mythic and the red one of Legendary. The frames found give the place of the first row, so a piece that is hidden or of lower quality doesn't stop the others. `readTier` reads the yellow T and its number: the shapes of the game's digits decide, and the text reader has to agree. The gem of a Legendary Ring or Cane is yellow too, so only marks as high as the T, on its line, count. No T means no tier, but only when there is no pale yellow in its place either.

@@ -1289,7 +1289,8 @@ async function live(browser, backend) {
   await box('charms.cane.2').selectOption('');
   await box('gear.ring').selectOption('');
   expect((await f.locator('#gaps').innerText()).startsWith('Still empty: Gear levels: 1 of 6, Charms: 1 of 18.'), `the gaps read ${await f.locator('#gaps').innerText()}`);
-  expect(await box('gear.ring').evaluate(el => getComputedStyle(el).borderTopStyle) === 'dashed' && await box('gear.coat').evaluate(el => getComputedStyle(el).borderTopStyle) === 'solid', 'the empty boxes are not marked');
+  const ring = p => f.locator(`[data-face="gear.${p}"] .gi`).evaluate(el => getComputedStyle(el).outlineStyle);
+  expect(await ring('ring') === 'dashed' && await ring('coat') !== 'dashed', 'the empty boxes are not marked');
   /* The sample was the Helm once more, and the page says which piece it is and what is left */
   const text = await f.locator('main').innerText();
   expect(text.includes("This is the Helm (Pioneer's Helm, top left) window.") || text.includes("This is the Helm (Pioneer's Helm) window."), 'the page does not name the piece in the picture');
@@ -1313,6 +1314,9 @@ async function live(browser, backend) {
   await box('power').fill('lots');
   await press('Save my Chief Profile');
   await done('The city power is not clear');
+  await box('power').fill('5000M');
+  await press('Save my Chief Profile');
+  await done('The city power 5.0B looks unusual');
   await box('power').fill('1.4b');
   await box('gear.coat').selectOption('legendary-6-3');
   await press('Save my Chief Profile');
@@ -1419,7 +1423,7 @@ async function live(browser, backend) {
   await f.click('#who button');
   await f.waitForSelector('#profile .kits');
   const mine = (await own()).replace(/\s+/g, ' ');
-  expect(/City power: 1\.4B Furnace level: FC8/.test(mine) && mine.includes('Coat Legendary T6, ★★★ 0 0 0') && mine.includes('Ring – 0 0 0') && mine.includes('Mythic T2, ★★★ 0 0 –') && mine.includes('Still missing: Gear levels: 1 of 6, Charms: 1 of 18.'), `my profile reads ${mine}`);
+  expect(/City power: 1\.4B Furnace level: FC8/.test(mine) && /Coat Legendary T6 (★★★ )*Legendary T6, ★★★ 0 0 0/.test(mine) && mine.includes('Ring – 0 0 0') && /Mythic T2, ★★★ 0 0 –/.test(mine) && mine.includes('Still missing: Gear levels: 1 of 6, Charms: 1 of 18.'), `my profile reads ${mine}`);
   expect(mine.includes('Infantry FC8 T11 (Helios) 5,000 FC8 T10 Counts 1,000,001') && mine.includes('Marksman FC8 T11 (Helios) Counts 640,000 FC8 T10 640,000'), `my troops read ${mine}`);
   expect(await f.locator('#profile .ch i.gap').count() === 1 && await f.locator('#profile .kits li').count() === 6, 'a missing charm is not marked in my profile');
   expect(await f.locator('[data-form="account"], [data-act="setup"][data-v="pin"], [data-act="setup"][data-v="delete"], [data-act="leave"]').count() === 4, 'something of the Account page is gone');

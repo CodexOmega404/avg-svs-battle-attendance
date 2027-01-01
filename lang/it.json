@@ -1303,7 +1303,6 @@
   "The current plan stays in the Edit log and can be brought back.": "Il piano attuale resta nel Registro modifiche e si può ripristinare.",
   "Save anyway": "Salva comunque",
   "Other admins can't see your changes.": "Gli altri admin non vedono le tue modifiche.",
-  "Every save keeps the whole plan. Open one to look at it or bring it back.": "Ogni salvataggio conserva l'intero piano. Aprine uno per vederlo o ripristinarlo.",
   "To bring back an earlier plan, open the Edit log on the Rally Plan page.": "Per ripristinare un piano precedente, apri il Registro modifiche nella pagina Piano dei raduni.",
   "See this version": "Vedi questa versione",
   "Show earlier edits": "Mostra modifiche precedenti",
@@ -1314,5 +1313,7 @@
   "This version could not be loaded. Check your connection and try again.": "Impossibile caricare questa versione. Controlla la connessione e riprova.",
   "{0} lead|{0} leads": "{0} leader|{0} leader",
   "{0} joiner|{0} joiners": "{0} partecipante|{0} partecipanti",
-  "Tap again to empty: {0}": "Tocca di nuovo per svuotare: {0}"
+  "Tap again to empty: {0}": "Tocca di nuovo per svuotare: {0}",
+  "Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.": "Ogni salvataggio conserva l'intero piano, com'era subito dopo. Aprine uno per vederlo o ripristinarlo.",
+  "No copy: this was saved before copies were kept.": "Nessuna copia: salvato prima che le copie venissero conservate."
 }

@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "{0} с Месячной картой Ультра выгоды (пик {1} онлайн одновременно).",
   "Healing Auto-Help (Ultra Value Monthly Card)": "Автопомощь лечения (Месячная карта Ультра выгоды)",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "Игроки с активной Месячной картой Ультра выгоды в день SvS ускоряют лечение альянса автопомощью, пока находятся онлайн.",
-  "{0} active · {1} not active.": "{0} активны · {1} не активны.",
   "No one has answered this yet.": "Пока никто не ответил.",
   "Auto-Help online per half hour": "Автопомощь онлайн по получасам",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "Разбивка Helios (T11+) по уровню Печи среди игроков, указавших этот тип войск.",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "Пресеты ролей и ограничения синхронизируются в реальном времени через Firebase.",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "Вы можете управлять доступом прямо сейчас с телефона или компьютера. Обновление <b>Code.gs</b> позже добавит резервную проверку и в Google Sheets.",
   "Ultra Value Monthly Card (Auto-Help) active": "Месячная карта Ультра выгоды (Автопомощь) активна",
-  "Auto-Help active": "Автопомощь активна",
   "Preview mode is active. Exit preview to save real changes.": "Активен режим предпросмотра. Выйдите из него, чтобы сохранить реальные изменения.",
   "Regular Player": "Обычный игрок",
   "Role preview": "Предпросмотр роли",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "Роль сохранена, но её переключатели нет. Попробуйте ещё раз.",
   "View Rally Plan": "Просматривать План ралли",
   "Editing includes viewing.": "Редактирование включает просмотр.",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Игроки других альянсов показаны там по ID аккаунта, если этому человеку не разрешено просматривать другие альянсы."
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Игроки других альянсов показаны там по ID аккаунта, если этому человеку не разрешено просматривать другие альянсы.",
+  "Other groups": "Другие группы",
+  "Auto-Help by SvS alliance and group": "Автопомощь по альянсам SvS и группам",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "Группы относятся к альянсу, в который игроки переходят на SvS: DAZ primary и DAZ secondary играют за DAZ. Карточка выше считает по собственному альянсу каждого игрока.",
+  "SvS alliance and group": "Альянс SvS и группа",
+  "The half hours show how many players with Auto-Help can come then.": "Получасовые числа показывают, сколько игроков с Автопомощью могут прийти в это время.",
+  "{0} active · {1} not active · {2} without an answer.": "{0} активны · {1} не активны · {2} без ответа.",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} игрок состоит в группах двух альянсов и учтён в обоих.|{0} игрока состоят в группах двух альянсов и учтены в обоих.|{0} игроков состоят в группах двух альянсов и учтены в обоих.",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} назначенный игрок не входит в показанный здесь список и не учтён.|{0} назначенных игрока не входят в показанный здесь список и не учтены.|{0} назначенных игроков не входят в показанный здесь список и не учтены."
 }

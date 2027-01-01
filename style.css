@@ -239,7 +239,11 @@ small.own { display: block; font-size: .72rem; font-weight: 500; line-height: 1.
 .stay { position: sticky; inset-inline-start: 10px; }
 .av .strip { display: flex; margin: 1px 0 3px; } /* the bar, and the word below it */
 .av .word { display: block; font-weight: 600; line-height: 1.25; }
-.ah-pill { display: inline-flex; align-items: center; gap: 3px; margin-top: 3px; padding: 1px 6px; border-radius: 99px; background: var(--teal-soft); border: 1px solid var(--teal-border); color: var(--teal); font-size: .68rem; font-weight: 700; white-space: nowrap; }
+.ah-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 99px; background: var(--teal-soft); border: 1px solid var(--teal-border); color: var(--teal); font-size: .68rem; font-weight: 700; white-space: nowrap; }
+td.ah { white-space: nowrap; font-size: .8rem; font-weight: 600; }
+.ah .blank { font-style: italic; }
+.help-groups .whole td { border-top: 1px solid var(--border-strong); font-weight: 700; }
+.help-groups .part td:first-child { padding-inline-start: 22px; }
 .ah-box { padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: #FAF6EC; display: grid; gap: 8px; }
 .ah-box p { margin: 0; font-size: .88rem; }
 .ah-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

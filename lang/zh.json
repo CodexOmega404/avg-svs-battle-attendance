@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "{0} 开启了超值月卡（同时在线峰值 {1} 人）。",
   "Healing Auto-Help (Ultra Value Monthly Card)": "治疗自动帮助（超值月卡）",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "SvS 当天开启超值月卡的玩家在在线期间可持续提供自动帮助，提升全盟治疗速度。",
-  "{0} active · {1} not active.": "{0} 已开启 · {1} 未开启。",
   "No one has answered this yet.": "暂无人填写此项。",
   "Auto-Help online per half hour": "每半小时在线自动帮助人数",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "已填写该兵种的玩家中，按熔炉等级划分的 Helios (T11+) 占比。",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "角色预设与权限护栏已通过 Firebase 实时同步。",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "现在即可在手机或电脑上管理权限。稍后更新 <b>Code.gs</b> 还可同步开启 Google Sheets 端备份校验。",
   "Ultra Value Monthly Card (Auto-Help) active": "超值月卡（自动帮助）已开启",
-  "Auto-Help active": "自动帮助已开启",
   "Preview mode is active. Exit preview to save real changes.": "预览模式已开启。退出预览后才能保存真实更改。",
   "Regular Player": "普通玩家",
   "Role preview": "角色预览",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "角色已保存，但其开关未保存。请重试。",
   "View Rally Plan": "查看集结计划",
   "Editing includes viewing.": "编辑权限包含查看。",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "除非此人可查看其他联盟，否则其他联盟的玩家在那里显示为账号 ID。"
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "除非此人可查看其他联盟，否则其他联盟的玩家在那里显示为账号 ID。",
+  "Other groups": "其他小组",
+  "Auto-Help by SvS alliance and group": "按 SvS 联盟和小组统计的自动帮助",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "小组计入玩家为 SvS 转入的联盟：DAZ primary 和 DAZ secondary 都在 DAZ 作战。上方卡片按每位玩家自己的联盟统计。",
+  "SvS alliance and group": "SvS 联盟和小组",
+  "The half hours show how many players with Auto-Help can come then.": "各半小时的数字是当时能参加且有自动帮助的玩家人数。",
+  "{0} active · {1} not active · {2} without an answer.": "{0} 已开启 · {1} 未开启 · {2} 未回答。",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} 名玩家在两个联盟的小组中，两边都计入。",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} 名已分配的玩家不在此处显示的名单中，未计入。"
 }

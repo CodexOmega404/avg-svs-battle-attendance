@@ -24,7 +24,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 
 ## Roster
 
-One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then power, Furnace, Chief Gear with the three charm levels beside each piece, and the check.
+One table for the State Admins, with the columns of the state's Google Sheet: Chief Name, Availability, Infantry, Lancer, Marks, Assignment. Then Auto-Help, power, Furnace, Chief Gear with the three charm levels beside each piece, and the check.
 
 - **Assignment** changes in its cell and saves by itself. Choices are the groups of the Rally Plan, as joiner or as lead, or any own words. It is the same data as the Rally Plan, so both always agree. Own words are kept beside it (`texts`).
 - **A player's details** open in a pop-up, from the name or from the check. A note that was begun under "Ask to fix" stays until it is sent or cancelled. In the Google Site a pop-up goes by our frame and not by the screen, and a phone's keyboard covers its lower half without telling us, so what is typed in moves to the top of the pop-up (`popup.js`).
@@ -35,6 +35,14 @@ One table for the State Admins, with the columns of the state's Google Sheet: Ch
 - Troops show the game's Fire Crystal sign, the tier, and Helios (T11) or Exalted (T12). Wherever the page names one of these two tiers, its name stands with it (`tier` in `app.js`). What is copied or saved stays "FC9 T11", as in the state's sheet. Both ways can be typed or pasted.
 - Players can add every tier they have, with its number. The numbers are seen only by the player, their representative, state planners and admins. With one tier of a type the number is optional; with several, each needs one. In the Roster, "Troop numbers" shows the number of the tier that counts.
 - Representatives see only their own alliance, and no Assignments.
+- **Auto-Help** has its own column after Assignment, with a filter and sorting. "No answer" is never shown as "Not active". The column is not copied, because the state's sheet doesn't have it.
+
+### Auto-Help by SvS alliance and group
+
+DAZ and ASH are real alliances. Players move there for the battle, play under them, and go back to their own alliance afterwards (JP, 1 January 2027). So a group belongs to an SvS alliance, and that is separate from a player's own tag, which nothing here changes.
+
+- `allianceOfGroup` in `core.js` finds the alliance from the group's name: DAZ, ASH, or the tag of a registered alliance as its first word. Anything else stands under "Other groups".
+- `helpByGroup` counts the players, each answer, and who with Auto-Help can come in each half hour. A player in two groups of one alliance counts once for it. Insights shows it to those who may see the Rally Plan, for the next battle only.
 
 ### The tier that counts
 

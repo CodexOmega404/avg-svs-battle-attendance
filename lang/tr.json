@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "Ultra Değerli Aylık Kartlı {0} (aynı anda en fazla {1} çevrimiçi).",
   "Healing Auto-Help (Ultra Value Monthly Card)": "İyileştirme Otomatik Yardımı (Ultra Değerli Aylık Kart)",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "SvS gününde Ultra Değerli Aylık Kartı aktif olan oyuncular, çevrimiçiyken daha hızlı ittifak iyileştirmesi için otomatik yardımı açık tutar.",
-  "{0} active · {1} not active.": "{0} aktif · {1} aktif değil.",
   "No one has answered this yet.": "Buna henüz kimse yanıt vermedi.",
   "Auto-Help online per half hour": "Yarım saat başına çevrimiçi Otomatik Yardım",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "Bu birlik türünü giren oyuncular arasında Fırın seviyesine göre Helios (T11+) dağılımı.",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "Rol şablonları ve yetki sınırları Firebase üzerinden canlı senkronize olur.",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "Erişimleri şu an telefondan veya bilgisayardan yönetebilirsin. <b>Code.gs</b> dosyasını daha sonra güncellemek Google Sheets tarafında da yedek koruma ekler.",
   "Ultra Value Monthly Card (Auto-Help) active": "Ultra Değerli Aylık Kart (Otomatik Yardım) aktif",
-  "Auto-Help active": "Otomatik Yardım aktif",
   "Preview mode is active. Exit preview to save real changes.": "Önizleme modu etkin. Gerçek değişiklikleri kaydetmek için önizlemeden çıkın.",
   "Regular Player": "Normal Oyuncu",
   "Role preview": "Rol önizleme",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "Rol kaydedildi ama anahtarları kaydedilmedi. Lütfen tekrar dene.",
   "View Rally Plan": "Ralli Planını görüntüle",
   "Editing includes viewing.": "Düzenleme, görüntülemeyi de içerir.",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Bu kişi diğer ittifakları göremiyorsa, o ittifakların oyuncuları orada Hesap ID olarak görünür."
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Bu kişi diğer ittifakları göremiyorsa, o ittifakların oyuncuları orada Hesap ID olarak görünür.",
+  "Other groups": "Diğer gruplar",
+  "Auto-Help by SvS alliance and group": "SvS ittifakı ve gruba göre Otomatik Yardım",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "Gruplar, oyuncuların SvS için geçtiği ittifaka sayılır: DAZ primary ve DAZ secondary, ikisi de DAZ altında oynar. Yukarıdaki kart her oyuncunun kendi ittifakına göredir.",
+  "SvS alliance and group": "SvS ittifakı ve grup",
+  "The half hours show how many players with Auto-Help can come then.": "Yarım saatler, Otomatik Yardımı olan kaç oyuncunun o sırada gelebileceğini gösterir.",
+  "{0} active · {1} not active · {2} without an answer.": "{0} aktif · {1} aktif değil · {2} yanıtsız.",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} oyuncu iki ittifakın gruplarında ve ikisinde de sayılıyor.",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "Görevli {0} oyuncu burada gösterilen listede yok ve sayılmıyor."
 }

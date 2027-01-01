@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "超お得マンスリーカード有効 {0} (同時オンライン最大 {1} 人)。",
   "Healing Auto-Help (Ultra Value Monthly Card)": "治療の自動支援 (超お得マンスリーカード)",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "SvS当日に超お得マンスリーカードが有効なプレイヤーは、オンライン中の自動支援で同盟治療を高速化できます。",
-  "{0} active · {1} not active.": "有効 {0} · 無効 {1}。",
   "No one has answered this yet.": "まだ回答がありません。",
   "Auto-Help online per half hour": "30分ごとの自動支援オンライン人数",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "該当兵種を入力したプレイヤーにおける大溶鉱炉レベル別の Helios (T11+) 内訳。",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "権限プリセットとガードレールは Firebase 経由でリアルタイム同期されます。",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "スマホからもPCからも今すぐ権限を管理できます。あとで <b>Code.gs</b> を更新すると Google Sheets 側でもバックアップ保護が有効になります。",
   "Ultra Value Monthly Card (Auto-Help) active": "超お得マンスリーカード (自動支援) 有効",
-  "Auto-Help active": "自動支援有効",
   "Preview mode is active. Exit preview to save real changes.": "プレビューモードが有効です。実際の変更を保存するにはプレビューを終了してください。",
   "Regular Player": "一般プレイヤー",
   "Role preview": "ロールプレビュー",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "ロールは保存されましたが、スイッチは保存されていません。もう一度お試しください。",
   "View Rally Plan": "集結プランを閲覧",
   "Editing includes viewing.": "編集には閲覧も含まれます。",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "この人が他の同盟を閲覧できない場合、他の同盟のプレイヤーはアカウントIDで表示されます。"
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "この人が他の同盟を閲覧できない場合、他の同盟のプレイヤーはアカウントIDで表示されます。",
+  "Other groups": "その他のグループ",
+  "Auto-Help by SvS alliance and group": "SvS同盟・グループ別の自動支援",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "グループは、プレイヤーがSvSのために移る同盟に数えます。DAZ primaryとDAZ secondaryはどちらもDAZで戦います。上のカードは各プレイヤーの元の同盟別です。",
+  "SvS alliance and group": "SvS同盟とグループ",
+  "The half hours show how many players with Auto-Help can come then.": "30分ごとの数字は、自動支援がありその時間に参加できるプレイヤーの人数です。",
+  "{0} active · {1} not active · {2} without an answer.": "有効 {0} · 無効 {1} · 回答なし {2}。",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "プレイヤー{0}人は2つの同盟のグループにいるため、両方に数えています。",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "担当のあるプレイヤー{0}人は、ここに表示中の一覧にいないため数えていません。"
 }

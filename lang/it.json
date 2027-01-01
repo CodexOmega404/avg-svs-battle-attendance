@@ -1283,5 +1283,8 @@
   "No city fits at this place.": "In questo punto non ci sta nessuna città.",
   "The castle map is not shown to players right now.": "La mappa del castello al momento non è mostrata ai giocatori.",
   "Only a Master Admin can show the castle map to players.": "Solo un Master Admin può mostrare la mappa del castello ai giocatori.",
-  "Your role does not allow editing the castle map.": "Il tuo ruolo non permette di modificare la mappa del castello."
+  "Your role does not allow editing the castle map.": "Il tuo ruolo non permette di modificare la mappa del castello.",
+  "Loading the Rally Plan…": "Carico il piano dei raduni…",
+  "No leads or joiners in the Rally Plan yet": "Ancora nessun leader o partecipante nel piano dei raduni",
+  "No Fire Crystal level yet": "Ancora nessun livello di Cristallo di Fuoco"
 }

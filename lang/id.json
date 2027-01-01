@@ -1283,5 +1283,8 @@
   "No city fits at this place.": "Tidak ada kota yang muat di tempat ini.",
   "The castle map is not shown to players right now.": "Peta kastel saat ini tidak ditampilkan kepada pemain.",
   "Only a Master Admin can show the castle map to players.": "Hanya Master Admin yang bisa menampilkan peta kastel kepada pemain.",
-  "Your role does not allow editing the castle map.": "Peranmu tidak mengizinkan mengedit peta kastel."
+  "Your role does not allow editing the castle map.": "Peranmu tidak mengizinkan mengedit peta kastel.",
+  "Loading the Rally Plan…": "Memuat rencana rally…",
+  "No leads or joiners in the Rally Plan yet": "Belum ada pemimpin atau peserta di rencana rally",
+  "No Fire Crystal level yet": "Belum ada level Kristal Api"
 }

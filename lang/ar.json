@@ -1283,5 +1283,8 @@
   "No city fits at this place.": "لا تتسع أي مدينة في هذا المكان.",
   "The castle map is not shown to players right now.": "خريطة القلعة غير معروضة للاعبين الآن.",
   "Only a Master Admin can show the castle map to players.": "لا يستطيع إظهار خريطة القلعة للاعبين إلا المشرف الرئيسي.",
-  "Your role does not allow editing the castle map.": "دورك لا يسمح بتعديل خريطة القلعة."
+  "Your role does not allow editing the castle map.": "دورك لا يسمح بتعديل خريطة القلعة.",
+  "Loading the Rally Plan…": "جارٍ تحميل خطة الحشود…",
+  "No leads or joiners in the Rally Plan yet": "لا يوجد قادة أو مشاركون في خطة الحشود بعد",
+  "No Fire Crystal level yet": "لا يوجد مستوى بلورة نار بعد"
 }

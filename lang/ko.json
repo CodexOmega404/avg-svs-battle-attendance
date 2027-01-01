@@ -1283,5 +1283,8 @@
   "No city fits at this place.": "이 자리에는 도시를 놓을 수 없습니다.",
   "The castle map is not shown to players right now.": "지금은 성 지도를 플레이어에게 보여 주지 않습니다.",
   "Only a Master Admin can show the castle map to players.": "마스터 관리자만 성 지도를 플레이어에게 보여 줄 수 있습니다.",
-  "Your role does not allow editing the castle map.": "내 역할로는 성 지도를 수정할 수 없습니다."
+  "Your role does not allow editing the castle map.": "내 역할로는 성 지도를 수정할 수 없습니다.",
+  "Loading the Rally Plan…": "집결 계획을 불러오는 중…",
+  "No leads or joiners in the Rally Plan yet": "집결 계획에 아직 집결장이나 참여자가 없습니다",
+  "No Fire Crystal level yet": "파이어 크리스탈 레벨 미등록"
 }

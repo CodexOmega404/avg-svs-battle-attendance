@@ -2241,6 +2241,7 @@ ${standing(now)}
     fbBooted = true;
     window.FirebasePlan.onState(st => {
       Object.assign(S.fb, st);
+      if (castle) castle.changed(); // the map says when it still waits for the plan
       if (S.data && canPage('plan') && (st.connected || (!st.needsAnon && !st.failed))) syncFirebasePlan();
       else if (S.view === 'plan' || S.view === 'roster') draw();
     });

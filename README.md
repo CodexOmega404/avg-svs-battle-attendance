@@ -72,10 +72,12 @@ The Account page, which the name badge in the header opens, shows players what i
 
 ### The six pieces, placed as in the game
 
-Chief Profile, the Account page, a player's details and the admins' editor show the gear where the game's Chief Profile has it: Helm and Watch at the top, Coat and Pants in the middle, Ring and Cane at the bottom (asked by JP, 1 January 2027; `stage` in `app.js`). Under each piece stand its three charms. Their shape and color are the troop type, and the number is the level.
+Chief Profile, the Account page, a player's details and the admins' editor show the gear where the game's Chief Profile has it: Helm and Watch at the top, Coat and Pants in the middle, Ring and Cane at the bottom (asked by JP, 1 January 2027; `stage` in `app.js`). Under each piece stand its three charms. Each is the game's gem for its troop type and level, and the number on it is the level (`images/charms.webp`: infantry, lancer, marksman from left to right, levels 1 to 18 downward; cut from the game's Charm Guide, which JP sent on 1 January 2027). The Roster table keeps plain numbers.
 
-- **Changing:** every picture has the real box (`<select>`) over it, invisible, so a tap opens the device's own list. `paintStage` keeps the pictures in step. What was read from a screenshot has a green edge, what is empty a dashed one.
-- **In the middle** stand the Furnace's sign and the city power. The city pictures of the Castle Map are too small for it: enlarged they looked blurred (JP, 1 January 2027).
+- **Changing:** every picture has the real box (`<select>`) over it, invisible, so a tap opens the device's own list. `paintStage` keeps the pictures in step. What was read from a screenshot has a green edge, what is empty a dashed one, what is not saved yet an orange dot.
+- **Somebody new** sees how it works, Auto or Manual Mode, and where the screenshots come from. **A returning player** sees their gear at once, with Save, the number of changes and Undo beside it, and a small place for new screenshots (`chief` in `app.js`).
+- **Set every empty charm to** shows while two or more charms are empty, and never changes one that has a level.
+- **In the middle** stand the Furnace's sign and the city power, and both are changed there. The city pictures of the Castle Map are too small for it: enlarged they looked blurred (JP, 1 January 2027).
 - It stays left to right in Arabic too, because the game's places do.
 
 ### Clear, earlier versions and My Progress

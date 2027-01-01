@@ -20,16 +20,17 @@ const PEOPLE = [['100000001', 'Frostbite', 'AAA'], ['100000002', 'Glacier', 'BBB
 const auth = `let u = null; const on = [];
   export const getAuth = () => ({ get currentUser() { return u; } });
   export const onAuthStateChanged = (a, f) => { on.push(f); setTimeout(() => f(u)); };
-  export const signInAnonymously = async () => { u = { uid: window.UID, isAnonymous: true }; on.forEach(f => f(u)); return { user: u }; };`;
+  export const signInAnonymously = async () => { await new Promise(r => setTimeout(r, window.SLOW || 0)); u = { uid: window.UID, isAnonymous: true }; on.forEach(f => f(u)); return { user: u }; };`;
 let backendUrl = '';
 let down = false; // Firebase can't be reached
+let late = 0; // how long Firebase's settings take to arrive
 const server = http.createServer((req, res) => {
   const file = path.join(ROOT, path.normalize(decodeURIComponent(req.url.split('?')[0])).replace(/\/$/, '/index.html'));
   const name = path.basename(file);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || (down && name === 'firebase-applet-config.json')) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
   if (name === 'config.js') res.end(`window.SVS_BACKEND = '${backendUrl}';`);
-  else if (name === 'firebase-applet-config.json') res.end(JSON.stringify({ apiKey: 'x', projectId: PROJECT, firestoreDatabaseId: '(default)' }));
+  else if (name === 'firebase-applet-config.json') setTimeout(() => res.end(JSON.stringify({ apiKey: 'x', projectId: PROJECT, firestoreDatabaseId: '(default)' })), late);
   else if (name === 'firebase-plan.js') res.end(fs.readFileSync(file, 'utf8').replace('  getFirestore,', '  getFirestore,\n  connectFirestoreEmulator,').replace(/db = getFirestore\(.*\);/, all => `${all} connectFirestoreEmulator(db, '127.0.0.1', ${PORT}, { mockUserToken: { sub: window.UID } });`));
   else res.end(fs.readFileSync(file));
 });
@@ -49,7 +50,7 @@ const server = http.createServer((req, res) => {
     backend.admin(PEOPLE[0][0]);
     backend.admin(PEOPLE[1][0]);
     const problems = [];
-    const enter = async (id, width, change) => {
+    const enter = async (id, width, change, slow = 0) => {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
       await context.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), r => {
         const m = r.request().url().match(/^https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/(firebase-(app|auth|firestore)\.js)$/);
@@ -58,7 +59,7 @@ const server = http.createServer((req, res) => {
       });
       if (change) await context.route('**/firebase-plan.js*', async r => { const res = await r.fetch(); await r.fulfill({ response: res, body: change(await res.text()) }); });
       const page = await context.newPage();
-      await page.addInitScript(uid => { window.UID = uid; }, `uid${id}`);
+      await page.addInitScript(([uid, ms]) => { window.UID = uid; window.SLOW = ms; }, [`uid${id}`, slow]);
       page.setDefaultTimeout(10000);
       page.on('pageerror', e => problems.push(e.message));
       await page.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -216,6 +217,103 @@ const server = http.createServer((req, res) => {
       await c.locator('[data-act="clearGroup"]').click();
       await save(c);
       assert.match(await text(c, '#plan-dirty'), /No longer in any group: Ember/);
+    });
+    /* Until Firebase answers, the page shows the Sheet's plan. Its version number counts the Sheet's saves, so the same number in Firebase means nothing. */
+    const stored = async (battle = backendBattle) => {
+      const d = await (await fetch(`http://127.0.0.1:${PORT}/v1/projects/${PROJECT}/databases/(default)/documents/rally_plans/${battle}`, { headers: { Authorization: 'Bearer owner' } })).json();
+      return d.fields ? { rev: +d.fields.rev.integerValue, text: JSON.stringify(d.fields.groups), note: d.fields.groups.arrayValue.values[0].mapValue.fields.note.stringValue } : { rev: 0 };
+    };
+    const token = backend.call({ action: 'login', id: PEOPLE[1][0], pin: '482913' }).token;
+    const backendBattle = backend.call({ action: 'list', token }).battle;
+    const sheet = () => backend.call({ action: 'list', token }).plan;
+    const sameNumber = async () => { // the Sheet's old plan gets the version number of the live one
+      const { rev } = await stored();
+      for (let plan = sheet(); plan.rev < rev; plan = sheet()) assert(backend.call({ action: 'savePlan', token, date: backendBattle, rev: plan.rev, groups: [{ ...plan.groups[0], note: 'Old plan in the Sheet', leads: [], joiners: [] }, ...plan.groups.slice(1)] }).ok);
+      assert.strictEqual(sheet().rev, rev);
+      return stored();
+    };
+    const live = page => page.waitForFunction(() => window.FirebasePlan && window.FirebasePlan.state().connected);
+    const SLOW = 5000;
+    const early = async () => {
+      const page = await enter(PEOPLE[0][0], 1180, null, SLOW);
+      assert.strictEqual(await page.locator(note).inputValue(), 'Old plan in the Sheet');
+      return page;
+    };
+    const kept = async (page, was) => {
+      await says(page, 'saved a newer plan while you were editing');
+      assert.deepStrictEqual(await stored(), was);
+      await page.locator('[data-act="reloadPlan"]').click();
+      await page.waitForFunction(([s, v]) => document.querySelector(s).value === v, [note, was.note]);
+      await page.context().close();
+    };
+    await b.context().close();
+    await step('typed before the live plan arrived, and saved right away: the live plan stays', async () => {
+      down = false;
+      const was = await sameNumber();
+      const p = await early();
+      await p.locator(note).fill('Typed early');
+      await save(p);
+      await kept(p, was);
+    });
+    await step('typed before the live plan arrived, and saved later: the live plan stays', async () => {
+      const was = await sameNumber();
+      const p = await early();
+      await p.locator(note).fill('Typed early');
+      await live(p);
+      await p.waitForTimeout(1500);
+      if (await p.locator('[data-act="savePlan"]').count()) await save(p);
+      await kept(p, was);
+    });
+    await step("saved before Firebase's settings arrived: not put into the Sheet instead", async () => {
+      const was = await sameNumber();
+      late = SLOW;
+      const p = await early();
+      await p.locator(note).fill('Typed early');
+      await save(p);
+      await kept(p, was);
+      late = 0;
+      assert.strictEqual(sheet().rev, was.rev);
+    });
+    await step('an Assignment before the live plan arrived lands in the live plan, and only it', async () => {
+      const was = await sameNumber();
+      const p = await early();
+      await p.click('#nav [data-v="roster"]');
+      await p.locator('#grid tr[data-id]', { hasText: 'Frostbite' }).locator('.asg').click();
+      await p.locator('#rlist >> text=DAZ primary').first().click();
+      await p.waitForFunction(() => /Saved ✓/.test(document.body.innerText));
+      const now = await stored();
+      assert.deepStrictEqual([now.rev, now.note, now.text.includes(PEOPLE[0][0]), sheet().rev], [was.rev + 1, was.note, true, was.rev]);
+      await p.context().close();
+    });
+    await step('a group added in the Roster before the live plan arrived does not replace the live plan', async () => {
+      const was = await sameNumber();
+      const p = await early();
+      await p.click('#nav [data-v="roster"]');
+      await p.locator('[data-act="rGroups"]').first().click();
+      await p.locator('[data-rgrp="add"]').fill('Too early');
+      await p.locator('[data-form="rGroupAdd"] button').click();
+      await live(p);
+      await p.waitForTimeout(2500);
+      assert.deepStrictEqual([await stored(), sheet().rev], [was, was.rev]);
+      await p.locator('[data-rgrp="add"]').fill('In time');
+      await p.locator('[data-form="rGroupAdd"] button').click();
+      await p.waitForFunction(() => /Group added/.test(document.body.innerText) || [...document.querySelectorAll('.rgrp-name')].some(x => /In time/i.test(x.textContent)));
+      assert.strictEqual((await stored()).note, was.note);
+      await p.context().close();
+    });
+    await step('nothing live yet: what was typed early is saved as the first live plan', async () => {
+      await sameNumber();
+      await fetch(`http://127.0.0.1:${PORT}/v1/projects/${PROJECT}/databases/(default)/documents/rally_plans/${backendBattle}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+      const p = await early();
+      await p.locator(note).fill('The first one');
+      await save(p);
+      await p.waitForSelector('#plan-saved');
+      assert.deepStrictEqual([(await stored()).rev, (await stored()).note], [1, 'The first one']);
+      await p.locator(note).fill('The second one');
+      await save(p);
+      await p.waitForFunction(() => document.querySelector('#plan-saved'));
+      assert.deepStrictEqual([(await stored()).rev, (await stored()).note], [2, 'The second one']);
+      await p.context().close();
     });
     assert.deepStrictEqual(problems, []);
     console.log('Passed.');

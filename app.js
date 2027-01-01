@@ -2093,7 +2093,7 @@ ${standing(now)}
     members: () => visibleMembers(),
     loadStaff: () => loadStaff(), hourHead, dates: () => dates(), pct: v => `${Math.round(v).toLocaleString('en-US')}%`,
     word, byHand,
-    fbLive: () => fbLive(),
+    fbLive: () => fbLive(), liveReady: () => liveReady(), liveRev: p => liveRev(p),
     editorsHtml: ctx => planEditorsHtml(ctx),
     logHtml: () => planLogHtml(),
     pingPlan: opts => pingPlan(opts),
@@ -2307,6 +2307,14 @@ ${standing(now)}
   const cleanPct = v => { const n = parseInt(String(v || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const formatCustomRatio = cr => `${cleanPct(cr.inf)}/${cleanPct(cr.lan)}/${cleanPct(cr.mrk)}`;
   const fbLive = () => LIVE && S.fb.available && S.fb.connected;
+  /* Before a save: waits until Firebase has connected or failed, so that a quick save doesn't go to the Sheet, where the live plan never gets it */
+  const liveReady = async () => {
+    const fp = LIVE ? await ensureFirebasePlan() : null;
+    if (fp && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed) Object.assign(S.fb, await fp.connect());
+    return !!fp && fbLive();
+  };
+  /* The version of the live plan that this plan goes back to. The Sheet counts its own saves, so the number of a plan from there says nothing: 0 */
+  const liveRev = plan => (plan && plan.live && plan.rev) || 0;
   const otherEditors = () => (S.editors || []).filter(e => {
     if (S.data && e.id === S.data.me.id) return false;
     if (S.fb.uid && e.uid === S.fb.uid) return false;
@@ -2349,7 +2357,7 @@ ${standing(now)}
     fbSubOnce = battleId;
     fbUnsub = window.FirebasePlan.subscribe(battleId, {
       onPlan: remote => {
-        const prevRev = S.plan ? (S.plan.rev || 0) : 0;
+        const prevRev = liveRev(S.plan);
         S.fbRemote = remote && JSON.parse(JSON.stringify(remote)); // apart from S.plan, so that what is typed on this page doesn't change it
         S.fbKnown = battleId;
         if (remote) {
@@ -3503,17 +3511,12 @@ ${standing(now)}
       S.setup = '';
       const back = S.plan.back || null;
       work(async () => {
-        if (LIVE && !window.FirebasePlan) await ensureFirebasePlan();
-        if (LIVE && S.fb.available && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed && window.FirebasePlan) {
-          const st = await window.FirebasePlan.connect();
-          Object.assign(S.fb, st);
-        }
-        if (fbLive() && window.FirebasePlan) {
+        if (await liveReady()) {
           const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
           let out;
           try {
             out = await window.FirebasePlan.savePlan(S.data.battle, {
-              expectedRev: S.plan.rev || 0,
+              expectedRev: liveRev(S.plan),
               prevGroups: S.fbBaseGroups || [],
               groups: S.plan.groups,
               texts: S.plan.texts || {},
@@ -3533,7 +3536,7 @@ ${standing(now)}
             }
             throw e;
           }
-          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
+          S.plan = { ...S.plan, live: true, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
           S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
           S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
           S.planConflict = null;

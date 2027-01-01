@@ -424,15 +424,16 @@
       redrawGroups();
       try {
         let out;
-        if (x.fbLive() && root.FirebasePlan) {
+        const before = S.plan; // nextGroups were made from it, and the live plan may take its place while this waits
+        if (await x.liveReady()) {
           const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
           const saved = await root.FirebasePlan.savePlan(S.data.battle, {
-            expectedRev: S.plan.rev || 0,
-            prevGroups: S.plan.groups || [],
+            expectedRev: x.liveRev(before),
+            prevGroups: before.groups || [],
             groups: nextGroups,
-            texts: S.plan.texts || {},
-            prevBrief: S.plan.brief || {},
-            brief: S.plan.brief || {},
+            texts: before.texts || {},
+            prevBrief: before.brief || {},
+            brief: before.brief || {},
             view: 'roster',
             by: S.data.me.name,
             byId: S.data.me.id,
@@ -442,7 +443,7 @@
           out = { plan: saved };
           S.fbBaseGroups = JSON.parse(JSON.stringify(saved.groups));
         } else {
-          out = await x.ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: nextGroups });
+          out = await x.ask('savePlan', { date: S.data.battle, rev: before.rev, groups: nextGroups });
         }
         G.sending = false;
         if (!S.staff) return false;
@@ -556,7 +557,7 @@
       const batch = [...wait].slice(0, 60).map(([id, w]) => ({ id, was: w.was, to: w.to }));
       try {
         let out;
-        if (x.fbLive() && root.FirebasePlan) {
+        if (await x.liveReady()) {
           const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
           out = await root.FirebasePlan.assignCells(S.data.battle, {
             changes: batch,

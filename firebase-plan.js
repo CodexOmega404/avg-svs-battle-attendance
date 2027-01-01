@@ -442,6 +442,7 @@ const FirebasePlan = {
           const d = snap.data();
           if (callbacks.onPlan) {
             callbacks.onPlan({
+              live: true,
               rev: Number(d.rev) || 0,
               groups: cleanGroups(d.groups),
               texts: cleanTexts(d.texts),
@@ -711,6 +712,7 @@ const FirebasePlan = {
       if (kept) [logId, missing].filter(Boolean).forEach((id) => copied.add(id));
       newestLog[safeBattle] = { id: logId, rev: nextRev };
       return {
+        live: true,
         rev: nextRev,
         groups: cleaned,
         texts: cleanedTexts,
@@ -839,6 +841,7 @@ const FirebasePlan = {
           return {
             saved: { logId, missing, rev: nextRev },
             plan: {
+              live: true,
               rev: nextRev,
               groups: cleanedGroups,
               texts: cleanedTexts,
@@ -855,6 +858,7 @@ const FirebasePlan = {
 
         return {
           plan: {
+            live: true,
             rev: curRev,
             groups: cleanedGroups,
             texts: cleanedTexts,

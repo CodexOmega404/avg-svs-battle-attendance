@@ -110,11 +110,35 @@ const server = http.createServer((req, res) => {
   await phone.fill('[data-logfind]', '');
   await phone.click('[data-act="logCat"][data-v="castle"]');
   await shot(phone, 'logs-castle-phone');
-  assert((await text(phone)).includes('Everyone else = march speed 5%, Snow Leopard level 8'));
+  assert((await text(phone)).includes('Everyone else: march speed 5%, Snow Leopard level 8'));
   await phone.click('[data-act="logCat"][data-v=""]');
   for (let i = 0; i < 20 && await phone.locator('[data-act="logMore"]').count(); i += 1) { await phone.locator('[data-act="logMore"]').click(); await phone.waitForTimeout(250); }
   assert.strictEqual(await phone.locator('.lg').count(), backend.sheets.Log.rows.length - 1 + 2, 'older entries are missing or twice');
   assert((await text(phone)).includes('The log starts on Dec 26, 2026'));
+
+  /* What another admin does meanwhile shows without a tap, and the older entries stay */
+  const many = await phone.locator('.lg').count();
+  const castle = ask('castle', { date: backend.call({ action: 'me', token }).battle });
+  ask('saveCastle', { date: backend.call({ action: 'me', token }).battle, rev: castle.rev, sets: [[{ k: 'spot', i: PLAYER, was: null, to: [612, 600] }]] });
+  await phone.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await phone.waitForSelector('text=/Placed CCC .Embers?. at X:612 Y:600/');
+  const newest = await phone.locator('.lg').evaluateAll(all => { const e = all.find(a => /X:612/.test(a.textContent)); return [...e.querySelectorAll('.me-tag')].map(c => c.textContent); });
+  assert.deepStrictEqual(newest, ['AAA', 'CCC'], 'the alliances are not beside the names');
+  assert.strictEqual(await phone.locator('.lg').count(), many + 1, 'looking again lost or doubled entries');
+  assert.match(await phone.locator('#logat').innerText(), /^As of .*:\d\d:\d\d [AP]M \[UTC\]\./);
+  /* And without being told that the page is seen again */
+  await phone.click('#nav [data-v="settings"]');
+  await logs(phone);
+  ask('saveCastle', { date: backend.call({ action: 'me', token }).battle, rev: castle.rev + 1, sets: [[{ k: 'spot', i: PLAYER, was: [612, 600], to: null }]] });
+  await phone.waitForSelector('text=/Took CCC .Embers?. off the map/');
+  /* Two players with one name: no alliance, because nobody can tell which one it was */
+  assert(backend.call({ action: 'register', id: '100000005', pin: '482913', tag: 'DDD', rank: 'R1', name: 'Cinder' }).ok);
+  ask('saveCastle', { date: backend.call({ action: 'me', token }).battle, rev: castle.rev + 2, sets: [[{ k: 'spot', i: '100000004', was: null, to: [612, 600] }]] });
+  await phone.reload();
+  await phone.waitForSelector('#nav [data-v="logs"]');
+  await logs(phone);
+  await phone.waitForSelector('text=/Placed .Cinder. at X:612 Y:600/');
+  await shot(phone, 'logs-castle-chips');
 
   /* The battle date */
   await phone.click('#nav [data-v="settings"]');

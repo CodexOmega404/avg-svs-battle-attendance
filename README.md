@@ -118,6 +118,8 @@ One list of what staff changed, newest first, with who, what, and the time as `J
 
 - **Two sources:** the Sheet's tab `Log`, which `Code.gs` writes with every change and the page reads 1,000 rows at a time (`logs_`), and the Rally Plan's own log in Firebase (`planLogs`), for the newest three battles. Assignments saved there stand under Roster.
 - **Who sees it:** Super Admins. They can turn on **View Logs** for others in the access editor. The Sheet checks it too. Whoever has it sees the edits of all alliances.
+- **Stays up to date:** while the page is open and seen, it looks for new entries after 5 seconds, then every 30, and when one comes back to it. It also notices a script that was deployed meanwhile.
+- **Alliance chips:** who made the edit, and who it was about. Castle Map and Roster entries keep the name alone, so there the alliance is the one the player is in now, and only when one player has that name.
 - Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
 - PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
 - The Sheet's part can be trusted, because the script knows who is signed in. In Firebase anybody could write an entry (see `firestore.rules`).

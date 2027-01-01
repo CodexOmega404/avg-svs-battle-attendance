@@ -48,6 +48,10 @@ const file = url => {
   await locked('no passwords', { set: {} });
   await locked('short passwords', { set: { BETA_MEMBER_PASSWORD: 'short', BETA_REP_PASSWORD: ' ', BETA_ADMIN_PASSWORD: '12345678901' } });
   const twice = made();
+  const why = async set => (await call('/', { set })).text();
+  assert(/MEMBER_PASSWORD: not set/.test(await why({})), "doesn't say that a password is missing");
+  const short = await why({ BETA_MEMBER_PASSWORD: 'tiny-secret', BETA_REP_PASSWORD: twice, BETA_ADMIN_PASSWORD: twice });
+  assert(/MEMBER_PASSWORD: too short/.test(short) && /ADMIN_PASSWORD: the same as another/.test(short) && !short.includes('tiny-secret') && !short.includes(twice), 'the reasons are wrong, or show a password');
   await locked('the same password everywhere', { set: { BETA_MEMBER_PASSWORD: twice, BETA_REP_PASSWORD: twice, BETA_ADMIN_PASSWORD: twice } });
   assert.strictEqual((await logIn('admin', twice, { set: { ...env, BETA_MEMBER_PASSWORD: twice, BETA_ADMIN_PASSWORD: twice } })).r.status, 401, 'a password that two logins share opens the admin view');
   assert.strictEqual((await logIn('admin', '', { set: { ...env, BETA_ADMIN_PASSWORD: '' } })).r.status, 401, 'an empty password opens a login that is not set');

@@ -32,6 +32,11 @@ function passwords(env) {
   const all = Object.entries(LOGINS).map(([role, l]) => [role, String(env[l.secret] || '').trim()]).filter(([, p]) => p.length >= MIN_LENGTH);
   return new Map(all.filter(([, p]) => all.filter(([, q]) => p === q).length === 1));
 }
+/* What is wrong with a password that doesn't count. It opens nothing, so this may be said to everyone. */
+function faults(env) {
+  const all = Object.values(LOGINS).map(l => [l, String(env[l.secret] || '').trim()]);
+  return all.map(([l, p]) => [l.secret, !p ? 'not set' : p.length < MIN_LENGTH ? `too short, it needs at least ${MIN_LENGTH} characters` : all.filter(([, q]) => q === p).length > 1 ? 'the same as another one' : '']).filter(([, why]) => why);
+}
 async function roleFrom(request, known) {
   const pass = (request.headers.get('Cookie') || '').split(/;\s*/).find(c => c.startsWith(`${COOKIE}=`));
   const [role, until, sum] = pass ? pass.slice(COOKIE.length + 1).split('.') : [];
@@ -49,7 +54,7 @@ function page(status, said, ready = true) {
     <style>*{box-sizing:border-box}body{margin:0;padding:24px 16px;background:#F5F0E4;color:#1C1917;font:16px/1.5 system-ui,sans-serif}main{max-width:400px;margin:6vh auto 0;padding:24px;background:#FCF9F2;border:1px solid #E2DCCB;border-radius:16px}
     h1{margin:0 0 8px;font:700 24px/1.25 Georgia,serif}b.tag{display:inline-block;padding:2px 8px;border-radius:6px;background:#B45309;color:#fff;font-size:13px}p{margin:8px 0}label{display:block;margin:14px 0 4px;font-weight:700}
     input{width:100%;height:46px;padding:0 12px;border:1px solid #C4BBA5;border-radius:10px;background:#fff;font:inherit}button{width:100%;height:48px;margin-top:20px;border:0;border-radius:10px;background:#1C1917;color:#fff;font:700 16px system-ui,sans-serif;cursor:pointer}
-    .bad{padding:10px 12px;border:1px solid #F5A3A3;border-radius:10px;background:#FEE2E2;color:#991B1B}a{color:inherit;font-weight:700}</style></head>
+    .bad{overflow-wrap:anywhere;padding:10px 12px;border:1px solid #F5A3A3;border-radius:10px;background:#FEE2E2;color:#991B1B}a{color:inherit;font-weight:700}</style></head>
     <body><main><b class="tag">BETA</b><h1>SvS tracker test page</h1><p>For testers only. Use the login you were given. Your tracker account doesn't work here.</p>
     ${said ? `<p class="bad" role="alert">${said}</p>` : ''}${ready ? form : ''}<p>The real tracker: <a href="https://wos-svs-2931.pages.dev/">wos-svs-2931.pages.dev</a></p></main></body></html>`, {
     status,
@@ -88,7 +93,7 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   if (!isBeta(url.hostname)) return context.next();
   const known = passwords(env);
-  if (!known.size) return page(503, 'The beta is locked, because its passwords are not set yet.', false);
+  if (!known.size) return page(503, `The beta is locked until its passwords are right in Cloudflare:<br>${faults(env).map(([name, why]) => `${name}: ${why}`).join('<br>')}`, false);
   if (url.pathname === '/beta-login') return request.method === 'POST' ? login(request, known) : Response.redirect(new URL('/', url).href, 303);
   if (url.pathname === '/beta-logout') return goTo('/', cookie('', 0));
   const role = await roleFrom(request, known);

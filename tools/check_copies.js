@@ -144,7 +144,7 @@ const server = http.createServer((req, res) => {
       await says(a, 'It has 1 lead and 2 joiners.');
       await says(b, 'It has 1 lead and 2 joiners.');
       assert.strictEqual(await b.locator(note).inputValue(), 'Hold the castle');
-      assert.match(await text(a, '[data-planlog]'), /Brought back the plan that Frostbite saved on/);
+      assert.match(await text(a, '[data-planlog]'), /Brought back the plan that Frostbite saved on [A-Z][a-z]{2} \d+, \d{4} - \d+:\d\d [AP]M \[UTC\]/);
     });
     await step('bringing back can be undone the same way, and asks when it removes players; Cancel leaves the plan', async () => {
       await openLog(b);

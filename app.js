@@ -3451,7 +3451,10 @@ ${standing(now)}
       const c = S.planCopy;
       if (!c || !c.plan || S.busy || S.plan.dirty || S.planConflict || !can('editPlan')) return;
       const before = S.plan;
-      const note = `Brought back the plan that ${c.by} saved on ${c.at.slice(0, 10)} at ${c.at.slice(11, 16)} UTC`;
+      /* The edit log is in English and in the game's time: Jan 1, 2027 - 3:51 PM [UTC] */
+      const at = opt => new Date(c.at).toLocaleString('en-US', { timeZone: 'UTC', ...opt }).replace(/\u202f/g, ' ');
+      const when = `${at({ month: 'short', day: 'numeric', year: 'numeric' })} - ${at({ hour: 'numeric', minute: '2-digit' })} [UTC]`;
+      const note = `Brought back the plan that ${c.by} saved on ${when}`;
       S.planCopy = null;
       S.cleared = null;
       S.plan = { ...before, ...JSON.parse(JSON.stringify(c.plan)), back: { before, note }, dirty: true };

@@ -38,6 +38,9 @@
     }
     return lazyLoaded.get(name);
   }
+  /* On the beta page (config.js) and wherever else there is no backend */
+  const testNote = window.SVS_BETA ? '<div class="note"><b>BETA.</b> This page is for testing. All players here are made up and nothing is saved. The real tracker is at <a href="https://wos-svs-2931.pages.dev/">wos-svs-2931.pages.dev</a>.</div>'
+    : LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>';
   let demoClient = null;
   async function getDemo() {
     if (LIVE) return null;
@@ -518,7 +521,7 @@
     const old = $('grid');
     const place = old && [old.scrollTop, old.scrollLeft];
     const cards = [...$('main').querySelectorAll('.card')];
-    $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + assumeBanner() + page();
+    $('main').innerHTML = testNote + assumeBanner() + page();
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
     if ($('grid')) table.aim();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
@@ -876,10 +879,18 @@
     const f = S.form;
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
     const fresh = S.door === 'new';
+    /* Real accounts aren't known on the beta page, so it never asks for an Account ID and PIN to sign in. Registering can be tried. */
+    if (window.SVS_BETA && !fresh) {
+      return `<div class="card"><h2>Choose a view to test</h2><p><b>Your real account doesn't work here.</b> No sign-in is needed. Tap a made-up player:</p>
+        <div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div>
+        ${message()}<p class="muted">To change to another view, reload the page.</p>
+        <div class="row">${btn('door', 'Try the registration form', 'data-v="new"', 'link')}</div></div>`;
+    }
     const long = !fresh && S.long;
-    return `${demoRow}<div class="card">
+    return `${window.SVS_BETA ? '' : demoRow}<div class="card">
       <h2>${fresh ? T`Register for the SvS battle` : T`Sign in`}</h2>
-      ${seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
+      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real PIN.</div><div class="row">${btn('door', 'Back to the views', 'data-v="in"', 'link')}</div>`
+    : seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
       <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
         ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
         ${dropBox('door', f.got ? `<img src="${f.got.url}" alt="">` : `<img src="images/sample-profile.webp" alt="${T`1. Your Chief Profile`}" loading="lazy" decoding="async">`, T`Fill this in for me`, f.got ? `${f.got.filled.length ? `<b>✓ ${T`Filled in: ${f.got.filled.map(k => T(FOUND[k])).join(', ')}.`}</b> ` : ''}${f.got.missing.length ? T`Not found, please type: ${f.got.missing.map(k => T(FOUND[k])).join(', ')}.` : ''}` : T`Take a screenshot of your Chief Profile. Your Account ID, name and tag are filled in below.`, f.reading, f.got ? T`Choose another screenshot` : T`Choose a screenshot`)}
@@ -2585,7 +2596,7 @@ ${standing(now)}
     const demoBar = isDemo
       ? `<div class="rp-demo-bar">
           <div>
-            <b>${T`Demo Mode: Previous SvS Final Battle (SFC)`}</b>
+            <b>${T`Demo Mode: Made-up battle plan`}</b>
             <p>${T`Previewing how a full battle plan looks. You can test editing groups or open Alliance Chat. Nothing here is saved to your live plan.`}</p>
           </div>
           <div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', T`Exit Demo Mode`)}</div>
@@ -2604,7 +2615,7 @@ ${standing(now)}
     const stepHead = (n, title, right = '') => `<div class="rp-step-head"><span class="rp-step-l"><span class="rp-step-num">${T`Step ${n}`}</span><span class="rp-step-title">${title}</span></span>${right}</div>`;
     return `<div class="card">
       <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
-      <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only staff with access to the Rally Plan see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
+      <p class="muted">${isDemo ? T`Everything in this battle plan is made up.` : T`For ${esc(longDate(S.data.battle))}. Only staff with access to the Rally Plan see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
       ${demoBar}${readOnlyBar}
       ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
       ${message()}${anonNote}${oldBackend}${saveBar}

@@ -24,6 +24,7 @@ button { cursor: pointer; }
 .brand > * { min-width: 0; }
 .title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ver { flex: none; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: 10.5px; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.ver.beta { border-color: #B45309; background: #B45309; color: #fff; } /* config.js */
 @media (min-width: 600px) { .brand { flex-basis: 370px; } } /* the title stays on one line */
 .lang-btn, .guests-menu button { min-height: 40px; }
 .modal-close { min-width: 40px; min-height: 40px; }

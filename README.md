@@ -166,6 +166,15 @@ The main lead stands on top. Under it, each row says who takes over, when, and w
 - When the new lead leads another rally until then, a button puts the replaced lead there with the same timing. Both then stand in two rallies on purpose.
 - The messages say it in the lead order. A lead note replaces that order, so each row gets its own line then.
 
+**A saved plan can't get lost unnoticed** (since 34.10.0):
+
+- **Every save keeps the whole plan.** `savePlan` and `assignCells` in `firebase-plan.js` write, in one step, the plan, its line in the edit log, and a full copy. The copy is the document `rally_plans/<id of the log line>`, which the published rules already allow, so nothing has to be deployed. It can't be deleted from the page. A plan that an older page saved without a copy gets one just before the next save replaces it.
+- **Edit log > See this version** shows a copy, and **Bring this version back** saves it as a new version. So bringing back can be undone the same way. Only those who may edit the plan have the buttons.
+- **Before a save that takes something out,** the page names the players who would be in no group and the groups that would be empty or gone (`planLoss` in `core.js`), and asks.
+- **The top of the page** says whether the plan is saved, when, by whom, and how many leads and joiners it has. Without Firebase it says that the plan goes to the Sheet.
+- **If the rules refuse a copy,** the plan is still saved, and the page says that there is no copy.
+- **Limits:** the Sheet, which is used only when Firebase can't be reached, keeps no copies of its own; Google's version history of the Sheet has them. Copies are as open as the plan itself: the rules let any visitor with Firebase's silent sign-in read or change them. A copy that was changed has a `rev` above 1 and is not brought back.
+
 ## Castle Map
 
 The page **Castle Map** (`castle.js` draws it, `castle-page.js` loads and saves it, both only when somebody opens the page): a map on which admins give the rally leads and joiners their spots. Everybody else takes any free spot in the quadrant of their SvS alliance, so a player without a spot is no error.
@@ -224,6 +233,8 @@ node tools/check_core.js
 node tools/check_castle.js
 node tools/check_backend.js
 node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Firebase
+node tools/check_rules.js <folder>   # the same with Google's Firestore emulator and our firestore.rules; the file says what the folder needs
+node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with that emulator; also needs Playwright
 node tools/check_castle_page.js  # the Castle Map page: saving, two admins at once, a lost connection, what players see; needs Playwright
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs

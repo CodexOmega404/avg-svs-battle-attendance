@@ -293,7 +293,7 @@
         ${all.some(m => m.troops && TROOPS.some(([k]) => C.troopsOf(m, k).some(v => v.n !== undefined))) ? `<label class="check"><input type="checkbox" data-rcount ${G.counts ? 'checked' : ''}> ${T`Troop numbers`}</label>` : ''}
         ${Z.html()}
         <span class="muted">${list.length === all.length ? players(all.length) : P(all.length, list.length)`{1} of {0} player|{1} of {0} players`}</span>${filtered ? btn('rAll', T`Clear the filters`, '', 'link') : ''}${status()}</div>
-        ${n ? `<div class="rbar"><b>${T`${n} selected`}</b>${plans() ? btn('rMany', T`Assign…`, '', 'x main') + btn('rClear', T`Empty their Assignment`, '', 'x') : ''}${btn('rNone', T`Unselect`, '', 'link')}</div>` : ''}
+        ${n ? `<div class="rbar"><b>${T`${n} selected`}</b>${plans() ? btn('rMany', T`Assign…`, '', 'x main') + btn('rClear', G.sure === sureKey() ? T`Tap again to empty: ${T`${busyOnes().length} assigned`}` : T`Empty their Assignment`, '', G.sure === sureKey() ? 'x danger' : 'x') : ''}${btn('rNone', T`Unselect`, '', 'link')}</div>` : ''}
         ${hints.length || G.left ? `<div class="rbar soft"><span><b>${P(hints.length)`{0} suggestion.|{0} suggestions.`}</b> ${T`Nothing is saved until you accept.`}${G.left ? ` ${esc(G.left)}` : ''}</span>${hints.length ? btn('rYesAll', T`Accept all ${hints.length}`, '', 'x main') : ''}${btn('rNoAll', hints.length ? T`Discard them` : T`Close`, '', 'link')}</div>` : ''}`;
     }
     function page() {
@@ -397,6 +397,9 @@
           : `<div class="fields"><label class="f">${T`Alliance, if the rows don't say it`}<input data-radd="tag" data-caps maxlength="3" value="${esc(lockedTag || G.add.tag)}" autocomplete="off" ${lockedTag ? 'readonly disabled' : ''}></label></div><label class="f">${T`Rows from the sheet`}<textarea data-radd="text" rows="5" spellcheck="false">${esc(G.add.text)}</textarea></label>${note(G.note)}<div id="rfound">${summary()}</div>`}</div>`;
     }
     const redraw = () => { const el = document.getElementById('radd'); if (el) el.innerHTML = adding(); };
+    /* Emptying several at once asks first, for exactly the players who are selected and what they have now */
+    const busyOnes = () => [...G.picked].filter(id => !C.isEmpty(cell(id)));
+    const sureKey = () => JSON.stringify(busyOnes().map(id => [id, C.cellKey(cell(id))]));
     /* ---------- Assignment groups (add, rename, remove directly from the Roster) ---------- */
     const cleanGroup = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     function grouping() {
@@ -843,7 +846,11 @@
       rAgain: () => { tries = 0; G.say = ''; G.bad = false; send(); draw(true); },
       rNone: () => { G.picked.clear(); draw(); },
       rMany: () => edit('', '', true),
-      rClear: () => many([...G.picked], () => C.EMPTY),
+      rClear: () => {
+        if (busyOnes().length && G.sure !== sureKey()) { G.sure = sureKey(); x.draw(); return; }
+        G.sure = '';
+        many([...G.picked], () => C.EMPTY);
+      },
       rCopy: () => { const ids = G.picked.size ? [...G.picked] : null; x.copy(C.paste(rowsFor(ids))).then(() => { S.copied = 'roster'; draw(true); setTimeout(() => { S.copied = ''; draw(true); }, 2500); }, () => say(T`Your browser did not allow copying. Open the tracker in its own tab and try again.`, true)); },
       rSuggest: () => {
         const out = C.suggestRoster(people(), S.plan);

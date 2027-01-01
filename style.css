@@ -84,7 +84,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .gaps input[data-bind]:placeholder-shown, .gaps select[data-bind]:has(option[value=""]:checked) { border: 2px dashed var(--gold); background: #FFF6E3; }
 /* Data fields in capitals: their names, their choices, and what is typed into those marked data-caps (app.js saves that
    in capitals too). Chief names stay as they are in the game. To undo, take out this block. */
-.f, .gear .hd, .gear .nm, .trow, .stats b, main select, [data-caps] { text-transform: uppercase; }
+.f, .trow, .stats b, main select, [data-caps] { text-transform: uppercase; }
 .f small, .f input:not([data-caps]), ::placeholder { text-transform: none; }
 /* Battle Time */
 .slots { display: grid; grid-template-columns: 1fr; gap: 8px; }
@@ -111,10 +111,47 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 #header-date-pill:has(.when) { border-radius: 12px; padding-block: 3px; }
 #header-date-pill .when { margin: 0; padding-inline-start: 14px; line-height: 1.4; text-align: start; }
 /* Gear */
-.gear { display: grid; grid-template-columns: 128px minmax(0, 1.7fr) repeat(3, minmax(0, .8fr)); gap: 8px; align-items: center; font-size: .88rem; font-weight: 700; }
-.gear .hd { font-size: .74rem; color: var(--muted); font-weight: 700; }
-.gear select { padding: 8px 6px; }
-.gear .nm { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+/* The six pieces as the game's Chief Profile places them (stage in app.js). It stays left to right in every language, because the game's places do. */
+.stage { position: relative; isolation: isolate; container-type: inline-size; direction: ltr; width: 100%; max-width: 470px; margin-inline: auto; padding: 16px 8px; overflow: hidden; border-radius: 14px; background: linear-gradient(#5F58AE, #3A3A7C); color: #fff; }
+.kits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 16px 0; }
+.kits li { display: flex; flex-direction: column; gap: 4px; width: clamp(104px, 34cqw, 150px); min-width: 0; }
+.kits li:nth-child(even) { justify-self: end; }
+.kits .at-helm, .kits .at-ring { margin-left: 5cqw; }
+.kits .at-watch, .kits .at-cane { margin-right: 5cqw; }
+@container (max-width: 380px) { .kits .at-helm, .kits .at-ring { margin-left: 0; } .kits .at-watch, .kits .at-cane { margin-right: 0; } }
+.face { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.stage .gi { width: 72px; height: 72px; border-radius: 13px; box-shadow: 0 3px 8px #1B1B4A66; }
+.stage .gi b { top: 4px; left: 5px; font-size: 15px; }
+.stage .gi i { bottom: 4px; left: 4px; }
+.stage .gi s { font-size: 15px; line-height: 14px; }
+.cap { order: -1; display: flex; flex-direction: column; align-items: center; max-width: 100%; font-size: .76rem; line-height: 1.25; text-align: center; text-shadow: 0 1px 2px #1B1B4A; overflow-wrap: anywhere; }
+.cap > b { font-size: .84rem; }
+.stage .ch { display: grid; grid-template-columns: repeat(3, 34px); justify-content: center; gap: 2px; }
+.gem { position: relative; display: grid; place-items: center; width: 34px; height: 34px; font-style: normal; }
+.gem svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gem path { stroke: #fff; stroke-width: 2.5; }
+.gem b { position: relative; font-size: 15px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.gem.marksman b { top: -3px; }
+.gem.infantry path { fill: #1C7A36; }
+.gem.lancer path { fill: #1766B5; }
+.gem.marksman path { fill: #B3500B; }
+.gem.gap path { fill: #2E2E68; stroke: #D9D5F5; stroke-dasharray: 4 3; }
+.hub { position: absolute; z-index: -1; left: 50%; top: 0; bottom: 0; translate: -50% 0; width: 44%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 17px; line-height: 1.2; text-shadow: 0 1px 3px #1B1B4A; white-space: nowrap; }
+.hub::before { content: ''; position: absolute; z-index: -1; inset: 6% 0 0; background: linear-gradient(#CFC4FF, #A99CEB 45%, #7C72C8 75%, transparent); opacity: .5; clip-path: polygon(50% 0, 88% 13%, 100% 24%, 100% 100%, 0 100%, 0 24%, 12% 13%); }
+.hub .fc { width: 60px; height: 64px; filter: drop-shadow(0 3px 6px #1B1B4A80); }
+@container (max-width: 300px) { .hub .fc { width: 36px; height: 38.4px; } .hub .pow { display: none; } .hub { font-size: 12px; } }
+/* The boxes lie over the pictures and can't be seen, so that a tap opens the device's own list */
+.pick { position: relative; border-radius: 10px; }
+.pick > select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.stage.edit .ch { grid-template-columns: repeat(3, 36px); gap: 0; }
+.stage.edit .ch .pick { display: grid; place-items: center; height: 42px; }
+.stage.edit .gi::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 9.5l4 4 4-4' fill='none' stroke='%233A3A7C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px #1B1B4A80; }
+.pick:hover > .face { filter: brightness(1.1); }
+.pick > select:focus-visible + .face { outline: 3px solid #fff; outline-offset: 1px; border-radius: 10px; }
+.pick > select.read + .face .gi { outline: 4px solid #4ADE80; }
+.pick > select.read + .face .gem path { stroke: #4ADE80; stroke-width: 4; }
+.gaps .pick > select:has(option[value=""]:checked) + .face .gi { outline: 3px dashed #FFD166; outline-offset: 1px; }
+.gaps .pick > select:has(option[value=""]:checked) + .face .gem path { stroke: #FFD166; stroke-width: 3; }
 .fc { position: relative; display: inline-block; flex: none; width: 1.5em; height: 1.6em; min-width: 20px; min-height: 21.3px; vertical-align: -.45em; background: url(images/fire-crystal.webp) calc(var(--n) * 100% / 9) 0 / 1000% 100%; }
 .fc > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fcrow { display: flex; gap: 8px; align-items: center; }
@@ -132,13 +169,6 @@ th.fc-th .fc, td.n .fc { width: 24px; height: 25.6px; vertical-align: middle; }
 .gi b { position: absolute; top: 3px; left: 3px; font-size: 11px; font-weight: 800; }
 .gi i { position: absolute; bottom: 2px; left: 3px; display: flex; flex-direction: column; font-style: normal; }
 .gi s { font-size: 11px; line-height: 10px; }
-@media (max-width: 560px) {
-  .gear { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .gear .hd { display: none; }
-  .gear .nm { grid-column: 1; margin-top: 6px; gap: 2px 6px; font-size: .78rem; }
-  .gear .gi { width: 44px; height: 44px; }
-  .gear .lv { grid-column: 2 / 4; margin-top: 6px; }
-}
 .trow { display: grid; grid-template-columns: 140px 1fr 1fr 1fr; gap: 8px; align-items: center; font-weight: 700; }
 .samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .samples figure { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: .84rem; }
@@ -431,13 +461,6 @@ table.army { width: 100%; }
 .admin-edit .drop { background: var(--teal-soft); }
 .admin-edit .shot select { margin-top: 6px; }
 .shot select { margin-top: 6px; }
-.kits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); gap: 14px 10px; }
-.kits li { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
-.kits li > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: .84rem; line-height: 1.25; }
-.kits .gi { flex: none; width: 48px; height: 48px; }
-.kits .ch { display: flex; gap: 4px; }
-.kits .ch i { min-width: 24px; padding: 1px 4px; border: 1px solid var(--border-strong); border-radius: 6px; text-align: center; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
-.kits .ch i.gap { border-style: dashed; color: var(--muted); }
 @media (max-width: 420px) { table.army th, table.army td { padding: 8px 4px; white-space: normal; } table.army th { hyphens: auto; } }
 @media (max-width: 340px) { table.army th { font-size: .7rem; } table.army td { font-size: .8rem; } }
 table.army .n { font-variant-numeric: tabular-nums; }

@@ -142,32 +142,24 @@
   const SIDES = () => ({ NE: T`N–E side`, SE: T`E–S side`, SW: T`S–W side`, NW: T`W–N side`, N: T`North corner`, E: T`East corner`, S: T`South corner`, W: T`West corner` });
   const placeText = (x, y) => { const p = place(x, y); return [SIDES()[p.side], T`row ${p.row}`, p.slot && T`slot ${p.slot}`, p.out && T`outside the Alert Zone`].filter(Boolean).join(' · '); };
 
-  /* A plain city, for players without a sphere */
+  /* A plain city, for players below FC5 or without a known level: there is no picture of those */
   const TOWN = `<symbol id="cp-town" viewBox="0 0 40 34"><ellipse cx="20" cy="27" rx="17" ry="6" fill="#8fa5b8" opacity=".55"/>
     <path d="M5 26V16l7-5 7 5v10z" fill="#7d5a45"/><path d="M3.5 17 12 9.500 20.500 17l-2 1.500L12 13l-6.500 5.500z" fill="#fff"/><rect x="9.500" y="18" width="5" height="5" fill="#ffc64a"/>
     <path d="M22 27V17l6-4.500 6 4.500v10z" fill="#8d6650"/><path d="M20.500 18 28 11.500 35.500 18l-1.800 1.400L28 15l-5.700 4.400z" fill="#f4f8fb"/><rect x="26" y="19.500" width="4.200" height="4.200" fill="#ffc64a"/>
     <path d="M16 28V9l4-6 4 6v19z" fill="#4c5866"/><path d="M14.500 10.500 20 2l5.500 8.500-2 .8L20 6l-3.500 5.300z" fill="#fff"/><path d="M17.800 28v-7.500a2.200 2.200 0 0 1 4.400 0V28z" fill="#ff8a2b"/><rect x="18.700" y="12.500" width="2.600" height="3.600" rx="1.300" fill="#ffd873"/></symbol>`;
-  const TURRET = `<symbol id="cp-turret" viewBox="0 0 40 44"><ellipse cx="20" cy="38" rx="15" ry="5" fill="#23303d" opacity=".4"/><path d="M9 38l3-20h16l3 20z" fill="#5c6a78"/><path d="M20 18h8l3 20H20z" fill="#46535f"/><path d="M9 19v-7h4v3h4v-3h6v3h4v-3h4v7z" fill="#7b8a98"/><path d="M12 12h16" stroke="#e9f1f7" stroke-width="2.600"/><circle cx="20" cy="9" r="5" fill="#ff9a2e"/><circle cx="20" cy="8" r="2.600" fill="#ffe08a"/><path d="M17 38v-7a3 3 0 0 1 6 0v7z" fill="#2c3742"/></symbol>`;
   const WRECK = `<symbol id="cp-wreck" viewBox="0 0 66 62"><path d="M33 3 64 31 33 59 2 31z" fill="#5d6f86" opacity=".5"/>
     <g fill="none" stroke="#3a4655" stroke-width="1.600"><ellipse cx="17" cy="27" rx="7" ry="4" stroke-dasharray="3 1.500"/><ellipse cx="42" cy="44" rx="7" ry="4" stroke-dasharray="3 1.500"/></g>
     <path d="M22 33l3-7 15-5 8 5-1 8-14 5z" fill="#2b333e"/><path d="M25 26l15-5 8 5-14 5z" fill="#4a5665"/><path d="M30 24v-9h5v8zM38 21v-7h4v8z" fill="#39434f"/><ellipse cx="32.500" cy="15" rx="2.500" ry="1.200" fill="#7d8b9a"/><ellipse cx="40" cy="14" rx="2" ry="1" fill="#7d8b9a"/>
     <path d="M46 37l11-8M50 39l3-13M44 29l10 3" stroke="#2b333e" stroke-width="2.200" stroke-linecap="round"/><path d="M13 40l5-4 6 3-4 5zM24 48l7-3 3 3-6 4zM50 20l4-2 3 3-4 2zM8 32l3-2 2 2-3 2zM26 9l4-2 3 2-4 2z" fill="#39434f"/>
     <path d="M17 44l12 5M35 51l8-4" stroke="#7a5b46" stroke-width="2" stroke-linecap="round"/></symbol>`;
-  const CASTLEART = `<symbol id="cp-castle" viewBox="0 0 120 120"><ellipse cx="60" cy="96" rx="52" ry="18" fill="#1f2a36" opacity=".45"/>
-    <path d="M10 92l6-38h18l4 38z" fill="#56636f"/><path d="M110 92l-6-38H86l-4 38z" fill="#414d58"/><path d="M12 56V45h6v5h5v-5h6v5h5v-5h4v11z" fill="#8492a0"/><path d="M108 56V45h-6v5h-5v-5h-6v5h-5v-5h-4v11z" fill="#6b7986"/>
-    <path d="M28 100V58h64v42z" fill="#64727f"/><path d="M60 58h32v42H60z" fill="#4e5b67"/><path d="M26 60V49h9v6h8v-6h9v6h16v-6h9v6h8v-6h9v11z" fill="#93a1ae"/>
-    <path d="M42 58V34h36v24z" fill="#6f7d8a"/><path d="M60 34h18v24H60z" fill="#586571"/><path d="M40 36V26h8v5h7v-5h10v5h7v-5h8v10z" fill="#a3b0bc"/>
-    <circle cx="60" cy="21" r="16" fill="#ff8a1f" opacity=".35"/><circle cx="60" cy="21" r="11" fill="#ffab2e"/><circle cx="60" cy="19" r="6" fill="#ffe9a6"/>
-    <path d="M50 100V82a10 10 0 0 1 20 0v18z" fill="#2a3540"/><path d="M53 100V83a7 7 0 0 1 14 0v17z" fill="#ff9a2e"/><path d="M34 70h7v10h-7zM79 70h7v10h-7z" fill="#ffc65a"/>
-    <path d="M26 49h9M43 49h9M68 49h9M85 49h9M12 45h6M23 45h6M97 45h-6M108 45h-6M40 26h8M55 26h10M72 26h8" stroke="#fff" stroke-width="3"/></symbol>`;
 
   const measure = (() => { let c; return (text, px) => { c = c || document.createElement('canvas').getContext('2d'); c.font = `700 ${px}px 'Plus Jakarta Sans', sans-serif`; return c.measureText(text).width; }; })();
   const fit = (name, px, room) => { if (measure(name, px) <= room) return name; const s = [...name]; while (s.length > 1 && measure(`${s.join('')}…`, px) > room) s.pop(); return `${s.join('')}…`; };
 
-  /* el: where it goes. o.players: [{ id, name, tag, group, lead }]. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
+  /* el: where it goes. o.players: [{ id, name, tag, group, lead, fc }], fc from 1 to 10 or 0. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
      o.quads: { NW, NE, SW, SE }, each an alliance, '*' for the other state, or ''. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
      o.speeds: { id: { bonus, pet } }, what a player has of their own. o.base: { bonus, pet }, for everybody else.
-     o.edit: may change things. o.changed(spots, spheres, quads, enemy, speeds, base): after every change. o.art(level): the address of a sphere's picture. */
+     o.edit: may change things. o.changed(spots, spheres, quads, enemy, speeds, base): after every change. o.art(name): the address of a picture, for example 'castle/city-7' for images/castle/city-7.webp. */
   function mount(el, o) {
     const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', speeds: { ...o.speeds }, base: { bonus: 0, pet: 8, ...o.base }, pet: true, mode: 'land', run: null, sel: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
     const by = new Map(o.players.map(p => [p.id, p]));
@@ -192,12 +184,16 @@
     const seconds = (id, x, y) => { const v = speed(id); return march(x, y, v.bonus + (S.pet ? LEOPARD[v.pet] : 0)); };
     const leads = () => order.filter(p => p.lead && placed(p.id));
     const plan = () => rallies(leads().map(p => ({ id: p.id, at: S.spots[p.id], ...speed(p.id) })), S.pet, S.mode);
-    const globe = (n, cls = '') => (n ? `<img class="cp-globe ${cls}" src="${o.art(n)}" alt="" width="186" height="160" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
+    const fc = id => (by.get(id) || {}).fc || 0;
+    const PICTURED = 5; // the lowest Fire Crystal level with a picture
+    /* What a city looks like: the sphere is a skin, so it stands in front of the Fire Crystal city */
+    const look = (n, f) => (n ? `spheres/${n}` : f >= PICTURED ? `castle/city-${f}` : '');
+    const globe = (n, f, cls = '') => (look(n, f) ? `<img class="cp-globe ${cls}" src="${o.art(look(n, f))}" alt="" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
 
-    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${TURRET}${WRECK}${CASTLEART}</svg>
+    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${WRECK}</svg>
       <div class="cp"><div class="cp-col"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
         <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
-        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-march"></section><section class="card cp-quads"></section></div>
+        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-march"></section><section class="card cp-quads"></section></div>
         <div class="cp-col"><section class="card cp-now" aria-live="polite"></section><section class="card cp-pick"></section></div>
         <section class="card cp-copy"></section></div>`;
     const q = s => el.querySelector(s);
@@ -233,10 +229,11 @@
         const w = (measure(text, 11) + 8) / k;
         plate = `<g class="cp-plate"><rect x="${X - w / 2}" y="${Y + 17 - 7.5 / k}" width="${w}" height="${15 / k}" rx="${4 / k}"/><text x="${X}" y="${Y + 17 + 4 / k}" font-size="${small}">${esc(text)}</text></g>`;
       } else if (p.lead) plate = `<text class="cp-star" x="${X}" y="${Y + 19}" font-size="15">★</text>`;
-      const level_ = n && wide > 26 ? `<g class="cp-lv"><circle cx="${X + 13}" cy="${Y - 11}" r="${Math.min(7, 8 / k)}"/><text x="${X + 13}" y="${Y - 11 + 3.1 / k * Math.min(1, 7 * k / 8)}" font-size="${Math.min(7.6, 8.700 / k)}">${ROMAN[n]}</text></g>` : '';
+      const mark = n ? ROMAN[n] : fc(id) || '';
+      const level_ = mark && wide > 26 ? `<g class="cp-lv${n ? '' : ' fc'}"><circle cx="${X + 13}" cy="${Y - 11}" r="${Math.min(7, 8 / k)}"/><text x="${X + 13}" y="${Y - 11 + 3.1 / k * Math.min(1, 7 * k / 8)}" font-size="${Math.min(7.6, 8.700 / k)}">${mark}</text></g>` : '';
       over.unshift(level_); // the names come after all levels
       over.push(`<g class="cp-over${on ? ' on' : ''}" style="--g:${groupOf(p).color}">${plate}</g>`);
-      return `<g class="cp-city${on ? ' on' : ''}" data-city="${esc(id)}" style="--g:${groupOf(p).color}"><title>${esc(p.name)}</title><polygon points="${box(x, y, 2)}"/>${n ? `<image href="${o.art(n)}" x="${X - 20}" y="${Y - 21}" width="40" height="34.400"/>` : `<use href="#cp-town" x="${X - 16}" y="${Y - 16}" width="32" height="27.200"/>`}</g>`;
+      return `<g class="cp-city${on ? ' on' : ''}" data-city="${esc(id)}" style="--g:${groupOf(p).color}"><title>${esc(p.name)}</title><polygon points="${box(x, y, 2)}"/>${look(n, fc(id)) ? `<image href="${o.art(look(n, fc(id)))}" x="${X - 20}" y="${Y - 19}" width="40" height="36" preserveAspectRatio="xMidYMax meet"/>` : `<use href="#cp-town" x="${X - 16}" y="${Y - 16}" width="32" height="27.200"/>`}</g>`;
     }
     function map() {
       const k = scale();
@@ -254,13 +251,13 @@
       const sorted = ids.sort((a, b) => (a === S.sel) - (b === S.sel) || sy(...S.spots[a]) - sy(...S.spots[b]));
       const t = 12 / k;
       const over = []; // names and levels, above all cities
-      const turret = ([d, x, y]) => `<use href="#cp-turret" x="${sx(x + 1, y + 1) - 17}" y="${sy(x + 1, y + 1) - 22}" width="34" height="37.400"/><g class="cp-dir"><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1) + 12}" r="${Math.min(8, 8 / k)}"/><text x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + 12 + Math.min(4, 4 / k)}" font-size="${Math.min(11, 11 / k)}">${d}</text></g>`;
+      const turret = ([d, x, y]) => `<image href="${o.art(`castle/turret-${d.toLowerCase()}`)}" x="${sx(x + 1, y + 1) - 16}" y="${sy(x + 1, y + 1) - 30}" width="32" height="44" preserveAspectRatio="xMidYMax meet"/><g class="cp-dir"><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1) + 12}" r="${Math.min(8, 8 / k)}"/><text x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + 12 + Math.min(4, 4 / k)}" font-size="${Math.min(11, 11 / k)}">${d}</text></g>`;
 const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2) - 33}" y="${sy(x + s / 2, y + s / 2) - 31}" width="66" height="62"><title>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</title></use>`;
       svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
         <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}${ROCKS.map(rock).join('')}
         <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
         ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${k > .6 ? free.map(([x, y]) => `<text class="cp-sec" x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + Math.min(5, 3.5 / k)}" font-size="${Math.min(14, 10 / k)}">${seconds(S.sel, x, y)}</text>`).join('') : ''}${areas}
-        ${turret(TURRETS[0])}<use href="#cp-castle" x="-58" y="-68" width="116" height="116"/>${TURRETS.slice(1).map(turret).join('')}
+        ${turret(TURRETS[0])}<image href="${o.art('castle/castle')}" x="-56" y="-64" width="112" height="106"/>${TURRETS.slice(1).map(turret).join('')}
         ${k > .5 ? `<text class="cp-name" y="${48 + t * .2}" font-size="${t}">${T`Sunfire Castle`}</text>` : ''}
         ${sorted.map(id => city(id, over)).join('')}${over.join('')}<g class="cp-run"></g><polygon class="cp-ghost" hidden/>`;
       paths();
@@ -350,7 +347,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const g = groupOf(p);
       const n = level(p.id);
       const at = S.spots[p.id];
-      const head = `<div class="cp-who">${globe(n, 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta"><i class="me-tag">${esc(p.tag)}</i>${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}${p.lead ? ` · ${T`Lead`}` : ''}</i>` : `<i class="muted">${T`No rally group`}</i>`}</span>
+      const head = `<div class="cp-who">${globe(n, fc(p.id), 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta"><i class="me-tag">${esc(p.tag)}</i>${fc(p.id) ? `<i class="cp-fc">FC${fc(p.id)}</i>` : ''}${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}${p.lead ? ` · ${T`Lead`}` : ''}</i>` : `<i class="muted">${T`No rally group`}</i>`}</span>
         <span>${at ? `<b>X:${at[0]} Y:${at[1]}</b> · ${placeText(...at)}` : g.name ? (home(p.id).length ? T`Not on the map yet. Tap a green spot in the ${home(p.id).map(z => QNAME[z]).join(', ')}.` : T`Not on the map yet. Tap a green spot.`) : T`Takes any free spot in the alliance's quadrant. You can still reserve one.`}</span>${at && !athome(p.id, ...at) ? `<span class="cp-warn">${T`This spot is outside the quadrant of ${esc(g.alliance)}.`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>`;
       const times = at ? `<div><h4>${T`March to the castle`}</h4>${two(rallies([{ id: p.id, at, ...speed(p.id) }], S.pet)[0])}</div>` : '';
       const fields = p.lead || at ? `<div class="cp-nums">${speedFields(p.id)}</div>` : '';
@@ -358,14 +355,14 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const from = at ? coveredBy(p.id) : [];
       const own = sp ? `<p>${T`Own troops' Attack +${sp.troops}%. Range ${sp.range} tiles, defenders' Attack and Defense +${sp.guard}% in the own city.`}${at ? ` <b>${T`Covers ${inRange(p.id).length} allies here.`}</b>` : ''}</p>` : '';
       const got = at && from.length ? `<p>${T`Covered by ${esc(name(from[0]))} (Frost Sphere ${ROMAN[level(from[0])]}): +${SPHERE[level(from[0])].guard}%.`}</p>` : '';
-      const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i)}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
+      const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i, fc(p.id))}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
       const arrows = [['1,0', '↗', T`One tile to the upper right (X +1)`], ['-1,0', '↙', T`One tile to the lower left (X −1)`], ['0,1', '↖', T`One tile to the upper left (Y +1)`], ['0,-1', '↘', T`One tile to the lower right (Y −1)`]];
       const move = !o.edit ? '' : at ? `<div class="row">${btn('move', S.moving ? T`Tap a green spot` : T`Move`, `aria-pressed="${S.moving}"`)}${btn('off', T`Take off the map`, '', 'danger')}<span class="cp-step" role="group" aria-label="${T`Move by one tile`}">${arrows.map(([v, a, t]) => `<button type="button" class="btn" data-cp="step" data-v="${v}" aria-label="${t}" title="${t}">${a}</button>`).join('')}</span></div>` : `<div class="row">${btn('skip', T`Skip to the next player`)}</div>`;
       q('.cp-now').innerHTML = `${say}${head}${hint}${move}${times}${fields}${pick}`;
     }
     function rows() {
       const list = listed();
-      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id))}<span><b dir="auto">${p.lead ? '★ ' : ''}${esc(p.name)}</b><small>${esc(p.tag)} · ${esc(groupOf(p).name || T`No rally group`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : T`Every lead and joiner has a spot.`}</li>`;
+      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id), fc(p.id))}<span><b dir="auto">${p.lead ? '★ ' : ''}${esc(p.name)}</b><small>${esc(p.tag)} · ${esc(groupOf(p).name || T`No rally group`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : T`Every lead and joiner has a spot.`}</li>`;
     }
     function list() {
       const keep = q('.cp-list') ? q('.cp-list').scrollTop : 0;

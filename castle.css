@@ -13,7 +13,7 @@
 .cp-alert { fill: #F6E4DC; }
 .cp-edge { fill: none; stroke: #B3261E; }
 .cp-grid { stroke: #fff; opacity: .75; }
-.cp-block { fill: #8E5A55; }
+.cp-block { fill: #9A98AB; }
 .cp-free { fill: #0F766E; fill-opacity: .2; stroke: #0F766E; stroke-opacity: .55; cursor: pointer; }
 .cp-free:hover { fill-opacity: .6; }
 .cp-range { fill: #2563EB; fill-opacity: .1; stroke: #1D4ED8; stroke-opacity: .5; stroke-width: 1.5; pointer-events: none; }
@@ -29,9 +29,11 @@
 .cp-lv { pointer-events: none; }
 .cp-lv circle { fill: #1C1917; }
 .cp-lv text { fill: #fff; }
+.cp-lv.fc circle { fill: #B3261E; }
+.cp-fc { padding: 2px 8px; border-radius: 6px; background: #B3261E; color: #fff; font-size: .76rem; font-weight: 700; }
 .cp-dir circle { fill: #1C1917; stroke: #fff; }
 .cp-dir text { fill: #fff; }
-.cp-name { fill: #fff; stroke: #4A2A27; stroke-width: 3; paint-order: stroke; }
+.cp-name { fill: #fff; stroke: #26242E; stroke-width: 3; paint-order: stroke; }
 .cp-ghost { fill: #0F766E; fill-opacity: .55; stroke: #fff; stroke-width: 2; pointer-events: none; }
 .cp-ghost[hidden] { display: none; }
 .cp-ghost.bad { fill: #991B1B; }

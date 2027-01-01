@@ -542,57 +542,6 @@
     return find(t) ? joinCell(find(t).name) : { ...EMPTY, text: t };
   }
 
-  /* A draft for every empty Assignment, with the reason for each. It fills nothing that a person chose, and guesses nothing:
-     without a battle time, gear and charms (to lead) or troops (to join), a player stays empty.
-     Leads: the highest Chief Gear and charms of those free when the group has no lead. DAZ comes first, then ASH, as the groups stand.
-     Joiners: the highest troops first. The DAZ groups take their even share in their order, then the ASH groups fill up evenly. */
-  function suggestRoster(list, plan) {
-    const draft = JSON.parse(JSON.stringify({ groups: plan.groups, texts: plan.texts || {} }));
-    const out = new Map();
-    const free = m => isEmpty(cellOf(draft, m.id));
-    const open = list.filter(m => free(m) && SLOTS.some(i => comes(m, i)));
-    const kits = open.map(m => ({ m, k: kit(m) })).filter(x => x.k.pieces === 6 && x.k.levels === 18).map(x => ({ m: x.m, score: x.k.gear + x.k.charms })).sort((a, b) => b.score - a.score || byPower(a.m, b.m));
-    const runFrom = (m, i) => { let n = i; while (n < 10 && comes(m, n)) n += 1; return n - i; };
-    draft.groups.forEach(g => {
-      let i = 0;
-      while (i < 10) {
-        if (g.leads.some(l => l.from <= i && i < l.to)) { i += 1; continue; }
-        const next = Math.min(10, ...g.leads.filter(l => l.from > i).map(l => l.from));
-        const able = kits.filter(x => free(x.m) && runFrom(x.m, i) > 0);
-        /* Two hours at least, so that a group doesn't change its lead all the time */
-        const long = able.filter(x => runFrom(x.m, i) >= Math.min(4, next - i));
-        const best = (long.length ? long : able)[0];
-        if (!best) { i += 1; continue; }
-        const to = Math.min(next, i + runFrom(best.m, i));
-        const cell = { ...EMPTY, leads: [{ g: g.name, from: i, to }] };
-        setCell(draft, best.m.id, cell);
-        out.set(best.m.id, { cell, lead: true, score: best.score, rank: kits.indexOf(best) + 1, at: [i, to] });
-        i = to;
-      }
-    });
-    const count = new Map(draft.groups.map(g => [g, checkGroup(g, draft.groups, new Map(list.map(m => [m.id, m]))).slots.map(s => s.joiners)]));
-    const ranked = open.filter(troopsKnown).sort((a, b) => troopScore(b) - troopScore(a) || byPower(a, b));
-    const joiners = ranked.filter(free);
-    const old = draft.groups.flatMap(g => g.joiners.map(j => list.find(m => m.id === j.id)));
-    const share = SLOTS.map(i => Math.min(MAX_JOINERS, Math.max(4, Math.ceil([...joiners, ...old].filter(m => comes(m, i)).length / Math.max(1, draft.groups.length)))));
-    joiners.forEach(m => {
-      const mine = SLOTS.filter(i => comes(m, i));
-      const room = draft.groups.filter(g => mine.every(i => count.get(g)[i] < MAX_JOINERS));
-      const main = room.find(g => /^DAZ/i.test(g.name) && mine.every(i => count.get(g)[i] < share[i]));
-      const g = main || room.map(x => [x, sum(mine.map(i => count.get(x)[i]))]).sort((a, b) => a[1] - b[1]).map(x => x[0])[0];
-      if (!g) return;
-      const cell = joinCell(g.name);
-      setCell(draft, m.id, cell);
-      mine.forEach(i => { count.get(g)[i] += 1; });
-      out.set(m.id, { cell, lead: false, rank: ranked.indexOf(m) + 1 });
-    });
-    const left = list.filter(m => isEmpty(cellOf(draft, m.id)));
-    const why = m => (!SLOTS.some(i => comes(m, i)) ? 'time' : !troopsKnown(m) ? 'troops' : 'full');
-    const empty = { time: 0, troops: 0, full: 0 };
-    left.forEach(m => { empty[why(m)] += 1; });
-    return { cells: out, empty, noLead: draft.groups.filter(g => SLOTS.some(i => !g.leads.some(l => l.from <= i && i < l.to))).map(g => g.name) };
-  }
-
   function groupRules(g) {
     const pad = (list, n) => Array.from({ length: n }, (_, i) => (Array.isArray(list) && list[i] ? String(list[i]) : ''));
     return {
@@ -979,7 +928,7 @@
     };
   }
 
-  const api = { powerOdd, hasContent, planLoss, packPart, unpackPart, sameRound, addVersion, gains, progress, balance, KEEP_VERSIONS, named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
+  const api = { powerOdd, hasContent, planLoss, packPart, unpackPart, sameRound, addVersion, gains, progress, balance, KEEP_VERSIONS, named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

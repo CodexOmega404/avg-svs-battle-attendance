@@ -1258,9 +1258,9 @@ function setRole_(q) {
     rawAccess = rawAccess || {};
     rawAccess.scope = 'own';
     rawAccess.manageSettings = false;
-    rawAccess.editPlan = false;
+    rawAccess.editPlan = !!(targetAcc && targetAcc.editPlan); // the Rally Plan stays as a Master Admin set it
     rawAccess.pages = rawAccess.pages || {};
-    rawAccess.pages.plan = false;
+    rawAccess.pages.plan = !!(targetAcc && targetAcc.pages.plan);
     if (!rawAccess.manageAdmins) rawAccess.pages.settings = false;
   }
   var nextAccess = role ? sanitizeAccess_(role, rawAccess, set) : null;

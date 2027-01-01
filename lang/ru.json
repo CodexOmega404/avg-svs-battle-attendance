@@ -460,7 +460,7 @@
   "Copy the roster": "Копировать список",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "Ранг, мощь, Печь, войска и все десять получасовых интервалов в виде TRUE или FALSE для вставки на пустой лист.",
   "The plan could not be loaded. Tap Refresh in the Roster.": "Не удалось загрузить план. Нажмите «Обновить» в списке.",
-  "For {0}. Only admins and state planners see this page.": "На {0}. Эту страницу видят только админы и планировщики штата.",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "На {0}. Эту страницу видят только те, у кого есть доступ к Плану ралли.",
   "Leads": "Ведущие",
   "Joiners": "Участники",
   "Groups": "Группы",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Будут убраны игроки, герои, соотношения, инспектор и заметки. Название и все остальные рейды останутся как есть.",
   "Yes, clear it": "Да, очистить",
   "This rally is cleared.": "Этот рейд очищен.",
-  "The others see it after you save the plan.": "Остальные увидят это, когда вы сохраните план."
+  "The others see it after you save the plan.": "Остальные увидят это, когда вы сохраните план.",
+  "The role is saved, but its switches are not. Please try again.": "Роль сохранена, но её переключатели нет. Попробуйте ещё раз.",
+  "View Rally Plan": "Просматривать План ралли",
+  "Editing includes viewing.": "Редактирование включает просмотр.",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Игроки других альянсов показаны там по ID аккаунта, если этому человеку не разрешено просматривать другие альянсы."
 }

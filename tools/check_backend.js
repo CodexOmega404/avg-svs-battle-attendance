@@ -952,6 +952,17 @@ test('RBAC: XPRO & LadyLove founder Master Admins, Alliance Admin, Planner, and 
   assert.strictEqual(escalated.member.access.manageSettings, false);
   assert.strictEqual(escalated.member.access.editPlan, false);
   assert.strictEqual(escalated.member.access.pages.plan, false);
+  /* What a Master Admin gave for the Rally Plan stays when the Alliance Admin changes something else */
+  const given = b.call({ action: 'setRole', token: lady.token, id: '200000005', role: 'rep', roleTag: 'AVG', access: { ...setR4.member.access, pages: { ...setR4.member.access.pages, plan: true } } });
+  assert.strictEqual(given.member.access.pages.plan, true);
+  assert.strictEqual(given.member.access.editPlan, false);
+  assert.ok(b.call({ action: 'list', token: r4.token }).plan);
+  code(b.call({ action: 'savePlan', token: r4.token, date: xpro.battle, rev: 0, groups: [] }), 'denied');
+  const other = b.call({ action: 'setRole', token: aadmin.token, id: '200000005', role: 'rep', access: { ...setR4.member.access, verify: false, editPlan: true } });
+  assert.strictEqual(other.member.access.verify, false);
+  assert.strictEqual(other.member.access.pages.plan, true);
+  assert.strictEqual(other.member.access.editPlan, false);
+  b.call({ action: 'setRole', token: lady.token, id: '200000005', preset: 'rep_editor', roleTag: 'AVG' });
   /* Re-set AvgR4 back to standard rep_editor for R4 tests */
   b.call({ action: 'setRole', token: aadmin.token, id: '200000005', preset: 'rep_editor', roleTag: 'AVG' });
   /* Alliance Rep (R4) can edit & add AVG players, but cannot move them to DAZ or touch DAZ players or staff */

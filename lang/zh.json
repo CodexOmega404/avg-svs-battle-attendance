@@ -443,7 +443,7 @@
   "Copy the roster": "复制名单",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "R 级、战力、熔炉、部队，以及十个半小时（TRUE 或 FALSE），用于粘贴到空白工作表。",
   "The plan could not be loaded. Tap Refresh in the Roster.": "无法加载计划。请在名单页点“刷新”。",
-  "For {0}. Only admins and state planners see this page.": "适用于 {0}。只有管理员和本区规划者能看到此页面。",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "适用于 {0}。只有拥有集结计划权限的管理人员能看到此页面。",
   "Leads": "车头",
   "Joiners": "加入者",
   "Groups": "小组",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "这会清空该集结的玩家、英雄、比例、检查员和备注。名称和其他所有集结保持不变。",
   "Yes, clear it": "是的，清空",
   "This rally is cleared.": "此集结已清空。",
-  "The others see it after you save the plan.": "保存计划后，其他人才会看到。"
+  "The others see it after you save the plan.": "保存计划后，其他人才会看到。",
+  "The role is saved, but its switches are not. Please try again.": "角色已保存，但其开关未保存。请重试。",
+  "View Rally Plan": "查看集结计划",
+  "Editing includes viewing.": "编辑权限包含查看。",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "除非此人可查看其他联盟，否则其他联盟的玩家在那里显示为账号 ID。"
 }

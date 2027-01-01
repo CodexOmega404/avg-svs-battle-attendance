@@ -443,7 +443,7 @@
   "Copy the roster": "Kadroyu kopyala",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "Boş bir sekmeye yapıştırmak için rütbe, güç, Fırın, birlikler ve on yarım saatin hepsi TRUE veya FALSE olarak.",
   "The plan could not be loaded. Tap Refresh in the Roster.": "Plan yüklenemedi. Kadroda Yenile düğmesine dokun.",
-  "For {0}. Only admins and state planners see this page.": "{0} için. Bu sayfayı yalnızca yöneticiler ve eyalet planlayıcıları görür.",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "{0} için. Bu sayfayı yalnızca Ralli Planına erişimi olan görevliler görür.",
   "Leads": "Liderler",
   "Joiners": "Katılanlar",
   "Groups": "Gruplar",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "Oyuncuları, kahramanları, oranları, denetçisi ve notları boşaltılır. Adı ve diğer tüm ralliler olduğu gibi kalır.",
   "Yes, clear it": "Evet, temizle",
   "This rally is cleared.": "Bu ralli temizlendi.",
-  "The others see it after you save the plan.": "Planı kaydettiğinde diğerleri de görür."
+  "The others see it after you save the plan.": "Planı kaydettiğinde diğerleri de görür.",
+  "The role is saved, but its switches are not. Please try again.": "Rol kaydedildi ama anahtarları kaydedilmedi. Lütfen tekrar dene.",
+  "View Rally Plan": "Ralli Planını görüntüle",
+  "Editing includes viewing.": "Düzenleme, görüntülemeyi de içerir.",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Bu kişi diğer ittifakları göremiyorsa, o ittifakların oyuncuları orada Hesap ID olarak görünür."
 }

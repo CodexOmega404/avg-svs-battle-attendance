@@ -165,6 +165,7 @@
       if (staffEx.roleTag) S.data.me.roleTag = staffEx.roleTag;
       remember();
       dirty = true;
+      if (S.staff && canPage('plan')) { ensurePlanAssets(); syncFirebasePlan(); }
     }
     if (dirty) draw();
   }
@@ -204,6 +205,7 @@
         if (mine.roleTag) S.data.me.roleTag = mine.roleTag;
         remember();
         dirty = true;
+        if (canPage('plan')) { ensurePlanAssets(); syncFirebasePlan(); }
       }
       S.staff.fbRbac = true;
       dirty = true;
@@ -849,7 +851,7 @@
         const [own, more] = tabs(out.me).map(list => list.some(([v]) => v === S.view));
         start(own || more ? S.view : 'time');
         if (more) {
-          if (planner()) { ensurePlanAssets(); ensureFirebasePlan(); }
+          if (canPage('plan')) { ensurePlanAssets(); ensureFirebasePlan(); }
           loadStaff();
         } else draw();
         return;
@@ -1621,7 +1623,7 @@
     if (!dates().includes(S.date)) S.date = out.battle;
     if (isScriptOwner()) prefetchScript();
     if (canPage('plan')) ensurePlanAssets();
-    if (planner()) ensureFirebasePlan().then(() => syncFirebasePlan());
+    if (canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
     if (LIVE) syncStaffFirebaseExtras(S.date);
   }
   const dates = () => [...new Set([S.data.battle, ...S.staff.attendance.map(a => a.date)])].sort().reverse();
@@ -1986,7 +1988,7 @@
     fbSubBattle = '';
   }
   async function syncFirebasePlan() {
-    if (!LIVE || !S.data || !S.data.battle || !planner() || !window.FirebasePlan) {
+    if (!LIVE || !S.data || !S.data.battle || !canPage('plan') || !window.FirebasePlan) {
       stopFirebasePlan();
       return;
     }
@@ -2067,7 +2069,7 @@
     fbBooted = true;
     window.FirebasePlan.onState(st => {
       Object.assign(S.fb, st);
-      if (S.data && planner() && (st.connected || (!st.needsAnon && !st.failed))) syncFirebasePlan();
+      if (S.data && canPage('plan') && (st.connected || (!st.needsAnon && !st.failed))) syncFirebasePlan();
       else if (S.view === 'plan' || S.view === 'roster') draw();
     });
   }
@@ -2087,6 +2089,7 @@
     if (!S.data || !S.plan || S.assume) return;
     if (fbLive() && window.FirebasePlan) {
       if (opts.leave) { window.FirebasePlan.clearPresence(S.data.battle); return; }
+      if (!planner()) return; // who only views the plan is not one of its editors
       window.FirebasePlan.setPresence(S.data.battle, {
         accountId: S.data.me.id,
         name: S.data.me.name,
@@ -2421,7 +2424,7 @@
     const stepHead = (n, title, right = '') => `<div class="rp-step-head"><span class="rp-step-l"><span class="rp-step-num">${T`Step ${n}`}</span><span class="rp-step-title">${title}</span></span>${right}</div>`;
     return `<div class="card">
       <div class="row spread"><h2>${T`Rally Plan`}</h2><div class="row">${btn('openChatExport', T`View Alliance Chat Messages`, '', 'main')}${btn('togglePlanDemo', isDemo ? T`Exit Demo Mode` : T`Demo Mode`)}${isDemo ? '' : btn('reload', S.busy ? T`Loading…` : T`Refresh`)}</div></div>
-      <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only admins and state planners see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
+      <p class="muted">${isDemo ? T`Sample SFC battle plan from your previous SvS final battle.` : T`For ${esc(longDate(S.data.battle))}. Only staff with access to the Rally Plan see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
       ${demoBar}${readOnlyBar}
       ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
       ${message()}${anonNote}${oldBackend}${saveBar}
@@ -2570,6 +2573,20 @@
     const role = m.role || C.ROLE_PRESETS[defaultPreset].role;
     return { id: m.id, isNew: false, role, preset, roleTag: ownTag || m.roleTag || m.tag || '', access: C.sanitizeAccess(role, base, S.data.settings), sure: false };
   }
+  /* An older Code.gs keeps the role alone, so the switches are kept in Firebase. When that fails there, they are not saved at all. */
+  async function keepAccess(id, role, roleTag, access) {
+    if (!LIVE) return;
+    const fp = await ensureFirebasePlan();
+    const kept = fp && await fp.saveStaffAccess(id, { role, roleTag, access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
+    if (!kept && !S.staff.rbac) throw Object.assign(new Error(K`The role is saved, but its switches are not. Please try again.`), { code: 'access' });
+  }
+  /* Who may do nothing but plan, or only look, is a planner. An older Code.gs knows the role alone, and "admin" there may do everything. */
+  function roleFor(a) {
+    if (a.manageAdmins) return 'admin';
+    if (a.scope !== 'all') return 'rep';
+    const plans = a.editPlan && !a.verify && !a.editProfile && !a.manageMembers && !a.manageSettings;
+    return plans || !C.ACCESS_FUNCS.some(k => a[k]) ? 'planner' : 'admin';
+  }
   function detectPreset(ed) {
     const a = ed.access;
     for (const [id, p] of Object.entries(C.ROLE_PRESETS)) {
@@ -2595,7 +2612,8 @@
     if (preset === 'rep_viewer') return T`View only`;
     const parts = [];
     if (a.manageAdmins) parts.push(a.scope === 'all' ? T`Manage all roles` : T`Create alliance roles`);
-    if (a.editPlan) parts.push(T`Rally Plan`);
+    if (a.editPlan) parts.push(T`Edit Rally Plan & roster assignments`);
+    else if (a.pages.plan) parts.push(T`View Rally Plan`);
     if (a.editProfile) parts.push(T`Add & edit profiles`);
     if (a.verify) parts.push(T`Verify`);
     if (a.manageMembers) parts.push(T`PIN & Remove`);
@@ -2626,7 +2644,6 @@
       ['insights', T`Insights`],
       ['history', T`History`],
       ['sheet', T`State Sheet`],
-      ...(master ? [['plan', T`Rally Plan`]] : []),
       ['settings', master ? T`Admin / Settings` : T`Alliance Admin`]
     ];
     const funcLabels = [
@@ -2635,7 +2652,7 @@
       ['manageMembers', T`Reset PIN & remove members`],
       ['fixNames', T`Correct chief names`],
       ['markAttendance', T`Mark battle attendance`],
-      ...(master ? [['editPlan', T`Edit Rally Plan & roster assignments`], ['manageSettings', T`Manage site settings & registration code`]] : []),
+      ...(master ? [['manageSettings', T`Manage site settings & registration code`]] : []),
       ['manageAdmins', isOwn ? T`Create & manage roles for own alliance` : T`Manage all admins & roles (Master Admin)`]
     ];
     const masterCount = S.staff.members.filter(m => C.isMasterAdmin(m, S.data.settings, S.staff.members)).length;
@@ -2663,10 +2680,19 @@
         </div>
         <p class="muted" style="margin:0">${a.viewAll ? T`Can view other alliances in Roster, Insights & State Sheet, but can only edit members inside their own alliance.` : T`Can only see and manage members inside their own alliance.`}</p>` : `<p class="muted" style="margin:0">${T`Can view and act across all alliances according to the permissions below.`}</p>`}
       </div>
+      ${master ? `<div class="acc-box stack">
+        <span class="acc-lbl">${T`Rally Plan`}</span>
+        <div class="acc-switches">
+          <label class="acc-switch"><span>${T`View Rally Plan`}</span><input type="checkbox" role="switch" data-accpage="plan" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages.plan ? 'checked' : ''} ${a.editPlan ? 'disabled' : ''}></label>
+          <label class="acc-switch"><span>${T`Edit Rally Plan & roster assignments`}</span><input type="checkbox" role="switch" data-accfunc="editPlan" data-in="${inPopup ? 'popup' : 'page'}" ${a.editPlan ? 'checked' : ''}></label>
+        </div>
+        ${a.editPlan ? `<p class="muted" style="margin:0">${T`Editing includes viewing.`}</p>` : ''}
+        ${a.pages.plan && isOwn && !a.viewAll ? `<p class="muted" style="margin:0">${T`Players of other alliances show there as Account IDs, unless this person can view other alliances.`}</p>` : ''}
+      </div>` : ''}
       <div class="acc-box stack">
         <span class="acc-lbl">${T`Pages they can view`}</span>
         <div class="acc-grid">${pageLabels.map(([k, label]) => {
-          const locked = (k === 'settings' && (a.manageAdmins || a.manageSettings)) || (k === 'plan' && a.editPlan) || (k === 'history' && a.markAttendance) || (!master && k === 'settings' && !a.manageAdmins);
+          const locked = (k === 'settings' && (a.manageAdmins || a.manageSettings)) || (k === 'history' && a.markAttendance) || (!master && k === 'settings' && !a.manageAdmins);
           return `<label class="check"><input type="checkbox" data-accpage="${k}" data-in="${inPopup ? 'popup' : 'page'}" ${a.pages[k] ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${label}</label>`;
         }).join('')}</div>
       </div>
@@ -2829,7 +2855,7 @@
       draw();
       window.scrollTo(0, 0);
       if (v === 'plan') ensurePlanAssets();
-      if (isCollabView(v) && planner()) ensureFirebasePlan().then(() => syncFirebasePlan());
+      if (isCollabView(v) && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
       if (['roster', 'insights', 'history', 'sheet', 'plan', 'settings'].includes(v) && !S.staff && !S.wake) loadStaff();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -3395,6 +3421,13 @@
       ed.role = p.role;
       ed.access = C.sanitizeAccess(p.role, JSON.parse(JSON.stringify(p)), S.data.settings);
       if (ownScopeTag()) { ed.access.scope = 'own'; ed.roleTag = ownScopeTag(); }
+      if (!isMasterAdmin()) { // the Rally Plan stays as a Master Admin set it
+        const was = ed.id && member(ed.id) ? accessOfMember(member(ed.id)) : null;
+        ed.access.editPlan = !!(was && was.editPlan);
+        ed.access.pages.plan = !!(was && was.pages.plan);
+        ed.access = C.sanitizeAccess(ed.role, ed.access, S.data.settings);
+        ed.preset = detectPreset(ed);
+      }
       draw();
     },
     setAccessScope: (v, el) => {
@@ -3403,7 +3436,7 @@
       ed.access.scope = v === 'all' ? 'all' : 'own';
       if (ed.access.scope === 'all') {
         ed.access.viewAll = true;
-        if (ed.role === 'rep') ed.role = ed.access.editPlan && !ed.access.verify && !ed.access.editProfile && !ed.access.manageMembers ? 'planner' : 'admin';
+        if (ed.role === 'rep') ed.role = roleFor(ed.access);
       } else {
         ed.access.manageSettings = false;
         if (!ed.access.manageAdmins) ed.role = 'rep';
@@ -3421,13 +3454,10 @@
       const ownTag = ownScopeTag();
       const roleTag = ed.access.scope === 'own' ? String(ownTag || ed.roleTag || m.tag || '').trim().toUpperCase() : '';
       if (ed.access.scope === 'own' && !/^[A-Z0-9]{3}$/.test(roleTag)) { S.about = 'access'; S.msg = { text: T`The alliance tag has 3 letters or numbers, such as ABC.` }; draw(); return; }
-      const role = ed.access.manageAdmins ? 'admin' : ed.access.scope === 'all' ? (ed.access.editPlan && !ed.access.verify && !ed.access.editProfile && !ed.access.manageMembers && !ed.access.manageSettings ? 'planner' : 'admin') : 'rep';
+      const role = roleFor(ed.access);
       work(async () => {
         const saved = (await ask('setRole', { id: m.id, role, preset: ed.preset, roleTag, access: ed.access })).member;
-        if (LIVE) {
-          const fp = await ensureFirebasePlan();
-          if (fp) await fp.saveStaffAccess(m.id, { role, roleTag, access: ed.access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
-        }
+        await keepAccess(m.id, role, roleTag, ed.access);
         replace(S.staff.rbac ? saved : { ...saved, role, roleTag, access: ed.access });
         S.accessEdit = null;
       }, T`Access permissions saved.`, 'access');
@@ -3440,13 +3470,10 @@
       const ownTag = ownScopeTag();
       const roleTag = ed.access.scope === 'own' ? String(ownTag || ed.roleTag || m.tag || '').trim().toUpperCase() : '';
       if (ed.access.scope === 'own' && !/^[A-Z0-9]{3}$/.test(roleTag)) { S.msg = { text: T`The alliance tag has 3 letters or numbers, such as ABC.` }; draw(); return; }
-      const role = ed.access.manageAdmins ? 'admin' : ed.access.scope === 'all' ? (ed.access.editPlan && !ed.access.verify && !ed.access.editProfile && !ed.access.manageMembers && !ed.access.manageSettings ? 'planner' : 'admin') : 'rep';
+      const role = roleFor(ed.access);
       work(async () => {
         const saved = (await ask('setRole', { id: m.id, role, preset: ed.preset, roleTag, access: ed.access })).member;
-        if (LIVE) {
-          const fp = await ensureFirebasePlan();
-          if (fp) await fp.saveStaffAccess(m.id, { role, roleTag, access: ed.access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
-        }
+        await keepAccess(m.id, role, roleTag, ed.access);
         replace(S.staff.rbac ? saved : { ...saved, role, roleTag, access: ed.access });
         S.act = null;
       }, T`The role is saved.`);

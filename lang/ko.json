@@ -443,7 +443,7 @@
   "Copy the roster": "명단 복사",
   "Rank, power, Furnace, troops and all ten half hours as TRUE or FALSE, to paste into an empty tab.": "등급, 전투력, 용광로, 병력과 30분 구간 10개를 TRUE 또는 FALSE로 복사합니다. 빈 탭에 붙여넣으세요.",
   "The plan could not be loaded. Tap Refresh in the Roster.": "계획을 불러오지 못했습니다. 명단에서 새로고침을 누르세요.",
-  "For {0}. Only admins and state planners see this page.": "{0} 계획입니다. 관리자와 서버 계획 담당자만 이 페이지를 볼 수 있습니다.",
+  "For {0}. Only staff with access to the Rally Plan see this page.": "{0} 계획입니다. 집결 계획 권한이 있는 운영진만 이 페이지를 볼 수 있습니다.",
   "Leads": "집결장",
   "Joiners": "참여자",
   "Groups": "그룹",
@@ -1068,5 +1068,9 @@
   "This empties its players, heroes, ratios, inspector and notes. Its name and all other rallies stay as they are.": "플레이어, 영웅, 비율, 점검자, 메모가 모두 비워집니다. 이름과 다른 집결은 그대로 유지됩니다.",
   "Yes, clear it": "네, 비우기",
   "This rally is cleared.": "이 집결을 비웠습니다.",
-  "The others see it after you save the plan.": "계획을 저장하면 다른 사람에게도 보입니다."
+  "The others see it after you save the plan.": "계획을 저장하면 다른 사람에게도 보입니다.",
+  "The role is saved, but its switches are not. Please try again.": "역할은 저장되었지만 스위치는 저장되지 않았습니다. 다시 시도해 주세요.",
+  "View Rally Plan": "집결 계획 보기",
+  "Editing includes viewing.": "수정 권한에는 보기가 포함됩니다.",
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "이 사람이 다른 연맹을 볼 수 없으면 다른 연맹의 플레이어는 계정 ID로 표시됩니다."
 }

@@ -1060,6 +1060,42 @@ async function live(browser, backend) {
   only(await value('furnace'), 'fc8', 'sample profile, Furnace');
   for (const [p, g] of Object.entries({ helm: 'mythic-2-2', watch: 'mythic-2-3', coat: 'mythic-2-1', pants: 'mythic-2-2', ring: 'mythic-1-3', cane: 'mythic-2-3' })) only(await value(`gear.${p}`), g, `sample profile, ${p}`);
   for (const i of [0, 1, 2]) only(await value(`charms.helm.${i}`), '5', 'sample gear, charm');
+  /* Legendary pieces have a red frame. Here all but the Watch and the Pants get one, and the Ring is covered: it is named, and keeps its level. */
+  await f.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const [w, h] = [img.naturalWidth, img.naturalHeight];
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0);
+    const s = w / 920;
+    for (const [mid, top] of [[152, 222], [92, 449], [767, 664]]) {
+      const [left, up, size] = [Math.round((mid - 74) * s), Math.round((top - 16) * s), Math.round(148 * s)];
+      const part = x.getImageData(left, up, size, size);
+      const d = part.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const px = i / 4;
+        const near = Math.min(px % size, size - 1 - px % size, Math.floor(px / size), size - 1 - Math.floor(px / size)) < 26 * s;
+        if (near && Math.abs(d[i] - 245) < 40 && Math.abs(d[i + 1] - 156) < 40 && Math.abs(d[i + 2] - 96) < 40) { d[i] -= 3; d[i + 1] -= 47; d[i + 2] += 13; }
+      }
+      x.putImageData(part, left, up);
+    }
+    x.fillStyle = '#6A5FB0';
+    x.fillRect(78 * s, 648 * s, 148 * s, 150 * s);
+    const data = new DataTransfer();
+    data.items.add(new File([await new Promise(done => c.toBlob(done))], 'red.png', { type: 'image/png' }));
+    const input = document.querySelector('[data-files="chief"]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, 'images/sample-profile.webp');
+  await f.waitForFunction(() => /Reading screenshot|Getting the reader/.test(document.body.innerText));
+  await done('Screenshots read: 1');
+  for (const [p, g] of Object.entries({ helm: 'legendary-2-2', watch: 'mythic-2-3', coat: 'legendary-2-1', pants: 'mythic-2-2', ring: 'mythic-1-3', cane: 'legendary-2-3' })) expect(await value(`gear.${p}`) === g, `a profile with Legendary gear gave ${p} as ${await value(`gear.${p}`)}`);
+  expect(await f.evaluate(() => /Please check: Ring\./.test(document.body.innerText)), 'the piece that was not read is not named');
+  await box('gear.cane').selectOption('mythic-2-3'); // as the sample has it, for the checks below
   /* Watch, Pants and Cane open their window at the right. The sample's window, moved there, has to give the same. */
   expect(await value('charms.helm.0') === '5', 'the sample gear window gave no charms');
   await f.locator('[data-all-charms]').selectOption('0');

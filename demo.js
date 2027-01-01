@@ -85,7 +85,10 @@
     Object.assign(demoGroups[0], { leadRatio: '40/30/30', ratio: '40/30/30', joinerRatio: '30/30/40', leadHeroes: ['natalia', 'molly', 'zinman'], joinerHeroes: ['jeronimo', 'flint', 'philly', 'alonso'], leads: [{ id: members[0].id, from: 0, to: 10 }], joiners: [{ id: members[2].id, hero: '' }, { id: members[3].id, hero: '' }] });
     Object.assign(demoGroups[1], { leadRatio: '35/35/30', ratio: '35/35/30', joinerRatio: '30/40/30', leadHeroes: ['flint', 'philly', 'alonso'], joinerHeroes: ['natalia', 'molly', 'zinman', 'jeronimo'] });
     const planEditors = {};
+    const copies = {}; // the whole plan of every save, by the id of its line in the edit log, as firebase-plan.js keeps them
+    const kept = p => { const id = `demo_${p.rev}`; p.log[0].id = id; p.log[0].rev = p.rev; copies[id] = JSON.parse(JSON.stringify({ groups: p.groups, texts: p.texts, brief: p.brief || {} })); return p; };
     let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, log: [{ at: new Date(Date.now() - 2 * 36e5).toISOString(), by: 'Frostbite', tag: 'AVG', changes: ['DAZ primary: Lead heroes natalia, molly, zinman', 'DAZ primary: Lead ratio 40/30/30', 'DAZ primary: Joiner ratio 30/30/40'] }], by: 'Frostbite', at: now };
+    kept(plan);
     Object.assign(members[0], { role: 'admin', access: root.Core.sanitizeAccess('admin', root.Core.ROLE_PRESETS.site_admin, settings) });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA', access: root.Core.sanitizeAccess('rep', { ...root.Core.ROLE_PRESETS.rep_editor, viewAll: true }, settings) });
     if (members[2]) Object.assign(members[2], { role: 'planner', access: root.Core.sanitizeAccess('planner', root.Core.ROLE_PRESETS.planner, settings) });
@@ -233,11 +236,13 @@
           if (rJ.length) diff.push(`${g.name}: -Joiner ${rJ.map(whoId).join(', ')}`);
         });
         prev.forEach(old => { if (!q.groups.some(g => g.name === old.name) && !diff.some(d => d.startsWith(`Renamed group "${old.name}"`))) diff.push(`Removed group "${old.name}"`); });
-        const log = [{ at: new Date().toISOString(), by: nameOf(s), tag: s.tag, changes: diff.length ? diff : [`Saved rally plan for ${q.date}`] }, ...(plan.log || [])].slice(0, 40);
-        plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, texts: plan.texts || {}, words: plan.words, log, by: s.name, at: new Date().toISOString() };
+        const log = [{ at: new Date().toISOString(), by: nameOf(s), tag: s.tag, changes: (q.note ? [q.note] : []).concat(diff.length ? diff : [`Saved rally plan for ${q.date}`]) }, ...(plan.log || [])].slice(0, 40);
+        plan = { date: q.date, rev: plan.rev + 1, groups: q.groups, texts: q.texts || plan.texts || {}, words: plan.words, log, by: s.name, at: new Date().toISOString() };
+        kept(plan);
         planEditors[s.id] = { id: s.id, name: nameOf(s), tag: s.tag, editing: false, at: Date.now() };
         return { plan, editors: Object.values(planEditors) };
       },
+      planCopy(q) { need(q, 'editPlan', 'Your role does not allow editing the Rally Plan.'); return { copy: copies[q.id] ? JSON.parse(JSON.stringify(copies[q.id])) : null }; },
       planPresence(q) {
         const s = who(q);
         const a = acc(s);
@@ -269,6 +274,7 @@
         });
         const log = did.length ? [{ at: new Date().toISOString(), by: nameOf(s), tag: s.tag, changes: did }, ...(plan.log || [])].slice(0, 40) : (plan.log || []);
         plan = { date: q.date, rev: plan.rev + 1, ...next, words: plan.words, log, by: s.name, at: new Date().toISOString() };
+        if (did.length) kept(plan);
         return { plan, missed };
       },
       castle(q) {

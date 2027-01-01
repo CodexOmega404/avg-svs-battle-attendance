@@ -343,7 +343,7 @@
   "Nothing here differs from what was verified ({0}).": "这里与已核实的内容没有差别（{0}）。",
   "What": "项目",
   "Verified": "已核实",
-  "New": "新内容",
+  "New": "新增",
   "Battle time:": "战斗时间：",
   "no answer yet": "尚未回答",
   "Availability in the sheet:": "表格中的可参战时间：",
@@ -1317,5 +1317,9 @@
   "Category": "类别",
   "Your role does not allow seeing the Logs.": "你的角色无权查看日志。",
   "These choices are not saved. Close again to drop them.": "这些选择尚未保存。再次关闭即可放弃。",
-  "As of {0}. New entries appear by themselves.": "截至 {0}。新记录会自动显示。"
+  "As of {0}. New entries appear by themselves.": "截至 {0}。新记录会自动显示。",
+  "Edited": "已修改",
+  "Deleted": "已删除",
+  "Restored": "已恢复",
+  "New value": "新内容"
 }

@@ -137,8 +137,9 @@
     const ago2 = hours => new Date(Date.now() - hours * 36e5).toISOString();
     [[50, 'Frostbite', 'corrected the name for the Roster to ༺Saffron༻', 'Saffron'], [47, 'Glacier', 'verified', 'Juniper'], [46, 'Glacier', 'asked to fix: Your lancers are one tier higher', 'Hazel'],
       [30, 'Frostbite', `changed the settings: next battle moved from ${back(battle, -1)} to ${battle}, back to every 28 days`, ''], [28, 'Frostbite', 'set the access: Alliance Rep (AAA · R4 Editor), new', 'Ember'], [26, 'Snowfox', 'Availability: First Half', 'Cinder'],
-      [22, 'Frostbite', 'castle map: Snowfox = X:606 Y:590; Juniper = Frost Sphere 2; NW = enemy', ''], [20, 'Glacier', `marked who came on ${back(battle, 1)}, 31 players`, ''], [5, 'The member', 'confirmed the admin update', 'Old Pike'],
-      [3, 'Frostbite', 'updated the profile: City power: 512.4 → 530.1; Helm: mythic-1-0 → mythic-1-1; Helm charms: 4/4/3 → 4/4/4', 'Juniper'], [2, 'Frostbite', `Rally plan (${battle}): DAZ primary: Lead heroes natalia, molly, zinman; DAZ primary: Lead ratio 40/30/30; DAZ primary: Joiner ratio 30/30/40`, '']]
+      [22, 'Frostbite', 'castle map: Snowfox = X:606 Y:590, new; Juniper = Frost Sphere 2, was 1; NW = enemy', ''], [20, 'Glacier', `marked who came on ${back(battle, 1)}, 31 players`, ''], [5, 'The member', 'confirmed the admin update', 'Old Pike'],
+      [3, 'Frostbite', 'updated the profile: City power: 512.4 → 530.1; Helm: mythic-1-0 → mythic-1-1; Helm charms: 4/4/3 → 4/4/4', 'Juniper'], [2, 'Frostbite', `Rally plan (${battle}): DAZ primary: Lead heroes none -> natalia, molly, zinman; DAZ primary: Lead ratio 40/30/30 -> 34/33/33; DAZ primary: +Lead Snowfox, Ember; DAZ primary: -Joiner Hazel`, ''],
+      [1, 'Snowfox', `Rally plan (${battle}): Brought back the plan that Frostbite saved on Dec 30, 2026, 14:05 UTC`, ''], [0.5, 'Frostbite', 'castle map: Snowfox = X:612 Y:596, was X:606 Y:590; Ember = X:608 Y:584, new; Hazel = off the map, was X:590 Y:600', '']]
       .forEach(([h, by, did, name]) => logged(by, did, members.find(m => m.name === name), ago2(h)));
     const act = {
       logs(q) { const a = acc(who(q)); if (!a || !a.pages.logs) fail('denied', 'Your role does not allow seeing the Logs.'); return { log, before: 0 }; },
@@ -301,6 +302,9 @@
           if (next.clash) { missed.push({ n, by: c.log[next.clash] || '' }); return; }
           c.map = next.state;
           set.forEach(x => { c.log[`${x.k}:${x.i}`] = nameOf(s); });
+          const at = v => `X:${v[0]} Y:${v[1]}`;
+          const moved = set.filter(x => x.k === 'spot').map(x => `${nameOf([...members, ...guests].find(m => m.id === x.i) || { name: x.i })} = ${x.to ? at(x.to) : 'off the map'}${x.was ? `, was ${at(x.was)}` : ', new'}`);
+          if (moved.length) logged(s.name, `castle map: ${moved.join('; ')}`, { tag: s.tag });
         });
         Object.entries(q.who || {}).forEach(([id, w]) => { if (c.map.spots[id]) c.who[id] = w; });
         c.rev += 1;

@@ -343,7 +343,7 @@
   "Nothing here differs from what was verified ({0}).": "確認済みの内容と違うところはありません（{0}）。",
   "What": "項目",
   "Verified": "確認済み",
-  "New": "新しい値",
+  "New": "新規",
   "Battle time:": "戦闘時間：",
   "no answer yet": "まだ回答なし",
   "Availability in the sheet:": "シートの参加時間：",
@@ -1317,5 +1317,9 @@
   "Category": "カテゴリ",
   "Your role does not allow seeing the Logs.": "あなたのロールではログを見られません。",
   "These choices are not saved. Close again to drop them.": "この選択は保存されていません。破棄するにはもう一度閉じてください。",
-  "As of {0}. New entries appear by themselves.": "{0} 時点。新しい記録は自動で表示されます。"
+  "As of {0}. New entries appear by themselves.": "{0} 時点。新しい記録は自動で表示されます。",
+  "Edited": "変更",
+  "Deleted": "削除",
+  "Restored": "復元",
+  "New value": "新しい値"
 }

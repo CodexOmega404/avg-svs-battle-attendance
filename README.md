@@ -167,7 +167,7 @@ A State Admin asked for it on 1 January 2027: when pet buffs end, or at midpoint
 
 `castle.js` and `castle.css`: a map on which admins give the rally leads and joiners their spots. Nothing loads them yet; JP tries a preview first (1 January 2027). Everybody else takes any free spot in the quadrant of their SvS alliance, so a player without a spot is no error.
 
-- **Positions:** the castle is 6 x 6 tiles at X 597 to 602 and Y 597 to 602, each turret and city 2 x 2, the Alert Zone 8 tiles around the 12 x 12 of castle and turrets. WOSTools and WOS Guru, two player tools, have the same sizes. The mountains are from WOSTools alone.
+- **Positions:** the castle is 6 x 6 tiles at X 597 to 602 and Y 597 to 602, each turret and city 2 x 2, the Alert Zone 8 tiles around the 12 x 12 of castle and turrets. WOSTools and WOS Guru, two player tools, have the same sizes. The two mountains at the west and east corners are from WOSTools alone.
 - **March time:** WOSTools' formula with half speed in the ruins, without march speedups. Within 2 seconds of WOS Guru's times in the whole Alert Zone. Not timed in our own state.
 - **Frost Sphere:** bonuses, ranges and pictures from in-game screenshots. Half a city inside the range is enough, and only the highest sphere counts (heaven-guardian.com).
 - **Chat messages** use the measured widths in `chat-format.js`. The compass has its own widths, measured in a screenshot of its first version in the game; the corrected one has not been tried there. Emojis must stand out from the game's blue bubble, so no 👥.

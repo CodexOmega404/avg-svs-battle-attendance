@@ -14,8 +14,6 @@
 .cp-edge { fill: none; stroke: #B3261E; }
 .cp-grid { stroke: #fff; opacity: .75; }
 .cp-block { fill: #8E5A55; }
-.cp-rock polygon { fill: #7C8FA1; }
-.cp-rock path { fill: #fff; opacity: .85; }
 .cp-free { fill: #0F766E; fill-opacity: .2; stroke: #0F766E; stroke-opacity: .55; cursor: pointer; }
 .cp-free:hover { fill-opacity: .6; }
 .cp-range { fill: #2563EB; fill-opacity: .1; stroke: #1D4ED8; stroke-opacity: .5; stroke-width: 1.5; pointer-events: none; }
@@ -38,6 +36,9 @@
 .cp-ghost[hidden] { display: none; }
 .cp-ghost.bad { fill: #991B1B; }
 .cp-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.cp-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; }
+.cp-key li { display: flex; align-items: center; gap: 6px; }
+.cp-key svg { flex: none; width: 22px; height: 22px; }
 .cp-zoom { display: flex; gap: 6px; }
 .cp-zoom button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; font-size: 1.3rem; font-weight: 700; }
 .cp-now { display: flex; flex-direction: column; gap: 12px; font-size: .88rem; }

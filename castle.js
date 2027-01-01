@@ -15,7 +15,7 @@
   const TURRETS = [['N', 604, 604], ['E', 604, 594], ['S', 594, 594], ['W', 594, 604]];
   const ALERT = { x: 586, y: 586, s: 28 };
   const AREA = { x: 582, y: 582, s: 36 }; // what the map shows: the Alert Zone and two more rows of cities
-  const ROCKS = [[616, 580, 5], [582, 615, 5], [616, 619, 5]]; // mountains that reach into AREA
+  const ROCKS = [[616, 580, 5], [582, 615, 5]]; // mountains that reach into AREA
   const SPHERE = [null,
     { troops: 5, range: 2, guard: 5, train: 2, gather: 5 },
     { troops: 10, range: 2, guard: 10, train: 4, gather: 10 },
@@ -127,7 +127,7 @@
   const sx = (x, y) => (x - y) * K;
   const sy = (x, y) => (2 * MID - x - y) * K;
   const box = (x, y, s) => `${sx(x + s, y + s)},${sy(x + s, y + s)} ${sx(x + s, y)},${sy(x + s, y)} ${sx(x, y)},${sy(x, y)} ${sx(x, y + s)},${sy(x, y + s)}`;
-  const HALF = AREA.s * K + 14;
+  const HALF = AREA.s * K + 34; // room for the two mountains, which reach over the corners
   const ENEMY = '*'; // a quarter that the other state holds
   const ZOOM = [1, 1.5, 2.2, 3.2, 4.5];
   const SIDES = () => ({ NE: T`N–E side`, SE: T`E–S side`, SW: T`S–W side`, NW: T`W–N side`, N: T`North corner`, E: T`East corner`, S: T`South corner`, W: T`West corner` });
@@ -139,6 +139,9 @@
     <path d="M22 27V17l6-4.500 6 4.500v10z" fill="#8d6650"/><path d="M20.500 18 28 11.500 35.500 18l-1.800 1.400L28 15l-5.700 4.400z" fill="#f4f8fb"/><rect x="26" y="19.500" width="4.200" height="4.200" fill="#ffc64a"/>
     <path d="M16 28V9l4-6 4 6v19z" fill="#4c5866"/><path d="M14.500 10.500 20 2l5.500 8.500-2 .8L20 6l-3.500 5.300z" fill="#fff"/><path d="M17.800 28v-7.500a2.200 2.200 0 0 1 4.400 0V28z" fill="#ff8a2b"/><rect x="18.700" y="12.500" width="2.600" height="3.600" rx="1.300" fill="#ffd873"/></symbol>`;
   const TURRET = `<symbol id="cp-turret" viewBox="0 0 40 44"><ellipse cx="20" cy="38" rx="15" ry="5" fill="#23303d" opacity=".4"/><path d="M9 38l3-20h16l3 20z" fill="#5c6a78"/><path d="M20 18h8l3 20H20z" fill="#46535f"/><path d="M9 19v-7h4v3h4v-3h6v3h4v-3h4v7z" fill="#7b8a98"/><path d="M12 12h16" stroke="#e9f1f7" stroke-width="2.600"/><circle cx="20" cy="9" r="5" fill="#ff9a2e"/><circle cx="20" cy="8" r="2.600" fill="#ffe08a"/><path d="M17 38v-7a3 3 0 0 1 6 0v7z" fill="#2c3742"/></symbol>`;
+  const PEAKS = `<symbol id="cp-peaks" viewBox="0 0 66 62"><ellipse cx="33" cy="54" rx="31" ry="7" fill="#33414e" opacity=".3"/>
+    <path d="M36 54 50 20l14 34z" fill="#6b7c8b"/><path d="M50 20l14 34H51z" fill="#56656f"/><path d="M50 20l-5.500 13.400 3.400-2 2.600 3.600 3-3.400 2.600 2.600z" fill="#fff"/>
+    <path d="M3 55 26 5l23 50z" fill="#8596a5"/><path d="M26 5l23 50H28z" fill="#65757f"/><path d="M26 5 16.500 25.600l5-2.800 4 5.600 4.300-5.400 5.800 3.600z" fill="#fff"/></symbol>`;
   const CASTLEART = `<symbol id="cp-castle" viewBox="0 0 120 120"><ellipse cx="60" cy="96" rx="52" ry="18" fill="#1f2a36" opacity=".45"/>
     <path d="M10 92l6-38h18l4 38z" fill="#56636f"/><path d="M110 92l-6-38H86l-4 38z" fill="#414d58"/><path d="M12 56V45h6v5h5v-5h6v5h5v-5h4v11z" fill="#8492a0"/><path d="M108 56V45h-6v5h-5v-5h-6v5h-5v-5h-4v11z" fill="#6b7986"/>
     <path d="M28 100V58h64v42z" fill="#64727f"/><path d="M60 58h32v42H60z" fill="#4e5b67"/><path d="M26 60V49h9v6h8v-6h9v6h16v-6h9v6h8v-6h9v11z" fill="#93a1ae"/>
@@ -175,10 +178,10 @@
     const inRange = id => Object.keys(S.spots).filter(k => k !== id && allies(k, id) && covers(S.spots[id], level(id), S.spots[k]));
     const globe = (n, cls = '') => (n ? `<img class="cp-globe ${cls}" src="${o.art(n)}" alt="" width="186" height="160" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
 
-    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${TURRET}${CASTLEART}</svg>
+    el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${TURRET}${PEAKS}${CASTLEART}</svg>
       <div class="cp"><div class="cp-col"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
         <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
-        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><div class="cp-rng"></div></section><section class="card cp-quads"></section></div>
+        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-peaks"/></svg>${T`Mountain: no city fits here`}</li></ul><div class="cp-rng"></div></section><section class="card cp-quads"></section></div>
         <div class="cp-col"><section class="card cp-now" aria-live="polite"></section><section class="card cp-pick"></section></div>
         <section class="card cp-copy"></section></div>`;
     const q = s => el.querySelector(s);
@@ -226,7 +229,7 @@
       for (let i = 0; i <= AREA.s; i += 2) { grid.push(line([AREA.x + i, AREA.y], [AREA.x + i, AREA.y + AREA.s]), line([AREA.x, AREA.y + i], [AREA.x + AREA.s, AREA.y + i])); }
       const ids = Object.keys(S.spots).filter(id => by.has(id));
       const free = o.edit && S.sel && (!placed(S.sel) || S.moving) ? SLOTS.filter(([x, y]) => athome(S.sel, x, y) && !blocked(x, y, S.spots, S.sel)) : [];
-      const far = HALF - 14;
+      const far = AREA.s * K;
       const TIP = { N: [0, -far], E: [far, 0], S: [0, far], W: [-far, 0] };
       const wedge = z => `<polygon class="cp-wedge${S.quads[z] === ENEMY ? ' foe' : ''}" style="--g:${tint(z)}" points="0,0 ${TIP[z[0]]} ${TIP[z[1]]}"/>`;
       const sign = z => { const X = (z[1] === 'E' ? 1 : -1) * far * .74, Y = (z[0] === 'N' ? -1 : 1) * far * .74; const big = Math.min(30, 17 / k); return `<g class="cp-sign" style="--g:${tint(z)}"><text x="${X}" y="${Y}" font-size="${big}">${esc(S.quads[z] === ENEMY ? (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`) : S.quads[z] || T`Open`)}</text><text x="${X}" y="${Y + big * .8}" font-size="${big * .62}" class="sub">${QNAME[z]}</text></g>`; };
@@ -236,9 +239,9 @@
       const t = 12 / k;
       const over = []; // names and levels, above all cities
       const turret = ([d, x, y]) => `<use href="#cp-turret" x="${sx(x + 1, y + 1) - 17}" y="${sy(x + 1, y + 1) - 22}" width="34" height="37.400"/><g class="cp-dir"><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1) + 12}" r="${Math.min(8, 8 / k)}"/><text x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + 12 + Math.min(4, 4 / k)}" font-size="${Math.min(11, 11 / k)}">${d}</text></g>`;
-const rock = ([x, y, s]) => { const X = sx(x + s / 2, y + s / 2), Y = sy(x + s / 2, y + s / 2), r = s * K; return `<g class="cp-rock"><polygon points="${box(x, y, s)}"/><path d="M${X - r * .5} ${Y + r * .2}L${X - r * .1} ${Y - r * .5}L${X + r * .1} ${Y - r * .2}L${X + r * .22} ${Y - r * .34}L${X + r * .5} ${Y + r * .2}z"/></g>`; };
+const rock = ([x, y, s]) => `<use href="#cp-peaks" x="${sx(x + s / 2, y + s / 2) - 33}" y="${sy(x + s / 2, y + s / 2) - 38}" width="66" height="62"><title>${T`Mountain: no city fits here`}</title></use>`;
       svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
-        <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}<clipPath id="cp-clip"><polygon points="${box(AREA.x, AREA.y, AREA.s)}"/></clipPath><g clip-path="url(#cp-clip)">${ROCKS.map(rock).join('')}</g>
+        <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}${ROCKS.map(rock).join('')}
         <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
         ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${areas}
         ${turret(TURRETS[0])}<use href="#cp-castle" x="-58" y="-68" width="116" height="116"/>${TURRETS.slice(1).map(turret).join('')}

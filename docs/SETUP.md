@@ -20,7 +20,7 @@ Open [sheets.new](https://sheets.new) in the Google account that should own the 
 2. Google asks for permission, because this code will write to your Sheet. It also warns that the app isn't verified. That is normal for a script you added yourself: **Advanced > Go to … (unsafe) > Allow**.
 3. If nothing happens after that, choose **1. Set up** again. "Ready" means it worked.
 
-The tabs `Members`, `Attendance`, `Rally Plan` and `Log` are for reading. The page keeps its own records in the hidden tabs `_data` and `_plan`, so changing a cell by hand changes nothing on the page. `Members` has the names as the players registered them. The tab `Name corrections` is the log of the names that admins corrected for the Roster. The tab `Who came` holds whom the admins saw in the battle. Change that on the page too, under **History > Mark who came**.
+The tabs `Members`, `Attendance`, `Rally Plan` and `Log` are for reading. The page keeps its own records in the hidden tabs `_data`, `_plan` and `_castle`, so changing a cell by hand changes nothing on the page. `Members` has the names as the players registered them. The tab `Name corrections` is the log of the names that admins corrected for the Roster. The tab `Who came` holds whom the admins saw in the battle. Change that on the page too, under **History > Mark who came**.
 
 ## 4. Put it online
 

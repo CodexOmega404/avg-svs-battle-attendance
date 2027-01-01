@@ -754,39 +754,39 @@
 
   /* ---------- Role presets & granular access guardrails ---------- */
   const FOUNDER_ADMINS = ['xpro', 'ladylove'];
-  const ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'settings'];
-  const ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'];
+  const ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'castle', 'settings'];
+  const ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'editCastle', 'markAttendance', 'manageSettings', 'manageAdmins'];
   const ROLE_PRESETS = {
     site_admin: {
       role: 'admin', scope: 'all', viewAll: true,
-      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
-      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: true
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
+      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: true
     },
     alliance_admin: {
       role: 'admin', scope: 'own', viewAll: false,
-      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: true },
-      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: true, manageSettings: false, manageAdmins: true
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: true },
+      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, editCastle: false, markAttendance: true, manageSettings: false, manageAdmins: true
     },
     planner: {
       role: 'planner', scope: 'all', viewAll: true,
-      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: false },
-      verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: true, markAttendance: false, manageSettings: false, manageAdmins: false
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: false },
+      verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: true, editCastle: true, markAttendance: false, manageSettings: false, manageAdmins: false
     },
     rep_editor: {
       role: 'rep', scope: 'own', viewAll: false,
-      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
-      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: false },
+      verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: false, editCastle: false, markAttendance: false, manageSettings: false, manageAdmins: false
     },
     rep_viewer: {
       role: 'rep', scope: 'own', viewAll: false,
-      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, settings: false },
-      verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: false, markAttendance: false, manageSettings: false, manageAdmins: false
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: false, castle: false, settings: false },
+      verify: false, editProfile: false, manageMembers: false, fixNames: false, editPlan: false, editCastle: false, markAttendance: false, manageSettings: false, manageAdmins: false
     }
   };
   const LEGACY_STATE_ADMIN = {
     role: 'admin', scope: 'all', viewAll: true,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, settings: true },
-    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, markAttendance: true, manageSettings: true, manageAdmins: false
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: false
   };
   const SCRIPT_OWNER = ['xpro'];
   const normKey = t => bare(t).replace(/\s+/g, '');
@@ -813,10 +813,14 @@
     ACCESS_FUNCS.forEach(fn => {
       out[fn] = a[fn] !== undefined ? !!a[fn] : !!base[fn];
     });
+    /* Saved before there was a castle map: the same rights as for the Rally Plan */
+    if (a.editCastle === undefined) out.editCastle = out.editPlan;
+    if (!a.pages || a.pages.castle === undefined) out.pages.castle = out.pages.plan || out.editPlan;
     if (role !== 'admin') out.manageAdmins = false;
     if (out.manageAdmins) out.pages.settings = true;
     if (out.scope === 'all') out.viewAll = true;
     if (out.editPlan) { out.pages.plan = true; out.pages.roster = true; }
+    if (out.editCastle) { out.pages.castle = true; out.pages.plan = true; } // whoever places the players has to see who leads and joins
     if (out.markAttendance) out.pages.history = true;
     if (out.manageSettings) out.pages.settings = true;
     if (!ACCESS_PAGES.some(p => out.pages[p])) out.pages.roster = true;

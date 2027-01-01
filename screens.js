@@ -148,7 +148,7 @@
       out.tag = (alliance && tagFrom(alliance.text)) || tagFrom((await read([355, 130, 260, 46], lilac(d))).text);
     }
     Object.assign(out, await readNumbers(img, lines, ocr, s, ref));
-    out.gear = await readGearRow(img, ocr, place.ps, place.ox);
+    out.gear = await readGearRow(img, ocr, place.ps, place.ox, ref);
     return out;
   }
 
@@ -165,38 +165,64 @@
     return n / all;
   }
 
-  /* The six gear pictures around the chief. Only Mythic, with its orange frame, is known from real screens. */
+  /* The six gear pictures around the chief: the middle of each, and its row. The rows stand 227 and 442 below the first.
+     Mythic has an orange frame and Legendary a red one. Lower gear is left to the window of the piece. */
   const PLACES = { helm: [152, 0], watch: [767, 0], coat: [92, 1], pants: [828, 1], ring: [152, 2], cane: [767, 2] };
-  async function readGearRow(img, ocr, s, ox = 0) {
-    const d = img.data;
-    const frames = R.build.frames(img, [245, 156, 96], 34)
+  const ROWS = [0, 227, 442];
+  const QUALITY = { mythic: [[245, 156, 96], 34], legendary: [[242, 109, 109], 26] };
+  function gearFrames(img, s, ox) {
+    const all = Object.entries(QUALITY).flatMap(([q, [colour, tol]]) => R.build.frames(img, colour, tol)
       /* The red dot and the T cut the frame's upper edge, so the lower edge gives the place */
-      .filter(c => Math.abs(c.w / (132 * s) - 1) < 0.1 && c.h > 0.8 * c.w && c.h < 1.1 * c.w).map(c => ({ x: c.x, w: c.w, y: c.y + c.h - 131 * s }));
+      .filter(c => Math.abs(c.w / (132 * s) - 1) < 0.1 && c.h > 0.8 * c.w && c.h < 1.1 * c.w).map(c => ({ q, x: c.x, y: c.y + c.h - 131 * s, mid: (c.x + c.w / 2 - ox) / s })));
+    const options = all.map(c => Object.entries(PLACES).filter(([, [x]]) => Math.abs(c.mid - x) < 14));
+    /* Where the first row is. Hidden or lower pieces don't matter, as long as the others leave only one answer. */
+    const fits = top => options.filter((list, k) => list.some(([, [, row]]) => Math.abs(all[k].y - top - ROWS[row] * s) < 12 * s)).length;
+    const tops = all.flatMap((c, k) => options[k].map(([, [, row]]) => c.y - ROWS[row] * s)).map(top => ({ top, n: fits(top) })).sort((a, b) => b.n - a.n);
+    if (!tops.length || tops.some(o => o.n === tops[0].n && Math.abs(o.top - tops[0].top) > 24 * s)) return {};
     const out = {};
-    for (const [piece, [x]] of Object.entries(PLACES)) {
-      const mine = frames.filter(c => Math.abs(c.x + c.w / 2 - (ox + x * s)) < 14 * s).sort((a, b) => a.y - b.y);
-      const twins = Object.values(PLACES).filter(p => p[0] === x).length;
-      if (mine.length !== twins) continue; // one is hidden, so it isn't certain which one this is
-      const c = mine[PLACES[piece][1] === 2 ? 1 : 0];
-      const corner = { x: c.x + 5 * s, y: c.y + 9 * s, w: 40 * s, h: 29 * s };
-      const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, 5 / s, yellow(d));
-      const marks = letters(m, 120, 0.5);
-      let tier = 0;
-      if (marks.length) {
-        const text = (await ocr(page(m), { mode: 'line', chars: 'T123456' })).text.replace(/\s/g, '');
-        const wide = marks[marks.length - 1];
-        const slim = (wide.x1 - wide.x0) / (wide.y1 - wide.y0) < 0.55;
-        /* A slim 1 is easily read as a second T */
-        tier = marks.length !== 2 ? null : text === 'T2' && !slim ? 2 : (text === 'T1' || text === 'TT') && slim ? 1 : null;
-      }
+    all.forEach((c, k) => options[k].forEach(([piece, [, row]]) => { if (Math.abs(c.y - tops[0].top - ROWS[row] * s) < 12 * s) out[piece] = c; }));
+    return out;
+  }
+  async function readGearRow(img, ocr, s, ox, ref) {
+    const out = {};
+    for (const [piece, c] of Object.entries(gearFrames(img, s, ox))) {
+      const tier = await readTier(img, { x: c.x + 5 * s, y: c.y + 9 * s, w: 40 * s, h: 29 * s }, 5 / s, 120, ocr, ref);
       /* Up to three stars stand on fixed places at the lower left, the first one lowest */
       const lit = [110, 82, 54].map(off => yellowShare(img, c.x + 20 * s, c.y + off * s, 9 * s));
       const star = lit.findIndex(v => v < 0.25);
       const stars = star < 0 ? 3 : star;
       if (tier === null || lit.some((v, k) => (k < stars ? v < 0.5 : v > 0.25))) continue;
-      out[piece] = `mythic-${tier}-${stars}`;
+      const id = `${c.q}-${tier}-${stars}`;
+      if (Core.gearOf(id)) out[piece] = id;
     }
     return out;
+  }
+  /* The yellow T and its number in the corner of a gear picture: 0 when there is none, null when it isn't clear.
+     The gem of a Legendary Ring or Cane is yellow too. It begins further right than a T, and is no part of the line. */
+  async function readTier(img, corner, scale, min, ocr, ref) {
+    const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, scale, yellow(img.data));
+    const marks = letters(m, min, 0.5);
+    const tall = g => g.y1 - g.y0 + 1;
+    const [t, ...rest] = marks;
+    if (!t || t.x0 > 0.4 * m.w) {
+      /* In a small or blurred picture a T can be too pale to be a mark. Then it isn't certain that there is none. */
+      const pale = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w * 0.4), h: Math.round(corner.h) }, scale, i => (img.data[i + 1] > 130 && Math.min(img.data[i], img.data[i + 1]) - img.data[i + 2] > 60 ? 1 : 0));
+      return pale.map.reduce((sum, v) => sum + v, 0) > 0.075 * pale.map.length ? null : 0;
+    }
+    if (t.x0 > 0.25 * m.w || tall(t) < 0.5 * m.h) return null;
+    const row = rest.filter(g => tall(g) > 0.85 * tall(t) && tall(g) < 1.15 * tall(t) && Math.abs(g.y1 - t.y1) < 0.2 * tall(t));
+    if (row.length !== 1) return null;
+    const [digit] = row;
+    /* A slim 1 is easily read as a second T, so its width decides */
+    if ((digit.x1 - digit.x0) / (digit.y1 - digit.y0) < 0.55) return 1;
+    const only = list => { const ids = new Set(list.flatMap(g => [...g.ids])); return page({ ...m, map: m.map.map((v, i) => (ids.has(m.label[i]) || !m.label[i] ? v : 0)) }); };
+    const look = async (list, mode, chars) => (await ocr(only(list), { mode, chars })).text.replace(/\s/g, '').replace(/^T/, '');
+    /* The shapes of the game's digits decide. The text reader, which takes some 5 for a 3, has to agree once,
+       and may not disagree when the shape is a little blurred. */
+    const shape = R.build.character(m, digit, ref.power);
+    if (!/^[2-6]$/.test(shape.c) || shape.score < 0.7 || shape.score - shape.second < 0.1) return null;
+    const seen = [await look([t, digit], 'line', 'T23456'), await look([digit], 'char', '23456')].filter(Boolean);
+    return seen.includes(shape.c) && (shape.score > 0.85 || seen.every(v => v === shape.c)) ? +shape.c : null;
   }
 
   /* ---- Battle Report: Chief Gear Comparison ----
@@ -205,7 +231,7 @@
   const COMP_PIECES = ['helm', 'watch', 'coat', 'pants', 'ring', 'cane'];
   const COMP_COLS = { left: [49.2, 175.5, 301.7], right: [516.6, 642.9, 769.1] };
   const COMP_ALL_COLS = [...COMP_COLS.left, ...COMP_COLS.right];
-  const FRAME_COLORS = [[[245, 156, 96], 38], [[225, 78, 72], 40], [[168, 92, 215], 42], [[86, 158, 238], 42], [[88, 188, 102], 40]];
+  const FRAME_COLORS = [[[245, 156, 96], 38], [[242, 109, 109], 34], [[168, 92, 215], 42], [[86, 158, 238], 42], [[88, 188, 102], 40]];
   function frameRarity(img, x, y, s) {
     const { data: d, width: W, height: H } = img;
     let [r, g, b, n] = [0, 0, 0, 0];
@@ -220,8 +246,8 @@
     for (let yy = Math.round(y + 30 * s); yy <= Math.round(y + 75 * s); yy += 1) sample(rx, yy);
     if (!n) return null;
     r /= n; g /= n; b /= n;
-    if (r > 195 && g > 115 && g < 195 && b < 135 && r - b > 75) return 'mythic';
-    if (r > 180 && g < 115 && b < 115 && r - g > 65) return 'legendary';
+    if (r > 195 && g > 115 && g < 195 && b < 135 && r - b > 75 && g - b > 28) return 'mythic';
+    if (r > 180 && g < 135 && b < 135 && Math.abs(g - b) < 25 && r - g > 65) return 'legendary';
     if (r > 120 && b > 165 && b - g > 30 && r - g > 15) return 'epic';
     if (b > 165 && r < 145 && b - r > 40) return 'rare';
     if (g > 150 && g - r > 25 && g - b > 25) return 'uncommon';
@@ -318,7 +344,7 @@
     if (!r1Items.length) row1Y = row2Y - 170.5 * cs;
     return { cs, ox, row1Y, row2Y };
   }
-  async function readComparison(img, lines, ocr, s) {
+  async function readComparison(img, lines, ocr, s, ref) {
     const d = img.data;
     const head = lines.find(l => /Chief.{0,3}Gear.{0,3}Comparison/i.test(l.text));
     const hero = lines.find(l => /Hero.{0,3}Comparison/i.test(l.text));
@@ -337,17 +363,7 @@
         if (x < -2 * cs || y < -2 * cs || x + 105 * cs > img.width + 2 * cs || y + 105 * cs > img.height + 2 * cs) continue;
         const rarity = frameRarity(img, x, y, cs);
         if (!rarity) continue;
-        const corner = { x: Math.max(0, x - 2 * cs), y: Math.max(0, y + 1 * cs), w: 42 * cs, h: 28 * cs };
-        const m = inkMap(img, { x: Math.round(corner.x), y: Math.round(corner.y), w: Math.round(corner.w), h: Math.round(corner.h) }, 5 / cs, yellow(d));
-        const marks = letters(m, 90, 0.5);
-        let tier = 0;
-        if (marks.length) {
-          const text = (await ocr(page(m), { mode: 'line', chars: 'T123456' })).text.replace(/\s/g, '');
-          const wide = marks[marks.length - 1];
-          const slim = (wide.x1 - wide.x0) / (wide.y1 - wide.y0) < 0.55;
-          const hit = text.match(/^T([1-6])$/);
-          tier = marks.length !== 2 ? null : slim && (text === 'T1' || text === 'TT' || text === 'T' || text === '1') ? 1 : hit && !slim && +hit[1] >= 2 ? +hit[1] : null;
-        }
+        const tier = await readTier(img, { x: Math.max(0, x - 2 * cs), y: Math.max(0, y + 1 * cs), w: 42 * cs, h: 28 * cs }, 5 / cs, 90, ocr, ref);
         const lit = [89, 66, 43].map(off => yellowShare(img, x + 15.5 * cs, y + off * cs, 7.5 * cs));
         const star = lit.findIndex(v => v < 0.25);
         const stars = star < 0 ? 3 : star;
@@ -1093,7 +1109,7 @@
     const compHint = /Chief.{0,3}Gear.{0,3}Comparison/i.test(allRaw) || /Hero.{0,3}Comparison/i.test(allRaw) || (/(Losses|Injured|Survivors)/i.test(allRaw) && /Source/i.test(allRaw));
     const knownWide = /(Gear|Charm)\s?Stats|\bID\s?[:;.]?\s?\d{5}|(Kills|Alliance)\s?:/i.test(allRaw) || compHint || SCOUT_TROOP.test(allRaw);
     if (!place && picture.width > picture.height && !knownWide) {
-      const compWide = await readComparison(img, allLines, ocr, img.width / 920);
+      const compWide = await readComparison(img, allLines, ocr, img.width / 920, ref);
       if (compWide.kind) return compWide;
       return { kind: 'lost' };
     }
@@ -1116,7 +1132,7 @@
     if ((!gear && /Bonus\W{0,3}Overview|Battle Victories|Deployment Capacity|Expert Power|Healing Speed|Defender Troops/i.test(all)) || (rows >= 3 && types > 1)) return readRows(img, lines, ocr, s, false);
     if (gear) return readGear(img, lines, ocr, s, ref, seen.words);
     if (compHint) {
-      const comp = await readComparison(img, allLines, ocr, s);
+      const comp = await readComparison(img, allLines, ocr, s, ref);
       if (comp.kind) return comp;
     }
     if (/\bID\s?[:;.]?\s?\d{5}/.test(all) || (/(Kills|Alliance)\s?:/i.test(all) && /State\s?:/i.test(all))) return (await readProfile(img, lines, ocr, s, ref)) || { kind: null };
@@ -1131,7 +1147,7 @@
     }
     if (title) return campFrom(img, title.text, { s, x: 0 }, (title.y0 + title.y1) / 2, ocr, ref);
     /* Fallback: tightly cropped Chief Gear Comparison with no text headers at all */
-    const compFallback = await readComparison(img, allLines, ocr, s);
+    const compFallback = await readComparison(img, allLines, ocr, s, ref);
     if (compFallback.kind) return compFallback;
     return { kind: null };
   }

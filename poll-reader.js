@@ -371,7 +371,7 @@
     for (let p = 0; p < mask.length; p += 1) { const i = p * 4; if (Math.abs(d[i] - colour[0]) <= tol && Math.abs(d[i + 1] - colour[1]) <= tol && Math.abs(d[i + 2] - colour[2]) <= tol) mask[p] = 1; }
     return groups(mask, W, H, 60).list.map(g => ({ x: g.x0, y: g.y0, w: g.x1 - g.x0 + 1, h: g.y1 - g.y0 + 1, n: g.n })).filter(c => c.w > 40 && c.n > 1.2 * c.w);
   }
-  const api = { read, prepare, alike, powerOf, findCards, findBars, namePage, powerPage, darkPage, build: { frames, number, part, inkMap, letters, grid, badgeInk, badgeDigits, clamp, GW, GH } };
+  const api = { read, prepare, alike, powerOf, findCards, findBars, namePage, powerPage, darkPage, build: { frames, character, number, part, inkMap, letters, grid, badgeInk, badgeDigits, clamp, GW, GH } };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.PollReader = api;
 }(typeof self === 'undefined' ? this : self));

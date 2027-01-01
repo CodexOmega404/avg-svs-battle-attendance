@@ -4,7 +4,7 @@ Screenshots are read in the player's browser. They are never sent or kept. A val
 
 | Screen | What is read |
 |---|---|
-| Chief Profile | Account ID, name, tag, city power, Furnace level, and the level of each Mythic gear piece |
+| Chief Profile | Account ID, name, tag, city power, Furnace level, and the level of each Mythic and Legendary gear piece |
 | A tapped gear piece, window at the left or right | The piece, its level, its three charm levels. Below a window that stands high also city power and Furnace level |
 | Bonus Overview | Tech, Chief Gear, Hero and Pet Power, Deployment Capacity, and the 16 Attack, Defense, Lethality and Health totals |
 | Battle report, Stat Bonuses | The 12 bonuses on the player's own side, the left one |
@@ -31,6 +31,12 @@ The number counts only when it surely belongs to the troop in the title: its por
 
 On one real account, the camp's number and the All tab of Troops Preview were the same for two troops and a handful apart for the third, in pictures taken at different times. When both screens are added, the All tab counts.
 
+### Gear on the Chief Profile
+
+`gearFrames` looks for the orange frame of Mythic and the red one of Legendary. The frames found give the place of the first row, so a piece that is hidden or of lower quality doesn't stop the others. `readTier` reads the yellow T and its number: the shapes of the game's digits decide, and the text reader has to agree. The gem of a Legendary Ring or Cane is yellow too, so only marks as high as the T, on its line, count. No T means no tier, but only when there is no pale yellow in its place either.
+
+A piece that isn't clear keeps the level that was in the form, and the page names it ("Please check: Ring").
+
 ### Gear windows
 
 Between Gear Stats and Charm Stats there can be more rows than Attack and Defense, such as Troops Deployment Capacity on Legendary pieces, which is also a row of the Bonus Overview. So the two headings are looked for first, the rows are found by their names, and the charms are measured from the heading Charm Stats. The width of the headings gives the size, also in a picture cut to the window.
@@ -48,8 +54,9 @@ A copied screenshot can be pasted with the Paste button or Ctrl+V. Where the bro
 ## Limits
 
 - **English game only.**
-- Tested with real screenshots from an iPhone, an iPad and BlueStacks, and with the same pictures put into imitated desktops, frames and bars, made smaller and compressed. A real Android phone, a Mac and a real whole desktop are untested. Of Legendary gear, T0, T1 and T6 were seen.
-- Gear that isn't Mythic is not read from the Chief Profile. The tapped piece gives it.
+- Tested with real screenshots from an iPhone, an iPad and BlueStacks, and with the same pictures put into imitated desktops, frames and bars, made smaller and compressed. A real Android phone, a Mac and a real whole desktop are untested. Of Legendary gear, T0, T1 and T6 were seen in gear windows, and T0, T1 and T2 on a Chief Profile.
+- Gear below Mythic is not read from the Chief Profile. The tapped piece gives it.
+- Legendary T3 to T6 on the Chief Profile were only tested with made-up pictures: the game's own digits, in yellow, put into a real screenshot.
 - In the camps, only the chosen troop is read, not the others in the row. In Troops Preview it comes from the English name: Rookie, Trained, Senior, Veteran, Hardy, Heroic, Brave, Elite, Supreme, Apex (T1 to T10, from player guides), Helios (T11), Exalted (T12). Only Helios and Apex were seen in a real screenshot.
 - A troop in the list without a Fire Crystal badge counts as "No FC", if the names stand where they should. Otherwise the level stays empty. That is untested with a real screenshot.
 - On narrow screens (about 750 points and less) an FC level in that list is sometimes too small to be sure, and stays empty.

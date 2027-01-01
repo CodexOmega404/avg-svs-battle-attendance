@@ -1352,8 +1352,8 @@
   function loadReader() {
     if (!reader) {
       reader = (async () => {
-        await Promise.all([script('poll-reader.js'), script('vendor/tesseract/tesseract.min.js')]);
-        await script('screens.js');
+        await Promise.all([script(lazyUrl('poll-reader.js')), script('vendor/tesseract/tesseract.min.js')]);
+        await script(lazyUrl('screens.js'));
         const ref = window.PollReader.prepare(await (await fetch('data/poll-digits.json')).json());
         const base = new URL('vendor/tesseract/', document.baseURI).href;
         const worker = await window.Tesseract.createWorker('eng', 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, workerBlobURL: false, cacheMethod: 'none' });
@@ -1521,7 +1521,9 @@
       Object.entries(r.gear).forEach(([p, g]) => put(`gear.${p}`, g, admin));
       const n = Object.keys(r.gear).length;
       if (n) got.push(`${T`Gear level`} ${n}/6`);
-      return { html: sentences(`<b>${T`Chief Profile`}.</b>`, got.length ? T`Read: ${got.join(', ')}.` : T`Nothing could be read clearly.`, C.PIECES.some(p => c.form.charms[p].includes('')) ? T`Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.` : n < 6 && T`For the other pieces, tap each one in the game and add a screenshot.`) };
+      /* A piece that wasn't read keeps the level from before in the form, so it is named */
+      const dim = C.PIECES.filter(p => !r.gear[p]).map(p => pieceName(p));
+      return { html: sentences(`<b>${T`Chief Profile`}.</b>`, got.length ? T`Read: ${got.join(', ')}.` : T`Nothing could be read clearly.`, dim.length && T`Not everything is clear. Please check: ${dim.join(', ')}.`, C.PIECES.some(p => c.form.charms[p].includes('')) ? T`Charm levels are not on this screen. In the game, tap each of the 6 pieces and add a screenshot of each.` : n < 6 && T`For the other pieces, tap each one in the game and add a screenshot.`) };
     }
     if (r.kind === 'gear') {
       if (!r.piece) return { html: `<b>${T`A piece of gear`}.</b> `, choices: r.choices, wait: r };

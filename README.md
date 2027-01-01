@@ -15,6 +15,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `shared.js`, `shared.css`, `guests.js` | Header, language window, turtle and mascots, copied from the Event Guide by `tools/sync_from_guide.js`. Edit only `guests.js` |
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
+| `castle.js`, `castle.css`, `castle-page.js` | The Castle Map: its rules and drawing, and loading and saving it |
 | `came.js` | History, and the list where State Admins mark who came |
 | `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
 | `demo.js` | Made-up players for the demo |
@@ -164,6 +165,24 @@ The main lead stands on top. Under it, each row says who takes over, when, and w
 - When the new lead leads another rally until then, a button puts the replaced lead there with the same timing. Both then stand in two rallies on purpose.
 - The messages say it in the lead order. A lead note replaces that order, so each row gets its own line then.
 
+## Castle Map
+
+The page **Castle Map** (`castle.js` draws it, `castle-page.js` loads and saves it, both only when somebody opens the page): a map on which admins give the rally leads and joiners their spots. Everybody else takes any free spot in the quadrant of their SvS alliance, so a player without a spot is no error.
+
+- **Placing (JP, 1 January 2027):** tap a spot, then pick the player in the pop-up, which lists those without a spot first and the placed ones after them. Somebody who already has a spot moves, and swaps with whoever is there. Tapping a city opens its details. Dragging, and starting from the player list, work too.
+- **Positions:** the castle is 6 x 6 tiles at X 597 to 602 and Y 597 to 602, each turret and city 2 x 2, the Alert Zone 8 tiles around the 12 x 12 of castle and turrets. WOSTools and WOS Guru, two player tools, have the same sizes. At the west and east corners lie two wreckage sites (WOSTools calls them mountains). JP saw both in the game on 1 January 2027. Their size, and that no city fits on them, are from WOSTools alone.
+- **March time:** WOSTools' formula with half speed in the ruins, without march speedups. Within 2 seconds of WOS Guru's times in the whole Alert Zone, and the same seconds as WOSTools' Rally Timer. To Sunfire Castle only: WOSTools says that its estimate is not for the turrets, so the map offers no turret times. Not timed in our own state.
+- **Snow Leopard:** the skill Lightning Raid gives +15, 17, 19, 21, 23, 25, 27 or 30% march speed (levels 1 to 8) for 2 hours, with a cooldown of 20 hours (WOSTools and heaven-guardian.com). The percent are added to the lead's other Troops March Speed bonus. No source says so: WOSTools' formula just takes one total. March speedups are left out, as they don't apply to rallies (heaven-guardian.com, for other battles).
+- **Frost Sphere:** bonuses, ranges and pictures from in-game screenshots. Half a city inside the range is enough, and only the highest sphere counts (heaven-guardian.com).
+- **Pictures** (`images/castle`): the castle, the turrets and the cities from FC5 to FC10, cut from JP's in-game screenshots, 1 January 2027. What name plates hid of the front walls is filled in. There is no picture below FC5, so those cities look plain. A Frost Sphere takes the place of the city, as in the game. On the map a red number is the Fire Crystal level, a black Roman one the sphere.
+- **Chat messages** use the measured widths in `chat-format.js`. The compass has its own widths, measured in a screenshot of its first version in the game; JP tried the corrected one on 1 January 2027 and is happy with it. There the middle column is straight within about 11 pixels of a 1206 wide screenshot, a little more than calculated. Emojis must stand out from the game's blue bubble, so no 👥.
+- **Saving:** placements are battle plans, so they stay in the private Sheet (hidden tab `_castle`) and never go to Firebase, which outsiders can read. One row per battle holds the map, so the next battle starts empty. The row `players` holds each player's Frost Sphere and march speed, which stay.
+- **Two admins at once:** every change saves by itself and says what the page showed before. If the Sheet holds something else by then, or somebody else stands there, that change is left out and the page names who was faster. Changes that belong together, such as two players who swap, count whole or not at all. Undo takes back only the own last change, and not once somebody else has changed it. Open pages ask for news every 20 seconds.
+- **Lost connection:** changes wait in the page, in order, and are sent again. The page says so, and the browser asks before it closes.
+- **Who may what:** View and Edit are two switches of their own in the access editor, for Master Admins only. Roles from before the map have the same rights there as for the Rally Plan. Editing includes seeing the Rally Plan, because the leads and joiners come from it.
+- **Players** see nothing, and the script sends them nothing, until a Master Admin turns on **Show the map to players**. Then every signed-in player sees the whole map and can't change it. This counts for one battle. Their groups come along with each save, because the script can't read a plan that is in Firebase.
+- **With an older Code.gs** the tab stays away and everything else works as before.
+
 ## History and who really came
 
 The answers say who meant to come. Who was there, a State Admin marks by hand: **History > Mark who came**.
@@ -201,8 +220,10 @@ The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17
 
 ```
 node tools/check_core.js
+node tools/check_castle.js
 node tools/check_backend.js
 node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Firebase
+node tools/check_castle_page.js  # the Castle Map page: saving, two admins at once, a lost connection, what players see; needs Playwright
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_languages.js    # member and admin pages, and the messages of backend/Code.gs; --missing lists what a new text still needs
 node tools/check_embed.js

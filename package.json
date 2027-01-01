@@ -1,6 +1,6 @@
 {
   "name": "state-2931-svs-battle-attendance-tracker",
-  "version": "34.7.0",
+  "version": "34.9.0",
   "private": true,
   "scripts": {
     "dev": "node server.js",

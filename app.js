@@ -2437,33 +2437,65 @@ ${standing(now)}
       return x.timing ? `${name} (${x.timing})` : name;
     }).join(' › ');
   }
-  /* A lead who takes over during the battle, in words. When that player leads another rally until then, one tap sends the lead they replace there. */
-  const leadsNow = (g, id) => (g.leads || []).some(l => l.id === id) && !(window.ChatFormat.leadSwitches(g).some(s => s.id === id));
+  /* Who takes over during the battle: one row each, with who, when and why. It is kept as a lead with that timing, in g.leads.
+     When that player leads another rally until then, one tap sends the lead they replace there. */
+  const switchesOf = g => (g && window.ChatFormat && window.ChatFormat.leadSwitches ? window.ChatFormat.leadSwitches(g) : []);
+  const leadsNow = (g, id) => (g.leads || []).some(l => l.id === id) && !switchesOf(g).some(s => s.id === id);
+  const SWITCH_WHY = { pets: K`Pet buffs end`, leave: K`Lead has to leave`, swap: K`Planned swap` };
+  function switchWhoOptions(g, cur, byId) {
+    const ap = activePlan();
+    const here = new Set((g.leads || []).map(l => l.id));
+    const seen = new Set();
+    const label = id => (byId.get(id) ? playerOptLabel(byId.get(id)) : id);
+    const others = ap.groups.filter(o => o !== g).flatMap(o => (o.leads || []).filter(l => !here.has(l.id) && !seen.has(l.id) && leadsNow(o, l.id)).map(l => { seen.add(l.id); return [l.id, `${label(l.id)} · ${o.name}`]; }));
+    const rest = planPeople().list.filter(m => !here.has(m.id) && !seen.has(m.id)).sort((x, y) => String(x.tag || '').localeCompare(String(y.tag || '')) || C.byName(x, y)).map(m => [m.id, playerOptLabel(m)]);
+    const part = (title, list) => (list.length ? `<optgroup label="${esc(title)}">${list.map(([id, text]) => `<option value="${esc(id)}">${esc(text)}</option>`).join('')}</optgroup>` : '');
+    return `${cur ? `<option value="${esc(cur)}" selected>${esc(label(cur))}</option>` : `<option value="">${esc(T`Choose a player`)}</option>`}${part(T`Leads of other rallies`, others)}${part(T`All players`, rest)}`;
+  }
   function leadSwitchHtml(gIdx, byId) {
-    const CF = window.ChatFormat;
     const ap = activePlan();
     const g = ap && ap.groups[gIdx];
-    if (!CF || !CF.leadSwitches || !g) return '';
+    if (!g || !window.ChatFormat || !window.ChatFormat.leadSwitches) return '';
+    const mayEdit = !!S.planDemo || can('editPlan');
     const who = id => `<b><bdi>${esc(byId.get(id) ? byId.get(id).name : id)}</bdi></b>`;
-    return CF.leadSwitches(g).map(s => {
-      if (!s.from) return `<div class="rp-switch"><p>${T`Nobody leads before ${who(s.id)} yet. Add the first lead and move them above.`}</p></div>`;
-      const at = ap.groups.findIndex(o => o !== g && leadsNow(o, s.id));
-      const other = ap.groups[at];
+    const pickOf = (at, what, label, list, cur) => `<label class="f">${label}<select data-g="${gIdx}" data-sw="${what}" data-i="${at}"><option value="">${what === 'when' ? T`No set time` : T`No reason given`}</option>${list.map(([v, text]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
+    const box = (at, id, when, why, words, drop) => `<div class="rp-switch">
+      <div class="rp-switch-fields">
+        <label class="f">${T`Who takes over?`}<select data-g="${gIdx}" data-sw="who" data-i="${at}">${switchWhoOptions(g, id, byId)}</select></label>
+        ${pickOf(at, 'when', T`When?`, window.ChatFormat.SWITCH_WHEN.map(t => [t, t === 'mid' ? T`At midpoint` : `${t} UTC`]), when)}
+        ${pickOf(at, 'why', T`Why?`, Object.entries(SWITCH_WHY).map(([v, text]) => [v, T(text)]), why)}
+        ${mayEdit ? drop : ''}
+      </div>${words}</div>`;
+    const list = switchesOf(g).map(s => {
+      const drop = `<button type="button" class="rp-mini" data-act="dropPlanPlayer" data-g="${gIdx}" data-kind="lead" data-id="${esc(s.id)}" aria-label="${T`Remove`}" title="${T`Remove`}">✕</button>`;
+      if (!s.from) return box(s.at, s.id, s.when, s.why, `<p>${T`Nobody leads before ${who(s.id)} yet. Select the first lead above.`}</p>`, drop);
+      const other = ap.groups.find(o => o !== g && leadsNow(o, s.id));
       const name = other ? `<b><bdi>${esc(other.name)}</bdi></b>` : '';
       const back = other && (other.leads || []).find(l => l.id === s.from);
       const next = !other ? '' : back ? (back.timing === s.timing ? `<p>${T`At the same time, ${who(s.from)} takes over ${name}.`}</p>` : '')
-        : `<p>${T`${who(s.id)} leads ${name} until then.`}</p>${can('editPlan') || S.planDemo ? `<button type="button" class="btn rp-add-btn" data-act="swapLeads" data-g="${gIdx}" data-id="${esc(s.id)}">⇄ <span>${T`${who(s.from)} takes over ${name}`}</span></button>` : ''}`;
-      return `<div class="rp-switch"><p>${s.takes === 'pets' ? T`When pet buffs end, ${who(s.id)} takes over from ${who(s.from)}.` : T`At midpoint, ${who(s.id)} takes over from ${who(s.from)}.`}</p>${next}</div>`;
+        : `<p>${T`${who(s.id)} leads ${name} until then.`}</p>${mayEdit ? `<button type="button" class="btn rp-add-btn" data-act="swapLeads" data-g="${gIdx}" data-id="${esc(s.id)}"><span>${T`${who(s.from)} takes over ${name}`}</span></button>` : ''}`;
+      const pets = !s.when && s.why === 'pets';
+      const say = pets ? T`When pet buffs end, ${who(s.id)} takes over from ${who(s.from)}.` : s.when === 'mid' ? T`At midpoint, ${who(s.id)} takes over from ${who(s.from)}.`
+        : s.when ? T`From ${`${s.when} UTC`}, ${who(s.id)} takes over from ${who(s.from)}.` : T`Later, ${who(s.id)} takes over from ${who(s.from)}.`;
+      const because = s.why && !pets ? ` ${T`Reason: ${T(SWITCH_WHY[s.why])}.`}` : '';
+      return box(s.at, s.id, s.when, s.why, `<p>${say}${because}</p>${next}`, drop);
     }).join('');
+    const first = (g.leads || []).length > switchesOf(g).length;
+    if (!mayEdit || !first || g.leads.length >= 10) return list;
+    return list + (S.switchDraft && S.switchDraft.key === clearKey(g, gIdx)
+      ? box('new', '', S.switchDraft.when, S.switchDraft.why, '', `<button type="button" class="rp-mini" data-act="dropSwitch" aria-label="${T`Cancel`}" title="${T`Cancel`}">✕</button>`)
+      : `<button type="button" class="btn rp-add-btn rp-switch-add" data-act="addSwitch" data-g="${gIdx}">+ ${list ? T`Someone takes over after that` : T`Someone takes over later`}</button>`);
   }
   function groupPlayersHtml(gIdx, kind, entries, byId, g) {
     const label = kind === 'lead' ? T`Assigned lead players` : T`Assigned joiner players`;
     const emptyText = kind === 'lead' ? T`No lead players selected yet.` : T`No joiner players selected yet.`;
     if (kind === 'lead') {
       const CF = window.ChatFormat;
-      const presets = (CF && Array.isArray(CF.LEAD_TIMINGS)) ? CF.LEAD_TIMINGS : [];
+      const presets = ((CF && Array.isArray(CF.LEAD_TIMINGS)) ? CF.LEAD_TIMINGS : []);
+      const later = new Set(switchesOf(g || { leads: entries }).map(s => s.at));
+      const first = entries.map((x, idx) => idx).filter(idx => !later.has(idx));
       const timingOptions = cur => {
-        let html = `<option value="">${esc(T`Timing`)}</option>`;
+        let html = `<option value="">${esc(T`Timing (optional)`)}</option>`;
         if (cur && !presets.some(p => p.v === cur)) {
           html += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
         }
@@ -2480,17 +2512,18 @@ ${standing(now)}
         });
         return html;
       };
-      const rows = entries.map((x, idx) => {
+      const rows = first.map((idx, n) => {
+        const x = entries[idx];
         const m = byId.get(x.id);
         const name = m ? m.name : x.id;
         const tag = m && m.tag ? `<small>${esc(m.tag)}</small> ` : '';
         const shift = m && m.shift === 'first' ? ` <span class="rp-shift" title="12:00–14:30 UTC">${T`First half`}</span>` : m && m.shift === 'second' ? ` <span class="rp-shift" title="14:30–17:00 UTC">${T`Second half`}</span>` : '';
         const cur = x.timing || '';
-        const move = entries.length > 1
-          ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move up`}" title="${T`Move up`}"${idx === 0 ? ' disabled' : ''}>↑</button><button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move down`}" title="${T`Move down`}"${idx === entries.length - 1 ? ' disabled' : ''}>↓</button>`
+        const move = first.length > 1
+          ? `<button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="-1" aria-label="${T`Move up`}" title="${T`Move up`}"${n === 0 ? ' disabled' : ''}>↑</button><button type="button" class="rp-mv" data-act="moveLead" data-g="${gIdx}" data-i="${idx}" data-v="1" aria-label="${T`Move down`}" title="${T`Move down`}"${n === first.length - 1 ? ' disabled' : ''}>↓</button>`
           : '';
         return `<div class="rp-lead-row">
-          <span class="rp-lead-num">${idx + 1}</span>
+          <span class="rp-lead-num">${n + 1}</span>
           <span class="rp-lead-who">${tag}<bdi>${esc(name)}</bdi>${shift}</span>
           <select class="rp-lead-sel${cur ? ' set' : ''}" data-g="${gIdx}" data-lt="${idx}" aria-label="${T`Timing`}">${timingOptions(cur)}</select>
           <span class="rp-lead-acts">${move}<button type="button" data-act="dropPlanPlayer" data-g="${gIdx}" data-kind="lead" data-id="${esc(x.id)}" aria-label="${T`Remove ${esc(name)}`}" title="${T`Remove`}">✕</button></span>
@@ -2499,8 +2532,8 @@ ${standing(now)}
       const preview = entries.length ? autoLeadText(g || { leads: entries }, byId) : '';
       return `<div class="rp-players rp-players-step">
         ${rows ? `<div class="rp-lead-list">${rows}</div>` : `<div class="rp-pchips"><span class="muted">${emptyText}</span></div>`}
-        ${preview ? `<div class="rp-lead-preview" data-lprev="${gIdx}"><span>${T`Lead order`}:</span> <b><bdi>${esc(preview)}</bdi></b></div>` : ''}
         <div class="rp-switches" data-lswitch="${gIdx}">${leadSwitchHtml(gIdx, byId)}</div>
+        ${preview ? `<div class="rp-lead-preview" data-lprev="${gIdx}"><span>${T`Lead order`}:</span> <b><bdi>${esc(preview)}</bdi></b></div>` : ''}
       </div>`;
     }
     const chips = entries.map((x, idx) => {
@@ -2601,7 +2634,7 @@ ${standing(now)}
         <section class="rp-sec">
           <div class="rp-sec-head"><h3>${T`Rally Lead`}</h3><span class="muted">${T`3 hero slots & required troop ratio`}</span></div>
           <div class="rp-step">
-            ${stepHead(1, `${T`Assign lead players`} (${(g.leads || []).length})`, leadBtn)}
+            ${stepHead(1, `${T`Assign lead players`} (${(g.leads || []).length - switchesOf(g).length})`, leadBtn)}
             ${groupPlayersHtml(i, 'lead', g.leads || [], byId, g)}
           </div>
           <div class="rp-step">
@@ -3309,7 +3342,8 @@ ${standing(now)}
         if (list.length >= limit) return;
         const oIdx = other.findIndex(x => x.id === v);
         if (oIdx >= 0) other.splice(oIdx, 1);
-        list.push(p.kind === 'lead' ? { id: v, from: 0, to: 10, timing: '' } : { id: v, hero: '' });
+        const now = p.kind === 'lead' ? { id: v, from: 0, to: 10, timing: '' } : { id: v, hero: '' };
+        if (p.kind === 'lead' && list.length && list.length === switchesOf(g).length) list.unshift(now); else list.push(now);
       }
       syncJoinerTop4(g, prevTop4);
       const box = $('pplist');
@@ -3341,13 +3375,25 @@ ${standing(now)}
       const ap = activePlan();
       const g = ap && ap.groups[+el.dataset.g];
       if (!g || !Array.isArray(g.leads)) return;
-      const idx = +el.dataset.i;
+      /* Who takes over later stands in its own box and keeps its place */
+      const later = new Set(switchesOf(g).map(s => s.at));
+      const first = g.leads.map((x, i) => i).filter(i => !later.has(i));
+      const idx = first.indexOf(+el.dataset.i);
       const to = idx + (+v);
-      if (idx < 0 || to < 0 || to >= g.leads.length) return;
-      const [item] = g.leads.splice(idx, 1);
-      g.leads.splice(to, 0, item);
+      if (idx < 0 || to < 0 || to >= first.length) return;
+      [g.leads[first[idx]], g.leads[first[to]]] = [g.leads[first[to]], g.leads[first[idx]]];
       changed();
     },
+    addSwitch: (v, el) => {
+      const ap = activePlan();
+      const g = ap && ap.groups[+el.dataset.g];
+      if (!g) return;
+      S.switchDraft = { key: clearKey(g, +el.dataset.g), when: '', why: '' };
+      draw();
+      const who = document.querySelector(`[data-g="${el.dataset.g}"][data-sw="who"][data-i="new"]`);
+      if (who) who.focus({ preventScroll: true });
+    },
+    dropSwitch: () => { S.switchDraft = null; draw(); },
     swapLeads: (v, el) => {
       const ap = activePlan();
       const g = ap && ap.groups[+el.dataset.g];
@@ -3816,6 +3862,33 @@ ${standing(now)}
     const el = e.target;
     const d = el.dataset;
     if ('ptag' in d && S.playerPick) { S.playerPick.tag = el.value; const list = $('pplist'); if (list) list.innerHTML = playerPickerList(S.playerPick); return; }
+    if (d.sw && activePlan()) {
+      const g = activePlan().groups[+d.g];
+      const draft = d.i === 'new';
+      const lead = g && !draft ? g.leads[+d.i] : null;
+      if (!g || !(draft ? S.switchDraft : lead)) return;
+      if (d.sw !== 'who') {
+        if (draft) { S.switchDraft[d.sw] = el.value; return; }
+        const is = switchesOf(g).find(x => x.at === +d.i);
+        if (!is) return;
+        const next = { when: is.when, why: is.why, [d.sw]: el.value };
+        lead.timing = window.ChatFormat.switchTiming(next.when, next.why);
+      } else {
+        if (!el.value || g.leads.some(l => l.id === el.value)) return;
+        const joiners = g.joiners || [];
+        const top4 = joiners.slice(0, 4).map(x => x.id);
+        const j = joiners.findIndex(x => x.id === el.value);
+        if (j >= 0) { joiners.splice(j, 1); syncJoinerTop4(g, top4); }
+        if (draft) {
+          /* After the last one who takes over, or else after the first lead, who is at the top then */
+          const last = switchesOf(g).pop();
+          g.leads.splice((last ? last.at : 0) + 1, 0, { id: el.value, from: 0, to: 10, timing: window.ChatFormat.switchTiming(S.switchDraft.when, S.switchDraft.why) });
+          S.switchDraft = null;
+        } else lead.id = el.value;
+      }
+      changed(drawLate);
+      return;
+    }
     if (d.g !== undefined && d.lt !== undefined && activePlan()) {
       const g = activePlan().groups[+d.g];
       if (g && Array.isArray(g.leads) && g.leads[+d.lt]) {

@@ -157,11 +157,12 @@ The State Admins decide who leads and who joins, and tell the players. The track
 
 ### A lead who takes over during the battle
 
-A State Admin asked for it on 1 January 2027: when pet buffs end, or at midpoint, somebody else leads the rally, often by swapping places with the lead of another one. It is a choice in the Timing menu of the lead who takes over (`takes` in `LEAD_TIMINGS`, `chat-format.js`), so it is saved, cleared and undone like every other timing. It is information only: nobody is moved by it.
+The main lead stands on top. Under it, each row says who takes over, when, and why: pet buffs end, the lead has to leave, or a planned swap. When and why are optional. It is information only: nobody is moved by it.
 
-- `leadSwitches` finds whom they replace: the nearest lead above who is not Plan B/+, Backup or Flexible.
+- There is no field of its own. Whoever takes over is a lead in `g.leads` with words in `timing`, such as "from 14:00 UTC · pet buffs end" (`switchTiming` in `chat-format.js`). So Firebase, the Sheet, Clear, Undo and the messages treat it as any other timing. The swap-in marks from 34.5.0 and before count as such rows too.
+- `leadSwitches` finds whom they replace: the nearest lead before them who is not Plan B/+, Backup or Flexible.
 - When the new lead leads another rally until then, a button puts the replaced lead there with the same timing. Both then stand in two rallies on purpose.
-- The messages say it in the lead order. A lead note replaces that order, so the switch gets its own line then.
+- The messages say it in the lead order. A lead note replaces that order, so each row gets its own line then.
 
 ## History and who really came
 

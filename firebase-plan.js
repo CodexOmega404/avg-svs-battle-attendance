@@ -547,6 +547,18 @@ const FirebasePlan = {
     };
   },
 
+  /* The newest entries of one battle's log, once and without following it, for the page Logs */
+  async planLogs(battleId) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    if (!db || !auth || !auth.currentUser) throw new Error('Live sync is not connected yet.');
+    const snap = await getDocs(query(collection(db, 'rally_plans', safeId(battleId, 20), 'logs'), orderBy('createdAt', 'desc'), limit(300)));
+    return snap.docs.map((docSnap) => {
+      const d = docSnap.data();
+      return { by: d.by || '', tag: d.tag || '', at: tsToIso(d.createdAt), changes: (Array.isArray(d.changes) ? d.changes : []).map(String) };
+    });
+  },
+
   async setPresence(battleId, { accountId, name, tag, view, editing }) {
     if (!db || !auth || !auth.currentUser || !battleId) return;
     const user = auth.currentUser;

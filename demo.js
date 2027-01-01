@@ -131,7 +131,17 @@
     const versionOf = (part, v) => ({ a: (v && v.at) || new Date().toISOString(), b: battle, v: Core.packPart(part, v) });
     const listOf = (m, was = m) => earlier[m.id] || { chief: was.chief ? [versionOf('chief', was.chief)] : [], troops: was.troops ? [versionOf('troops', was.troops)] : [] };
     const keep = (m, was) => { const old = listOf(m, was); earlier[m.id] = { chief: Core.addVersion(old.chief, versionOf('chief', m.chief)), troops: Core.addVersion(old.troops, versionOf('troops', m.troops)) }; };
+    /* The log, as Code.gs keeps it: what each request of an admin changed */
+    const log = [];
+    const logged = (by, did, m, at) => log.unshift({ at: at || new Date().toISOString(), by, did, id: (m && m.id) || '', tag: (m && m.tag) || '', name: (m && m.name) || '' });
+    const ago2 = hours => new Date(Date.now() - hours * 36e5).toISOString();
+    [[50, 'Frostbite', 'corrected the name for the Roster to ༺Saffron༻', 'Saffron'], [47, 'Glacier', 'verified', 'Juniper'], [46, 'Glacier', 'asked to fix: Your lancers are one tier higher', 'Hazel'],
+      [30, 'Frostbite', `changed the settings: next battle moved from ${back(battle, -1)} to ${battle}, back to every 28 days`, ''], [28, 'Frostbite', 'set the access: Alliance Rep (AAA · R4 Editor), new', 'Ember'], [26, 'Snowfox', 'Availability: First Half', 'Cinder'],
+      [22, 'Frostbite', 'castle map: Snowfox = X:606 Y:590; Juniper = Frost Sphere 2; NW = enemy', ''], [20, 'Glacier', `marked who came on ${back(battle, 1)}, 31 players`, ''], [5, 'The member', 'confirmed the admin update', 'Old Pike'],
+      [3, 'Frostbite', 'updated the profile: City power: 512.4 → 530.1; Helm: mythic-1-0 → mythic-1-1; Helm charms: 4/4/3 → 4/4/4', 'Juniper'], [2, 'Frostbite', `Rally plan (${battle}): DAZ primary: Lead heroes natalia, molly, zinman; DAZ primary: Lead ratio 40/30/30; DAZ primary: Joiner ratio 30/30/40`, '']]
+      .forEach(([h, by, did, name]) => logged(by, did, members.find(m => m.name === name), ago2(h)));
     const act = {
+      logs(q) { const a = acc(who(q)); if (!a || !a.pages.logs) fail('denied', 'Your role does not allow seeing the Logs.'); return { log, before: 0 }; },
       register(q) { if (code && String(q.code || '').toUpperCase() !== code) fail('code', 'The registration code is wrong.'); if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(m); },
       login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
       loginKey() { return fail('wrong', 'The long code is wrong.'); },
@@ -297,8 +307,8 @@
         return { ...castleAnswer(), missed };
       },
       openCastle(q) {
-        const [, a] = need(q, 'manageAdmins', 'Only a Master Admin can show the castle map to players.');
-        if (a.scope !== 'all') fail('denied', 'Only a Master Admin can show the castle map to players.');
+        const [, a] = need(q, 'manageAdmins', 'Only a Super Admin can show the castle map to players.');
+        if (a.scope !== 'all') fail('denied', 'Only a Super Admin can show the castle map to players.');
         castleOpen = !!q.open;
         return { open: castleOpen };
       },
@@ -320,7 +330,7 @@
         return {
           members: list,
           attendance: attendance.filter(x => list.some(m => m.id === x.id)),
-          battle, settings, assigns: true, rechecks: true, edits: true, planRules: true, rbac: true,
+          battle, settings, assigns: true, rechecks: true, edits: true, planRules: true, rbac: true, logs: true,
           seen: seen.filter(x => list.some(m => m.id === x.id)),
           words: plan.words,
           ...(seePlan ? { plan, editors: Object.values(planEditors) } : {}),
@@ -348,7 +358,7 @@
       resetPin(q) {
         const [m, , a] = other(q, 'manageMembers', 'You do not have permission to reset PINs.');
         const ta = acc(m);
-        if (m.role && (!a.manageAdmins || (a.scope === 'own' && ta && ta.scope === 'all'))) fail('denied', 'Only a Master Admin can reset the PIN of this staff member.');
+        if (m.role && (!a.manageAdmins || (a.scope === 'own' && ta && ta.scope === 'all'))) fail('denied', 'Only a Super Admin can reset the PIN of this staff member.');
         return { pin: '402817' };
       },
       setWord(q) { need(q, 'editPlan', 'Only admins and state planners can do this.'); if (q.word) plan.words[q.id] = { w: q.word, s: q.slots || '' }; else delete plan.words[q.id]; return { words: plan.words }; },
@@ -393,35 +403,36 @@
         const [m, s, a] = other(q, 'manageMembers', 'You do not have permission to remove members.');
         if (m.id === s.id) fail('denied', 'You cannot remove yourself here.');
         const ta = acc(m);
-        if (m.role && (!a.manageAdmins || (a.scope === 'own' && ta && ta.scope === 'all'))) fail('denied', 'Only a Master Admin can remove this staff member.');
+        if (m.role && (!a.manageAdmins || (a.scope === 'own' && ta && ta.scope === 'all'))) fail('denied', 'Only a Super Admin can remove this staff member.');
         members.splice(members.indexOf(m), 1); return {};
       },
       setRole(q) {
-        const [m, s, a] = other(q, 'manageAdmins', 'Only a Master Admin or Alliance Admin can manage roles.');
+        const [m, s, a] = other(q, 'manageAdmins', 'Only a Super Admin or Alliance Admin can manage roles.');
         if (m.id === s.id) fail('denied', 'You cannot change your own role.');
         const isAllianceOnly = a.scope === 'own';
         const ta = acc(m);
-        if (isAllianceOnly && ta && ta.scope === 'all') fail('denied', 'Only a Master Admin can change a state-wide admin or planner.');
+        if (isAllianceOnly && ta && ta.scope === 'all') fail('denied', 'Only a Super Admin can change a state-wide admin or planner.');
         const preset = q.preset && root.Core.ROLE_PRESETS[q.preset] ? root.Core.ROLE_PRESETS[q.preset] : null;
         let role = q.role !== undefined ? String(q.role) : (preset ? preset.role : '');
-        if (isAllianceOnly && role === 'planner') fail('denied', 'Only a Master Admin can assign Rally Planner or state-wide roles.');
+        if (isAllianceOnly && role === 'planner') fail('denied', 'Only a Super Admin can assign Rally Planner or state-wide roles.');
         let rawAccess = q.access && typeof q.access === 'object' ? JSON.parse(JSON.stringify(q.access)) : (preset ? JSON.parse(JSON.stringify(preset)) : null);
         if (isAllianceOnly && role) {
           rawAccess = rawAccess || {};
           rawAccess.scope = 'own';
           rawAccess.manageSettings = false;
-          rawAccess.editPlan = !!(ta && ta.editPlan); // the Rally Plan stays as a Master Admin set it
+          rawAccess.editPlan = !!(ta && ta.editPlan); // the Rally Plan stays as a Super Admin set it
           rawAccess.pages = rawAccess.pages || {};
           rawAccess.pages.plan = !!(ta && ta.pages.plan);
           rawAccess.editCastle = !!(ta && ta.editCastle); // and so does the castle map
           rawAccess.pages.castle = !!(ta && ta.pages.castle);
+          rawAccess.pages.logs = !!(ta && ta.pages.logs);
           if (!rawAccess.manageAdmins) rawAccess.pages.settings = false;
         }
         const nextAccess = role ? root.Core.sanitizeAccess(role, rawAccess, settings) : null;
         if (nextAccess && nextAccess.manageAdmins) role = 'admin';
         else if (isAllianceOnly && role === 'admin') role = 'rep';
         if (isSiteAdmin(m) && (!nextAccess || !nextAccess.manageAdmins || nextAccess.scope !== 'all')) {
-          if (!members.some(x => x.id !== m.id && isSiteAdmin(x))) fail('denied', 'At least one Master Admin must remain.');
+          if (!members.some(x => x.id !== m.id && isSiteAdmin(x))) fail('denied', 'At least one Super Admin must remain.');
         }
         m.role = role;
         m.roleTag = role && nextAccess && nextAccess.scope === 'own' ? String(isAllianceOnly ? (s.roleTag || s.tag) : (q.roleTag || m.tag)).trim().toUpperCase() : '';
@@ -433,7 +444,21 @@
     };
     return async q => {
       await new Promise(done => setTimeout(done, 60));
-      try { return JSON.parse(JSON.stringify({ ...act[q.action](q), ok: true })); } catch (e) { return { ok: false, code: e.code || 'error', error: e.message }; }
+      try {
+        const m = [...members, ...guests].find(x => x.id === q.id);
+        const then = m && { id: m.id, tag: m.tag, name: m.name };
+        const rev = plan.rev;
+        const out = act[q.action](q);
+        const did = {
+          verify: () => ({ ok: 'verified', fix: `asked to fix: ${q.note}`, clear: 'took back the check of' }[q.result]), adminSave: () => 'updated the profile of', resetPin: () => 'reset the PIN of', remove: () => 'removed',
+          fixName: () => (m.fixed ? `corrected the name for the Roster to ${m.fixed.name}` : 'took back the corrected name'), setWord: () => (m ? `Availability: ${q.word || 'automatic'}` : ''), joinGuest: () => 'joined the row added by hand with',
+          setRole: () => (m.role ? `set the access: ${q.preset || m.role}` : 'took the role away'), setCode: () => (q.on ? 'made a new registration code' : 'turned the registration code off'), openCastle: () => (q.open ? 'showed the castle map to players' : 'hid the castle map from players'),
+          setSettings: () => `changed the settings: ${q.closed !== undefined ? `registration ${q.closed ? 'closed' : 'open'}` : q.date !== undefined ? `next battle ${q.date || 'back to every 28 days'}` : 'older representatives'}`, saveGuests: () => `added ${q.players.length} players by hand`,
+          mark: () => `marked who came on ${q.date}, ${q.marks.length} players`, saveCastle: () => 'castle map: changed', savePlan: () => (plan.rev > rev ? `Rally plan (${q.date}): ${plan.log[0].changes.join('; ')}` : ''), assign: () => (plan.rev > rev && plan.log[0] ? plan.log[0].changes.join('; ').replace(/^Assigned/, 'assigned') : '')
+        }[q.action];
+        if (did && did()) logged(nameOf(who(q)), did(), then);
+        return JSON.parse(JSON.stringify({ ...out, ok: true }));
+      } catch (e) { return { ok: false, code: e.code || 'error', error: e.message }; }
     };
   }
   root.Demo = { create };

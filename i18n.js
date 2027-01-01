@@ -26,8 +26,11 @@
       : kind === 'one' ? forms[0] : forms[forms.length - 1];
     return fill(pick, [n, ...parts]);
   };
+  /* A date such as 2027-01-02, as people write it: Jan 2, 2027 */
+  const dated = text => text.replace(/\b20\d\d-\d\d-\d\d\b(?!T)/g, d => { const at = new Date(`${d}T12:00:00Z`); return isNaN(at) ? d : at.toLocaleDateString(LOCALES[code] || code, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); });
   /* What the Sheet answers is English. Texts with changing parts are recognized by the words around them. */
-  function say(text) {
+  function say(said) {
+    const text = dated(String(said)).replace(/\bMaster Admin\b/g, 'Super Admin'); // a script from before 34.11.0 still says Master Admin
     if (words[text]) return words[text];
     for (const key of Object.keys(words)) {
       const around = key.split(/\{\d\}/);
@@ -59,5 +62,5 @@
     spoken = next;
     return true;
   }
-  window.I18N = { T, K, P, say, english, use, locale: () => LOCALES[code] || code };
+  window.I18N = { T, K, P, say, dated, english, use, locale: () => LOCALES[code] || code };
 }());

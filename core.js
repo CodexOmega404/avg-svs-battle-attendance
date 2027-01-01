@@ -767,12 +767,12 @@
 
   /* ---------- Role presets & granular access guardrails ---------- */
   const FOUNDER_ADMINS = ['xpro', 'ladylove'];
-  const ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'castle', 'settings'];
+  const ACCESS_PAGES = ['roster', 'insights', 'history', 'sheet', 'plan', 'castle', 'settings', 'logs'];
   const ACCESS_FUNCS = ['verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'editCastle', 'markAttendance', 'manageSettings', 'manageAdmins'];
   const ROLE_PRESETS = {
     site_admin: {
       role: 'admin', scope: 'all', viewAll: true,
-      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
+      pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true, logs: true },
       verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: true
     },
     alliance_admin: {
@@ -798,8 +798,8 @@
   };
   const LEGACY_STATE_ADMIN = {
     role: 'admin', scope: 'all', viewAll: true,
-    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: true },
-    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: true, manageAdmins: false
+    pages: { roster: true, insights: true, history: true, sheet: true, plan: true, castle: true, settings: false },
+    verify: true, editProfile: true, manageMembers: true, fixNames: true, editPlan: true, editCastle: true, markAttendance: true, manageSettings: false, manageAdmins: false
   };
   const SCRIPT_OWNER = ['xpro'];
   const normKey = t => bare(t).replace(/\s+/g, '');
@@ -830,12 +830,18 @@
     if (a.editCastle === undefined) out.editCastle = out.editPlan;
     if (!a.pages || a.pages.castle === undefined) out.pages.castle = out.pages.plan || out.editPlan;
     if (role !== 'admin') out.manageAdmins = false;
-    if (out.manageAdmins) out.pages.settings = true;
+    /* Site settings and the registration code belong to Super Admins. Others have them only when a Super Admin turned them on for that person since 34.11.0
+       (`settingsGiven`). Before that, every State Admin had them by default, and what was saved can't tell the two apart. */
+    const top = out.manageAdmins && out.scope === 'all';
+    out.manageSettings = top || (out.manageSettings && a.settingsGiven === true);
+    if (out.manageSettings && !top) out.settingsGiven = true;
+    /* Super Admins always see the Logs, others only with their own switch. A role from before the Logs has none. */
+    out.pages.logs = top || !!(a.pages && a.pages.logs);
     if (out.scope === 'all') out.viewAll = true;
     if (out.editPlan) { out.pages.plan = true; out.pages.roster = true; }
     if (out.editCastle) { out.pages.castle = true; out.pages.plan = true; } // whoever places the players has to see who leads and joins
     if (out.markAttendance) out.pages.history = true;
-    if (out.manageSettings) out.pages.settings = true;
+    out.pages.settings = out.manageAdmins || out.manageSettings; // nobody else has anything to do there
     if (!ACCESS_PAGES.some(p => out.pages[p])) out.pages.roster = true;
     return out;
   }

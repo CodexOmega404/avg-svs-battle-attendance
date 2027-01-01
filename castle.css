@@ -78,7 +78,7 @@
 .cp-bubble { width: 340px; max-width: 100%; padding: 10px 12px; border: 2px solid #5FB4F2; border-radius: 9px; background: #1F4875; color: #fff; font-size: .95rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .cp-compass { margin: 1.4em 0; }
 .cp-compass div { position: relative; height: 1.5em; }
-.cp-compass span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cp-compass span { position: absolute; display: flex; justify-content: center; white-space: nowrap; }
 .cp-wedge { fill: var(--g); fill-opacity: .1; }
 .cp-wedge.foe { fill-opacity: .3; }
 .cp-axis { stroke: #1C1917; opacity: .55; }

@@ -73,26 +73,51 @@
     if (now.length) out.push(join(now));
     return out;
   }
-  /* Puts texts on one line so that the middle of each is at its place, in the game's pixels. The game was seen to keep up to 5 wide spaces in a row (17.5 each); one normal space (5) is the fine step. */
-  function spread(cells) {
+  /* The castle and who has which quarter, as the alliances post it.
+     Widths are in pixels of JP's iPhone screenshot of the first version (1206 wide, 1 January 2027): wide space, emoji, ｜ and — are 39.8, a normal space 8.
+     Columns can only be moved by these two spaces, so `layout` tries the places for the middle and the right column, and takes the one where the rows agree best.
+     Never two normal spaces or more than five wide ones in a row: nobody has seen what the game does with those. */
+  const WIDE = 39.8;
+  const SPACE = 8;
+  const CAPS = Object.fromEntries(Object.entries({ 13: 'I', 18: 'J', 20: 'L', 23: 'CF', 23.5: 'S', 24: 'EPVYZ', 25: 'TR0123456789B', 26: 'KUX', 27: 'ADGO', 28: 'HNQ', 33: 'M', 45: 'W' }).flatMap(([w, l]) => [...l].map(c => [c, +w])));
+  const wideOf = text => [...text].reduce((n, c) => n + (c === ' ' ? SPACE : CAPS[c] || (c.codePointAt(0) > 0x2000 ? WIDE : 25)), 0);
+  const PADS = [];
+  for (let n = 0; n <= 5; n += 1) for (let m = 0; m <= n + 1; m += 1) PADS.push({ w: n * WIDE + m * SPACE, t: Array.from({ length: n + 1 }, (_, i) => (i ? '\u3000' : '') + (i < m ? ' ' : '')).join('') });
+  const padTo = gap => PADS.reduce((a, b) => (Math.abs(b.w - gap) < Math.abs(a.w - gap) ? b : a));
+  /* cells: [text, where its left edge should be]. Says where each one really starts. */
+  function line(cells) {
     let at = 0;
-    return cells.map(([text, middle]) => {
-      const w = Chat().gameWidth(text);
-      const gap = Math.max(0, middle - w / 2 - at);
-      let best = [0, 0];
-      for (let n = 0; n <= 5; n += 1) for (let m = 0; m <= 1; m += 1) if (Math.abs(n * 17.5 + m * 5 - gap) < Math.abs(best[0] * 17.5 + best[1] * 5 - gap)) best = [n, m];
-      at += best[0] * 17.5 + best[1] * 5 + w;
-      return '\u3000'.repeat(best[0]) + ' '.repeat(best[1]) + text;
-    }).join('');
+    let text = '';
+    const starts = cells.map(([t, left]) => { const pad = padTo(left - at); text += pad.t + t; const x = at + pad.w; at = x + wideOf(t); return x; });
+    return { text, starts, end: at };
   }
-  /* The castle and who has which quarter, as the alliances post it. `owner`: { NW, NE, SW, SE } with the words to show. */
-  const COLS = [45, 117, 190];
+  /* `owner`: { NW, NE, SW, SE } with the words to show. */
+  let kept = { key: '' };
   function layout(owner, tail) {
-    const [l, c, r] = COLS;
-    const rows = [[['NORTH', c]], [[owner.NW, l], ['｜', c], [owner.NE, r]], [['WEST —', l], ['🏰', c], ['— EAST', r]], [[owner.SW, l], ['｜', c], [owner.SE, r]], [['SOUTH', c]]];
-    return { text: ['📍 SVS CASTLE MAP', '', ...rows.map(spread), '', ...tail].join('\n'), head: '📍 SVS CASTLE MAP', rows, tail };
+    const key = JSON.stringify([owner, tail]);
+    if (kept.key !== key) kept = { key, plan: arrange(owner, tail) };
+    return kept.plan;
   }
-  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, SPEEDS, SLOTS, blocked, distance, march, place, covers, QUADS, quads, messages, spread, layout, COLS };
+  function arrange(owner, tail) {
+    const words = { NORTH: 'NORTH', SOUTH: 'SOUTH', BAR: '｜', CASTLE: '🏰', WEST: 'WEST —', EAST: '— EAST' };
+    const mid = (t, c) => [t, c - wideOf(t) / 2];
+    const left = Math.max(...[owner.NW, owner.SW].map(wideOf)) + WIDE;
+    let best = null;
+    for (let c = left + 50; c < left + 130; c += 1) {
+      for (let r = c + 60; r < c + 120; r += 1) {
+        const gap = r - c - 20; // from the middle to the dashes, the same on both sides
+        const rows = [[mid(words.NORTH, c)], [[owner.NW, WIDE], mid(words.BAR, c), [owner.NE, r]], [[words.WEST, c - gap - wideOf(words.WEST)], mid(words.CASTLE, c), [words.EAST, c + gap]], [[owner.SW, WIDE], mid(words.BAR, c), [owner.SE, r]], [mid(words.SOUTH, c)]];
+        const made = rows.map(line);
+        const off = rows.map((row, i) => row.map(([, x], k) => Math.abs(made[i].starts[k] - x)));
+        /* the middle column counts most, then the two alliances under each other, then the rest */
+        const middle = [off[0][0], off[1][1], off[2][1], off[3][1], off[4][0]];
+        const score = Math.max(...middle) * 4 + middle.reduce((a, b) => a + b, 0) + Math.abs(made[1].starts[2] - made[3].starts[2]) * 4 + off[2][0] + off[2][2] + (c - left) / 20 + (r - c) / 20;
+        if (!best || score < best.score) best = { score, made, cells: rows.map((row, i) => row.map(([t], k) => [t, made[i].starts[k], wideOf(t)])), middle: made.map((m, i) => { const k = rows[i].length > 1 ? 1 : 0; return m.starts[k] + wideOf(rows[i][k][0]) / 2; }) };
+      }
+    }
+    return { text: ['📍 SVS CASTLE MAP', '', ...best.made.map(m => m.text), '', ...tail].join('\n'), head: '📍 SVS CASTLE MAP', rows: best.cells, middle: best.middle, right: [best.made[1].starts[2], best.made[3].starts[2]], width: Math.max(...best.made.map(m => m.end)), tail };
+  }
+  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, SPEEDS, SLOTS, blocked, distance, march, place, covers, QUADS, quads, messages, layout };
   if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
 
   /* ---------- The page part ---------- */
@@ -274,12 +299,12 @@ const rock = ([x, y, s]) => { const X = sx(x + s / 2, y + s / 2), Y = sy(x + s /
       const x = g.find(y => y.name === S.copy);
       const mine = order.filter(p => p.group === S.copy && placed(p.id));
       const where = x ? QUADS.filter(z => x.alliance && S.quads[z] === x.alliance).map(z => QNAME[z].toUpperCase()).join(', ') : '';
-      const out = x ? messages(`${markOf(x.alliance) || '📍'} ${x.name.toUpperCase()}${where ? ` - ${where}` : ''}`, mine.map(p => `${p.lead ? '👑' : '👥'} ${p.name} X:${S.spots[p.id][0]} Y:${S.spots[p.id][1]}`)) : [];
-      const plan = layout(Object.fromEntries(QUADS.map(z => [z, `${markOf(S.quads[z])} ${ownerText(z)}`.trim()])), ['👑 Leads & joiners: your set spot', '👥 Others: any free spot in your', 'alliance quadrant']);
+      const out = x ? messages(`${markOf(x.alliance) || '📍'} ${x.name.toUpperCase()}${where ? ` - ${where}` : ''}`, mine.map(p => `${p.lead ? '👑' : '🔸'} ${p.name} X:${S.spots[p.id][0]} Y:${S.spots[p.id][1]}`)) : [];
+      const plan = layout(Object.fromEntries(QUADS.map(z => [z, `${markOf(S.quads[z])} ${ownerText(z)}`.trim()])), ['👑 Leads & joiners: your set spot', '✅ Others: any free spot in your', 'alliance quadrant']);
       const size = t => `<small class="muted">${T`${t.length} of 500 characters, ${t.split('\n').length - 1} of 10 line breaks`}</small>`;
       S.out = [plan.text, ...out.map(m => m.text)];
       const btnCopy = i => btn('copy', S.done === String(i) ? T`Copied ✓` : T`Copy`, `data-v="${i}"`, i ? '' : 'main');
-      q('.cp-copy').innerHTML = `<h3>${T`Messages for the in-game chat`}</h3><div class="cp-msgs"><div><h4>${T`The quadrants`}</h4><div class="cp-bubble"><b>${esc(plan.head)}</b><div class="cp-compass">${plan.rows.map(row => `<div>${row.map(([t, at]) => `<span style="left:${at}px">${esc(t)}</span>`).join('')}</div>`).join('')}</div>${plan.tail.map(t => `<div>${esc(t)}</div>`).join('')}</div>${size(plan.text)}${btnCopy(0)}</div>
+      q('.cp-copy').innerHTML = `<h3>${T`Messages for the in-game chat`}</h3><div class="cp-msgs"><div><h4>${T`The quadrants`}</h4><div class="cp-bubble"><b>${esc(plan.head)}</b><div class="cp-compass">${plan.rows.map(row => `<div>${row.map(([t, at, w]) => `<span style="left:${at / 576 * 100}%;width:${w / 576 * 100}%">${esc(t)}</span>`).join('')}</div>`).join('')}</div>${plan.tail.map(t => `<div>${esc(t)}</div>`).join('')}</div>${size(plan.text)}${btnCopy(0)}</div>
         <div class="cp-groups"><h4>${T`Spots of one group`}</h4>${g.length ? `<label class="f">${T`Group`}<select data-copy>${g.map(y => `<option ${y.name === S.copy ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></label>${out.map((m, i) => `<div class="cp-bubble" dir="auto">${esc(m.preview).replace(/\n/g, '<br>')}</div>${size(m.text)}${btnCopy(i + 1)}`).join('')}` : `<p class="muted">${T`Appears once players of a group are on the map.`}</p>`}</div></div>`;
     }
     function draw() { tools(); quarters(); map(); now(); list(); copies(); }

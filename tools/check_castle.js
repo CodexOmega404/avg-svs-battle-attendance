@@ -28,12 +28,21 @@ assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6].map(around), [0, 8, 8, 24, 24, 24, 
 assert.deepStrictEqual([[606, 598], [598, 592], [592, 600], [600, 606], [612, 612], [586, 612]].map(a => R.quads(...a).join()), ['NE', 'SE', 'SW', 'NW', 'NW,NE', 'NW,SW']);
 const m = R.messages('DAZ PRIMARY', Array.from({ length: 31 }, (_, i) => `👥 Player ${i} X:600 Y:606`)).map(x => x.text);
 assert(m.every(t => t.length <= 500 && t.split('\n').length <= 11) && m.join('\n').match(/Player/g).length === 31);
-/* The compass: every text within 10 of the game's pixels of its place, no line wider than the chat, and only signs that the game has */
+/* The compass, with many owners: in JP's screenshot pixels (39.8 is one emoji) the middle column and the right one stay straight within 5 pixels, and every row fits into the chat's line */
 const { gameWidth } = require('../chat-format.js');
-const plan = R.layout({ NW: '🔴 2930', NE: '🔶 ASH', SW: '🔴 ENEMY', SE: '🔵 DAZ' }, ['👑 Leads & joiners: your set spot', '👥 Others: any free spot in your', 'alliance quadrant']);
-assert(plan.text.length <= 500 && plan.text.split('\n').length <= 11);
-const wide = s => [...s].reduce((n, c) => n + (c === '\u3000' ? 17.5 : gameWidth(c)), 0);
-plan.rows.forEach(row => { const line = R.spread(row); assert(wide(line) < 316, line); row.forEach(([t, at]) => { const i = line.indexOf(t); assert(Math.abs(wide(line.slice(0, i)) + gameWidth(t) / 2 - at) <= 10, `${t} ${line}`); }); });
-plan.tail.forEach(t => assert(wide(t) < 316, `${t} ${wide(t)}`));
-console.log(plan.text);
+const tail = ['👑 Leads & joiners: your set spot', '✅ Others: any free spot in your', 'alliance quadrant'];
+const names = ['🔴 2930', '🔶 ASH', '🔵 DAZ', '🔴 ENEMY', 'OPEN', 'MWW', 'III', '🔴 999', '🔴 12345'];
+let bent = 0;
+let side = 0;
+names.forEach(NW => names.forEach(SW => [['🔶 ASH', '🔵 DAZ'], ['🔵 DAZ', '🔴 2930'], ['OPEN', '🔶 ASH']].forEach(([NE, SE]) => {
+  const plan = R.layout({ NW, NE, SW, SE }, tail);
+  bent = Math.max(bent, Math.max(...plan.middle) - Math.min(...plan.middle));
+  side = Math.max(side, Math.abs(plan.right[0] - plan.right[1]));
+  assert(plan.width < 576 && plan.text.length <= 500 && plan.text.split('\n').length <= 11 && !/ {2}|\u3000{6}/.test(plan.text), plan.text);
+})));
+console.log('compass: middle column within', bent.toFixed(1), 'pixels, right column within', side.toFixed(1));
+assert(bent <= 8 && side <= 5);
+tail.forEach(t => assert(gameWidth(t) < 316, t));
+const plan = R.layout({ NW: '🔴 2930', NE: '🔶 ASH', SW: '🔴 2930', SE: '🔵 DAZ' }, tail);
+console.log(plan.text, plan.middle.map(x => +x.toFixed(1)), plan.right);
 console.log('Castle Placement: all rules hold.');

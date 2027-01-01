@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "{0} con Tarjeta Mensual Ultra Valor (pico de {1} en línea a la vez).",
   "Healing Auto-Help (Ultra Value Monthly Card)": "Autoayuda de curación (Tarjeta Mensual Ultra Valor)",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "Los jugadores con la Tarjeta Mensual Ultra Valor activa el día de SvS mantienen la autoayuda para curar más rápido a la alianza mientras están en línea.",
-  "{0} active · {1} not active.": "{0} activos · {1} no activos.",
   "No one has answered this yet.": "Nadie ha respondido esto todavía.",
   "Auto-Help online per half hour": "Autoayuda en línea por media hora",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "Desglose de Helios (T11+) por nivel de Horno entre los jugadores que ingresaron ese tipo de tropa.",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "Los perfiles de rol y límites se sincronizan en vivo mediante Firebase.",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "Puedes gestionar permisos ahora mismo desde el móvil o PC. Actualizar <b>Code.gs</b> después añade respaldo también en Google Sheets.",
   "Ultra Value Monthly Card (Auto-Help) active": "Tarjeta Mensual Ultra Valor (Autoayuda) activa",
-  "Auto-Help active": "Autoayuda activa",
   "Preview mode is active. Exit preview to save real changes.": "El modo de vista previa está activo. Sal de la vista previa para guardar cambios reales.",
   "Regular Player": "Jugador normal",
   "Role preview": "Vista previa de rol",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "El rol está guardado, pero sus interruptores no. Inténtalo de nuevo.",
   "View Rally Plan": "Ver el Plan de Rally",
   "Editing includes viewing.": "Editar incluye ver.",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Los jugadores de otras alianzas aparecen ahí con su ID de cuenta, salvo que esta persona pueda ver otras alianzas."
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Los jugadores de otras alianzas aparecen ahí con su ID de cuenta, salvo que esta persona pueda ver otras alianzas.",
+  "Other groups": "Otros grupos",
+  "Auto-Help by SvS alliance and group": "Autoayuda por alianza de SvS y grupo",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "Los grupos cuentan para la alianza a la que los jugadores se mudan para el SvS: DAZ primary y DAZ secondary juegan con DAZ. La tarjeta de arriba usa la alianza propia de cada jugador.",
+  "SvS alliance and group": "Alianza de SvS y grupo",
+  "The half hours show how many players with Auto-Help can come then.": "Las medias horas muestran cuántos jugadores con Autoayuda pueden ir en ese momento.",
+  "{0} active · {1} not active · {2} without an answer.": "{0} activos · {1} no activos · {2} sin respuesta.",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} jugador está en grupos de dos alianzas y cuenta en ambas.|{0} jugadores están en grupos de dos alianzas y cuentan en ambas.",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} jugador asignado no está en la lista que se muestra aquí y no se cuenta.|{0} jugadores asignados no están en la lista que se muestra aquí y no se cuentan."
 }

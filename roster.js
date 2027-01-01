@@ -80,19 +80,24 @@
       const free = m.a && m.a.answer === 'yes';
       return `<tr data-id="${m.id}" class="${G.picked.has(m.id) ? 'on' : ''}" ${G.picked.has(m.id) ? 'aria-selected="true"' : ''}>
         <th scope="row" class="nm" data-c="name"><span><input type="checkbox" data-pick="${m.id}" ${G.picked.has(m.id) ? 'checked' : ''} aria-label="${T`Select ${esc(m.name)}`}"><button type="button" class="person" data-act="person" data-id="${m.id}" aria-haspopup="dialog"><b><bdi>${esc(m.name)}</bdi></b><small>${m.own === undefined ? '' : `<i class="by-hand" role="img" ${['title', 'aria-label'].map(a => `${a}="${T`Corrected by an admin. Registered as ${esc(C.apart(m.own))}`}"`).join(' ')}></i>`}${G.by ? '' : `${esc(m.tag)} · `}${m.manual ? T`Not registered` : esc(m.rank)}${m.role ? ` · ${x.roleShort(m)}` : ''}</small></button></span></th>
-        <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${x.sheetWord(avail(m), x.byHand(m) ? ` <i title="${T`Chosen by an admin`}">✎</i>` : '')}</span>${m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes' ? `<span class="ah-pill" title="${T`Ultra Value Monthly Card (Auto-Help) active`}">♥ ${T`Auto-Help`}</span>` : ''}</td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}
+        <td class="av ${m.shift}" data-c="av">${free ? x.strip(m.a.slots) : ''}<span class="word">${x.sheetWord(avail(m), x.byHand(m) ? ` <i title="${T`Chosen by an admin`}">✎</i>` : '')}</span></td>${TROOPS.map(([k]) => troop(m, k)).join('')}${plans() ? assigned(m) : ''}${help(m)}
         <td class="n" data-c="power">${c.power ? C.power(c.power) : '<span class="none">–</span>'}</td><td class="mid" data-c="fc">${x.fcIcon(c.fc) || (c.level ? `Lv. ${c.level}` : '<span class="none">–</span>')}</td>
         <td class="gears" data-c="gear">${gear(m)}</td><td data-c="check"><button type="button" class="look" data-act="person" data-id="${m.id}" aria-haspopup="dialog">${x.checkPill(m)}<span class="sr"> ${T`Open ${esc(m.name)}.`}</span>${S.notes[m.id] ? `<small class="miss">✎ ${T`Your note is not sent yet`}</small>` : ''}${miss ? `<small class="miss">${T`Missing: ${miss}`}</small>` : ''}</button></td></tr>`;
     }
+    /* The Auto-Help card, after the columns that the state's sheet has. No answer looks different from a No. */
+    const HELP = { yes: K`Active`, no: K`Not active`, '': K`No answer`, away: K`Can't join` };
+    const help = m => { const h = C.helpOf(m); return `<td class="ah" data-c="ah">${h === 'yes' ? `<span class="ah-pill" title="${T`Ultra Value Monthly Card (Auto-Help) active`}">♥ ${T(HELP.yes)}</span>` : h === 'no' ? T(HELP.no) : h === 'away' ? `<span class="none" title="${T(HELP.away)}">–</span>` : `<span class="none blank">${T(HELP[''])}</span>`}</td>`; };
     /* Availability in the state sheet's own words. Filters and copies go by these, and only what shows is translated. */
     function avail(m) { return x.word(m) || C.SHIFTS[m.shift]; }
 
     /* ---------- Sorting and filters ---------- */
+    const HELPED = ['yes', 'no', '', 'away'];
     const order = ['full', 'first', 'flex', 'second', 'unsure', 'no', 'none'];
     const by = {
       name: C.byName, av: (a, b) => order.indexOf(a.shift) - order.indexOf(b.shift),
       ...Object.fromEntries(TROOPS.map(([k]) => [k, (a, b) => level(C.mainTroop(b, k)) - level(C.mainTroop(a, k))])),
       asg: (a, b) => (C.isEmpty(cell(a.id)) - C.isEmpty(cell(b.id))) || inOrder(cell(a.id)).localeCompare(inOrder(cell(b.id))),
+      ah: (a, b) => HELPED.indexOf(C.helpOf(a)) - HELPED.indexOf(C.helpOf(b)),
       power: () => 0, fc: (a, b) => ((b.chief && b.chief.fc) || 0) - ((a.chief && a.chief.fc) || 0),
       gear: (a, b) => C.kit(b).gear + C.kit(b).charms - C.kit(a).gear - C.kit(a).charms, check: (a, b) => CHECKED.indexOf(C.checkOf(a)) - CHECKED.indexOf(C.checkOf(b))
     };
@@ -100,7 +105,8 @@
       const f = G.f;
       const c = id => cell(id);
       const fits = m => (!f.name || C.finds(m, f.name)) && (!f.tag || m.tag.toUpperCase() === f.tag)
-        && (!f.av || (f.av === '@ah' ? m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes' : /^\d$/.test(f.av) ? m.a && m.a.answer === 'yes' && m.a.slots[+f.av] === '1' : avail(m) === f.av))
+        && (!f.av || (/^\d$/.test(f.av) ? m.a && m.a.answer === 'yes' && m.a.slots[+f.av] === '1' : avail(m) === f.av))
+        && (!f.ah || (C.helpOf(m) || '-') === f.ah)
         && TROOPS.every(([k]) => !f[k] || (C.troopText(C.mainTroop(m, k)) || '-') === f[k])
         && (!f.asg || !plans() || (f.asg === '-' ? C.isEmpty(c(m.id)) : f.asg === '*' ? !C.isEmpty(c(m.id)) : f.asg === 'lead' ? c(m.id).leads.length || /^rally lead$/i.test(c(m.id).text) : f.asg === 'text' ? c(m.id).text : [...c(m.id).leads, ...c(m.id).joins].some(y => y.g === f.asg)))
         && (!f.fc || String((m.chief && m.chief.fc) || '-') === f.fc) && (!f.gear || (f.gear === 'all') === (C.kit(m).pieces === 6 && C.kit(m).levels === 18)) && (!f.check || SHOW[f.check][1](m));
@@ -113,9 +119,10 @@
       const pick = (k, list, any) => `<select data-rf="${k}" class="${G.f[k] ? 'set' : ''}" aria-label="${T`Filter`}">${options(list, G.f[k] || '', any)}</select>`;
       const cols = [
         ['name', K`Chief Name`, `<input data-rf="name" class="${G.f.name ? 'set' : ''}" value="${esc(G.f.name || '')}" placeholder="${T`Find`}" aria-label="${T`Find a player by name, ID or alliance`}" autocomplete="off">`],
-        ['av', K`Availability`, pick('av', [['@ah', T`Auto-Help active`], ...[...new Set(all.map(avail))].map(w => [w, x.sheetWordText(w)]).sort((a, b) => a[1].localeCompare(b[1])), ...C.SLOTS.map(i => [String(i), T`At ${x.inOne(i)}`])], T`All`)],
+        ['av', K`Availability`, pick('av', [...[...new Set(all.map(avail))].map(w => [w, x.sheetWordText(w)]).sort((a, b) => a[1].localeCompare(b[1])), ...C.SLOTS.map(i => [String(i), T`At ${x.inOne(i)}`])], T`All`)],
         ...TROOPS.map(([k, t]) => [k, t, pick(k, [...seen(k).map(v => [v, x.withName(v)]), ['-', T`Empty`]], T`All`)]),
         ...(plans() ? [['asg', K`Assignment`, pick('asg', [['-', T`Empty`], ['*', T`Assigned`], ['lead', T`Rally leads`], ...S.plan.groups.map(g => g.name), ['text', T`Own words`]], T`All`)]] : []),
+        ['ah', K`Auto-Help`, pick('ah', [['yes', T(HELP.yes)], ['no', T(HELP.no)], ['-', T(HELP[''])], ['away', T(HELP.away)]], T`All`)],
         ['power', K`Power`, ''], ['fc', K`Furnace`, pick('fc', [...new Set(all.map(m => m.chief && m.chief.fc).filter(Boolean))].sort((a, b) => b - a).map(n => [String(n), `FC${n}`]).concat([['-', T`Other`]]), T`All`)],
         ['gear', K`Chief Gear`, pick('gear', [['all', T`Gear and charms complete`], ['part', T`Something missing`]], T`All`)], ['check', K`Check`, pick('check', Object.entries(SHOW).slice(1).map(([k, v]) => [k, T(v[0])]), T`All`)]];
       const own = ['name', 'av', 'inf', 'lan', 'mrk', 'asg']; // the columns that the state's sheet has too
@@ -124,7 +131,7 @@
         <tr class="filters">${cols.map(([k, , f]) => `<td class="${k === 'name' ? 'nm' : k === 'gear' ? 'wide' : ''}">${f}</td>`).join('')}</tr></thead>`;
     }
     function body(list) {
-      if (!list.length) return `<tbody><tr><td colspan="10"><p class="stay" style="padding:18px">${T`Nobody matches the filters.`} ${btn('rAll', T`Show everyone`, '', 'link')}</p></td></tr></tbody>`;
+      if (!list.length) return `<tbody><tr><td colspan="11"><p class="stay" style="padding:18px">${T`Nobody matches the filters.`} ${btn('rAll', T`Show everyone`, '', 'link')}</p></td></tr></tbody>`;
       let tagNow = null;
       return `<tbody>${list.map(m => {
         const t = m.tag.toUpperCase();
@@ -133,7 +140,7 @@
           tagNow = t;
           const mine = list.filter(y => y.tag.toUpperCase() === t);
           const powers = mine.map(y => y.chief && y.chief.power).filter(Boolean);
-          head = `<tr class="band"><td colspan="10"><span class="stay"><b><bdi>${esc(t)}</bdi></b> · <bdi>${players(mine.length)}</bdi>${powers.length ? ` · <bdi>${T`average power ${C.power(powers.reduce((a, b) => a + b, 0) / powers.length)}`}</bdi>` : ''}${plans() ? ` · <bdi>${T`${mine.filter(y => !C.isEmpty(cell(y.id))).length} assigned`}</bdi>` : ''}</span></td></tr>`;
+          head = `<tr class="band"><td colspan="11"><span class="stay"><b><bdi>${esc(t)}</bdi></b> · <bdi>${players(mine.length)}</bdi>${powers.length ? ` · <bdi>${T`average power ${C.power(powers.reduce((a, b) => a + b, 0) / powers.length)}`}</bdi>` : ''}${plans() ? ` · <bdi>${T`${mine.filter(y => !C.isEmpty(cell(y.id))).length} assigned`}</bdi>` : ''}</span></td></tr>`;
         }
         return head + row(m);
       }).join('')}</tbody>`;
@@ -571,7 +578,7 @@
 
     /* ---------- Keys, as in a spreadsheet ---------- */
     const rtl = () => document.documentElement.dir === 'rtl';
-    const cols = () => ['name', 'av', 'inf', 'lan', 'mrk', ...(plans() ? ['asg'] : []), 'power', 'fc', 'gear', 'check'];
+    const cols = () => ['name', 'av', 'inf', 'lan', 'mrk', ...(plans() ? ['asg'] : []), 'ah', 'power', 'fc', 'gear', 'check'];
     function aim(focus) {
       const grid = document.getElementById('grid');
       if (!grid) return;

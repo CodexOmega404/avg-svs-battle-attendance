@@ -263,5 +263,15 @@ assert.deepStrictEqual(C.rowsFrom(`AAA\n\t༺Frost_Fox༻\tFull Battle\n\t${'x'.
   assert.deepStrictEqual([hx.slots[0].autoHelp, hx.slots[0].autoHelpTags, hx.slots[6].autoHelp, hx.slots[6].autoHelpTags], [2, [1, 1], 1, [0, 1]]);
   assert.deepStrictEqual(hx.alliances.map(a => [a.tag, a.autoHelp, a.autoHelpPeak]), [['AAA', 1, 1], ['BBB', 1, 1]]);
   assert.deepStrictEqual([C.isScriptOwner({ name: 'XPRO' }), C.isScriptOwner({ name: 'xpro' }), C.isScriptOwner({ name: 'LadyLove' }), C.isScriptOwner({ name: 'OtherAdmin' })], [true, true, false, false]);
+  /* By the alliance that players move to for SvS, whatever their own tag is */
+  const gPeople = C.insights([...hMembers, person('4', 'Away', 'BBB', 400, 8, 11), person('5', 'Quiet', 'BBB', 300, 8, 11), person('6', 'Free', 'AAA', 200, 8, 11)], [...hAtt, { id: '4', date: '2027-01-02', answer: 'no', slots: '0000000000', autoHelp: '' }, { id: '6', date: '2027-01-02', answer: 'yes', slots: '1111111111', autoHelp: '' }], '2027-01-02');
+  assert.deepStrictEqual([gPeople.autoHelp, gPeople.autoHelpNo, gPeople.autoHelpBlank], [2, 1, 2]);
+  const group = (name, leads, joiners) => ({ name, leads: leads.map(id => ({ id, from: 0, to: 10 })), joiners: joiners.map(id => ({ id, hero: '' })) });
+  const by = C.helpByGroup(gPeople.list, { groups: [group('DAZ primary', ['1'], ['2']), group('Garrison', [], ['4']), group('DAZ secondary', ['1'], ['3', '77']), group('ASH GROUP 1', [], ['3'])], texts: { 5: 'bbb reserve' } }, ['AAA', 'BBB']);
+  const row = r => [r.name, r.n, r.yes, r.no, r.away, r.blank, r.slots[0], r.slots[9]];
+  assert.deepStrictEqual(by.alliances.map(row), [['DAZ', 3, 2, 1, 0, 0, 2, 1], ['ASH', 1, 1, 0, 0, 0, 1, 1], ['BBB', 1, 0, 0, 0, 1, 0, 0], ['', 1, 0, 0, 1, 0, 0, 0]]);
+  assert.deepStrictEqual(by.alliances[0].groups.map(row), [['DAZ primary', 2, 1, 1, 0, 0, 1, 0], ['DAZ secondary', 2, 2, 0, 0, 0, 2, 1]]);
+  assert.deepStrictEqual([by.none.n, by.none.blank, by.outside, by.twice], [1, 1, 1, 1]);
+  assert.deepStrictEqual(gPeople.list.map(m => m.tag).sort(), ['AAA', 'AAA', 'AAA', 'BBB', 'BBB', 'BBB']);
 }
 console.log('Passed.');

@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "{0} dengan Kartu Bulanan Ultra Value (puncak {1} online bersamaan).",
   "Healing Auto-Help (Ultra Value Monthly Card)": "Auto-Help Penyembuhan (Kartu Bulanan Ultra Value)",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "Pemain dengan Kartu Bulanan Ultra Value aktif pada hari SvS menjaga auto-help berjalan untuk mempercepat penyembuhan aliansi saat online.",
-  "{0} active · {1} not active.": "{0} aktif · {1} tidak aktif.",
   "No one has answered this yet.": "Belum ada yang menjawab ini.",
   "Auto-Help online per half hour": "Auto-Help online per setengah jam",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "Rincian Helios (T11+) menurut level Furnace di antara pemain yang memasukkan jenis pasukan tersebut.",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "Preset peran & batasan akses tersinkronisasi langsung lewat Firebase.",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "Kamu bisa mengatur akses sekarang juga dari HP atau komputer. Memperbarui <b>Code.gs</b> nanti menambahkan pengamanan cadangan di Google Sheets juga.",
   "Ultra Value Monthly Card (Auto-Help) active": "Kartu Bulanan Ultra Value (Auto-Help) aktif",
-  "Auto-Help active": "Auto-Help aktif",
   "Preview mode is active. Exit preview to save real changes.": "Mode pratinjau sedang aktif. Keluar dari pratinjau untuk menyimpan perubahan asli.",
   "Regular Player": "Pemain Biasa",
   "Role preview": "Pratinjau peran",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "Peran tersimpan, tetapi sakelarnya belum. Silakan coba lagi.",
   "View Rally Plan": "Lihat Rencana Rally",
   "Editing includes viewing.": "Mengedit sudah termasuk melihat.",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Pemain dari aliansi lain tampil di sana sebagai ID Akun, kecuali orang ini bisa melihat aliansi lain."
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "Pemain dari aliansi lain tampil di sana sebagai ID Akun, kecuali orang ini bisa melihat aliansi lain.",
+  "Other groups": "Grup lain",
+  "Auto-Help by SvS alliance and group": "Auto-Help per aliansi SvS dan grup",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "Grup dihitung untuk aliansi tujuan pemain saat SvS: DAZ primary dan DAZ secondary sama-sama bermain di DAZ. Kartu di atas memakai aliansi asal tiap pemain.",
+  "SvS alliance and group": "Aliansi SvS dan grup",
+  "The half hours show how many players with Auto-Help can come then.": "Angka tiap setengah jam menunjukkan berapa pemain dengan Auto-Help yang bisa hadir saat itu.",
+  "{0} active · {1} not active · {2} without an answer.": "{0} aktif · {1} tidak aktif · {2} belum menjawab.",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} pemain ada di grup dari dua aliansi dan dihitung di keduanya.",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} pemain yang bertugas tidak ada di daftar yang tampil di sini dan tidak dihitung."
 }

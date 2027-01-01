@@ -1045,7 +1045,6 @@
   "{0} with Ultra Value Monthly Card (peak {1} online at once).": "{0} لديهم البطاقة الشهرية فائقة القيمة (ذروة {1} متصل في وقت واحد).",
   "Healing Auto-Help (Ultra Value Monthly Card)": "المساعدة التلقائية للعلاج (البطاقة الشهرية فائقة القيمة)",
   "Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.": "اللاعبون الذين لديهم البطاقة الشهرية فائقة القيمة مفعلة يوم SvS يبقون المساعدة التلقائية قيد التشغيل لتسريع علاج التحالف أثناء اتصالهم.",
-  "{0} active · {1} not active.": "{0} مفعل · {1} غير مفعل.",
   "No one has answered this yet.": "لم يجب أحد على هذا بعد.",
   "Auto-Help online per half hour": "المساعدة التلقائية المتصلة لكل نصف ساعة",
   "Helios (T11+) breakdown by Furnace level among players who entered that troop type.": "تفصيل قوات Helios (T11+) حسب مستوى الفرن بين اللاعبين الذين أدخلوا هذا النوع من القوات.",
@@ -1053,7 +1052,6 @@
   "Role presets & guardrails sync live via Firebase.": "تتزامن إعدادات الأدوار وضوابط الصلاحيات مباشرة عبر Firebase.",
   "You can manage access right now from phone or desktop. Updating <b>Code.gs</b> later adds backup enforcement in Google Sheets too.": "يمكنك إدارة الصلاحيات الآن من الهاتف أو الكمبيوتر. تحديث <b>Code.gs</b> لاحقا يضيف حماية احتياطية في Google Sheets أيضا.",
   "Ultra Value Monthly Card (Auto-Help) active": "البطاقة الشهرية فائقة القيمة (المساعدة التلقائية) مفعلة",
-  "Auto-Help active": "المساعدة التلقائية مفعلة",
   "Preview mode is active. Exit preview to save real changes.": "وضع المعاينة نشط. اخرج من المعاينة لحفظ التغييرات الفعلية.",
   "Regular Player": "لاعب عادي",
   "Role preview": "معاينة الدور",
@@ -1072,5 +1070,13 @@
   "The role is saved, but its switches are not. Please try again.": "تم حفظ الدور، لكن لم تُحفظ مفاتيحه. يرجى المحاولة مرة أخرى.",
   "View Rally Plan": "عرض خطة الحشود",
   "Editing includes viewing.": "التعديل يشمل العرض.",
-  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "يظهر لاعبو التحالفات الأخرى هناك بمعرّف الحساب، ما لم يكن بإمكان هذا الشخص رؤية التحالفات الأخرى."
+  "Players of other alliances show there as Account IDs, unless this person can view other alliances.": "يظهر لاعبو التحالفات الأخرى هناك بمعرّف الحساب، ما لم يكن بإمكان هذا الشخص رؤية التحالفات الأخرى.",
+  "Other groups": "مجموعات أخرى",
+  "Auto-Help by SvS alliance and group": "المساعدة التلقائية حسب تحالف SvS والمجموعة",
+  "Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.": "تُحسب المجموعات للتحالف الذي ينتقل إليه اللاعبون من أجل SvS: يلعب DAZ primary وDAZ secondary كلاهما ضمن DAZ. البطاقة أعلاه حسب التحالف الأصلي لكل لاعب.",
+  "SvS alliance and group": "تحالف SvS والمجموعة",
+  "The half hours show how many players with Auto-Help can come then.": "تُظهر أنصاف الساعات عدد اللاعبين الذين لديهم مساعدة تلقائية ويمكنهم الحضور حينها.",
+  "{0} active · {1} not active · {2} without an answer.": "{0} مفعل · {1} غير مفعل · {2} بلا إجابة.",
+  "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "لا لاعبين في مجموعات تحالفين.|لاعب واحد في مجموعات تحالفين ويُحسب لكليهما.|لاعبان في مجموعات تحالفين ويُحسبان لكليهما.|{0} لاعبين في مجموعات تحالفين ويُحسبون لكليهما.|{0} لاعبًا في مجموعات تحالفين ويُحسبون لكليهما.|{0} لاعب في مجموعات تحالفين ويُحسبون لكليهما.",
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "لا لاعبين معيّنين خارج القائمة المعروضة هنا.|لاعب معيّن واحد ليس في القائمة المعروضة هنا ولا يُحسب.|لاعبان معيّنان ليسا في القائمة المعروضة هنا ولا يُحسبان.|{0} لاعبين معيّنين ليسوا في القائمة المعروضة هنا ولا يُحسبون.|{0} لاعبًا معيّنًا ليسوا في القائمة المعروضة هنا ولا يُحسبون.|{0} لاعب معيّن ليسوا في القائمة المعروضة هنا ولا يُحسبون."
 }

@@ -1834,6 +1834,17 @@
   const players = n => P(n)`{0} player|{0} players`;
   const tableOf = (head, rows) => `<details><summary>${T`Show as a table`}</summary><div class="scroll pinned"><table><thead><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => `<td class="${i ? 'n' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
   const names = list => list.map(m => `<bdi>${esc(m.name)}</bdi>${m.chief && m.chief.power ? ` (${C.power(m.chief.power)})` : ''}`).join(', ');
+  /* Auto-Help by the alliance that players move to for SvS, and by its groups. Only for who may see the plan, and only for its battle. */
+  function helpGroups() {
+    if (!(planner() || canPage('plan')) || !S.plan || S.date !== S.data.battle) return '';
+    const h = C.helpByGroup(C.insights(scope(), S.staff.attendance, S.date).list, S.plan, S.staff.members.map(m => m.tag.toUpperCase()));
+    const rows = h.alliances.flatMap(a => [[a.name ? `<b><bdi>${esc(a.name)}</bdi></b>` : `<b>${T`Other groups`}</b>`, a, 'whole'], ...a.groups.map(g => [g.name ? `<bdi>${esc(g.name)}</bdi>` : T`Own words`, g, 'part'])]).concat([[T`Not assigned`, h.none, 'whole']]);
+    const away = rows.some(([, r]) => r.away);
+    const most = Math.max(1, ...rows.flatMap(([, r]) => r.slots));
+    return `<div class="card"><h3>${T`Auto-Help by SvS alliance and group`}</h3><p class="muted">${T`Groups count for the alliance that players move to for SvS: DAZ primary and DAZ secondary both play under DAZ. The card above goes by each player's own alliance.`}</p>${clockNote()}
+      <div class="scroll pinned"><table class="help-groups"><thead><tr><th>${T`SvS alliance and group`}</th><th class="n">${T`Players`}</th><th class="n">${T`Active`}</th><th class="n">${T`Not active`}</th><th class="n">${T`No answer`}</th>${away ? `<th class="n">${T`Can't join`}</th>` : ''}${C.SLOTS.map(hourHead).join('')}</tr></thead><tbody>${rows.map(([name, r, kind]) => `<tr class="${kind}"><td>${name}</td><td class="n">${r.n}</td><td class="n"><b>${r.yes}</b></td><td class="n">${r.no}</td><td class="n">${r.blank}</td>${away ? `<td class="n">${r.away}</td>` : ''}${r.slots.map(n => `<td class="n" style="background:rgba(15,118,110,${(n / most * 0.42).toFixed(2)})">${n}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="muted">${T`The half hours show how many players with Auto-Help can come then.`}${h.twice ? ` ${P(h.twice)`{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.`}` : ''}${h.outside ? ` ${P(h.outside)`{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.`}` : ''}</p></div>`;
+  }
   const insights = needStaff(() => {
     const x = C.insights(scope(), S.staff.attendance, S.date);
     const every = allTags();
@@ -1865,10 +1876,11 @@
       <div class="card"><h3>${T`First half or second half`}</h3><div class="muted">${T`The second half starts at:`}${whenAt(C.FIRST_HALF)}${T`"${T(C.SHIFTS.flex)}" means times in both, but not all.`}</div>${legend(shiftKeys.map((k, i) => [colour(i), T(C.SHIFTS[k])]))}
         ${shares(x.alliances.map(a => ({ name: a.tag, parts: shiftKeys.map(k => a.shifts[k]), tip: `<b>${esc(a.tag)}</b>${Object.keys(C.SHIFTS).map(k => `<br>${esc(T(C.SHIFTS[k]))}: ${a.shifts[k]}`).join('')}` })), shiftKeys.map((k, i) => colour(i)))}
         ${tableOf([T`Alliance`, ...Object.values(C.SHIFTS).map(w => T(w))], x.alliances.map(a => [a.tag, ...Object.keys(C.SHIFTS).map(k => a.shifts[k])]))}</div>
-      <div class="card"><h3>${T`Healing Auto-Help (Ultra Value Monthly Card)`}</h3><p class="muted">${T`Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.`} ${x.autoHelp || x.autoHelpNo ? T`${x.autoHelp} active · ${x.autoHelpNo} not active.` : T`No one has answered this yet.`}</p>
+      <div class="card"><h3>${T`Healing Auto-Help (Ultra Value Monthly Card)`}</h3><p class="muted">${T`Players with the Ultra Value Monthly Card active on SvS day keep auto-help running for faster alliance healing while online.`} ${x.autoHelp || x.autoHelpNo ? T`${x.autoHelp} active · ${x.autoHelpNo} not active · ${x.autoHelpBlank} without an answer.` : T`No one has answered this yet.`}</p>
         ${x.autoHelp ? `${clockNote()}${x.tags.length > 1 ? legend(x.tags.map((t, i) => [tint[i], t])) : ''}
         ${columns(x.slots.map(s => ({ x: hourHere(s.i), parts: s.autoHelpTags, tip: `${when(s.i)}${players(s.autoHelp)}${x.tags.length > 1 ? x.tags.map((t, i) => `<br><i style="background:${tint[i]}"></i>${esc(t)}: ${s.autoHelpTags[i]}`).join('') : ''}` })), tint, { name: T`Auto-Help online per half hour`, axis: v => Math.round(v * 10) / 10, label: c => c.parts.reduce((a, b) => a + b, 0) || '' })}
         ${tableOf([T`Half hour`, ...x.tags, T`Total`], x.slots.map(s => [inOne(s.i), ...s.autoHelpTags, s.autoHelp]))}` : ''}</div>
+      <div id="help-groups">${helpGroups()}</div>
       <div class="card"><h3>${T`Troop readiness`}</h3><p class="muted">${T`Helios (T11+) breakdown by Furnace level among players who entered that troop type.`}</p>${legend([['var(--s1)', `${fcIcon(10)} Helios`, true], ['var(--s2)', `${fcIcon(9)} Helios`, true], ['var(--s3)', `${fcIcon(8)} Helios`, true]])}
         <div class="scroll pinned"><table><thead><tr><th>${T`Troop`}</th><th class="fc-th"><span class="fc-h">${fcIcon(10)} <span>Helios</span></span></th><th class="fc-th"><span class="fc-h">${fcIcon(9)} <span>Helios</span></span></th><th class="fc-th"><span class="fc-h">${fcIcon(8)} <span>Helios</span></span></th><th class="n">${T`Entered`}</th></tr></thead><tbody>${x.troops.map((t, i) => `<tr><td>${T(TROOPS[i][1])}</td>${[t.h10, t.h9, t.h8].map((n, k) => { const p = t.known ? Math.round(n / t.known * 100) : 0; return `<td style="min-width:104px"><div>${t.known ? `${p}%` : '–'} <span class="muted">(${n})</span></div><div style="height:8px;border-radius:4px;background:#EDE6D8"><div style="height:8px;border-radius:4px;width:${p}%;background:var(--s${k + 1})"></div></div></td>`; }).join('')}<td class="n">${t.known}</td></tr>`).join('')}</tbody></table></div></div>
       <div class="card"><h3>${T`Alliances`}</h3><div class="scroll pinned"><table><thead><tr><th>${T`Alliance`}</th><th class="n">${T`Chiefs`}</th><th class="n">${T`Answered`}</th><th class="n">${T`Auto-Help`}</th><th class="n">${T`Average power`}</th><th class="n">${T`Average Furnace`}</th><th class="n">${T`Peak`}</th></tr></thead><tbody>${x.alliances.map(a => `<tr><td><b>${esc(a.tag)}</b></td><td class="n">${a.n}</td><td class="n">${a.answered}</td><td class="n">${a.autoHelp}</td><td class="n">${C.power(a.power)}</td><td class="n">${fcAvg(a.fc)}</td><td class="n">${a.peak}</td></tr>`).join('')}</tbody></table></div></div>`;
@@ -2018,7 +2030,7 @@
             }
             if (S.view === 'plan') draw();
             else if (S.view === 'roster') { table.again(); table.refresh(); }
-            else table.again();
+            else { table.again(); const part = $('help-groups'); if (part && S.view === 'insights') part.innerHTML = helpGroups(); }
           } else if (remote.rev > prevRev) {
             S.planConflict = { by: remote.by || '', at: remote.at || '', rev: remote.rev };
             const guard = $('plan-guard');

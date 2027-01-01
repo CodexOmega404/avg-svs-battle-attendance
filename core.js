@@ -294,9 +294,45 @@
       peak: Math.max(0, ...slots.map(s => s.n)), t11: known ? sum(troops.map(t => t.t11)) / known : null, troopsKnown: known,
       autoHelp: list.filter(m => m.a && m.a.answer !== 'no' && m.a.autoHelp === 'yes').length,
       autoHelpNo: list.filter(m => m.a && m.a.answer !== 'no' && m.a.autoHelp === 'no').length,
+      autoHelpBlank: list.filter(m => helpOf(m) === '').length,
       autoHelpPeak: Math.max(0, ...slots.map(s => s.autoHelp)),
       power: mean(list.map(m => m.chief && m.chief.power).filter(Boolean)), fc: mean(list.map(furnaces).filter(Boolean)),
       full: list.filter(m => m.shift === 'full')
+    };
+  }
+  /* The Auto-Help card as a player answered it: 'yes', 'no', 'away' for somebody who can't join, and '' without an answer.
+     An empty answer is never a No: some answers were lost before they reached us. */
+  const helpOf = m => (!m.a ? '' : m.a.answer === 'no' ? 'away' : m.a.autoHelp === 'yes' || m.a.autoHelp === 'no' ? m.a.autoHelp : '');
+  /* The alliance that a group plays under in SvS. Players move there for the battle and go back afterwards, so it has nothing to do with their own tag.
+     DAZ and ASH are the usual ones. Another group belongs to the alliance whose tag its name starts with, and to none ('') when it starts with no known tag. */
+  function allianceOfGroup(name, tags) {
+    const first = String(name || '').trim().split(/[\s\-_:/]+/)[0].toUpperCase();
+    const usual = first.match(/^(DAZ|ASH)/);
+    return usual ? usual[1] : (tags || []).includes(first) ? first : '';
+  }
+  /* Who has Auto-Help in each group of the plan, and in each SvS alliance. A player in two groups of one alliance counts once for that alliance.
+     `slots`: how many with Auto-Help can come in each half hour. `outside`: assigned, but not in `list`, such as another alliance's players. */
+  function helpByGroup(list, plan, tags) {
+    const count = who => ({
+      n: who.length, ...Object.fromEntries([['yes', 'yes'], ['no', 'no'], ['away', 'away'], ['blank', '']].map(([k, v]) => [k, who.filter(m => helpOf(m) === v).length])),
+      slots: SLOTS.map(i => who.filter(m => helpOf(m) === 'yes' && comes(m, i)).length)
+    });
+    const texts = plan.texts || {};
+    const inGroup = g => { const ids = new Set([...g.leads, ...g.joiners].map(y => y.id)); return list.filter(m => ids.has(m.id)); };
+    const groups = plan.groups.map(g => ({ name: g.name, alliance: allianceOfGroup(g.name, tags), who: inGroup(g) }));
+    const written = list.filter(m => texts[m.id]);
+    [...new Set(written.map(m => allianceOfGroup(texts[m.id], tags)))].forEach(a => groups.push({ name: '', alliance: a, who: written.filter(m => allianceOfGroup(texts[m.id], tags) === a) }));
+    const names = [...new Set(groups.map(g => g.alliance))].sort((a, b) => !a - !b);
+    const alliances = names.map(a => {
+      const mine = groups.filter(g => g.alliance === a);
+      const ids = new Set(mine.flatMap(g => g.who.map(m => m.id)));
+      return { name: a, ids, ...count(list.filter(m => ids.has(m.id))), groups: mine.map(g => ({ name: g.name, ...count(g.who) })) };
+    });
+    const known = new Set(list.map(m => m.id));
+    const assigned = new Set([...plan.groups.flatMap(g => [...g.leads, ...g.joiners].map(y => y.id)), ...Object.keys(texts).filter(id => texts[id])]);
+    return {
+      alliances, none: count(list.filter(m => !assigned.has(m.id))), outside: [...assigned].filter(id => !known.has(id)).length,
+      twice: list.filter(m => alliances.filter(a => a.name && a.ids.has(m.id)).length > 1).length
     };
   }
   /* Slots tied for the lowest value. Empty when all are the same. */
@@ -814,7 +850,7 @@
     return 'custom';
   }
 
-  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
+  const api = { named, ownName, apart, short, simple, byName, TROOP_TYPES, troopsOf, mainTroop, higherTroops, packTroops, addSeen, counted, deciding, ENOUGH, snapshot, sinceVerified, adminDiff, checkOf, remember, recheck, judge, countFrom, countText, countShort, troopFrom, timesFrom, rowsFrom, sameName, cellOf, cellKey, setCell, cellFrom, cellText, leadCell, joinCell, isEmpty, EMPTY, suggestRoster, stars, SLOTS, FIRST_HALF, HALVES, SHIFTS, PIECE, PIECES, GEAR, CHARM, clock, slotName, shift, word, WORDS, spans, gearOf, gearByPercent, charmsFit, pieceByName, power, powerFrom, plain, likeness, splitName, troopText, insights, helpOf, allianceOfGroup, helpByGroup, lowest, history, HEROES, JOINER_HEROES, LEAD_HEROES, STATS, GROUPS, groupRules, lead, leads, kit, troopsKnown, candidates, finds, troopScore, checkGroup, suggestJoiners, assignment, planText, stateRows, rosterRows, paste, FOUNDER_ADMINS, ACCESS_PAGES, ACCESS_FUNCS, ROLE_PRESETS, isFounderName, isScriptOwner, isMasterAdmin, sanitizeAccess, accessOf, presetOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Core = api;
 }(typeof self === 'undefined' ? this : self));

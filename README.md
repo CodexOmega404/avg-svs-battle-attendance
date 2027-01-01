@@ -120,6 +120,7 @@ One list of what staff changed, newest first, with who, what, and the time as `J
 - **Who sees it:** Super Admins. They can turn on **View Logs** for others in the access editor. The Sheet checks it too. Whoever has it sees the edits of all alliances.
 - **Stays up to date:** while the page is open and seen, it looks for new entries after 5 seconds, then every 30, and when one comes back to it. It also notices a script that was deployed meanwhile.
 - **Alliance chips:** who made the edit, and who it was about. Castle Map and Roster entries keep the name alone, so there the alliance is the one the player is in now, and only when one player has that name.
+- **New, Edited, Deleted, Restored:** each line starts with what happened, and then says it as a sentence. Where an entry can't tell whether something was there before, such as a place on the Castle Map from before 34.15.0, it says Edited. Since 34.15.0 `Code.gs` notes the earlier place and sphere too (", was X:600 Y:590" or ", new"). The page reads both.
 - Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
 - PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
 - The Sheet's part can be trusted, because the script knows who is signed in. In Firebase anybody could write an entry (see `firestore.rules`).

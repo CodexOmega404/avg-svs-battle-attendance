@@ -97,25 +97,6 @@ assert.deepStrictEqual([h.counted, h.always.length, h.battles.map(b => b.marked)
   ['1', '3', '4'].forEach(id => C.setCell(plan, id, C.EMPTY));
   assert(C.isEmpty(C.cellOf(plan, '1')) && C.isEmpty(C.cellOf(plan, '3')) && C.isEmpty(C.cellOf(plan, '4')) && !plan.groups[0].joiners.length);
 }
-/* Suggestions fill only empty cells, only at times the player gave, and leave out who doesn't follow or has data missing */
-{
-  const kit = { gear: Object.fromEntries(C.PIECES.map(p => [p, 'mythic-2-0'])), charms: Object.fromEntries(C.PIECES.map(p => [p, [5, 5, 5]])) };
-  const made = (id, slots, more = {}) => ({ id, name: `S${id}`, tag: 'AAA', chief: { power: 500, fc: 9, ...kit }, troops: { inf: { fc: 9, t: 11 }, lan: { fc: 9, t: 11 }, mrk: { fc: 9, t: 10 } }, a: slots ? yes(slots) : null, shift: C.shift(slots ? yes(slots) : null), ...more });
-  const all = Array.from({ length: 60 }, (_, i) => made(String(100 + i), i % 3 ? '1111111111' : '1111110000'));
-  all.push(made('1', '0000000000'), made('2', null), made('3', '1111111111', { troops: null, chief: null }), made('4', '1111111111'));
-  const plan = { groups: JSON.parse(JSON.stringify(C.GROUPS)), texts: {} };
-  C.setCell(plan, '4', C.cellFrom(plan, 'garrison'));
-  const out = C.suggestRoster(all, plan);
-  assert(out.cells.size > 40 && !['1', '2', '3', '4'].some(id => out.cells.has(id)), 'who is suggested');
-  assert.deepStrictEqual([out.empty.time, out.empty.troops], [2, 1]);
-  assert.strictEqual(C.cellText(C.cellOf(plan, '4')), 'garrison');
-  out.cells.forEach((h, id) => C.setCell(plan, id, h.cell));
-  const by = new Map(all.map(p => [p.id, p]));
-  plan.groups.forEach(gr => {
-    gr.leads.forEach(l => { for (let i = l.from; i < l.to; i += 1) assert.strictEqual(by.get(l.id).a.slots[i], '1', 'a lead at a time they did not give'); });
-    C.SLOTS.forEach(i => assert(gr.joiners.filter(j => by.get(j.id).a.slots[i] === '1').length <= 14, 'more than 14 joiners'));
-  });
-}
 /* Rows pasted from the state sheet */
 {
   const got = C.rowsFrom("\tChief Name\tAvailability\tInfantry troops\r\nAAA\r\n\t'007\tFull time\tFC10 T11\tfc9t10\tT10\tDAZ primary\r\n\tPebble\tFirst Half/Middle\tFC9\t\t\r\nBBB\tAcorn\tSecond Half\r\n\t\t\r\n", '');

@@ -1182,7 +1182,9 @@ function saveCastle_(q) {
     set.forEach(function (x) {
       var key = x.k + ':' + x.i;
       c.log = [[key, me]].concat(c.log.filter(function (l) { return l[0] !== key; }));
-      did.push((x.k === 'hold' ? CASTLE_HOLDS[x.i] : names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? 'X:' + x.to[0] + ' Y:' + x.to[1] : 'off the map') : x.k === 'sphere' ? 'Frost Sphere ' + x.to : x.k === 'quad' || x.k === 'hold' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
+      if (JSON.stringify(x.was) === JSON.stringify(x.to)) return;
+      var at = function (v) { return 'X:' + v[0] + ' Y:' + v[1]; };
+      did.push((x.k === 'hold' ? CASTLE_HOLDS[x.i] : names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? at(x.to) : 'off the map') + (x.was ? ', was ' + at(x.was) : ', new') : x.k === 'sphere' ? 'Frost Sphere ' + x.to + (x.was ? ', was ' + x.was : ', new') : x.k === 'quad' || x.k === 'hold' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
     });
   });
   var who = q.who && typeof q.who === 'object' ? q.who : {};

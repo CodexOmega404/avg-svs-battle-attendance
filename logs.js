@@ -13,75 +13,150 @@
   const AGAIN = 30000; // and the following ones
   const SPLIT = /; (?=\S)/;
 
-  /* What the log says -> category, and how to put it. Without words, the entry's own stand. */
+  /* What happened to it, as a chip in front of a line. What can't be told from the entry is Edited: that the map or a role changed is sure. */
+  const ACTS = { add: K`New`, edit: K`Edited`, del: K`Deleted`, back: K`Restored` };
+  const add = text => ({ act: 'add', text });
+  const edit = text => ({ act: 'edit', text });
+  const del = text => ({ act: 'del', text });
+  const plain = text => ({ act: '', text });
+
+  /* What the log says -> category, and how to put it: one line, or several, each with what happened */
   const KINDS = [
-    [/^Rally plan \([\d-]+\): (.+)$/s, 'plan', m => m[1].split(SPLIT)],
+    [/^Rally plan \([\d-]+\): (.+)$/s, 'plan', m => m[1].split(SPLIT).map(planned)],
     [/^assigned (.+)$/is, 'roster', m => m[1].split(SPLIT).map(given)],
     [/^castle map: (.+)$/s, 'castle', m => m[1].split(SPLIT).map(spot)],
-    [/^(showed|hid) the castle map/, 'castle'],
-    [/^Availability: /, 'roster'],
-    [/^added by hand$/, 'roster', () => ['Added a player by hand']],
-    [/^changed by hand$/, 'roster', () => ['Changed a player who was added by hand']],
-    [/^added \d+ players by hand$/, 'roster'],
-    [/^joined the row added by hand with$/, 'roster', () => ['Joined the row added by hand with this registered player']],
-    [/^removed the row added by hand of$/, 'roster', () => ['Removed a player who was added by hand']],
-    [/^corrected the name for the Roster to (.+)$/s, 'names', (m, e) => [`Corrected the name for the Roster${e.name ? `: ${C.apart(e.name)}` : ''} to ${C.apart(m[1])}`]],
-    [/^(took back the corrected name|changed their own name)/, 'names'],
-    [/^verified$/, 'members', () => ['Verified the profile']],
-    [/^took back the check of$/, 'members', () => ['Took back the check']],
-    [/^updated the profile of$/, 'members', () => ['Updated the profile']],
-    [/^updated the profile: (.+)$/s, 'members', m => m[1].split(SPLIT)],
-    [/^reset the PIN of$/, 'members', () => ['Reset the PIN']],
-    [/^removed$/, 'members', () => ['Removed the player']],
-    [/^(asked to fix|verified again|confirmed the admin update|deleted their record)/, 'members'],
-    [/^marked who came/, 'came'],
-    [/^took the role from$/, 'access', () => ['Took the role away']],
-    [/^set access \((.+)\) for$/, 'access', m => [`Set the access: ${m[1]}`]],
-    [/^set the access: (.+)$/s, 'access', m => { const [first, ...more] = m[1].split(SPLIT); return [`Set the access: ${first}`, ...more.map(capital)]; }],
-    [/^(took the role away|made (Master|Super) Admin)/, 'access'],
+    [/^(showed|hid) the castle map/, 'castle', (m, e) => edit(capital(e.did))],
+    [/^Availability: (.+)$/s, 'roster', m => edit(m[1] === 'automatic' ? 'Set the availability back to automatic' : `Set the availability to ${m[1]}`)],
+    [/^added by hand$/, 'roster', () => add('Added this player by hand')],
+    [/^changed by hand$/, 'roster', () => edit('Changed this player, who was added by hand')],
+    [/^added \d+ players by hand$/, 'roster', (m, e) => add(capital(e.did))],
+    [/^joined the row added by hand with$/, 'roster', () => edit('Joined the row added by hand with this registered player')],
+    [/^removed the row added by hand of$/, 'roster', () => del('Removed this player, who was added by hand')],
+    [/^corrected the name for the Roster to (.+)$/s, 'names', (m, e) => edit(`Corrected the name for the Roster${e.name ? ` from ${C.apart(e.name)}` : ''} to ${C.apart(m[1])}`)],
+    [/^(took back the corrected name|changed their own name)/, 'names', (m, e) => edit(capital(e.did))],
+    [/^verified$/, 'members', () => plain('Verified the profile')],
+    [/^took back the check of$/, 'members', () => del('Took back the check of the profile')],
+    [/^updated the profile of$/, 'members', () => edit('Updated the profile')],
+    [/^updated the profile: (.+)$/s, 'members', m => m[1].split(SPLIT).map(value)],
+    [/^reset the PIN of$/, 'members', () => edit('Reset the PIN')],
+    [/^removed$/, 'members', () => del('Removed this player')],
+    [/^deleted their record/, 'members', () => del('Deleted their own record')],
+    [/^(asked to fix|verified again|confirmed the admin update)/, 'members'],
+    [/^marked who came/, 'came', (m, e) => edit(capital(e.did))],
+    [/^took the role from$/, 'access', () => del('Took the role away')],
+    [/^set access \((.+)\) for$/, 'access', m => edit(`Set the role to ${m[1]}`)],
+    [/^set the access: (.+)$/s, 'access', m => m[1].split(SPLIT).map(access)],
+    [/^took the role away/, 'access', (m, e) => del(capital(e.did))],
+    [/^made (?:Master|Super) Admin/, 'access', () => add('Made Super Admin')],
     [/^changed the settings: (\{.*\})$/s, 'settings', m => older(m[1])],
-    [/^changed the settings: (.+)$/s, 'settings', m => m[1].split(SPLIT).map(capital)],
-    [/registration code/, 'settings']
+    [/^changed the settings: (.+)$/s, 'settings', m => m[1].split(SPLIT).map(s => edit(setting(s)))],
+    [/^made a new registration code/, 'settings', () => add('Made a new registration code')],
+    [/registration code/, 'settings', (m, e) => del(capital(e.did))]
   ];
   function capital(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* "[AAA] Ember" or "Ember": the name is set apart, so that `named` in `create` can find its alliance */
+  const who = s => { const m = s.match(/^(\[\w{3}\] )?(.+)$/s); return m ? `${m[1] || ''}${C.apart(m[2])}` : s; };
+  const all = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+  const heroes = s => s.split(', ').map(h => (root.Heroes && (root.Heroes.byId(h) || {}).name) || capital(h)).join(', ');
+
+  /* The Rally Plan: "DAZ primary: +Lead Ember, Cinder", as firebase-plan.js (diffGroups) and Code.gs (planDiff_) write it */
+  function planned(s) {
+    if (/^Assigned .+ = /s.test(s)) return given(s);
+    if (/^Brought back the plan/.test(s)) return { act: 'back', text: s };
+    if (/^Saved rally plan/.test(s)) return plain(s.replace('rally plan', 'the Rally Plan'));
+    let m = s.match(/^(Added|Removed) group "(.*)"$/s);
+    if (m) return (m[1] === 'Added' ? add : del)(`${m[1]} the group ${m[2]}`);
+    m = s.match(/^Renamed (?:group )?"(.*)" (?:to|->) "(.*)"$/s);
+    if (m) return edit(`Renamed the group ${m[1]} to ${m[2]}`);
+    m = s.match(/^Updated (Extra leads|Pets schedule|Battle plans)(.*)$/s);
+    if (m) return edit(`Changed the ${m[1].charAt(0).toLowerCase()}${m[1].slice(1)}${m[2]} of the SFC Battle Brief`);
+    m = s.match(/^(.+?): ([+-])(Lead|Joiner) (.+)$/s);
+    if (m) {
+      const list = m[4].split(', ');
+      const as = `as ${m[3].toLowerCase()}${list.length > 1 ? 's' : ''} of ${m[1]}`;
+      return m[2] === '+' ? add(`Added ${all(list.map(who))} ${as}`) : del(`Removed ${all(list.map(who))} ${as}`);
+    }
+    m = s.match(/^(.+?): (Lead ratio|Joiner ratio|Lead heroes|Joiner heroes) (.+)$/s);
+    if (m) {
+      const what = `${m[2].toLowerCase()} of ${m[1]}`;
+      const say = v => (/heroes/.test(m[2]) && v !== 'none' ? heroes(v) : v);
+      const [a, b] = m[3].includes(' -> ') ? m[3].split(' -> ') : [undefined, m[3]];
+      if (b === 'none') return del(`Cleared the ${what}${a ? `, which ${/heroes/.test(m[2]) ? 'were' : 'was'} ${say(a)}` : ''}`);
+      return a === 'none' ? add(`Set the ${what} to ${say(b)}`) : edit(`Changed the ${what}${a ? ` from ${say(a)}` : ''} to ${say(b)}`);
+    }
+    m = s.match(/^(.+?): Lead note "(.*)"$/s);
+    if (m) return edit(m[2] === 'auto' ? `Set the lead note of ${m[1]} back to automatic` : `Changed the lead note of ${m[1]} to “${m[2]}”`);
+    m = s.match(/^(.+?): Inspector (.+)$/s);
+    if (m) return m[2] === 'cleared' ? del(`Removed the inspector of ${m[1]}`) : edit(`Made ${who(m[2])} the inspector of ${m[1]}`);
+    m = s.match(/^(.+?): (.+) updated$/s);
+    if (m) return edit(m[2] === 'Lead order / timing' ? `Changed the order or the timing of the leads of ${m[1]}` : `Changed the ${/^(Priority|Note)/.test(m[2]) ? m[2].toLowerCase() : m[2]} of ${m[1]}`);
+    return plain(s);
+  }
   /* "Ember = Lead DAZ primary", with or without "Assigned" in front */
   function given(s) {
     const m = s.replace(/^Assigned /, '').match(/^(.+) = (.+)$/s);
-    return !m ? s : m[2] === 'empty' ? `Cleared the assignment of ${C.apart(m[1])}` : `Assigned ${C.apart(m[1])} to ${m[2]}`;
+    return !m ? plain(s) : m[2] === 'empty' ? del(`Cleared the assignment of ${who(m[1])}`) : edit(`Assigned ${who(m[1])} to ${m[2].replace(/(^|, )Lead /g, '$1lead ')}`);
   }
-  /* "Ember = X:606 Y:590", "NW = enemy", "base = {"bonus":5,"pet":8}": how Code.gs notes a change on the castle map */
+  /* "City power: 512.4 → 530.1" */
+  function value(s) {
+    const m = s.match(/^(.+?): (.+) → (.+)$/s);
+    if (!m) return plain(capital(s));
+    return m[2] === 'empty' ? add(`${m[1]}: ${m[3]}`) : m[3] === 'empty' ? del(`${m[1]}, which was ${m[2]}`) : edit(s);
+  }
+  /* "Rally Planner, new", "Alliance Admin (AAA) → Super Admin", "may now View Logs" */
+  function access(s, n) {
+    if (/^may no longer /.test(s)) return del(capital(s));
+    if (/^may now /.test(s)) return add(capital(s));
+    if (n) return plain(capital(s));
+    if (/, new$/.test(s)) return add(`Gave the role ${s.replace(/, new$/, '')}`);
+    return edit(s.includes(' → ') ? `Changed the role from ${s.replace(' → ', ' to ')}` : `Changed what this ${s} may do`);
+  }
+  function setting(s) {
+    return capital(s).replace(/^Registration closed$/, 'Closed the registration').replace(/^Registration open$/, 'Opened the registration').replace(/^Next battle moved/, 'Moved the next battle').replace(/^Older representatives see/, 'Older representatives now see');
+  }
+  /* "Ember = X:606 Y:590", "NW = enemy", "base = {"bonus":5,"pet":8}": how Code.gs notes a change on the castle map.
+     Since 34.15.0 a place or a sphere says what was there before: ", new" or ", was X:600 Y:590" */
   function spot(s) {
     const speed = s.match(/^(.*) = (\{.*\}|null)$/s);
     if (speed) {
       let v = {};
-      try { v = JSON.parse(speed[2]) || {}; } catch (e) { return s; }
+      try { v = JSON.parse(speed[2]) || {}; } catch (e) { return plain(s); }
       const says = [v.bonus !== undefined ? `march speed ${v.bonus}%` : '', v.pet !== undefined ? `Snow Leopard level ${v.pet}` : ''].filter(Boolean).join(', ');
-      return `${speed[1] === 'base' ? 'Everyone else' : C.apart(speed[1])}: ${says || 'march speed not set'}`;
+      const name = speed[1] === 'base' ? 'everyone else' : who(speed[1]);
+      return says ? edit(`Set for ${name}: ${says}`) : del(`Cleared the march speed of ${name}`);
     }
     const quad = s.match(/^(NW|NE|SW|SE) = (.*)$/s);
-    if (quad) return `Quadrant ${quad[1]}: ${quad[2] === '*' ? 'enemy' : quad[2] || 'open'}`;
+    if (quad) return edit(`Quadrant ${quad[1]} is now ${{ '*': 'enemy', enemy: 'enemy', '': 'open', open: 'open' }[quad[2]] || `for ${quad[2].replace(/•/g, ' • ')}`}`);
+    const hold = s.match(/^(Sunfire Castle|(?:North|East|South|West) turret) = (?!X:|off the map|Frost Sphere)(.*)$/s);
+    if (hold) return hold[2] === 'open' ? del(`${hold[1]} is for nobody now`) : edit(`${hold[1]} is now for ${hold[2] === 'enemy' ? 'the enemy' : hold[2].replace(/•/g, ' • ')}`);
     const enemy = s.match(/^enemy = ?(.*)$/s);
-    if (enemy) return `Enemy state: ${enemy[1].replace(/^"(.*)"$/, '$1') || 'none'}`;
-    const place = s.match(/^(.+) = (?:X:(\d+) Y:(\d+)|(off the map)|Frost Sphere (\d))$/s);
-    if (!place) return s;
-    const name = C.apart(place[1]);
-    return place[2] ? `Placed ${name} at X:${place[2]} Y:${place[3]}` : place[4] ? `Took ${name} off the map` : `${name}: ${+place[5] ? `Frost Sphere level ${place[5]}` : 'no Frost Sphere'}`;
+    if (enemy) { const v = enemy[1].replace(/^"(.*)"$/, '$1'); return v ? edit(`The enemy state is now ${v}`) : del('Cleared the enemy state'); }
+    const place = s.match(/^(.+) = (?:(X:\d+ Y:\d+)|(off the map)|Frost Sphere (\d))(?:, (new)|, was (X:\d+ Y:\d+|\d))?$/s);
+    if (!place) return plain(s);
+    const [, whose, at, off, level, fresh, was] = place;
+    const name = who(whose);
+    if (at) return fresh ? add(`Placed ${name} at ${at}`) : edit(was ? `Moved ${name} from ${was} to ${at}` : `Placed ${name} at ${at}`);
+    if (off) return del(`Took ${name} off the map${was ? `, from ${was}` : ''}`);
+    return +level ? (fresh ? add : edit)(`Frost Sphere of ${name}: level ${was ? `${was} → ` : ''}${level}`) : del(`Removed the Frost Sphere of ${name}`);
   }
   /* Before 34.12.0 the log kept all settings as they were after a change, and not which one had changed */
   function older(text) {
     try {
       const s = JSON.parse(text);
-      return [`Saved the settings: registration ${s.closed ? 'closed' : 'open'}, next battle ${s.date || 'every 28 days'}, older representatives see ${s.seeAll ? 'every alliance' : 'their own alliance only'}`];
-    } catch (e) { return ['Changed the settings']; }
+      return edit(`Saved the settings: registration ${s.closed ? 'closed' : 'open'}, next battle ${s.date || 'every 28 days'}, older representatives see ${s.seeAll ? 'every alliance' : 'their own alliance only'}`);
+    } catch (e) { return edit('Changed the settings'); }
   }
   /* Gear by its id, dates as people write them, and the role's new name */
   const words = s => dated(s).replace(/\b(?:uncommon|rare|epic|mythic|legendary)-\d-\d\b/g, id => (C.gearOf(id) || { label: id }).label).replace(/\bMaster Admin\b/g, 'Super Admin');
+  /* `e.changes` is a list of lines from the Rally Plan's own log. An entry of the Sheet has `e.did`. */
   function read(e) {
+    const done = (cat, says) => ({ ...e, cat, lines: [].concat(says).map(l => ({ act: l.act, text: words(l.text) })) });
+    if (e.changes) return done(e.changes.length && e.changes.every(c => /^Assigned /.test(c)) ? 'roster' : 'plan', e.changes.map(planned));
     for (const [is, cat, says] of KINDS) {
       const m = e.did.match(is);
-      if (m) return { ...e, cat, lines: (says ? says(m, e) : [capital(e.did)]).map(words) };
+      if (m) return done(cat, says ? says(m, e) : plain(capital(e.did)));
     }
-    return { ...e, cat: '', lines: [words(capital(e.did))] };
+    return done('', plain(capital(e.did)));
   }
   /* Jan 1, 2027 - 3:51 PM [UTC] */
   function clock(iso, seconds) {
@@ -113,9 +188,9 @@
       all = [...(L.sheet || []), ...(L.plan || [])].map(read).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
       all.forEach(e => {
         if (!e.byTag) e.byTag = e.by === 'The member' ? e.tag : !e.name && !e.id && e.tag ? e.tag : tags.get(e.by) || '';
-        if (e.cat === 'castle' || e.cat === 'roster') e.lines = e.lines.map(named);
+        if (['castle', 'roster', 'plan'].includes(e.cat)) e.lines = e.lines.map(l => ({ ...l, text: named(l.text) }));
         e.by = e.by === 'The member' ? e.name || T`A player who deleted their record` : e.by === 'The tracker' ? T`The tracker, by itself` : e.by === 'Sheet owner' ? T`The owner of the Sheet` : e.by;
-        e.text = [e.by, e.byTag, e.tag, e.name, e.id, ...e.lines].join(' ');
+        e.text = [e.by, e.byTag, e.tag, e.name, e.id, ...e.lines.flatMap(l => [l.act ? T(ACTS[l.act]) : '', l.text])].join(' ');
       });
     }
     const hits = () => {
@@ -128,7 +203,7 @@
       if (!fp || !fp.planLogs) throw new Error('No Firebase');
       const lists = await Promise.all(x.dates().slice(0, 3).map(d => fp.planLogs(d)));
       /* What was assigned in the Roster is saved into the plan too, and belongs to the Roster */
-      return lists.flat().map(e => ({ at: e.at, by: e.by, byTag: e.tag, id: '', tag: '', name: '', did: e.changes.every(c => /^Assigned /.test(c)) && e.changes.length ? e.changes.join('; ') : `Rally plan (0): ${e.changes.join('; ')}` }));
+      return lists.flat().map(e => ({ at: e.at, by: e.by, byTag: e.tag, id: '', tag: '', name: '', did: '', changes: e.changes }));
     }
     /* Newest entries in front of those that are here already, so that older ones which were asked for stay */
     function join(list, had) {
@@ -178,10 +253,10 @@
 
     const chip = tag => (tag ? `<span class="me-tag">${esc(tag)}</span> ` : '');
     /* "[AAA] Ember" in an entry: the alliance as a chip. Only alliances that somebody is in, because a chief name can have brackets too. */
-    const chips = l => esc(l).replace(/\[(\w{3})\] /g, (all, tag) => (S.staff.members.some(m => m.tag === tag) ? chip(tag) : all));
+    const chips = l => esc(l).replace(/\[(\w{3})\] /g, (all, tag) => (S.staff.members.some(m => m.tag === tag) ? chip(tag) : all)).replace(/\u2068([^\u2069]*)\u2069/g, '<b>\u2068$1\u2069</b>');
     function row(e) {
       const more = e.lines.length - FEW;
-      const li = lines => `<ul>${lines.map(l => `<li dir="auto">${chips(l)}</li>`).join('')}</ul>`;
+      const li = lines => `<ul>${lines.map(l => `<li>${l.act ? `<span class="pill lg-act ${l.act}">${T(ACTS[l.act])}</span>` : ''}<span dir="auto">${chips(l.text)}</span></li>`).join('')}</ul>`;
       const cat = CATS.find(c => c[0] === e.cat);
       const about = e.name && e.by !== e.name ? `<div class="lg-for">${chip(e.tag)}<b><bdi>${esc(e.name)}</bdi></b></div>` : '';
       return `<article class="lg">

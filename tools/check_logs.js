@@ -83,7 +83,7 @@ const server = http.createServer((req, res) => {
   let all = await text(phone);
   assert(all.includes('Jan 1, 2027 - 3:51 PM [UTC]'), `the time reads otherwise: ${all.slice(0, 300)}`);
   assert((await phone.locator('.lg time').first().getAttribute('title')).match(/:\d\d:\d\d [AP]M \[UTC\]$/), 'no seconds');
-  assert(all.includes('Saved rally plan for Jan 2, 2027') && all.includes('2 more'), 'the plan entry is not as it should be');
+  assert(all.includes('Saved the Rally Plan for Jan 2, 2027') && all.includes('2 more'), 'the plan entry is not as it should be');
   assert(!await phone.evaluate(() => window.hacked) && !await phone.locator('.lg img').count(), 'an entry became part of the page');
   assert(await wide(phone) <= 0, 'the phone page scrolls sideways');
   await shot(phone, 'logs-phone');
@@ -93,8 +93,8 @@ const server = http.createServer((req, res) => {
     console.log(`Passed with the older script.${problems.length ? ` But: ${problems}` : ''}`);
     await browser.close(); server.close(); api.close(); process.exit(problems.length ? 1 : 0);
   }
-  for (const line of ['Coat: empty → Mythic T1', 'Rank: R4 → R3', 'Furnace: empty → FC9', 'Set the access: Rally Planner, new', 'Next battle moved from Jan 2, 2027 to Feb 3, 2027', 'Reset the PIN']) assert(all.includes(line), `missing: ${line} in ${all.slice(0, 1500)}`);
-  assert(all.includes('Corrected the name for the Roster: \u2068Ember\u2069 to \u2068Embers\u2069'), 'the name correction is missing');
+  for (const line of ['New\nCoat: Mythic T1', 'Edited\nRank: R4 → R3', 'New\nFurnace: FC9', 'New\nGave the role Rally Planner', 'Edited\nMoved the next battle from Jan 2, 2027 to Feb 3, 2027', 'Edited\nReset the PIN', 'New\nAdded CCC Ember as lead of DAZ primary']) assert(all.replace(/[\u2068\u2069]/g, '').includes(line), `missing: ${line} in ${all.slice(0, 1500)}`);
+  assert(all.includes('Corrected the name for the Roster from \u2068Ember\u2069 to \u2068Embers\u2069'), 'the name correction is missing');
   assert(!/482913|mythic-\d|\{"/.test(all), 'a PIN or code words show');
   /* One category, the search, and what is older */
   await phone.click('[data-act="logCat"][data-v="names"]');
@@ -104,13 +104,13 @@ const server = http.createServer((req, res) => {
   await phone.click('[data-act="logCat"][data-v=""]');
   await phone.fill('[data-logfind]', 'snow fox');
   all = await text(phone);
-  assert(all.includes('Set the access: Super Admin') && !/Master/.test(all) && !all.includes('Embers'), 'the search finds other entries');
+  assert(all.includes('Set the role to Super Admin') && !/Master/.test(all) && !all.includes('Embers'), 'the search finds other entries');
   await phone.fill('[data-logfind]', 'castle nothing');
   assert(await phone.locator('text=No entries match this.').count());
   await phone.fill('[data-logfind]', '');
   await phone.click('[data-act="logCat"][data-v="castle"]');
   await shot(phone, 'logs-castle-phone');
-  assert((await text(phone)).includes('Everyone else: march speed 5%, Snow Leopard level 8'));
+  assert((await text(phone)).includes('Set for everyone else: march speed 5%, Snow Leopard level 8'));
   await phone.click('[data-act="logCat"][data-v=""]');
   for (let i = 0; i < 20 && await phone.locator('[data-act="logMore"]').count(); i += 1) { await phone.locator('[data-act="logMore"]').click(); await phone.waitForTimeout(250); }
   assert.strictEqual(await phone.locator('.lg').count(), backend.sheets.Log.rows.length - 1 + 2, 'older entries are missing or twice');
@@ -139,6 +139,18 @@ const server = http.createServer((req, res) => {
   await logs(phone);
   await phone.waitForSelector('text=/Placed .Cinder. at X:612 Y:600/');
   await shot(phone, 'logs-castle-chips');
+
+  /* How every kind of line reads. Not with the page's own words: what a save in Firebase or an older script wrote has to read well too. */
+  const reads = await phone.evaluate(list => list.map(([did, changes]) => window.Logs.read({ at: '', by: 'A', did, changes, id: '', tag: '', name: '' }).lines.map(l => `${l.act}|${l.text.replace(/[\u2068\u2069]/g, '')}`)), [
+    ['', ['G: +Lead [AAA] Ember, Cinder', 'G: -Joiner Ember', 'G: Lead ratio none -> 40/30/30', 'G: Lead ratio 40/30/30 -> none', 'G: Joiner ratio 1/2/3 -> 3/2/1', 'G: Inspector cleared', 'G: Inspector Ember', 'G: Lead order / timing updated', 'G: Priority joiners updated', 'G: Note updated',
+      'Added group "H"', 'Removed group "H"', 'Renamed "G" to "H"', 'Brought back the plan that Ember saved on Jan 1, 2027', 'Updated Pets schedule', 'Saved rally plan', 'And 3 more changes', 'Assigned Ember = Lead G, H', 'Assigned Ember = empty', 'G: Lead note "auto"']],
+    ['castle map: Ember = X:606 Y:590; Ember = X:606 Y:590, new; Ember = X:606 Y:590, was X:600 Y:590; Ember = off the map, was X:600 Y:590; Ember = Frost Sphere 4, was 2; Ember = Frost Sphere 0; Ember = null; NW = enemy; enemy = 1234; NE = DAZ•AVG; Sunfire Castle = DAZ; North turret = enemy; West turret = open'],
+    ['set the access: Rally Planner → Super Admin; may now View Logs; may no longer Verify'], ['updated the profile: Rank: R4 → empty'], ['something that nobody thought of']]);
+  assert.deepStrictEqual(reads, [
+    ['add|Added [AAA] Ember and Cinder as leads of G', 'del|Removed Ember as joiner of G', 'add|Set the lead ratio of G to 40/30/30', 'del|Cleared the lead ratio of G, which was 40/30/30', 'edit|Changed the joiner ratio of G from 1/2/3 to 3/2/1', 'del|Removed the inspector of G', 'edit|Made Ember the inspector of G', 'edit|Changed the order or the timing of the leads of G', 'edit|Changed the priority joiners of G', 'edit|Changed the note of G',
+      'add|Added the group H', 'del|Removed the group H', 'edit|Renamed the group G to H', 'back|Brought back the plan that Ember saved on Jan 1, 2027', 'edit|Changed the pets schedule of the SFC Battle Brief', '|Saved the Rally Plan', '|And 3 more changes', 'edit|Assigned Ember to lead G, H', 'del|Cleared the assignment of Ember', 'edit|Set the lead note of G back to automatic'],
+    ['edit|Placed Ember at X:606 Y:590', 'add|Placed Ember at X:606 Y:590', 'edit|Moved Ember from X:600 Y:590 to X:606 Y:590', 'del|Took Ember off the map, from X:600 Y:590', 'edit|Frost Sphere of Ember: level 2 → 4', 'del|Removed the Frost Sphere of Ember', 'del|Cleared the march speed of Ember', 'edit|Quadrant NW is now enemy', 'edit|The enemy state is now 1234', 'edit|Quadrant NE is now for DAZ • AVG', 'edit|Sunfire Castle is now for DAZ', 'edit|North turret is now for the enemy', 'del|West turret is for nobody now'],
+    ['edit|Changed the role from Rally Planner to Super Admin', 'add|May now View Logs', 'del|May no longer Verify'], ['del|Rank, which was R4'], ['|Something that nobody thought of']]);
 
   /* The battle date */
   await phone.click('#nav [data-v="settings"]');

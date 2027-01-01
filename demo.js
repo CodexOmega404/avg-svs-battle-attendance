@@ -87,7 +87,7 @@
     const planEditors = {};
     const copies = {}; // the whole plan of every save, by the id of its line in the edit log, as firebase-plan.js keeps them
     const kept = p => { const id = `demo_${p.rev}`; p.log[0].id = id; p.log[0].rev = p.rev; copies[id] = JSON.parse(JSON.stringify({ groups: p.groups, texts: p.texts, brief: p.brief || {} })); return p; };
-    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, log: [{ at: new Date(Date.now() - 2 * 36e5).toISOString(), by: 'Frostbite', tag: 'AVG', changes: ['DAZ primary: Lead heroes natalia, molly, zinman', 'DAZ primary: Lead ratio 40/30/30', 'DAZ primary: Joiner ratio 30/30/40'] }], by: 'Frostbite', at: now };
+    let plan = { date: battle, rev: 1, groups: demoGroups, texts: {}, words: {}, log: [{ at: new Date(Date.now() - 2 * 36e5).toISOString(), by: 'Frostbite', tag: 'AAA', changes: ['DAZ primary: Lead heroes none -> natalia, molly, zinman', 'DAZ primary: Lead ratio 40/30/30 -> 34/33/33', 'DAZ primary: +Lead Snowfox, Ember', 'DAZ primary: -Joiner Hazel'] }], by: 'Frostbite', at: now };
     kept(plan);
     Object.assign(members[0], { role: 'admin', access: root.Core.sanitizeAccess('admin', root.Core.ROLE_PRESETS.site_admin, settings) });
     Object.assign(members[1], { role: 'rep', roleTag: 'AAA', access: root.Core.sanitizeAccess('rep', { ...root.Core.ROLE_PRESETS.rep_editor, viewAll: true }, settings) });

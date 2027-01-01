@@ -182,13 +182,13 @@
       if (x.seesAll()) S.staff.members.forEach(m => new Set([m.name, C.ownName(m)]).forEach(n => ids.set(n, ids.has(n) ? '' : m.tag)));
       return ids;
     }
+    const named = (tags, lines) => lines.map(l => ({ ...l, text: l.text.replace(/(\[\w{3}\] )?\u2068([^\u2069]+)\u2069/g, (all, has, n) => (!has && tags.get(n) ? `[${tags.get(n)}] ${all}` : all)) }));
     function mix() {
       const tags = alliances();
-      const named = s => s.replace(/(\[\w{3}\] )?\u2068([^\u2069]+)\u2069/g, (all, has, n) => (!has && tags.get(n) ? `[${tags.get(n)}] ${all}` : all));
       all = [...(L.sheet || []), ...(L.plan || [])].map(read).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
       all.forEach(e => {
         if (!e.byTag) e.byTag = e.by === 'The member' ? e.tag : !e.name && !e.id && e.tag ? e.tag : tags.get(e.by) || '';
-        if (['castle', 'roster', 'plan'].includes(e.cat)) e.lines = e.lines.map(l => ({ ...l, text: named(l.text) }));
+        if (['castle', 'roster', 'plan'].includes(e.cat)) e.lines = named(tags, e.lines);
         e.by = e.by === 'The member' ? e.name || T`A player who deleted their record` : e.by === 'The tracker' ? T`The tracker, by itself` : e.by === 'Sheet owner' ? T`The owner of the Sheet` : e.by;
         e.text = [e.by, e.byTag, e.tag, e.name, e.id, ...e.lines.flatMap(l => [l.act ? T(ACTS[l.act]) : '', l.text])].join(' ');
       });
@@ -254,9 +254,14 @@
     const chip = tag => (tag ? `<span class="me-tag">${esc(tag)}</span> ` : '');
     /* "[AAA] Ember" in an entry: the alliance as a chip. Only alliances that somebody is in, because a chief name can have brackets too. */
     const chips = l => esc(l).replace(/\[(\w{3})\] /g, (all, tag) => (S.staff.members.some(m => m.tag === tag) ? chip(tag) : all)).replace(/\u2068([^\u2069]*)\u2069/g, '<b>\u2068$1\u2069</b>');
+    const li = lines => `<ul class="lg-lines">${lines.map(l => `<li>${l.act ? `<span class="pill lg-act ${l.act}">${T(ACTS[l.act])}</span>` : ''}<span dir="auto">${chips(l.text)}</span></li>`).join('')}</ul>`;
+    /* Entries of the Edit log on the Rally Plan page, in the same words: for each one the alliance of who made it, and its lines */
+    function planLines(entries) {
+      const tags = alliances();
+      return entries.map(e => ({ by: `${chip(e.tag || tags.get(e.by))}<bdi>${esc(e.by || '')}</bdi>`, lines: li(named(tags, read({ ...e, changes: e.changes || [] }).lines)) }));
+    }
     function row(e) {
       const more = e.lines.length - FEW;
-      const li = lines => `<ul>${lines.map(l => `<li>${l.act ? `<span class="pill lg-act ${l.act}">${T(ACTS[l.act])}</span>` : ''}<span dir="auto">${chips(l.text)}</span></li>`).join('')}</ul>`;
       const cat = CATS.find(c => c[0] === e.cat);
       const about = e.name && e.by !== e.name ? `<div class="lg-for">${chip(e.tag)}<b><bdi>${esc(e.name)}</bdi></b></div>` : '';
       return `<article class="lg">
@@ -289,7 +294,7 @@
     }
     document.addEventListener('input', e => { if (e.target.dataset && 'logfind' in e.target.dataset) { L.find = e.target.value; L.show = STEP; paint(); } });
     return {
-      page, load: () => { load(); watch(SOON); },
+      page, planLines, load: () => { load(); watch(SOON); },
       forget() { L = fresh(); all = []; },
       acts: {
         logCat: v => { L.cat = v; L.show = STEP; x.draw(); },

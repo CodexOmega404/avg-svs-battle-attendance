@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "Les demi-heures montrent combien de joueurs avec l'Aide auto peuvent venir à ce moment.",
   "{0} active · {1} not active · {2} without an answer.": "{0} actifs · {1} inactifs · {2} sans réponse.",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} joueur est dans des groupes de deux alliances et compte pour les deux.|{0} joueurs sont dans des groupes de deux alliances et comptent pour les deux.",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} joueur affecté n'est pas dans la liste affichée ici et n'est pas compté.|{0} joueurs affectés ne sont pas dans la liste affichée ici et ne sont pas comptés."
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} joueur affecté n'est pas dans la liste affichée ici et n'est pas compté.|{0} joueurs affectés ne sont pas dans la liste affichée ici et ne sont pas comptés.",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "Personne ne mène encore avant {0}. Ajoutez le premier meneur et placez-le au-dessus.",
+  "At the same time, {0} takes over {1}.": "Au même moment, {0} prend la tête de {1}.",
+  "{0} leads {1} until then.": "D’ici là, {0} mène {1}.",
+  "{0} takes over {1}": "{0} prend la tête de {1}",
+  "When pet buffs end, {0} takes over from {1}.": "À la fin des bonus de familiers, {0} prend le relais de {1}.",
+  "At midpoint, {0} takes over from {1}.": "À la mi-bataille, {0} prend le relais de {1}.",
+  "This rally already has 10 leads.": "Ce ralliement a déjà 10 meneurs."
 }

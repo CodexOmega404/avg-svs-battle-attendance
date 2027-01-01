@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "Yarım saatler, Otomatik Yardımı olan kaç oyuncunun o sırada gelebileceğini gösterir.",
   "{0} active · {1} not active · {2} without an answer.": "{0} aktif · {1} aktif değil · {2} yanıtsız.",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} oyuncu iki ittifakın gruplarında ve ikisinde de sayılıyor.",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "Görevli {0} oyuncu burada gösterilen listede yok ve sayılmıyor."
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "Görevli {0} oyuncu burada gösterilen listede yok ve sayılmıyor.",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "Henüz {0} öncesinde liderlik eden yok. İlk lideri ekleyip yukarı taşıyın.",
+  "At the same time, {0} takes over {1}.": "Aynı anda {0}, {1} liderliğini devralır.",
+  "{0} leads {1} until then.": "O zamana kadar {1} lideri: {0}.",
+  "{0} takes over {1}": "{0}, {1} liderliğini devralsın",
+  "When pet buffs end, {0} takes over from {1}.": "Pet güçlendirmeleri bitince {0}, liderliği {1} adlı oyuncudan devralır.",
+  "At midpoint, {0} takes over from {1}.": "Savaşın ortasında {0}, liderliği {1} adlı oyuncudan devralır.",
+  "This rally already has 10 leads.": "Bu toplanmanın zaten 10 lideri var."
 }

@@ -129,6 +129,42 @@ async function clearing(page, f, size) {
   expect(await plan() === JSON.stringify(before), `${size}: Undo does not bring everything back`);
 }
 
+/* A lead takes over during the battle: chosen in Timing, said in words, and one tap sends the lead who is replaced to the other rally */
+async function switching(page, f, size) {
+  const names = g => f.locator(`.rp-lead-row:has([data-g="${g}"][data-lt]) .rp-lead-who bdi`).allInnerTexts();
+  const box = g => f.locator(`[data-lswitch="${g}"]`);
+  const PETS = 'takes over when pet buffs end';
+  const [first, second] = await names(0);
+  await f.click('[data-act="openPlayerPick"][data-g="1"][data-kind="lead"]');
+  await f.fill('#popup [data-pfind]', second);
+  await f.locator('#pplist .pp-row').first().click();
+  await f.click('[data-act="closePlayerPick"]');
+  await f.selectOption('[data-g="0"][data-lt="0"]', PETS);
+  expect(/Nobody leads before/.test(await box(0).innerText()), `${size}: a switch without a first lead is not explained`);
+  await f.selectOption('[data-g="0"][data-lt="0"]', '');
+  await f.selectOption('[data-g="0"][data-lt="1"]', 'takes over at midpoint');
+  expect((await box(0).innerText()).startsWith(`At midpoint, ${second} takes over from ${first}.`), `${size}: the midpoint reads ${await box(0).innerText()}`);
+  await f.selectOption('[data-g="0"][data-lt="1"]', PETS);
+  expect((await box(0).innerText()).startsWith(`When pet buffs end, ${second} takes over from ${first}.`), `${size}: the switch reads ${await box(0).innerText()}`);
+  await sound(f, `${size}, lead switch`);
+  await picture(page, f, `${size}-plan-switch`);
+  await f.click('[data-act="swapLeads"][data-g="0"]');
+  expect(JSON.stringify(await names(1)) === JSON.stringify([second, first]) && await f.locator('[data-g="1"][data-lt="1"]').inputValue() === PETS, `${size}: the other rally has ${await names(1)}`);
+  expect((await box(1).innerText()).startsWith(`When pet buffs end, ${first} takes over from ${second}.`), `${size}: the other rally reads ${await box(1).innerText()}`);
+  expect(!await f.locator('[data-act="swapLeads"]').count() && /At the same time/.test(await box(0).innerText()), `${size}: a finished swap is still offered`);
+  await sound(f, `${size}, leads swapped`);
+  await picture(page, f, `${size}-plan-swapped`);
+  /* In the messages, also when a note replaces the lead order */
+  const message = async () => { await f.locator('[data-act="openChatExport"]').first().click(); const t = await f.locator('#chat-cards').innerText(); await f.click('#popup .modal-close'); return t; };
+  const said = await message();
+  expect(said.includes(`› ${second} (${PETS})`), `${size}: the message does not say who takes over: ${said.slice(0, 300)}`);
+  await f.fill('[data-g="0"][data-f="leadNote"]', 'Ask in chat');
+  const noted = await message();
+  expect(noted.includes('Leads: Ask in chat') && noted.includes(`When pet buffs end: ${second} takes over from ${first}`), `${size}: a lead note hides the switch: ${noted.slice(0, 200)}`);
+  await f.fill('[data-g="0"][data-f="leadNote"]', '');
+  for (let i = 0; i < 2; i += 1) await f.locator('[data-act="dropPlanPlayer"][data-g="1"][data-kind="lead"]').first().click();
+}
+
 async function demo(browser, size) {
   const { context, page, f } = await open(browser, size);
   await sound(f, `${size}, sign-in`);
@@ -166,6 +202,7 @@ async function demo(browser, size) {
   const inspector = f.locator('[data-g="0"][data-f="inspector"]');
   await inspector.selectOption({ index: 1 });
   expect(!!await inspector.inputValue(), `${size}: the inspector is not kept`);
+  await switching(page, f, size);
   await clearing(page, f, size);
   await sound(f, `${size}, plan groups`);
   await picture(page, f, `${size}-plan-groups`);

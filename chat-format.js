@@ -205,6 +205,8 @@
     { group: 'Castle Hours (UTC)', v: '14:00-15:00 UTC · H3', label: '14:00–15:00 UTC (Castle Hr 3)' },
     { group: 'Castle Hours (UTC)', v: '15:00-16:00 UTC · H4', label: '15:00–16:00 UTC (Castle Hr 4)' },
     { group: 'Castle Hours (UTC)', v: '16:00-17:00 UTC · H5', label: '16:00–17:00 UTC (Castle Hr 5)' },
+    { group: 'Swap-in Marks', v: 'takes over when pet buffs end', label: 'When pet buffs end', takes: 'pets' },
+    { group: 'Swap-in Marks', v: 'takes over at midpoint', label: 'At midpoint', takes: 'mid' },
     { group: 'Swap-in Marks', v: 'from 14:00 UTC · 2hr mark', label: 'From 14:00 UTC (2hr mark)' },
     { group: 'Swap-in Marks', v: 'from 15:00 UTC · 3hr mark', label: 'From 15:00 UTC (3hr mark)' },
     { group: 'Swap-in Marks', v: 'from 16:00 UTC · 4hr mark', label: 'From 16:00 UTC (4hr mark)' },
@@ -215,6 +217,26 @@
     { group: 'Shifts & Backup', v: 'Backup', label: 'Backup' },
     { group: 'Shifts & Backup', v: 'Flexible', label: 'Flexible' },
   ];
+
+  /* Who takes over this rally during the battle, and from whom: the nearest lead above who is not only a reserve. `from` is empty when there is none. */
+  function leadSwitches(g) {
+    const leads = (g && Array.isArray(g.leads)) ? g.leads : [];
+    return leads.flatMap((l, i) => {
+      const t = LEAD_TIMINGS.find((x) => x.takes && x.v === l.timing);
+      if (!t) return [];
+      const before = leads.slice(0, i).reverse().find((x) => !['Plan B/+', 'Backup', 'Flexible'].includes(x.timing));
+      return [{ id: l.id, timing: l.timing, takes: t.takes, from: before ? before.id : '' }];
+    });
+  }
+
+  /* A lead note replaces the lead order in the messages, and the timings with it. A switch is still said then, on its own line. */
+  function switchLines(g, byId) {
+    if (!g || !String(g.leadNote || '').trim()) return [];
+    return leadSwitches(g).map((s) => [
+      s.takes === 'pets' ? 'When pet buffs end' : 'At midpoint',
+      `${playerLabel(s.id, byId)} takes over${s.from ? ` from ${playerLabel(s.from, byId)}` : ''}`,
+    ]);
+  }
 
   function autoLeadOrderLine(g, byId) {
     if (!g || !g.leads || !g.leads.length) return '';
@@ -289,6 +311,7 @@
     const rows = [header];
 
     if (leadsStr) rows.push(`👑 Leads: ${leadsStr}`);
+    switchLines(g, byId).forEach(([when, what]) => rows.push(`🔜 ${when}: ${what}`));
 
     const leadHeroes = (Array.isArray(g.leadHeroes) ? g.leadHeroes : []).filter(Boolean).map(heroName);
     const leadRatio = String(g.leadRatio || g.ratio || '').trim();
@@ -375,6 +398,7 @@
     const out = [`### ⚔️ ${titleBase}`];
 
     if (leadsStr) out.push(`- **👑 Leads:** ${leadsStr}`);
+    switchLines(g, byId).forEach(([when, what]) => out.push(`- **🔜 ${when}:** ${what}`));
 
     const leadHeroes = (Array.isArray(g.leadHeroes) ? g.leadHeroes : []).filter(Boolean).map(heroName);
     const leadRatio = String(g.leadRatio || g.ratio || '').trim();
@@ -679,7 +703,7 @@
           altPriority: ['d-pip', 'd-pippa', 'd-comet', 'd-oats'],
           inspector: 'Pip',
           note: '',
-          leads: [lead('d-bramble'), lead('d-fjord'), lead('d-cinder')],
+          leads: [lead('d-bramble'), lead('d-fjord', 'takes over when pet buffs end'), lead('d-cinder')],
           joiners: ['d-oakley', 'd-ladymoss', 'd-alder', 'd-pip', 'd-pippa', 'd-thistle', 'd-hazel', 'd-oats', 'd-comet'].map(join),
         },
         {
@@ -715,7 +739,7 @@
           altPriority: ['d-rowan', 'd-stonebadger', 'd-marlo', 'd-wren'],
           inspector: 'Elm',
           note: '',
-          leads: [lead('d-fjord'), lead('d-bramble', 'from 14:00 UTC · 2hr mark')],
+          leads: [lead('d-fjord'), lead('d-bramble', 'takes over when pet buffs end')],
           joiners: ['d-rowan', 'd-marlo', 'd-clover', 'd-heath', 'd-bracken', 'd-wren', 'd-stonebadger', 'd-elm'].map(join),
         },
         {
@@ -788,6 +812,7 @@
     CHAT_MAX_BREAKS,
     CHAT_LINES,
     LEAD_TIMINGS,
+    leadSwitches,
     gameWidth,
     joinGameLines,
     packSection,

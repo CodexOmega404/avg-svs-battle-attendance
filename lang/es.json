@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "Las medias horas muestran cuántos jugadores con Autoayuda pueden ir en ese momento.",
   "{0} active · {1} not active · {2} without an answer.": "{0} activos · {1} no activos · {2} sin respuesta.",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} jugador está en grupos de dos alianzas y cuenta en ambas.|{0} jugadores están en grupos de dos alianzas y cuentan en ambas.",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} jugador asignado no está en la lista que se muestra aquí y no se cuenta.|{0} jugadores asignados no están en la lista que se muestra aquí y no se cuentan."
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} jugador asignado no está en la lista que se muestra aquí y no se cuenta.|{0} jugadores asignados no están en la lista que se muestra aquí y no se cuentan.",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "Nadie lidera antes que {0} todavía. Añade al primer líder y muévelo arriba.",
+  "At the same time, {0} takes over {1}.": "Al mismo tiempo, {0} toma el relevo en {1}.",
+  "{0} leads {1} until then.": "Hasta entonces, {0} lidera {1}.",
+  "{0} takes over {1}": "{0} toma el relevo en {1}",
+  "When pet buffs end, {0} takes over from {1}.": "Cuando acaben las mejoras de mascotas, {0} releva a {1}.",
+  "At midpoint, {0} takes over from {1}.": "A mitad de la batalla, {0} releva a {1}.",
+  "This rally already has 10 leads.": "Esta incursión ya tiene 10 líderes."
 }

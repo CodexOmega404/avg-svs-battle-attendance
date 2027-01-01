@@ -62,6 +62,11 @@ async function save(before, after, prevBrief = {}, brief = {}) {
   assert.deepStrictEqual(await pick('101', '102'), ['Group A: Inspector Made Up Two']);
   assert.deepStrictEqual(await pick('101', ''), ['Group A: Inspector cleared']);
   assert.deepStrictEqual(await pick('', '999'), ['Group A: Inspector 999']);
+  /* A lead who takes over later is a timing, so it has to come back as it was */
+  const timed = [{ id: '101', from: 0, to: 10, timing: '' }, { id: '102', from: 0, to: 10, timing: 'takes over when pet buffs end' }];
+  const kept = await save([{ ...group(), leads: timed.map(l => ({ ...l, timing: '' })) }], [{ ...group(), leads: timed }]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(kept.saved.groups[0].leads)), timed);
+  assert.deepStrictEqual(kept.changes, ['Group A: Lead order / timing updated']);
   for (const key of ['extraLeads', 'pets', 'plans']) assert.strictEqual((await save([group()], [group()], {}, { [key]: 'hello' })).changes.length, 1, key);
   console.log('Passed.');
 })().catch(e => { console.error(e); process.exit(1); });

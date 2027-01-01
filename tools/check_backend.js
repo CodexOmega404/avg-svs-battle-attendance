@@ -377,6 +377,17 @@ test('rally details are checked, and the plan stays with the planners', b => {
   assert.strictEqual(b.sheets['Rally Plan'].rows.length, 3);
   b.call({ ...q, groups: [], token: boss.token, rev: 2 });
   assert.strictEqual(b.sheets['Rally Plan'].rows.length, 1);
+  /* What the page keeps in Firebase stays in the Sheet too, and an Assignment from the Roster leaves a lead's timing alone */
+  const more = { leadNote: 'first', joinerPriority: ['100000002', '', '', ''], altLabel: 'PLAN C', altRatio: '40/10/50', altHeroes: ['norah', '', '', ''], altPriority: ['100000002', '', '', ''] };
+  const late = { id: '100000001', from: 0, to: 10, timing: 'takes over when pet buffs end' };
+  const full = [{ ...groups[0], ...more, name: 'DAZ', leads: [late] }, { ...groups[0], name: 'ASH', leads: [], joiners: [], inspector: '' }];
+  const put = b.call({ ...q, groups: full, token: boss.token, rev: 3 }).plan;
+  assert.deepStrictEqual(Object.fromEntries(Object.keys(more).map(k => [k, put.groups[0][k]])), more);
+  assert.deepStrictEqual(put.groups[0].leads, [late]);
+  const was = { leads: [{ g: 'DAZ', from: 0, to: 10 }], joins: [], text: '' };
+  const both = { ...was, leads: [...was.leads, { g: 'ASH', from: 0, to: 10 }] };
+  const assigned = b.call({ action: 'assign', token: boss.token, date: boss.battle, changes: [{ id: '100000001', was, to: both }] });
+  assert.deepStrictEqual(assigned.plan.groups.map(g => g.leads), [[late], [{ id: '100000001', from: 0, to: 10 }]]);
 });
 /* ---------- What is new since a check ---------- */
 const Core = require('../core.js');

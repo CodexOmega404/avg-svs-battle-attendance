@@ -144,6 +144,14 @@ The State Admins decide who leads and who joins, and tell the players. The track
 - 14 joiners per rally comes from a player guide whose author looked it up in the game (wosunraveled.com). It needs all Rally Expansion research. "Four joiner skills count" comes from player guides too (wosunraveled.com, wosformations.com).
 - Members had a Rally page until 27 December 2026. Its code is still there, switched off (`RALLY_PAGE` in `app.js`).
 
+### A lead who takes over during the battle
+
+A State Admin asked for it on 1 January 2027: when pet buffs end, or at midpoint, somebody else leads the rally, often by swapping places with the lead of another one. It is a choice in the Timing menu of the lead who takes over (`takes` in `LEAD_TIMINGS`, `chat-format.js`), so it is saved, cleared and undone like every other timing. It is information only: nobody is moved by it.
+
+- `leadSwitches` finds whom they replace: the nearest lead above who is not Plan B/+, Backup or Flexible.
+- When the new lead leads another rally until then, a button puts the replaced lead there with the same timing. Both then stand in two rallies on purpose.
+- The messages say it in the lead order. A lead note replaces that order, so the switch gets its own line then.
+
 ## History and who really came
 
 The answers say who meant to come. Who was there, a State Admin marks by hand: **History > Mark who came**.

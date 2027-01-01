@@ -722,6 +722,8 @@ function planDiff_(before, after, names) {
     var remL = oL.filter(function (id) { return nL.indexOf(id) < 0; });
     if (addL.length) out.push(g.name + ': +Lead ' + addL.map(who).join(', '));
     if (remL.length) out.push(g.name + ': -Lead ' + remL.map(who).join(', '));
+    var order = function (list) { return (list || []).map(function (l) { return l.id + ':' + (l.timing || ''); }).join('|'); };
+    if (!addL.length && !remL.length && order(old.leads) !== order(g.leads)) out.push(g.name + ': Lead order / timing updated');
     var oJ = idList(old.joiners);
     var nJ = idList(g.joiners);
     var addJ = nJ.filter(function (id) { return oJ.indexOf(id) < 0; });
@@ -759,8 +761,10 @@ function savePlan_(q) {
       name: line_(g.name, 40) || 'Group', ratio: leadRatio || line_(g.ratio, 40),
       leadRatio: leadRatio, joinerRatio: joinerRatio,
       leadHeroes: heroSlots_(g.leadHeroes, 3), joinerHeroes: heroSlots_(g.joinerHeroes, 4),
+      leadNote: line_(g.leadNote, 100), joinerPriority: lines_(g.joinerPriority, 4, 60),
+      altLabel: line_(g.altLabel, 60), altRatio: line_(g.altRatio, 40), altHeroes: heroSlots_(g.altHeroes, 4), altPriority: lines_(g.altPriority, 4, 60),
       inspector: filled_(g.inspector) ? playerId_(g.inspector) : '', note: line_(g.note, 300),
-      leads: (g.leads || []).slice(0, 10).map(lead_), joiners: (g.joiners || []).slice(0, 60).map(joiner_)
+      leads: (g.leads || []).slice(0, 10).map(function (l) { return timed_(lead_(l), l.timing); }), joiners: (g.joiners || []).slice(0, 60).map(joiner_)
     };
   });
   var changes = planDiff_(prevGroups, old.groups, namesMap_());
@@ -834,6 +838,9 @@ function lead_(l) {
   var slot = function (v, d) { return filled_(v) ? whole_(v, 0, SLOTS, 'A time') : d; };
   return { id: playerId_(l.id), from: slot(l.from, 0), to: slot(l.to, SLOTS) };
 }
+/* When a lead is on, in the words of the page's Timing menu. Without one the lead stays as it always was. */
+function timed_(lead, timing) { var t = line_(timing, 40); if (t) lead.timing = t; return lead; }
+function lines_(list, n, max) { var out = []; for (var i = 0; i < n; i += 1) out.push(line_(Array.isArray(list) ? list[i] : '', max)); return out; }
 function joiner_(j) { return { id: playerId_(j.id), hero: j.hero ? hero_(j.hero) : '' }; }
 
 /* ---------- Assignments from the Roster, player by player ----------
@@ -885,9 +892,10 @@ function cellKey_(c) {
 }
 function setCell_(plan, id, cell) {
   plan.groups.forEach(function (g) {
+    var timing = (g.leads.filter(function (l) { return l.id === id; })[0] || {}).timing;
     g.leads = g.leads.filter(function (l) { return l.id !== id; });
     g.joiners = g.joiners.filter(function (j) { return j.id !== id; });
-    cell.leads.forEach(function (l) { if (l.g === g.name) g.leads.push({ id: id, from: l.from, to: l.to }); });
+    cell.leads.forEach(function (l) { if (l.g === g.name) g.leads.push(timed_({ id: id, from: l.from, to: l.to }, timing)); });
     cell.joins.forEach(function (j) { if (j.g === g.name) g.joiners.push({ id: id, hero: j.hero }); });
     if (g.inspector === id && !g.joiners.some(function (j) { return j.id === id; })) g.inspector = '';
   });

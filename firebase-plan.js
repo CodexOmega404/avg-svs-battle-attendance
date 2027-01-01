@@ -20,10 +20,10 @@ import {
   where,
   orderBy,
   limit,
+  startAfter,
   onSnapshot,
   setDoc,
   deleteDoc,
-  writeBatch,
   runTransaction,
   serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
@@ -183,6 +183,16 @@ function heroListStr(arr) {
   return (Array.isArray(arr) ? arr : []).filter(Boolean).map(heroName).join(', ') || 'none';
 }
 
+function peopleIn(g, nameOf) {
+  return [['Lead', g.leads], ['Joiner', g.joiners]].filter(([, list]) => list.length).map(([what, list]) => `${what} ${list.map((x) => nameOf(x.id)).join(', ')}`);
+}
+
+/* firestore.rules take 20 lines at most, so the last one says when there were more */
+function logLines(changes) {
+  const lines = changes.map((line) => clampStr(line, 200)).filter(Boolean);
+  return lines.length > 20 ? [...lines.slice(0, 19), `And ${lines.length - 19} more changes`] : lines;
+}
+
 function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
   const changes = [];
   const oldList = cleanGroups(prevGroups || []);
@@ -194,11 +204,11 @@ function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
     const a = oldList[i];
     const b = newList[i];
     if (!a && b) {
-      changes.push(`Added group "${b.name}"`);
+      changes.push(`Added group "${b.name}"`, ...peopleIn(b, nameOf).map((x) => `${b.name}: +${x}`));
       continue;
     }
     if (a && !b) {
-      changes.push(`Removed group "${a.name}"`);
+      changes.push(`Removed group "${a.name}"`, ...peopleIn(a, nameOf).map((x) => `${a.name}: -${x}`));
       continue;
     }
     const label = b.name || `Group ${i + 1}`;
@@ -243,8 +253,7 @@ function diffGroups(prevGroups, nextGroups, namesMap, prevBrief, nextBrief) {
   if (ob.pets !== nb.pets) changes.push('Updated Pets schedule');
   if (ob.plans !== nb.plans) changes.push('Updated Battle plans (A/B/C)');
 
-  const trimmed = changes.slice(0, 20).map((line) => clampStr(line, 200)).filter(Boolean);
-  return trimmed.length ? trimmed : ['Saved rally plan'];
+  return changes.length ? changes : ['Saved rally plan'];
 }
 
 function cellLabel(cell) {
@@ -254,6 +263,55 @@ function cellLabel(cell) {
     .concat((cell.joins || []).map((j) => j.g))
     .concat(cell.text ? [cell.text] : []);
   return parts.join(', ') || 'empty';
+}
+
+/* ---------- A full copy of every saved plan ----------
+   Each save writes, in the same step, its line in the edit log and a copy of the whole plan as it was saved. The copy is a document in rally_plans
+   under the log line's own id, so the edit log leads to it, and the published firestore.rules already allow it: they take any id of up to 20 characters
+   there, and never a delete. A copy always has rev 1. Anything else was changed afterwards, and is not brought back.
+   A plan that was saved without a copy, by an older version of the page, gets its copy just before the next save replaces it. */
+const newestLog = {}; // for each battle, the newest line of the edit log: { id, rev }
+const copied = new Set(); // ids that surely have a copy
+
+function newLogId() {
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function copyDoc(id, uid, plan) {
+  return {
+    battleId: id,
+    rev: 1,
+    groups: cleanGroups(plan.groups),
+    texts: cleanTexts(plan.texts),
+    brief: cleanBrief(plan.brief),
+    updatedBy: clampStr(plan.updatedBy, 60) || 'Admin',
+    updatedById: safeId(plan.updatedById, 30),
+    updatedByUid: uid,
+    updatedByTag: clampStr(plan.updatedByTag, 10),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+/* Inside a transaction, before its first write: the id under which the plan that is about to be replaced still needs its copy, or '' */
+async function lacksCopy(tx, battle, remote) {
+  const last = newestLog[battle];
+  if (!remote || !last || last.id.length > 20 || last.rev !== (Number(remote.rev) || 0) || copied.has(last.id)) return '';
+  if (!(await tx.get(doc(db, 'rally_plans', last.id))).exists()) return last.id;
+  copied.add(last.id);
+  return '';
+}
+
+/* Runs a save that keeps copies. If the published rules refuse it, the plan itself is still saved, without a copy, and the answer says so. */
+async function keepingCopies(save) {
+  try {
+    return { ...(await save(true)), kept: true };
+  } catch (err) {
+    if (!err || err.code !== 'permission-denied') throw err;
+    const out = await save(false);
+    console.warn('The plan was saved without a copy: the Firestore rules refused it.');
+    return { ...out, kept: false };
+  }
 }
 
 function emit(next) {
@@ -469,6 +527,7 @@ const FirebasePlan = {
               changes: Array.isArray(d.changes) ? d.changes : [],
             });
           });
+          if (logs.length && logs[0].rev >= ((newestLog[safeBattle] || {}).rev || 0)) newestLog[safeBattle] = { id: logs[0].id, rev: logs[0].rev };
           if (callbacks.onLogs) callbacks.onLogs(logs);
         },
         (err) => {
@@ -531,7 +590,41 @@ const FirebasePlan = {
     }
   },
 
-  async savePlan(battleId, { expectedRev, prevGroups, groups, texts, prevBrief, brief, view, by, byId, tag, namesMap }) {
+  /* The plan as it was saved with one line of the edit log, or null when no copy was kept */
+  async getCopy(logId) {
+    await ensureInit();
+    if (!auth || !auth.currentUser) await FirebasePlan.connect();
+    if (!db || !auth || !auth.currentUser) throw new Error('Live sync is not connected yet.');
+    const id = safeId(logId, 128);
+    try {
+      const snap = await getDocFromServer(doc(db, 'rally_plans', id));
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      if (Number(d.rev) !== 1) throw Object.assign(new Error('This copy was changed after it was saved.'), { code: 'altered' });
+      return { groups: cleanGroups(d.groups), texts: cleanTexts(d.texts), brief: cleanBrief(d.brief) };
+    } catch (err) {
+      if (err && err.code === 'altered') throw err;
+      return handleFirestoreError(err, OperationType.GET, `rally_plans/${id}`);
+    }
+  },
+
+  /* Lines of the edit log that are older than the given one, newest first */
+  async olderLogs(battleId, logId) {
+    if (!db || !auth || !auth.currentUser) throw new Error('Live sync is not connected yet.');
+    const logs = collection(db, 'rally_plans', safeId(battleId, 20), 'logs');
+    try {
+      const from = await getDoc(doc(logs, logId));
+      const snap = await getDocs(query(logs, orderBy('createdAt', 'desc'), startAfter(from), limit(40)));
+      return snap.docs.map((x) => {
+        const d = x.data();
+        return { id: x.id, rev: Number(d.rev) || 0, by: d.by || '', byId: d.byId || '', byUid: d.byUid || '', tag: d.tag || '', at: tsToIso(d.createdAt), changes: Array.isArray(d.changes) ? d.changes : [] };
+      });
+    } catch (err) {
+      return handleFirestoreError(err, OperationType.LIST, 'logs');
+    }
+  },
+
+  async savePlan(battleId, { expectedRev, prevGroups, groups, texts, prevBrief, brief, view, by, byId, tag, namesMap, note }) {
     await ensureInit();
     if (!auth || !auth.currentUser) await FirebasePlan.connect();
     const user = auth && auth.currentUser;
@@ -546,30 +639,23 @@ const FirebasePlan = {
     const safeView = view === 'roster' ? 'roster' : 'plan';
     const rev = Number(expectedRev) || 0;
     const nextRev = rev + 1;
-    const changes = diffGroups(prevGroups || [], cleaned, namesMap, prevBrief, cleanedBrief);
-
+    const changes = logLines((note ? [note] : []).concat(diffGroups(prevGroups || [], cleaned, namesMap, prevBrief, cleanedBrief)));
     const planRef = doc(db, 'rally_plans', safeBattle);
-    const logId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const logRef = doc(db, 'rally_plans', safeBattle, 'logs', logId);
     const presRef = doc(db, 'rally_plans', safeBattle, 'presence', user.uid);
 
-    const batch = writeBatch(db);
-    if (rev === 0) {
-      batch.set(planRef, {
-        battleId: safeBattle,
-        rev: 1,
-        groups: cleaned,
-        texts: cleanedTexts,
-        brief: cleanedBrief,
-        updatedBy: safeBy,
-        updatedById: safeById,
-        updatedByUid: user.uid,
-        updatedByTag: safeTag,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      batch.update(planRef, {
+    const save = (keep) => runTransaction(db, async (tx) => {
+      const snap = await tx.get(planRef);
+      const remote = snap.exists() ? snap.data() : null;
+      const now = remote ? Number(remote.rev) || 0 : 0;
+      if (now !== rev) {
+        const conflictErr = new Error('Another admin saved a newer plan while you were editing.');
+        conflictErr.code = 'changed';
+        conflictErr.remote = { rev: now, by: (remote && remote.updatedBy) || '', at: tsToIso(remote && remote.updatedAt) };
+        throw conflictErr;
+      }
+      const missing = keep ? await lacksCopy(tx, safeBattle, remote) : '';
+      const logId = newLogId();
+      const plan = {
         rev: nextRev,
         groups: cleaned,
         texts: cleanedTexts,
@@ -579,34 +665,39 @@ const FirebasePlan = {
         updatedByUid: user.uid,
         updatedByTag: safeTag,
         updatedAt: serverTimestamp(),
+      };
+      if (remote) tx.update(planRef, plan);
+      else tx.set(planRef, { battleId: safeBattle, ...plan, createdAt: serverTimestamp() });
+      if (missing) tx.set(doc(db, 'rally_plans', missing), copyDoc(missing, user.uid, remote));
+      if (keep) tx.set(doc(db, 'rally_plans', logId), copyDoc(logId, user.uid, plan));
+      tx.set(doc(db, 'rally_plans', safeBattle, 'logs', logId), {
+        battleId: safeBattle,
+        rev: nextRev,
+        byUid: user.uid,
+        byId: safeById,
+        by: safeBy,
+        tag: safeTag,
+        changes,
+        createdAt: serverTimestamp(),
       });
-    }
-
-    batch.set(logRef, {
-      battleId: safeBattle,
-      rev: nextRev,
-      byUid: user.uid,
-      byId: safeById,
-      by: safeBy,
-      tag: safeTag,
-      changes,
-      createdAt: serverTimestamp(),
-    });
-
-    batch.set(presRef, {
-      uid: user.uid,
-      accountId: safeById,
-      battleId: safeBattle,
-      name: safeBy,
-      tag: safeTag,
-      view: safeView,
-      editing: false,
-      heartbeatMs: Date.now(),
-      updatedAt: serverTimestamp(),
+      tx.set(presRef, {
+        uid: user.uid,
+        accountId: safeById,
+        battleId: safeBattle,
+        name: safeBy,
+        tag: safeTag,
+        view: safeView,
+        editing: false,
+        heartbeatMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+      return { logId, missing };
     });
 
     try {
-      await batch.commit();
+      const { logId, missing, kept } = await keepingCopies(save);
+      if (kept) [logId, missing].filter(Boolean).forEach((id) => copied.add(id));
+      newestLog[safeBattle] = { id: logId, rev: nextRev };
       return {
         rev: nextRev,
         groups: cleaned,
@@ -618,29 +709,11 @@ const FirebasePlan = {
         byTag: safeTag,
         at: new Date().toISOString(),
         changes,
+        kept,
       };
     } catch (err) {
-      if (err && (err.code === 'permission-denied' || err.code === 'not-found' || err.code === 'failed-precondition')) {
-        try {
-          const snap = await getDoc(planRef);
-          if (snap.exists()) {
-            const remote = snap.data();
-            if ((Number(remote.rev) || 0) !== rev) {
-              const conflictErr = new Error('Another admin saved a newer plan while you were editing.');
-              conflictErr.code = 'changed';
-              conflictErr.remote = {
-                rev: Number(remote.rev) || 0,
-                by: remote.updatedBy || '',
-                at: tsToIso(remote.updatedAt),
-              };
-              throw conflictErr;
-            }
-          }
-        } catch (inner) {
-          if (inner && inner.code === 'changed') throw inner;
-        }
-      }
-      handleFirestoreError(err, rev === 0 ? OperationType.CREATE : OperationType.UPDATE, `rally_plans/${safeBattle}`);
+      if (err && err.code === 'changed') throw err;
+      return handleFirestoreError(err, rev === 0 ? OperationType.CREATE : OperationType.UPDATE, `rally_plans/${safeBattle}`);
     }
   },
 
@@ -659,7 +732,7 @@ const FirebasePlan = {
     const nameOf = (id) => (namesMap && namesMap.get(id)) || id;
 
     try {
-      return await runTransaction(db, async (tx) => {
+      const { saved, kept, ...out } = await keepingCopies((keep) => runTransaction(db, async (tx) => {
         const snap = await tx.get(planRef);
         const existed = snap.exists();
         const remote = existed ? snap.data() : null;
@@ -695,6 +768,8 @@ const FirebasePlan = {
 
         if (did.length) {
           const nextRev = curRev + 1;
+          const missing = keep ? await lacksCopy(tx, safeBattle, remote) : '';
+          const logId = newLogId();
           if (!existed) {
             tx.set(planRef, {
               battleId: safeBattle,
@@ -721,7 +796,12 @@ const FirebasePlan = {
               updatedAt: serverTimestamp(),
             });
           }
-          const logId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          if (missing) tx.set(doc(db, 'rally_plans', missing), copyDoc(missing, user.uid, remote));
+          if (keep) {
+            tx.set(doc(db, 'rally_plans', logId), copyDoc(logId, user.uid, {
+              groups: cleanedGroups, texts: cleanedTexts, brief: serverPlan.brief, updatedBy: safeBy, updatedById: safeById, updatedByTag: safeTag,
+            }));
+          }
           const logRef = doc(db, 'rally_plans', safeBattle, 'logs', logId);
           tx.set(logRef, {
             battleId: safeBattle,
@@ -730,7 +810,7 @@ const FirebasePlan = {
             byId: safeById,
             by: safeBy,
             tag: safeTag,
-            changes: did.slice(0, 20),
+            changes: logLines(did),
             createdAt: serverTimestamp(),
           });
           tx.set(presRef, {
@@ -745,6 +825,7 @@ const FirebasePlan = {
             updatedAt: serverTimestamp(),
           });
           return {
+            saved: { logId, missing, rev: nextRev },
             plan: {
               rev: nextRev,
               groups: cleanedGroups,
@@ -774,7 +855,12 @@ const FirebasePlan = {
           },
           missed,
         };
-      });
+      }));
+      if (saved) {
+        if (kept) [saved.logId, saved.missing].filter(Boolean).forEach((id) => copied.add(id));
+        newestLog[safeBattle] = { id: saved.logId, rev: saved.rev };
+      }
+      return { ...out, kept: !saved || kept };
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `rally_plans/${safeBattle}`);
     }

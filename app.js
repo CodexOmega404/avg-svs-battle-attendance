@@ -14,7 +14,11 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, lossShown: '', form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
+  /* The groups as they were last loaded or saved, for everyone's S.plan: what is missing later was taken out here, on this page */
+  let savedGroups = [];
+  let planNow = null;
+  Object.defineProperty(S, 'plan', { enumerable: true, get: () => planNow, set: p => { planNow = p; if (!p || !p.dirty) savedGroups = JSON.parse(JSON.stringify((p && p.groups) || [])); } });
 
   /* ---------- Lazy-loaded scripts (admin Rally Plan, Firebase sync, local Demo) ---------- */
   const LAZY_VER = Object.fromEntries(
@@ -248,7 +252,7 @@
     came.forget();
     if (castle) castle.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
   }
   function enter(out) {
     if (out.token) keep(out.token);
@@ -562,6 +566,7 @@
     drawChief();
     drawHeroPopup();
     drawPlayerPopup();
+    drawCopyPopup();
     drawChatPopup();
     syncPresenceTimer();
     if (window.Guests) window.Guests.offerUpdate();
@@ -760,6 +765,47 @@
         <span class="pp-btn">${on ? T`Added ✓` : full ? T`Max 14` : T`Add`}</span>
       </button>`;
     }).join('')}</div>`;
+  }
+  /* One saved version of the plan, from the edit log. Bringing it back is a save like any other, so that can be undone the same way. */
+  function drawCopyPopup() {
+    const c = S.planCopy;
+    if (!c || S.view !== 'plan' || !S.staff || !S.plan) {
+      S.planCopy = null;
+      if (window.Popup.shows('plan-copy')) window.Popup.hide();
+      return;
+    }
+    const names = people().byId;
+    const who = id => `<bdi>${esc(names.has(id) ? names.get(id).name : id)}</bdi>`;
+    const hero = id => { const h = id && window.Heroes && window.Heroes.byId(id); return esc(h ? h.name : id); };
+    const row = (label, html) => (html ? `<div class="pc-row"><dt>${label}</dt><dd>${html}</dd></div>` : '');
+    const heroes = list => (list || []).filter(Boolean).map(hero).join(', ');
+    /* The four skill heroes, each with the player who brings it */
+    const slots = (list, whose) => (list || []).map((h, i) => [hero(h), (whose || [])[i] ? who(whose[i]) : ''].filter(Boolean).join(': ')).filter(Boolean).join(', ');
+    const groupHtml = g => `<section class="pc-group"><h3><bdi>${esc(g.name)}</bdi></h3>${isCleared(g) ? `<p class="muted">${T`Empty`}</p>` : `<dl>
+      ${row(T`Rally Lead`, g.leads.map(l => who(l.id) + (l.timing ? ` (<bdi>${esc(l.timing)}</bdi>)` : '')).join(', '))}
+      ${row(T`Lead heroes`, heroes(g.leadHeroes))}
+      ${row(T`Rally lead ratio`, esc(g.leadRatio))}
+      ${row(T`Notes`, esc(g.leadNote))}
+      ${row(T`Rally Joiner`, g.joiners.map(j => who(j.id)).join(', '))}
+      ${row(T`Top 1–4 joiner heroes`, slots(g.joinerHeroes, g.joinerPriority))}
+      ${row(T`Rally joiner ratio`, esc(g.joinerRatio))}
+      ${row(T`Inspector`, g.inspector ? who(g.inspector) : '')}
+      ${row(T`Group note`, esc(g.note))}
+      ${row(esc(g.altLabel || 'PLAN C'), [esc(g.altRatio), slots(g.altHeroes, g.altPriority)].filter(Boolean).join(' · '))}
+    </dl>`}</section>`;
+    const p = c.plan;
+    const words = p ? Object.entries(p.texts || {}) : [];
+    const brief = (p && p.brief) || {};
+    const body = c.fail ? `<div class="note bad" role="alert">${esc(c.fail)}</div>` : !p ? `<p class="muted">${T`Loading…`}</p>` : `
+      <div class="note">${c.now ? T`This is the plan that is saved now.` : S.plan.dirty ? T`You have changes that are not saved. Save them first, or tap Refresh to drop them.` : `${T`Bringing it back saves it for everyone right away. The current plan stays in the Edit log.`}<div class="row" style="margin-top:8px">${btn('planBack', S.busy ? T`Saving…` : T`Bring this version back`, '', 'main')}</div>`}</div>
+      ${p.groups.map(groupHtml).join('') || `<p class="muted">${T`Empty`}</p>`}
+      ${words.length ? `<section class="pc-group"><h3>${T`Own words`}</h3><p>${words.map(([id, w]) => `${who(id)}: <bdi>${esc(w)}</bdi>`).join(', ')}</p></section>` : ''}
+      ${brief.extraLeads || brief.pets || brief.plans ? `<section class="pc-group"><h3>${T`SFC Battle Brief (Extra leads, Pets, Plans)`}</h3><dl>${row(T`Extra leads`, esc(brief.extraLeads || ''))}${row(T`Pets schedule`, esc(brief.pets || ''))}${row(T`Battle plans (Plan A / B / C)`, esc(brief.plans || ''))}</dl></section>` : ''}`;
+    window.Popup.show({
+      id: 'plan-copy', close: () => { S.planCopy = null; drawCopyPopup(); }, outside: () => true,
+      head: `<h2 id="popup-title">${T`Plan saved by ${`<bdi>${esc(c.by)}</bdi>`}`}</h2><span class="muted">${past(c.at)}</span>`,
+      body: `<div class="pc">${body}</div>`
+    });
   }
   function drawPlayerPopup() {
     const p = S.playerPick;
@@ -2090,8 +2136,7 @@ ${standing(now)}
   /* ---------- Rally Plan (streamlined: 3 lead hero slots, 4 joiner hero slots, lead/joiner ratios, player selection, live multi-admin guardrails, and edit log) ---------- */
   const people = () => { const x = C.insights(S.staff.members, S.staff.attendance, S.data.battle); return { list: x.list, byId: new Map(x.list.map(m => [m.id, m])) }; };
   const emptyGroup = name => ({ name, ratio: '', leadRatio: '', joinerRatio: '', leadNote: '', leadHeroes: ['', '', ''], joinerHeroes: ['', '', '', ''], joinerPriority: ['', '', '', ''], altLabel: '', altRatio: '', altHeroes: ['', '', '', ''], altPriority: ['', '', '', ''], inspector: '', note: '', leads: [], joiners: [] });
-  const hasContent = v => (v && typeof v === 'object' ? Object.values(v).some(hasContent) : !!v);
-  const isCleared = g => !hasContent({ ...g, name: '' });
+  const isCleared = g => !C.hasContent({ ...g, name: '' });
   /* The question is about one group. When another admin's save moves the groups meanwhile, it goes away instead of clearing a different one. */
   const clearKey = (g, i) => `clear${i}:${g.name}`;
   const activePlan = () => (S.planDemo ? S.planDemo.plan : S.plan);
@@ -2146,6 +2191,7 @@ ${standing(now)}
   let scriptCache = '';
   let fbUnsub = null;
   let fbSubBattle = '';
+  let fbSubOnce = '';
   let fbBooted = false;
   function prefetchScript() {
     if (scriptCache || !isScriptOwner()) return;
@@ -2171,11 +2217,13 @@ ${standing(now)}
     const battleId = S.data.battle;
     if (fbUnsub && fbSubBattle === battleId) return;
     stopFirebasePlan();
+    if (fbSubOnce !== battleId) Object.assign(S, { fbLogs: [], fbOlder: [], fbOldest: false });
     fbSubBattle = battleId;
+    fbSubOnce = battleId;
     fbUnsub = window.FirebasePlan.subscribe(battleId, {
       onPlan: remote => {
         const prevRev = S.plan ? (S.plan.rev || 0) : 0;
-        S.fbRemote = remote;
+        S.fbRemote = remote && JSON.parse(JSON.stringify(remote)); // apart from S.plan, so that what is typed on this page doesn't change it
         S.fbKnown = battleId;
         if (remote) {
           if (!S.plan || !S.plan.dirty) {
@@ -2223,6 +2271,7 @@ ${standing(now)}
         }
       },
       onLogs: logs => {
+        S.fbOlder = S.fbOlder.concat(S.fbLogs.filter(e => !logs.some(x => x.id === e.id) && !S.fbOlder.some(x => x.id === e.id))).sort((a, b) => (a.at < b.at ? 1 : -1)); // those that a newer one pushed out
         S.fbLogs = logs;
         if (S.plan) S.plan.log = logs;
         if (S.view === 'plan') {
@@ -2329,12 +2378,34 @@ ${standing(now)}
       <div class="row" style="margin-top:10px">${btn('reloadPlan', T`Load newest plan`, '', 'main')}${btn('copyPlan', S.copied === 'plan' ? T`Copied ✓` : T`Copy my changes as text`)}</div>
     </div>`;
   }
+  /* Firebase (and the demo) keep a full copy of every save. The Sheet doesn't, but Google's version history of the Sheet has it. */
+  const keepsCopies = () => fbLive() || !LIVE;
+  /* When the plan is read from and saved to the Sheet although it belongs in Firebase, nobody must take that for the live plan */
+  const offLive = () => LIVE && S.fb.ready && !fbLive() && !S.fb.needsAnon && (S.fb.failed || !S.fb.available);
+  const offLiveHtml = () => (offLive() ? `<div class="note bad" role="alert"><b>${T`The live plan can't be reached right now.`}</b> ${T`This page shows the plan in the Google Sheet, and saves go there. Other admins may not see them. Tap Refresh to connect again.`}</div>` : '');
+  const lastSave = () => (S.plan.rev ? `<div class="muted">${T`Last saved by ${`<b><bdi>${esc(S.plan.by)}</bdi></b>`}`}${S.plan.at ? past(S.plan.at) : ''}</div>` : `<div class="muted">${T`Nothing is saved yet for this battle.`}</div>`);
+  /* Says at all times whether the plan is saved, when and by whom, and how many players are in it: an empty plan is plain to see */
+  const planSavedHtml = () => {
+    if (!S.plan.rev) return `<div class="note" id="plan-saved"><b>${T`Nothing is saved yet for this battle.`}</b></div>`;
+    const count = key => new Set(S.plan.groups.flatMap(g => g[key].map(x => x.id))).size;
+    return `<div class="note good" id="plan-saved"><b>✓ ${T`The plan is saved.`}</b> ${T`It has ${P(count('leads'))`{0} lead|{0} leads`} and ${P(count('joiners'))`{0} joiner|{0} joiners`}.`}${lastSave()}</div>`;
+  };
+  const lossNow = () => C.planLoss(savedGroups, S.plan.groups);
+  const lossHtml = () => {
+    const { gone, emptied } = lossNow();
+    const names = people().byId;
+    return `<div class="note bad" id="plan-dirty" role="alert"><b>${T`This save takes something out of the plan. Is that right?`}</b>
+      <ul>${gone.length ? `<li>${T`No longer in any group: ${gone.map(id => `<bdi>${esc(names.has(id) ? names.get(id).name : id)}</bdi>`).join(', ')}.`}</li>` : ''}${emptied.length ? `<li>${T`Groups that are empty or removed: ${emptied.map(n => `<bdi>${esc(n)}</bdi>`).join(', ')}.`}</li>` : ''}</ul>
+      ${keepsCopies() && S.plan.rev ? `<p>${T`The current plan stays in the Edit log and can be brought back.`}</p>` : ''}
+      <div class="row" style="margin-top:8px">${btn('savePlan', S.busy ? T`Saving…` : T`Save anyway`, 'data-v="sure"', 'danger')}${btn('keepPlan', T`Cancel`)}</div></div>`;
+  };
   const planDirtyHtml = () => {
     if (S.planConflict) return '';
+    if (S.setup === 'planLoss') return lossHtml();
     const editing = otherEditing();
     const warn = editing.length ? `<p class="muted" style="margin-top:4px">${T`Also editing right now: ${editing.map(e => e.name).join(', ')}.`}</p>` : '';
     const saveLabel = S.busy ? T`Saving…` : (editing.length && S.setup === 'saveAnyway') ? T`Tap again to save anyway` : T`Save the plan`;
-    return `<div class="note" id="plan-dirty"><b>${T`Not saved yet.`}</b>${warn}<div class="row" style="margin-top:8px">${btn('savePlan', saveLabel, '', 'main')}</div></div>`;
+    return `<div class="note" id="plan-dirty"><b>${T`Not saved yet.`}</b> ${T`Other admins can't see your changes.`}${lastSave()}${warn}<div class="row" style="margin-top:8px">${btn('savePlan', saveLabel, '', 'main')}</div></div>`;
   };
   function playerOptLabel(m, prefix) {
     const base = m.tag ? `[${m.tag}] ${m.name}` : m.name;
@@ -2600,7 +2671,11 @@ ${standing(now)}
     </div>`;
   }
   function planLogHtml() {
-    const entries = (S.plan && Array.isArray(S.plan.log)) ? S.plan.log : [];
+    const live = (S.plan && Array.isArray(S.plan.log)) ? S.plan.log : [];
+    const older = fbLive() ? S.fbOlder.filter(e => !live.some(x => x.id === e.id)) : [];
+    const entries = live.concat(older);
+    const more = fbLive() && live.length >= 40 && !S.fbOldest;
+    const copies = keepsCopies() && can('editPlan');
     const when = iso => {
       if (!iso) return '';
       try {
@@ -2609,11 +2684,14 @@ ${standing(now)}
       } catch (e) { return iso.slice(0, 16); }
     };
     return `<details class="card kept" ${S.planLogOpen ? 'open' : ''} data-planlog>
-      <summary><span>${T`Edit log`} (${entries.length})</span></summary>
+      <summary><span>${T`Edit log`} (${entries.length}${more ? '+' : ''})</span></summary>
+      ${copies ? `<p class="muted">${S.view === 'plan' ? T`Every save keeps the whole plan. Open one to look at it or bring it back.` : T`To bring back an earlier plan, open the Edit log on the Rally Plan page.`}</p>` : ''}
       <div class="rp-log">${entries.map(e => `<div class="rp-log-row">
         <div class="rp-log-head"><b>${e.tag ? `<small class="pp-tag">${esc(e.tag)}</small> ` : ''}<bdi>${esc(e.by || '')}</bdi></b><span class="muted">${esc(when(e.at))}${past(e.at)}</span></div>
         <ul>${(e.changes || []).map(c => `<li><bdi>${esc(c)}</bdi></li>`).join('')}</ul>
+        ${copies && S.view === 'plan' && e.id ? `<div class="row">${btn('seeCopy', T`See this version`, `data-v="${esc(e.id)}"`, 'link')}</div>` : ''}
       </div>`).join('') || `<p class="muted">${T`No edits logged yet.`}</p>`}</div>
+      ${more ? `<div class="row">${btn('olderLogs', S.busy ? T`Loading…` : T`Show earlier edits`)}</div>` : ''}
     </details>`;
   }
   const plan = needStaff(() => {
@@ -2640,7 +2718,7 @@ ${standing(now)}
     const readOnlyBar = readOnly ? `<div class="note">${T`Read-only view. You can review the Rally Plan and copy Alliance Chat messages, but your role cannot edit it.`}</div>` : '';
     const saveBar = isDemo
       ? ''
-      : `<div id="plan-save-bar">${!readOnly && S.plan.dirty ? planDirtyHtml() : S.plan.rev ? `<p class="muted">${T`Saved by ${`<bdi>${esc(S.plan.by)}</bdi>`}, ${esc(shortDate(S.plan.at.slice(0, 10)))}.`}</p>` : ''}</div>`;
+      : `<div id="plan-save-bar">${!readOnly && S.plan.dirty ? planDirtyHtml() : S.planConflict ? '' : planSavedHtml()}</div>`;
     const anonNote = !isDemo && !readOnly && LIVE && S.fb.needsAnon
       ? `<div class="note"><b>${T`One-time switch needed for live sync.`}</b> ${T`Turn on Anonymous sign-in in Firebase Console once, then tap Refresh.`}</div>`
       : '';
@@ -2653,7 +2731,7 @@ ${standing(now)}
       <p class="muted">${isDemo ? T`Everything in this battle plan is made up.` : T`For ${esc(longDate(S.data.battle))}. Only staff with access to the Rally Plan see this page.`} ${H ? T`Heroes up to Gen ${H.MAX_GEN}.` : ''}</p>
       ${demoBar}${readOnlyBar}
       ${isDemo ? '' : `<div id="plan-editors">${planEditorsHtml()}</div><div id="plan-guard">${planGuardHtml()}</div>`}
-      ${message()}${anonNote}${oldBackend}${saveBar}
+      ${message()}${anonNote}${readOnly || isDemo ? '' : offLiveHtml()}${oldBackend}${saveBar}
     </div>
     <fieldset class="rp-fieldset" ${readOnly ? 'disabled' : ''}>
     ${groups.map((g, i) => {
@@ -3252,6 +3330,7 @@ ${standing(now)}
         if (S.setup !== 'dropPlan') { S.setup = 'dropPlan'; S.msg = { text: T`Your plan has changes that are not saved. Tap Refresh again to drop them and load the newest plan.` }; draw(); return; }
         S.plan.dirty = false;
         S.setup = '';
+        if (fbLive() && S.fbRemote) acts.reloadPlan(); // the Sheet's answer doesn't bring the live plan, so the dropped changes would stay on the page
       }
       if (S.fb.needsAnon || S.fb.failed) {
         S.fb.needsAnon = false;
@@ -3269,7 +3348,7 @@ ${standing(now)}
       if (!out.wants && !out.joiners.length) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
       work(async () => { enter(await ask('saveRally', { rally: out })); S.staff = null; }, T`Saved. Thank you!`);
     },
-    savePlan: () => {
+    savePlan: v => {
       if (S.assume) { S.msg = { text: T`Preview mode is active. Exit preview to save real changes.` }; draw(); return; }
       if (S.planDemo || S.planConflict) return;
       if (otherEditing().length && S.setup !== 'saveAnyway') {
@@ -3278,7 +3357,22 @@ ${standing(now)}
         draw();
         return;
       }
+      /* Players or whole groups that would go: say who, and ask. The yes counts only for what was shown. */
+      const loss = lossNow();
+      if (loss.gone.length || loss.emptied.length) {
+        const key = JSON.stringify(loss);
+        if (v !== 'sure' || S.setup !== 'planLoss' || S.lossShown !== key) {
+          S.setup = 'planLoss';
+          S.lossShown = key;
+          S.msg = null;
+          draw();
+          const box = $('plan-dirty');
+          if (box) show(box);
+          return;
+        }
+      }
       S.setup = '';
+      const back = S.plan.back || null;
       work(async () => {
         if (LIVE && !window.FirebasePlan) await ensureFirebasePlan();
         if (LIVE && S.fb.available && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed && window.FirebasePlan) {
@@ -3300,7 +3394,8 @@ ${standing(now)}
               by: S.data.me.name,
               byId: S.data.me.id,
               tag: S.data.me.tag,
-              namesMap
+              namesMap,
+              note: back ? back.note : ''
             });
           } catch (e) {
             if (e.code === 'changed') {
@@ -3309,15 +3404,16 @@ ${standing(now)}
             }
             throw e;
           }
-          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, dirty: false };
+          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
           S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
           S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
           S.planConflict = null;
-          return;
+          if (out.kept === false) return T`The plan is saved, but without a copy for the Edit log. Please tell the owner of this tracker.`;
+          return back ? T`The earlier plan is back, and saved for everyone.` : T`The plan is saved.`;
         }
         let out;
         try {
-          out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups });
+          out = await ask('savePlan', { date: S.data.battle, rev: S.plan.rev, groups: S.plan.groups, ...(back ? { texts: S.plan.texts, note: back.note } : {}) });
         } catch (e) {
           if (e.code === 'changed') {
             S.planConflict = { by: '', at: '', rev: S.plan.rev + 1 };
@@ -3328,11 +3424,55 @@ ${standing(now)}
         S.plan = { ...out.plan, texts: out.plan.texts || {}, brief: S.plan.brief || { extraLeads: '', pets: '', plans: '' }, log: out.plan.log || [], dirty: false };
         S.planConflict = null;
         if (Array.isArray(out.editors)) S.editors = out.editors;
-      }, T`The plan is saved.`);
+        return back ? T`The earlier plan is back, and saved for everyone.` : T`The plan is saved.`;
+      });
+    },
+    /* Not to save after all. A version that was about to be brought back goes, and the plan stands as it was. */
+    keepPlan: () => {
+      S.setup = '';
+      if (S.plan.back) S.plan = S.plan.back.before;
+      draw();
+    },
+    seeCopy: async id => {
+      const e = [...(S.plan.log || []), ...S.fbOlder].find(x => x.id === id);
+      if (!e) return;
+      const c = { id, by: e.by, at: e.at, now: e.rev === S.plan.rev };
+      S.planCopy = c;
+      drawCopyPopup();
+      try {
+        const plan = LIVE ? await window.FirebasePlan.getCopy(id) : (await ask('planCopy', { id })).copy;
+        if (plan) c.plan = plan; else c.fail = T`No copy was kept of this version. Saves keep one since version ${'34.10.0'}.`;
+      } catch (err) {
+        c.fail = err.code === 'altered' ? T`This copy was changed after it was saved, so it can't be used.` : T`This version could not be loaded. Check your connection and try again.`;
+      }
+      if (S.planCopy === c) drawCopyPopup();
+    },
+    planBack: () => {
+      const c = S.planCopy;
+      if (!c || !c.plan || S.busy || S.plan.dirty || S.planConflict || !can('editPlan')) return;
+      const before = S.plan;
+      const note = `Brought back the plan that ${c.by} saved on ${c.at.slice(0, 10)} at ${c.at.slice(11, 16)} UTC`;
+      S.planCopy = null;
+      S.cleared = null;
+      S.plan = { ...before, ...JSON.parse(JSON.stringify(c.plan)), back: { before, note }, dirty: true };
+      S.setup = '';
+      drawCopyPopup();
+      acts.savePlan();
+    },
+    olderLogs: async () => {
+      const all = [...(S.plan.log || []), ...S.fbOlder].sort((a, b) => (a.at < b.at ? 1 : -1));
+      if (!all.length || !fbLive()) return;
+      const battle = S.data.battle;
+      await work(async () => {
+        const got = await window.FirebasePlan.olderLogs(battle, all[all.length - 1].id);
+        if (S.data.battle !== battle) return;
+        S.fbOlder = S.fbOlder.concat(got);
+        S.fbOldest = got.length < 40;
+      });
     },
     reloadPlan: () => {
       if (fbLive() && S.fbRemote) {
-        S.plan = { ...S.fbRemote, texts: S.fbRemote.texts || {}, brief: S.fbRemote.brief || { extraLeads: '', pets: '', plans: '' }, log: S.fbLogs || [], dirty: false };
+        S.plan = { ...JSON.parse(JSON.stringify(S.fbRemote)), texts: { ...S.fbRemote.texts }, brief: S.fbRemote.brief || { extraLeads: '', pets: '', plans: '' }, log: S.fbLogs || [], dirty: false };
         S.fbBaseGroups = JSON.parse(JSON.stringify(S.fbRemote.groups));
         S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
         S.planConflict = null;
@@ -3832,6 +3972,8 @@ ${standing(now)}
     setCode: v => work(async () => { S.staff.code = (await ask('setCode', { on: v === 'on' })).code; S.setup = ''; return S.staff.code ? T`The new code works now. Share it in the alliance chats.` : T`The code is off.`; }),
     setDate: v => { const date = v === 'auto' ? '' : document.querySelector('[data-date]').value; work(async () => { const out = await ask('setSettings', { date }); S.data.battle = out.battle; S.data.settings = out.settings; S.date = out.battle; start('settings'); }, T`Saved.`); }
   };
+  /* Closing or reloading the page would drop a plan that is not saved: the browser asks first */
+  window.addEventListener('beforeunload', e => { if (S.data && S.plan && S.plan.dirty && !S.assume) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled) acts[el.dataset.act](el.dataset.v, el); });
   document.addEventListener('submit', e => { e.preventDefault(); if (!S.busy) forms[e.target.dataset.form](); });
   document.addEventListener('paste', pasted);

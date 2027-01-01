@@ -10,6 +10,7 @@ const source = fs.readFileSync(path.join(ROOT, 'firebase-plan.js'), 'utf8').repl
 assert(!/^import /m.test(source), 'an import is left');
 
 let written = [];
+let refuse = false; // the published rules don't take the copies
 const user = { uid: 'u1', isAnonymous: true };
 const fake = {
   initializeApp: () => ({}),
@@ -20,9 +21,12 @@ const fake = {
   doc: (db, ...parts) => parts.join('/'),
   getDocFromServer: async () => ({ exists: () => false }),
   serverTimestamp: () => 'now',
-  writeBatch: () => {
+  runTransaction: async (db, job) => {
     const list = [];
-    return { set: (ref, data) => list.push([ref, data]), update: (ref, data) => list.push([ref, data]), commit: async () => { written = list; } };
+    const put = (ref, data) => { if (refuse && /^rally_plans\/[^/]{11,}$/.test(ref)) throw Object.assign(new Error('refused'), { code: 'permission-denied' }); list.push([ref, data]); };
+    const out = await job({ get: async ref => ({ exists: () => ref === 'rally_plans/2027-01-02', data: () => ({ rev: 3, groups: [] }) }), set: put, update: put });
+    written = list;
+    return out;
   },
   fetch: async () => ({ ok: true, json: async () => ({ apiKey: 'x', projectId: 'x', firestoreDatabaseId: 'x' }) }),
   CustomEvent: class {},
@@ -57,6 +61,16 @@ async function save(before, after, prevBrief = {}, brief = {}) {
       assert(changes.length && changes[0] !== 'Saved rally plan', `${key}: the edit log does not say what changed`);
     }
   }
+  /* Every save leaves a copy of all that was saved, under the id of its line in the edit log. Without it, the plan is saved all the same. */
+  const everything = Object.assign(group(), fields, { name: 'Group A' });
+  const { saved: whole } = await save([], [everything]);
+  const line = written.find(([r]) => r.includes('/logs/'))[0].split('/').pop();
+  const copy = written.find(([r]) => r === `rally_plans/${line}`)[1];
+  assert.deepStrictEqual([copy.groups, copy.rev, copy.battleId, line.length <= 20], [whole.groups, 1, line, true]);
+  refuse = true;
+  assert.strictEqual((await save([], [everything])).saved.rev, 4);
+  assert(!written.some(([r]) => /^rally_plans\/[^/]{11,}$/.test(r)));
+  refuse = false;
   const pick = async (from, to) => (await save([{ ...group(), inspector: from }], [{ ...group(), inspector: to }])).changes;
   assert.deepStrictEqual(await pick('', '101'), ['Group A: Inspector Made Up One']);
   assert.deepStrictEqual(await pick('101', '102'), ['Group A: Inspector Made Up Two']);

@@ -1332,5 +1332,12 @@
   "Category": "Categoría",
   "Your role does not allow seeing the Logs.": "Tu rol no permite ver el registro.",
   "These choices are not saved. Close again to drop them.": "Estos cambios no están guardados. Cierra otra vez para descartarlos.",
-  "As of {0}. New entries appear by themselves.": "Actualizado: {0}. Las entradas nuevas aparecen solas."
+  "As of {0}. New entries appear by themselves.": "Actualizado: {0}. Las entradas nuevas aparecen solas.",
+  "Tap up to 3 alliances for each quadrant.": "Toca hasta 3 alianzas por cuadrante.",
+  "Who takes the castle and the turrets": "Quién toma el castillo y las torretas",
+  "North turret": "Torreta norte",
+  "East turret": "Torreta este",
+  "South turret": "Torreta sur",
+  "West turret": "Torreta oeste",
+  "Tap an alliance, and its tag appears on the map. Tap it again to take it off.": "Toca una alianza y su etiqueta aparece en el mapa. Tócala otra vez para quitarla."
 }

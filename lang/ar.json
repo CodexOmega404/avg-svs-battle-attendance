@@ -1332,5 +1332,12 @@
   "Category": "الفئة",
   "Your role does not allow seeing the Logs.": "دورك لا يسمح برؤية السجل.",
   "These choices are not saved. Close again to drop them.": "لم تُحفظ هذه الاختيارات. أغلق مرة أخرى لتجاهلها.",
-  "As of {0}. New entries appear by themselves.": "حتى {0}. تظهر الإدخالات الجديدة تلقائيًا."
+  "As of {0}. New entries appear by themselves.": "حتى {0}. تظهر الإدخالات الجديدة تلقائيًا.",
+  "Tap up to 3 alliances for each quadrant.": "اختر حتى 3 تحالفات لكل ربع.",
+  "Who takes the castle and the turrets": "من يأخذ القلعة والأبراج",
+  "North turret": "البرج الشمالي",
+  "East turret": "البرج الشرقي",
+  "South turret": "البرج الجنوبي",
+  "West turret": "البرج الغربي",
+  "Tap an alliance, and its tag appears on the map. Tap it again to take it off.": "اضغط على تحالف ليظهر اختصاره على الخريطة. اضغط مرة أخرى لإزالته."
 }

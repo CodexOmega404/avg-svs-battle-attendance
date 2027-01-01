@@ -1157,7 +1157,7 @@ test('castle map: saved one by one, kept for the battle, spheres and speeds kept
   assert.ok(one.ok, one.error);
   assert.deepStrictEqual(one.missed, []);
   assert.deepStrictEqual(one.people, { 100000003: { name: 'Player 100000003', tag: 'AVG', fc: 0, group: 'DAZ primary', lead: true } });
-  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
+  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, holds: { C: '', N: '', E: '', S: '', W: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
   assert.deepStrictEqual(t.ask('100000002', 'castle', { rev: one.rev }), { ok: true, rev: one.rev, open: false }); // nothing new: a short answer
   assert.strictEqual(b.sheets._castle.hidden, true);
   const logged = b.sheets.Log.rows.length;
@@ -1278,7 +1278,7 @@ test('castle map: castle.js and Code.gs judge a thousand random changes alike, a
     const id = ids[rnd(5)];
     const to = rnd(6) ? R.SLOTS[rnd(12)].map(v => v + (rnd(4) ? 0 : 1)) : null;
     const was = rnd(4) ? state.spots[id] || null : null;
-    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }]][rnd(4)];
+    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ•AVG•BLS'][rnd(3)] }], [{ k: 'hold', i: 'CNESW'[rnd(5)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }]][rnd(5)];
     const mine = R.apply(state, set);
     if (['edge', 'rock', 'castle'].includes(mine.clash)) continue;
     const theirs = JSON.parse(JSON.stringify(state));

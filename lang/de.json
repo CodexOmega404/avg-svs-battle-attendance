@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "Die halben Stunden zeigen, wie viele Spieler mit Auto-Hilfe dann kommen können.",
   "{0} active · {1} not active · {2} without an answer.": "{0} aktiv · {1} nicht aktiv · {2} ohne Antwort.",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} Spieler ist in Gruppen von zwei Allianzen und zählt bei beiden.|{0} Spieler sind in Gruppen von zwei Allianzen und zählen bei beiden.",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} zugeteilter Spieler steht nicht in der hier gezeigten Liste und wird nicht gezählt.|{0} zugeteilte Spieler stehen nicht in der hier gezeigten Liste und werden nicht gezählt."
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} zugeteilter Spieler steht nicht in der hier gezeigten Liste und wird nicht gezählt.|{0} zugeteilte Spieler stehen nicht in der hier gezeigten Liste und werden nicht gezählt.",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "Vor {0} führt noch niemand. Füge den ersten Anführer hinzu und schiebe ihn nach oben.",
+  "At the same time, {0} takes over {1}.": "Zur gleichen Zeit übernimmt {0} {1}.",
+  "{0} leads {1} until then.": "Bis dahin führt {0} {1}.",
+  "{0} takes over {1}": "{0} übernimmt {1}",
+  "When pet buffs end, {0} takes over from {1}.": "Wenn die Haustier-Buffs enden, übernimmt {0} von {1}.",
+  "At midpoint, {0} takes over from {1}.": "Zur Halbzeit übernimmt {0} von {1}.",
+  "This rally already has 10 leads.": "Diese Rally hat schon 10 Anführer."
 }

@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "Получасовые числа показывают, сколько игроков с Автопомощью могут прийти в это время.",
   "{0} active · {1} not active · {2} without an answer.": "{0} активны · {1} не активны · {2} без ответа.",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} игрок состоит в группах двух альянсов и учтён в обоих.|{0} игрока состоят в группах двух альянсов и учтены в обоих.|{0} игроков состоят в группах двух альянсов и учтены в обоих.",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} назначенный игрок не входит в показанный здесь список и не учтён.|{0} назначенных игрока не входят в показанный здесь список и не учтены.|{0} назначенных игроков не входят в показанный здесь список и не учтены."
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} назначенный игрок не входит в показанный здесь список и не учтён.|{0} назначенных игрока не входят в показанный здесь список и не учтены.|{0} назначенных игроков не входят в показанный здесь список и не учтены.",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "Перед {0} пока нет лидера. Добавьте первого лидера и переместите его выше.",
+  "At the same time, {0} takes over {1}.": "В то же время {0} принимает {1}.",
+  "{0} leads {1} until then.": "До этого {0} ведёт {1}.",
+  "{0} takes over {1}": "{0} принимает {1}",
+  "When pet buffs end, {0} takes over from {1}.": "Когда закончатся баффы питомцев, {0} сменит {1}.",
+  "At midpoint, {0} takes over from {1}.": "В середине боя {0} сменит {1}.",
+  "This rally already has 10 leads.": "В этом рейде уже 10 лидеров."
 }

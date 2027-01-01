@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "30分ごとの数字は、自動支援がありその時間に参加できるプレイヤーの人数です。",
   "{0} active · {1} not active · {2} without an answer.": "有効 {0} · 無効 {1} · 回答なし {2}。",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "プレイヤー{0}人は2つの同盟のグループにいるため、両方に数えています。",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "担当のあるプレイヤー{0}人は、ここに表示中の一覧にいないため数えていません。"
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "担当のあるプレイヤー{0}人は、ここに表示中の一覧にいないため数えていません。",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "{0} の前に率いる集結主がまだいません。最初の集結主を追加して上に移動してください。",
+  "At the same time, {0} takes over {1}.": "同時に、{0} が {1} を引き継ぎます。",
+  "{0} leads {1} until then.": "それまでは {0} が {1} を率います。",
+  "{0} takes over {1}": "{0} が {1} を引き継ぐ",
+  "When pet buffs end, {0} takes over from {1}.": "ペットのバフが終わると、{0} が {1} から引き継ぎます。",
+  "At midpoint, {0} takes over from {1}.": "中間の時点で、{0} が {1} から引き継ぎます。",
+  "This rally already has 10 leads.": "この集結にはすでに集結主が10人います。"
 }

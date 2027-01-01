@@ -693,6 +693,11 @@ select[data-word] { margin-inline-end: 6px; }
 .rp-lead-acts button:disabled, .rp-pchip button:disabled { opacity: .28; cursor: default; pointer-events: none; }
 .rp-lead-preview { font-size: .8rem; color: var(--muted); padding: 6px 9px; border-radius: 7px; background: var(--bg); border: 1px solid var(--border); overflow-wrap: anywhere; }
 .rp-lead-preview b { color: var(--ink); font-weight: 700; }
+.rp-switches:empty { display: none; }
+.rp-switches { display: flex; flex-direction: column; gap: 6px; }
+.rp-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border-strong); border-inline-start: 4px solid var(--gold); background: var(--gold-soft); color: var(--ink); font-size: .84rem; overflow-wrap: anywhere; }
+.rp-switch p { margin: 0; }
+.rp-switch .btn { white-space: normal; text-align: start; background: #fff; }
 .rp-meta { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.5fr); gap: 10px 14px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .rp-meta-steps > .rp-step { padding-top: 0; border-top: 0; }
 @media (max-width: 640px) {

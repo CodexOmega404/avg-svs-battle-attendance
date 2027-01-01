@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "各半小时的数字是当时能参加且有自动帮助的玩家人数。",
   "{0} active · {1} not active · {2} without an answer.": "{0} 已开启 · {1} 未开启 · {2} 未回答。",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} 名玩家在两个联盟的小组中，两边都计入。",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} 名已分配的玩家不在此处显示的名单中，未计入。"
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} 名已分配的玩家不在此处显示的名单中，未计入。",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "{0} 之前还没有车头。请添加第一位车头，并移到上方。",
+  "At the same time, {0} takes over {1}.": "同时，{0} 接手 {1}。",
+  "{0} leads {1} until then.": "在那之前，{0} 带领 {1}。",
+  "{0} takes over {1}": "{0} 接手 {1}",
+  "When pet buffs end, {0} takes over from {1}.": "宠物增益结束时，{0} 接替 {1}。",
+  "At midpoint, {0} takes over from {1}.": "战斗中点时，{0} 接替 {1}。",
+  "This rally already has 10 leads.": "此集结已有 10 位车头。"
 }

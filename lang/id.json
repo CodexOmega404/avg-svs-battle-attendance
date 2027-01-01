@@ -1078,5 +1078,12 @@
   "The half hours show how many players with Auto-Help can come then.": "Angka tiap setengah jam menunjukkan berapa pemain dengan Auto-Help yang bisa hadir saat itu.",
   "{0} active · {1} not active · {2} without an answer.": "{0} aktif · {1} tidak aktif · {2} belum menjawab.",
   "{0} player is in groups of two alliances and counts for both.|{0} players are in groups of two alliances and count for both.": "{0} pemain ada di grup dari dua aliansi dan dihitung di keduanya.",
-  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} pemain yang bertugas tidak ada di daftar yang tampil di sini dan tidak dihitung."
+  "{0} assigned player is not in the list shown here and is not counted.|{0} assigned players are not in the list shown here and are not counted.": "{0} pemain yang bertugas tidak ada di daftar yang tampil di sini dan tidak dihitung.",
+  "Nobody leads before {0} yet. Add the first lead and move them above.": "Belum ada yang memimpin sebelum {0}. Tambahkan pemimpin pertama dan pindahkan ke atas.",
+  "At the same time, {0} takes over {1}.": "Pada saat yang sama, {0} mengambil alih {1}.",
+  "{0} leads {1} until then.": "Sampai saat itu, {0} memimpin {1}.",
+  "{0} takes over {1}": "{0} mengambil alih {1}",
+  "When pet buffs end, {0} takes over from {1}.": "Saat buff pet berakhir, {0} menggantikan {1}.",
+  "At midpoint, {0} takes over from {1}.": "Di pertengahan pertempuran, {0} menggantikan {1}.",
+  "This rally already has 10 leads.": "Reli ini sudah memiliki 10 pemimpin."
 }

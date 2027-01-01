@@ -1956,7 +1956,7 @@ ${standing(now)}
     const n = fresh.length;
     return {
       top: `<div class="note"><b>${m.check ? T`New since the last check` : T`Check again`}${n ? `: ${P(n)`{0} change|{0} changes`}` : ''}.</b> ${n ? T`Everything else is already verified (${by(m.verified)}).` : T`Nothing here differs from what was verified (${by(m.verified)}).`}</div>
-        ${n ? `<table class="diff"><thead><tr><th>${T`What`}</th><th>${T`Verified`}</th><th>${T`New`}</th></tr></thead><tbody>${fresh.map(f => `<tr><th scope="row">${esc(factName(f))}</th><td>${factHtml(f, f.k === 'rally' ? null : f.was)}</td><td class="new">${factHtml(f, f.v, f.was)}</td></tr>`).join('')}</tbody></table>` : ''}`,
+        ${n ? `<table class="diff"><thead><tr><th>${T`What`}</th><th>${T`Verified`}</th><th>${T`New value`}</th></tr></thead><tbody>${fresh.map(f => `<tr><th scope="row">${esc(factName(f))}</th><td>${factHtml(f, f.k === 'rally' ? null : f.was)}</td><td class="new">${factHtml(f, f.v, f.was)}</td></tr>`).join('')}</tbody></table>` : ''}`,
       rest: rest.length ? `<details class="kept"><summary><span>${P(rest.length)`Already verified: {0} detail|Already verified: {0} details`}</span></summary><table class="diff"><tbody>${rest.map(f => `<tr><th scope="row">${esc(factName(f))}</th><td>${factHtml(f, f.v)}</td></tr>`).join('')}</tbody></table></details>` : ''
     };
   }

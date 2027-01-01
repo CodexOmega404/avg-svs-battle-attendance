@@ -343,7 +343,7 @@
   "Nothing here differs from what was verified ({0}).": "لا شيء هنا يختلف عما تم التحقق منه ({0}).",
   "What": "البند",
   "Verified": "تم التحقق منه",
-  "New": "الجديد",
+  "New": "جديد",
   "Battle time:": "وقت المعركة:",
   "no answer yet": "لا إجابة بعد",
   "Availability in the sheet:": "التوفر في الجدول:",
@@ -1332,5 +1332,9 @@
   "Category": "الفئة",
   "Your role does not allow seeing the Logs.": "دورك لا يسمح برؤية السجل.",
   "These choices are not saved. Close again to drop them.": "لم تُحفظ هذه الاختيارات. أغلق مرة أخرى لتجاهلها.",
-  "As of {0}. New entries appear by themselves.": "حتى {0}. تظهر الإدخالات الجديدة تلقائيًا."
+  "As of {0}. New entries appear by themselves.": "حتى {0}. تظهر الإدخالات الجديدة تلقائيًا.",
+  "Edited": "مُعدَّل",
+  "Deleted": "محذوف",
+  "Restored": "مُستعاد",
+  "New value": "الجديد"
 }

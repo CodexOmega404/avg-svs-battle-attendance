@@ -49,13 +49,14 @@ const server = http.createServer((req, res) => {
     backend.admin(PEOPLE[0][0]);
     backend.admin(PEOPLE[1][0]);
     const problems = [];
-    const enter = async (id, width) => {
+    const enter = async (id, width, change) => {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
       await context.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), r => {
         const m = r.request().url().match(/^https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/(firebase-(app|auth|firestore)\.js)$/);
         if (!m) return r.abort();
         return r.fulfill({ contentType: 'text/javascript', body: m[2] === 'auth' ? auth : fs.readFileSync(path.join(folder, 'node_modules/firebase', m[1])) });
       });
+      if (change) await context.route('**/firebase-plan.js*', async r => { const res = await r.fetch(); await r.fulfill({ response: res, body: change(await res.text()) }); });
       const page = await context.newPage();
       await page.addInitScript(uid => { window.UID = uid; }, `uid${id}`);
       page.setDefaultTimeout(10000);
@@ -188,6 +189,16 @@ const server = http.createServer((req, res) => {
       await b.locator('[data-act="seeCopy"]').nth(1).click();
       await b.click('[data-act="planBack"]');
       await says(b, 'It has 1 lead and 2 joiners.');
+    });
+    await step('saves from before copies were kept say so, except the last one, which the next save copied', async () => {
+      const e = await enter(PEOPLE[0][0], 1180, text => text.replace('at: tsToIso(d.createdAt)', "at: (n => (n > 1 ? tsToIso(d.createdAt) : ['2027-01-01T06:31:00.000Z', '2026-12-30T10:58:00.000Z'][1 - n]))(Number(d.rev) - 1)"));
+      await openLog(e);
+      const last = e.locator('.rp-log-row');
+      const n = await last.count();
+      assert.strictEqual(await last.nth(n - 2).locator('[data-act="seeCopy"]').count(), 1);
+      assert.match(await last.nth(n - 1).innerText(), /No copy: this was saved before copies were kept/);
+      assert.strictEqual(await last.nth(n - 1).locator('[data-act="seeCopy"]').count(), 0);
+      await photo(e, 'no-copy-computer', '[data-planlog]');
     });
     await step('without Firebase the page says that the plan goes to the Sheet', async () => {
       down = true;

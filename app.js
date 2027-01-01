@@ -2672,6 +2672,9 @@ ${standing(now)}
     const entries = live.concat(older);
     const more = fbLive() && live.length >= 40 && !S.fbOldest;
     const copies = keepsCopies() && can('editPlan');
+    /* Copies began with 34.10.0. Of the saves before it, only the last one can have one: the next save added it. */
+    const before = e => LIVE && e.at < '2027-01-01T08:00:00';
+    const noCopy = (e, i) => before(e) && (!i || before(entries[i - 1]));
     const when = iso => {
       if (!iso) return '';
       try {
@@ -2681,11 +2684,11 @@ ${standing(now)}
     };
     return `<details class="card kept" ${S.planLogOpen ? 'open' : ''} data-planlog>
       <summary><span>${T`Edit log`} (${entries.length}${more ? '+' : ''})</span></summary>
-      ${copies ? `<p class="muted">${S.view === 'plan' ? T`Every save keeps the whole plan. Open one to look at it or bring it back.` : T`To bring back an earlier plan, open the Edit log on the Rally Plan page.`}</p>` : ''}
-      <div class="rp-log">${entries.map(e => `<div class="rp-log-row">
+      ${copies ? `<p class="muted">${S.view === 'plan' ? T`Every save keeps the whole plan, as it was after that save. Open one to look at it or bring it back.` : T`To bring back an earlier plan, open the Edit log on the Rally Plan page.`}</p>` : ''}
+      <div class="rp-log">${entries.map((e, i) => `<div class="rp-log-row">
         <div class="rp-log-head"><b>${e.tag ? `<small class="pp-tag">${esc(e.tag)}</small> ` : ''}<bdi>${esc(e.by || '')}</bdi></b><span class="muted">${esc(when(e.at))}${past(e.at)}</span></div>
         <ul>${(e.changes || []).map(c => `<li><bdi>${esc(dated(c))}</bdi></li>`).join('')}</ul>
-        ${copies && S.view === 'plan' && e.id ? `<div class="row">${btn('seeCopy', T`See this version`, `data-v="${esc(e.id)}"`, 'link')}</div>` : ''}
+        ${copies && S.view === 'plan' && e.id ? noCopy(e, i) ? `<p class="muted">${T`No copy: this was saved before copies were kept.`}</p>` : `<div class="row">${btn('seeCopy', T`See this version`, `data-v="${esc(e.id)}"`, 'link')}</div>` : ''}
       </div>`).join('') || `<p class="muted">${T`No edits logged yet.`}</p>`}</div>
       ${more ? `<div class="row">${btn('olderLogs', S.busy ? T`Loading…` : T`Show earlier edits`)}</div>` : ''}
     </details>`;

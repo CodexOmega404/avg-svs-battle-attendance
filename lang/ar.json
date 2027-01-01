@@ -189,6 +189,7 @@
   "Saved. Thank you! You can change your times until the battle.": "تم الحفظ. شكرًا لك! يمكنك تغيير أوقاتك حتى المعركة.",
   "Saved. Thank you for telling us. You can still change your answer.": "تم الحفظ. شكرًا لإخبارنا. لا يزال بإمكانك تغيير إجابتك.",
   "The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.": "قوة المدينة غير واضحة. اكتبها كما في اللعبة، مثل 512.5M أو 1.4B.",
+  "The city power {0} looks unusual. If it is right, save again. If not, please correct it first.": "تبدو قوة المدينة {0} غير معتادة. إذا كانت صحيحة فاحفظ مرة أخرى، وإلا فصححها أولًا.",
   "There is nothing to save yet.": "لا يوجد ما يُحفظ بعد.",
   "Saved. Thank you!": "تم الحفظ. شكرًا لك!",
   "Please choose both the FC level and the tier: {0}.": "اختر مستوى FC ومستوى T معًا: {0}.",

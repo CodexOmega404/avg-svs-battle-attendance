@@ -189,6 +189,7 @@
   "Saved. Thank you! You can change your times until the battle.": "Enregistré. Merci ! Tu peux changer tes heures jusqu’à la bataille.",
   "Saved. Thank you for telling us. You can still change your answer.": "Enregistré. Merci de nous prévenir. Tu peux encore changer ta réponse.",
   "The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.": "La puissance de la ville n’est pas claire. Écris-la comme dans le jeu, par exemple 512.5M ou 1.4B.",
+  "The city power {0} looks unusual. If it is right, save again. If not, please correct it first.": "La puissance de la ville ({0}) semble inhabituelle. Si elle est correcte, enregistre à nouveau. Sinon, corrige-la d’abord.",
   "There is nothing to save yet.": "Il n’y a encore rien à enregistrer.",
   "Saved. Thank you!": "Enregistré. Merci !",
   "Please choose both the FC level and the tier: {0}.": "Choisis le niveau FC et le niveau T : {0}.",

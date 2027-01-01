@@ -189,6 +189,7 @@
   "Saved. Thank you! You can change your times until the battle.": "保存しました。ありがとうございます！戦闘までは時間を変更できます。",
   "Saved. Thank you for telling us. You can still change your answer.": "保存しました。お知らせありがとうございます。後から変更できます。",
   "The city power is not clear. Write it as the game does, such as 512.5M or 1.4B.": "都市の総力がはっきりしません。ゲームと同じように、512.5Mや1.4Bの形で入力してください。",
+  "The city power {0} looks unusual. If it is right, save again. If not, please correct it first.": "都市の総力 {0} は通常と異なるようです。正しければもう一度保存してください。違う場合は先に修正してください。",
   "There is nothing to save yet.": "まだ保存するものがありません。",
   "Saved. Thank you!": "保存しました。ありがとうございます！",
   "Please choose both the FC level and the tier: {0}.": "FCレベルとティアの両方を選んでください：{0}。",

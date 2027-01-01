@@ -369,18 +369,27 @@
   };
   /* ---- The six pieces, placed as on the game's Chief Profile: Lancer at the top, Infantry in the middle, Marksman at the bottom ---- */
   const PLACES = ['helm', 'watch', 'coat', 'pants', 'ring', 'cane'];
-  /* A charm: the shape and color tell the troop type, as in the game, and the number tells the level */
+  /* A charm: the game's gem for its level and troop type, from images/charms.webp (a row for each level from 1 to 18), with the level as a number on it.
+     Without a charm, or while nobody entered it, an empty place in the shape of the troop type. */
   const GEM = { infantry: 'M20 2C26 5 32 6 37 6V20C37 29 30 35 20 38C10 35 3 29 3 20V6C8 6 14 5 20 2Z', lancer: 'M6 3H34Q37 3 37 6V34Q37 37 34 37H6Q3 37 3 34V6Q3 3 6 3Z', marksman: 'M7 3H33L38 15L20 38L2 15Z' };
-  const gem = (p, n) => `<i class="gem ${C.PIECE[p].troop}${n === '' ? ' gap' : ''}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${GEM[C.PIECE[p].troop]}"/></svg><b>${n === '' ? '–' : n}</b></i>`;
+  const gem = (p, n) => {
+    const { troop } = C.PIECE[p];
+    return +n > 0 ? `<i class="gem" style="--t:${['infantry', 'lancer', 'marksman'].indexOf(troop)};--l:${n - 1}"><b>${n}</b></i>`
+      : `<i class="gem none ${troop}${n === '' ? ' gap' : ''}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${GEM[troop]}"/></svg><b>${n === '' ? '–' : n}</b></i>`;
+  };
   const pieceFace = (p, id) => {
     const g = C.gearOf(id);
     return `${gearIcon(p, id)}<span class="cap"><b>${T(C.PIECE[p].name)}</b><span class="${g ? '' : 'gap'}">${g ? gearLabel({ ...g, star: 0 }) : '–'}</span></span>`;
   };
   /* In the middle, in front of the game's lit gate: the Furnace's sign and the city power. */
   const hub = (fc, level, power) => `${fc ? fcIcon(fc) : level ? `<b>Lv. ${level}</b>` : ''}${power ? `<b class="pow">${esc(power)}</b>` : ''}`;
-  const hubOf = f => hub(crystalIn(f), (f.furnace.match(/^lv(\d+)$/) || [])[1], f.power.trim());
+  /* The same place in a form: the sign opens the list of Furnace levels, and the power is typed in below it */
+  const furnaceFace = (f, admin) => {
+    const level = (f.furnace.match(/^lv(\d+)$/) || [])[1];
+    return `<span ${admin ? '' : 'id="furnaceIcon"'}>${fcIcon(crystalIn(f))}</span>${level ? `<span><b>Lv. ${level}</b></span>` : f.furnace ? '' : '<span><svg class="none" viewBox="0 0 60 64" aria-hidden="true"><path d="M30 3L56 18V46L30 61L4 46V18Z"/></svg></span>'}<small>${T`Furnace`}</small>`;
+  };
   /* piece(p) gives what stands at a place */
-  const stage = (middle, piece, cls = '') => `<div class="stage ${cls}"><div class="hub" data-hub aria-hidden="true">${middle}</div><ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
+  const stage = (middle, piece, cls = '') => `<div class="stage ${cls}">${middle}<ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
   /* After a change in the form: the pictures, words and numbers follow the boxes that lie over them */
   function paintStage(root, f) {
     const at = root && root.querySelector('.stage.edit');
@@ -389,7 +398,9 @@
       at.querySelector(`[data-face="gear.${p}"]`).innerHTML = pieceFace(p, f.gear[p]);
       [0, 1, 2].forEach(i => { at.querySelector(`[data-face="charms.${p}.${i}"]`).innerHTML = gem(p, f.charms[p][i]); });
     });
-    at.querySelector('[data-hub]').innerHTML = hubOf(f);
+    at.querySelector('[data-face="furnace"]').innerHTML = furnaceFace(f, at.closest('#popup'));
+    const fresh = at.closest('#popup') ? null : chiefChanges();
+    if (fresh) at.querySelectorAll('.pick').forEach(el => { el.classList.toggle('chg', fresh.has(el.firstElementChild.dataset.bind)); });
   }
   /* The game's sign for a building's Fire Crystal level. "FC9" stays inside as text, for screen readers and for copying. */
   const fcIcon = n => (n >= 1 && n <= 10 ? `<span class="fc" style="--n:${n - 1}"><span>FC${n}</span></span>` : '');
@@ -1183,7 +1194,7 @@
       <div class="muted">${T`Updated by ${`<b><bdi>${esc(edit.by)}</bdi></b>`}`}${past(edit.at)}</div></div>
       <div class="scroll"><table class="diff"><thead><tr><th>${T`What`}</th><th>${T`Before`}</th><th>${T`Updated to`}</th></tr></thead>
       <tbody>${diff.fresh.map(f => `<tr><th scope="row">${esc(factName(f))}</th><td>${factHtml(f, f.was)}</td><td class="new">${factHtml(f, f.v, f.was)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted">${onForm ? T`Check whether this looks right. Confirm it below, or update your stats with Auto Mode or Manual Mode on this page.` : T`Check whether this looks right. You can confirm it, or correct it yourself using Auto Mode or Manual Mode.`}</p>
+      <p class="muted">${onForm ? T`Check whether this looks right. Confirm it below, or correct it on this page.` : T`Check whether this looks right. You can confirm it, or correct it yourself using Auto Mode or Manual Mode.`}</p>
       <div class="row">${btn('ackAdminEdit', T`✓ Looks correct`, '', 'main')}${diff.hasAccount && view !== 'account' ? btn('view', T`My Account`, 'data-v="account"') : ''}${diff.hasChief && view !== 'chief' ? btn('view', T`Update Chief Profile`, 'data-v="chief"') : ''}${diff.hasTroops && view !== 'troops' ? btn('view', T`Update Troops`, 'data-v="troops"') : ''}</div>
     </section>`;
   }
@@ -1255,9 +1266,10 @@
     const sAttr = admin ? 'data-eside' : 'data-side';
     return list.length ? `<div class="shots">${list.map((s, i) => `<div class="shot"><img src="${s.url}" alt=""><div>${s.html}${s.choices ? `<select ${pAttr}="${i}" aria-label="${T`Which piece is this?`}">${options(s.choices.map(p => [p, T(C.PIECE[p].name)]), '', T`Which piece is this?`)}</select>` : ''}${s.sides && s.sides.length > 1 ? `<select ${sAttr}="${i}" aria-label="${T`Which side is this player?`}">${options(s.sides.map((o, k) => [String(k), sideLabel(o)]), String(s.side))}</select>` : ''}</div></div>`).join('')}</div>` : '';
   }
+  const howTo = kind => `<div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="${esc(T(t))}" loading="lazy" decoding="async"><b>${T(t)}</b><span class="muted">${T(text)}</span></figure>`).join('')}</div>`;
   function uploads(kind) {
     return `<div class="card">${englishOnly()}
-      <div class="samples">${HOW[kind].map(([src, t, text]) => `<figure><img src="images/${src}" alt="${esc(T(t))}" loading="lazy" decoding="async"><b>${T(t)}</b><span class="muted">${T(text)}</span></figure>`).join('')}</div>
+      ${howTo(kind)}
       ${kind === 'chief' ? pieces() : ''}
       ${dropBox(kind, '', T`Upload your screenshots`, T`Choose one or several. Then check the values below and save.`, S.reading, T`Choose screenshots`)}
       ${shotsHtml(S.shots, false)}</div>`;
@@ -1283,37 +1295,85 @@
     el.hidden = !el.textContent;
     el.closest('.card').classList.toggle('gaps', !el.hidden);
     if ($('pieces')) $('pieces').outerHTML = pieces();
-    $('furnaceIcon').innerHTML = furnaceIcon();
     paintStage($('main'), S.form);
+    showFill($('main'), S.form);
+    showSave();
   }
   function showEditGaps() {
     if (!S.edit) return;
     const pBox = document.querySelector('#popup [data-epieces]');
     if (pBox) pBox.outerHTML = pieces(true);
-    const fBox = document.querySelector('#popup [data-efurnace]');
-    if (fBox) fBox.innerHTML = furnaceIcon(true);
     paintStage($('popup'), S.edit.form);
+    showFill($('popup'), S.edit.form);
   }
   const crystalIn = f => +(f.furnace.match(/^fc(\d+)$/) || [])[1];
-  const furnaceIcon = admin => fcIcon(crystalIn(ctx(admin).form));
+  /* One level for all charms that are still empty. It never touches one that has a level, and goes away once fewer than two are empty. */
+  const canFill = f => C.PIECES.flatMap(p => f.charms[p]).filter(v => v === '').length > 1;
+  const showFill = (root, f) => { const el = root && root.querySelector('[data-fill]'); if (el) el.hidden = !canFill(f); };
+  function fillCharms(level, admin) {
+    const f = ctx(admin).form;
+    C.PIECES.forEach(p => { f.charms[p] = f.charms[p].map(v => (v === '' ? level : v)); });
+    draw();
+  }
   const furnaces = [...Array.from({ length: 10 }, (_, i) => [`fc${10 - i}`, `FC${10 - i}`]), ...Array.from({ length: 30 }, (_, i) => [`lv${30 - i}`, `Lv. ${30 - i}`])];
   function chiefFields(admin) {
     const levels = C.GEAR.slice().reverse().map(g => [g.id, gearLabel(g.id)]);
     const charm = Array.from({ length: 19 }, (_, i) => [String(18 - i), i === 18 ? T`None` : `Lv. ${18 - i}`]);
-    return `<div class="fields">${input('power', T`City power`, 'data-caps placeholder="512.5M" autocomplete="off"', T`As the game shows it, such as 512.5M or 1.4B`, admin)}<label class="f">${T`Furnace level`}<span class="fcrow"><span ${admin ? 'data-efurnace' : 'id="furnaceIcon"'}>${furnaceIcon(admin)}</span>${select('furnace', furnaces, T`Choose`, T`Furnace level`, '', admin)}</span></label></div>
-      <p class="muted" style="margin:0">${T`Tap a piece or a charm to change its level.`}</p>
-      ${stage(hubOf(ctx(admin).form), p => `<div class="pick">${select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv', admin)}<div class="face" data-face="gear.${p}" aria-hidden="true">${pieceFace(p, get(`gear.${p}`, admin))}</div></div>
-        <div class="ch">${[0, 1, 2].map(i => `<div class="pick">${select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`, '', admin)}<div class="face" data-face="charms.${p}.${i}" aria-hidden="true">${gem(p, get(`charms.${p}.${i}`, admin))}</div></div>`).join('')}</div>`, 'edit')}
-      <label class="f" style="max-width:260px">${T`Set all 18 charms at once`}<select ${admin ? 'data-eall-charms' : 'data-all-charms'}>${options(charm, '', T`Choose a level`)}</select></label>`;
+    const fresh = admin ? new Set() : chiefChanges();
+    const pick = (path, box, face) => `<div class="pick${fresh.has(path) ? ' chg' : ''}">${box}<div class="face" data-face="${path}" aria-hidden="true">${face}</div></div>`;
+    const middle = `<div class="hub">${pick('furnace', select('furnace', furnaces, T`Choose`, T`Furnace level`, '', admin), furnaceFace(ctx(admin).form, admin))}
+        <div class="pick pow">${`<input ${admin ? 'data-ebind' : 'data-bind'}="power" value="${esc(get('power', admin))}" class="${isRead('power', admin) ? 'read' : ''}" data-caps placeholder="512.5M" autocomplete="off" aria-label="${T`City power`}">`}<small aria-hidden="true">${T`City power`}</small></div></div>`;
+    return `<p class="muted">${T`Tap a piece or a charm to change its level.`}</p>
+      ${stage(middle, p => `${pick(`gear.${p}`, select(`gear.${p}`, levels, T`Gear level`, `${T(C.PIECE[p].name)}: ${T`Gear level`}`, 'lv', admin), pieceFace(p, get(`gear.${p}`, admin)))}
+        <div class="ch">${[0, 1, 2].map(i => pick(`charms.${p}.${i}`, select(`charms.${p}.${i}`, charm, T`Charm`, `${T(C.PIECE[p].name)}: ${T`Charm ${i + 1}`}`, '', admin), gem(p, get(`charms.${p}.${i}`, admin)))).join('')}</div>`, 'edit')}
+      <label class="f fill" data-fill${canFill(ctx(admin).form) ? '' : ' hidden'}>${T`Set every empty charm to`}<select ${admin ? 'data-efill-charms' : 'data-fill-charms'}>${options(charm, '', T`Choose a level`)}</select></label>`;
   }
+  /* What stands in the form and isn't saved, as the names of its boxes. Without a saved profile nothing counts as a change. */
+  function chiefChanges() {
+    const out = new Set();
+    if (!S.data.me.chief) return out;
+    const [now, was] = [S.form, savedForm()];
+    const power = t => (t.trim() ? C.powerFrom(t) || t.trim() : '');
+    if (power(now.power) !== power(was.power)) out.add('power');
+    if (now.furnace !== was.furnace) out.add('furnace');
+    C.PIECES.forEach(p => {
+      if (now.gear[p] !== was.gear[p]) out.add(`gear.${p}`);
+      now.charms[p].forEach((v, i) => { if (v !== was.charms[p][i]) out.add(`charms.${p}.${i}`); });
+    });
+    return out;
+  }
+  const changeText = n => (n ? P(n)`Not saved yet: {0} change|Not saved yet: {0} changes` : S.data.me.chief ? T`Everything is saved.` : T`Not saved yet.`);
+  /* Only its words and states change while somebody fills in the form: a new button under a finger would lose the tap */
+  function showSave() {
+    const bar = $('savebar');
+    if (!bar) return;
+    const n = chiefChanges().size;
+    bar.classList.toggle('on', n > 0);
+    $('savetext').textContent = changeText(n);
+    bar.querySelector('[data-act="saveChief"]').disabled = S.busy || (!!S.data.me.chief && !n);
+    bar.querySelector('[data-act="undoChief"]').hidden = !n;
+  }
+  function saveBar() {
+    const n = chiefChanges().size;
+    return `<div id="savebar" class="savebar${n ? ' on' : ''}">${message()}<div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, S.data.me.chief && !n && !S.busy ? 'disabled' : '', 'main')}${btn('undoChief', T`Undo changes`, n ? '' : 'hidden', 'link')}<span id="savetext" class="muted" role="status">${changeText(n)}</span></div></div>`;
+  }
+  /* Somebody new is led through it: how to fill it in, the screenshots, then the picture to check.
+     Who comes back finds the saved profile first, ready to be tapped, with the screenshots beside it. */
   function chief() {
-    const saved = S.data.me.chief;
-    return `${adminEditNotice('chief')}<div class="card"><h2>${T`Chief Profile`}</h2><p class="muted">${T`Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.`}</p>${modes('chief')}</div>
+    const { chief: saved, check } = S.data.me;
+    const gaps = chiefGaps();
+    const green = S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : '';
+    const body = side => `<div class="chief"><div class="stack">${green}${chiefFields(false)}<p id="gaps" class="note" role="status"${gaps ? '' : ' hidden'}>${esc(gaps)}</p></div>${saveBar()}<div class="stack">${side}${ownVersions('chief')}</div></div>`;
+    if (!saved) {
+      return `${adminEditNotice('chief')}<div class="card"><h2>${T`Chief Profile`}</h2><p class="muted">${T`Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.`}</p>${modes('chief')}</div>
       ${S.mode.chief === 'auto' ? uploads('chief') : ''}
-      <div class="card${chiefGaps() ? ' gaps' : ''}"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>
-      ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
-      ${chiefFields(false)}
-      ${message()}<p id="gaps" class="note" role="status"${chiefGaps() ? '' : ' hidden'}>${esc(chiefGaps())}</p><div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div>${ownVersions('chief')}</div>`;
+      <div class="card${gaps ? ' gaps' : ''}"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>${body('')}</div>`;
+    }
+    return `${adminEditNotice('chief')}<div class="card${gaps ? ' gaps' : ''}"><div><h2>${T`Chief Profile`}</h2><p class="muted">${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}</p></div>
+      ${check && check.result === 'fix' ? `<div class="note bad"><b>${T`${`<bdi>${esc(check.by)}</bdi>`} asks you to fix something:`}</b> ${esc(check.note)}</div>` : ''}
+      ${body(`${dropBox('chief', '', T`Upgraded something?`, T`Add new screenshots, or tap what changed in the picture.`, S.reading, T`Choose screenshots`)}
+        ${shotsHtml(S.shots, false)}${gaps ? pieces() : ''}
+        <details class="find"><summary>${T`How to take the screenshots`}</summary>${englishOnly()}${howTo('chief')}</details>`)}</div>`;
   }
   const checkText = () => { const { check } = S.data.me; return check ? (check.result === 'ok' ? T`Verified by your representative.` : T`Your representative asked for a fix.`) : S.data.me.verified ? T`You changed something after it was verified. Your representative only has to check what is new.` : T`Not checked by your representative yet.`; };
   const typeName = k => TROOPS.find(([t]) => t === k)[1];
@@ -1482,7 +1542,7 @@
     const open = S.versOpen === part;
     return `${S.setup === `wipe-${part}` ? `<div class="note bad" role="alert"><b>${T(p.sure)}</b> ${T`The planners won't see it any more. You can bring it back under Earlier versions.`}<div class="row" style="margin-top:8px">${btn('wipe', T`Yes, clear it`, `data-v="${part}"`, 'danger')}${btn('keepGroup', T`Cancel`)}</div></div>` : ''}
       ${S.wiped && S.wiped.part === part && !saved ? `<div class="note" role="status"><b>${T(p.done)}</b><div class="row" style="margin-top:8px">${btn('unwipe', T`Undo`, `data-v="${part}"`)}</div></div>` : ''}
-      <div class="row">${saved || dirtyPart(part) ? btn('askWipe', T(p.clear), `data-v="${part}"`, 'link') : ''}${btn('versions', T`Earlier versions`, `data-v="${part}" aria-expanded="${open}"`, 'link')}</div>
+      <div class="row spread">${btn('versions', T`Earlier versions`, `data-v="${part}" aria-expanded="${open}"`, 'link')}${saved || dirtyPart(part) ? btn('askWipe', T(p.clear), `data-v="${part}"`, 'link danger') : ''}</div>
       ${open ? versionList(part) : ''}`;
   }
   function versionList(part) {
@@ -1852,7 +1912,7 @@ ${standing(now)}
       return `<div class="face">${pieceFace(p, level)}${level ? `<span class="sr">${gearLabel(level)}</span>` : ''}</div><div class="ch" role="img" aria-label="${T`Charm levels: ${charms.map(n => n ?? '–').join(', ')}.`}">${charms.map(n => gem(p, n ?? '')).join('')}</div>`;
     };
     return `<div class="facts"><span>${T`City power`}: <b>${c.power ? C.power(c.power) : '–'}</b></span><span>${T`Furnace level`}: <b>${c.fc ? fcIcon(c.fc) : c.level ? `Lv. ${c.level}` : '–'}</b></span></div>
-      ${stage(hub(c.fc, c.level, c.power && C.power(c.power)), piece)}<p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>`;
+      ${stage(`<div class="hub" aria-hidden="true">${hub(c.fc, c.level, c.power && C.power(c.power))}</div>`, piece)}<p class="muted">${T`The three numbers are the charm levels of the piece.`}</p>`;
   }
   /* What is saved about the player, to look at: changes are made on their own pages. Never what stands unsaved in the forms there. */
   function profile() {
@@ -3312,8 +3372,14 @@ ${standing(now)}
       const body = { power, fc: kind === 'fc' ? +n : null, level: kind === 'lv' ? +n : null, gear: {}, charms: {}, from: from(['power', 'furnace', 'gear', 'charms'], S.data.me.chief) };
       C.PIECES.forEach(p => { if (f.gear[p]) body.gear[p] = f.gear[p]; body.charms[p] = f.charms[p].map(x => (x === '' ? null : +x)); });
       if (!power && !kind && !Object.keys(body.gear).length && !C.PIECES.some(p => body.charms[p].some(x => x !== null))) { S.msg = { text: T`There is nothing to save yet.` }; draw(); return; }
-      work(async () => { enter(await ask('saveChief', { chief: body })); S.staff = null; }, T`Saved. Thank you!`);
+      work(async () => {
+        enter(await ask('saveChief', { chief: body }));
+        S.staff = null;
+        const kept = savedForm();
+        PART.chief.fields.forEach(k => { S.form[k] = kept[k]; });
+      }, T`Saved. Thank you!`);
     },
+    undoChief: () => { resetPart('chief'); S.msg = null; draw(); },
     saveTroops: () => {
       const all = Object.fromEntries(TROOPS.map(([k]) => [k, rowsNow(k)]));
       const which = test => TROOPS.filter(([k]) => test(all[k])).map(([, name]) => T(name)).join(', ');
@@ -4264,8 +4330,8 @@ ${standing(now)}
     if ('date' in el.dataset) { const shown = document.querySelector('[data-dateshown]'); if (shown) shown.textContent = el.value ? capsDate(el.value) : '–'; return; }
     if (el.dataset.files) { readFiles([...el.files], el.dataset.files); el.value = ''; }
     else if (el.dataset.set) { S[el.dataset.set] = el.value; S.msg = null; draw(); if (el.dataset.set === 'date' && LIVE) syncStaffFirebaseExtras(S.date); }
-    else if ('allCharms' in el.dataset && el.value !== '') { C.PIECES.forEach(p => { S.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.read.delete(`charms.${p}.${i}`)); }); draw(); }
-    else if ('eallCharms' in el.dataset && el.value !== '' && S.edit) { C.PIECES.forEach(p => { S.edit.form.charms[p] = [el.value, el.value, el.value]; [0, 1, 2].forEach(i => S.edit.read.delete(`charms.${p}.${i}`)); }); draw(); }
+    else if ('fillCharms' in el.dataset && el.value !== '') fillCharms(el.value);
+    else if ('efillCharms' in el.dataset && el.value !== '' && S.edit) fillCharms(el.value, true);
     else if (el.dataset.piece && el.value) { const s = S.shots[+el.dataset.piece]; s.html = useGear(s.wait, el.value); s.piece = el.value; s.choices = null; draw(); }
     else if (el.dataset.epiece && el.value && S.edit) { const s = S.edit.shots[+el.dataset.epiece]; s.html = useGear(s.wait, el.value, true); s.piece = el.value; s.choices = null; draw(); }
     else if (el.dataset.side !== undefined) { const s = S.shots[+el.dataset.side]; s.side = +el.value; s.html = useComparison(s.wait, s.side, false); draw(); }

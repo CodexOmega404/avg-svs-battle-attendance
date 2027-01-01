@@ -227,7 +227,7 @@ async function demo(browser, size) {
     await picture(page, f, `${size}-${v}`);
   }
   await go(f, 'chief');
-  await f.click('[data-act="mode"][data-v="manual"]');
+  await byHand(f);
   await sound(f, `${size}, Chief Profile by hand`);
   await picture(page, f, `${size}-chief-manual`);
   expect(await f.locator('[data-v="rally"]').count() === 0, `${size}: the Rally page is back`);
@@ -812,10 +812,16 @@ async function language(browser, size, lang) {
     await go(f, v);
     await looks(v);
     if (v !== 'chief') continue;
-    await f.click('[data-act="mode"][data-v="manual"]');
+    await byHand(f);
     await looks(`${v}-manual`);
   }
   await context.close();
+}
+/* Chief Profile with its boxes: somebody new chooses them, a returning player has them at once */
+async function byHand(f) {
+  const choice = f.locator('#main [data-act="mode"][data-v="manual"]');
+  if (await choice.count()) await choice.click();
+  await f.waitForSelector('#main .stage.edit');
 }
 /* Every admin page in every language, and everything copied there still the same as in English */
 let copiedInEnglish = null;
@@ -1224,7 +1230,8 @@ async function live(browser, backend) {
   await box('gear.cane').selectOption('mythic-2-3'); // as the sample has it, for the checks below
   /* Watch, Pants and Cane open their window at the right. The sample's window, moved there, has to give the same. */
   expect(await value('charms.helm.0') === '5', 'the sample gear window gave no charms');
-  await f.locator('[data-all-charms]').selectOption('0');
+  for (const i of [0, 1, 2]) await box(`charms.helm.${i}`).selectOption('0');
+  await f.locator('[data-fill-charms]').selectOption('0');
   await f.evaluate(async src => {
     const img = new Image();
     img.src = src;
@@ -1243,7 +1250,7 @@ async function live(browser, backend) {
   await done('Screenshots read: 1');
   for (const i of [0, 1, 2]) expect(await value(`charms.helm.${i}`) === '5', `a window at the right gave charm ${i + 1} as ${await value(`charms.helm.${i}`)}`);
   /* A Legendary piece has a third row, Troops Deployment Capacity, and a tablet adds bars at both sides. The values are made up. */
-  await f.locator('[data-all-charms]').selectOption('0');
+  for (const i of [0, 1, 2]) await box(`charms.helm.${i}`).selectOption('0');
   await f.evaluate(async src => {
     const img = new Image();
     img.src = src;
@@ -1293,6 +1300,23 @@ async function live(browser, backend) {
   expect(text.includes("This is the Helm (Pioneer's Helm, top left) window.") || text.includes("This is the Helm (Pioneer's Helm) window."), 'the page does not name the piece in the picture');
   expect(text.includes('You added this piece before.'), 'the page does not say that a piece came twice');
   expect(text.includes('Still to add: Ring (bottom left), Cane (Key of Wisdom, bottom right).'), `the pieces left read ${(text.match(/Still to add.*/) || [])[0]}`);
+  /* The gem follows the level, and one level for all goes only to the empty charms */
+  const gem = k => f.locator(`[data-face="${k}"] .gem`).evaluate(el => `${el.style.getPropertyValue('--t')}|${el.style.getPropertyValue('--l')}|${el.textContent}|${getComputedStyle(el, '::before').backgroundImage.includes('charms.webp')}`);
+  const before = { ring: await value('charms.ring.0'), coat: await value('charms.coat.1') };
+  for (const [k, id, want] of [['charms.helm.0', '1', '1|0|1|true'], ['charms.coat.1', '18', '0|17|18|true'], ['charms.ring.0', '9', '2|8|9|true'], ['charms.ring.0', '0', '||0|false'], ['charms.ring.0', '', '||–|false']]) {
+    await box(k).selectOption(id);
+    expect(await gem(k) === want, `the gem for ${k} at ${id || 'no level'} is ${await gem(k)}`);
+  }
+  const fill = f.locator('[data-fill-charms]');
+  expect(await fill.isVisible(), 'two empty charms, and nothing to fill them');
+  await fill.selectOption('7');
+  expect(await value('charms.cane.2') === '7' && await value('charms.ring.0') === '7', 'the empty charms were not filled');
+  expect(await value('charms.helm.0') === '1' && await value('charms.coat.1') === '18', 'filling the empty charms changed others');
+  expect(!await fill.isVisible(), 'the box for empty charms stays without any');
+  await box('charms.helm.0').selectOption('5');
+  await box('charms.ring.0').selectOption(before.ring);
+  await box('charms.cane.2').selectOption('');
+  await box('charms.coat.1').selectOption(before.coat);
   /* The picture follows the level */
   const icon = async () => f.locator('[data-icon="coat"]').evaluate(el => `${getComputedStyle(el).getPropertyValue('--r')}|${el.textContent}`);
   const kept = await value('gear.coat');
@@ -1437,6 +1461,20 @@ async function live(browser, backend) {
   expect(await g.locator('.slot[aria-pressed="true"]').count() === 9, 'the saved times are not there after coming back');
   await go(g, 'chief');
   expect(await g.locator('[data-bind="power"]').inputValue() === '1.4B' && await g.locator('[data-bind="gear.coat"]').inputValue() === 'legendary-6-3', 'the Chief Profile is not there after coming back');
+  /* A returning player has the boxes at once. Changes are counted and marked, and can be taken back. */
+  const save = g.locator('[data-act="saveChief"]');
+  const told = async want => expect((await g.locator('#savetext').innerText()).trim() === want, `beside Save stands ${await g.locator('#savetext').innerText()}`);
+  expect(!await g.locator('#main [data-act="mode"]').count(), 'a returning player is asked again how to enter everything');
+  await told('Everything is saved.');
+  expect(await save.isDisabled(), 'Save can be pressed without a change');
+  await g.locator('[data-bind="gear.coat"]').selectOption('legendary-5-0');
+  await told('Not saved yet: 1 change');
+  await g.locator('[data-bind="power"]').fill('1.5B');
+  await told('Not saved yet: 2 changes');
+  expect(!await save.isDisabled() && await g.locator('#main .stage .chg').count() > 0, 'a change is not marked, or cannot be saved');
+  await g.locator('[data-act="undoChief"]').click();
+  await told('Everything is saved.');
+  expect(await g.locator('[data-bind="gear.coat"]').inputValue() === 'legendary-6-3' && await g.locator('[data-bind="power"]').inputValue() === '1.4B' && !await g.locator('#main .stage .chg').count(), 'the changes were not taken back');
   /* Where the values come from is told for each page by its own boxes: a gear picture says nothing about troops typed by hand */
   const from = part => backend.box.all_().find(x => x.m.id === '123456789').m[part].from;
   expect(from('chief') === 'mixed' && from('troops') === 'mixed', `the sources are ${from('chief')} and ${from('troops')}`);
@@ -1843,12 +1881,12 @@ async function own(browser, size, lang) {
   const where = `own, ${size}, ${lang}`;
   const saved = () => backend.box.find_('100001').m;
   const { context, page, f } = await enter('100001');
-  const settle = () => f.waitForFunction(() => !document.querySelector('#main button[disabled]'));
+  const settle = () => f.waitForFunction(() => !document.querySelector('#main button[disabled]:not([data-act="saveChief"])'));
   const act = async (name, v) => { await f.locator(`#main [data-act="${name}"]${v ? `[data-v="${v}"]` : ''}`).first().click(); await page.waitForTimeout(60); await settle(); };
   const plain = v => JSON.stringify(v, (k, x) => (k === 'at' ? undefined : x));
   for (const part of ['chief', 'troops']) {
     await go(f, part);
-    if (part === 'chief') await f.locator('[data-act="mode"][data-v="manual"]').click();
+    if (part === 'chief') await byHand(f);
     const was = plain(saved()[part]);
     await act('askWipe', part);
     expect(saved()[part] !== null, `${where}: ${part} was cleared without asking`);

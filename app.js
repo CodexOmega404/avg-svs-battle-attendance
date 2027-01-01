@@ -879,10 +879,18 @@
     const f = S.form;
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
     const fresh = S.door === 'new';
+    /* Real accounts aren't known on the beta page, so it never asks for an Account ID and PIN to sign in. Registering can be tried. */
+    if (window.SVS_BETA && !fresh) {
+      return `<div class="card"><h2>Choose a view to test</h2><p><b>Your real account doesn't work here.</b> No sign-in is needed. Tap a made-up player:</p>
+        <div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div>
+        ${message()}<p class="muted">To change to another view, reload the page.</p>
+        <div class="row">${btn('door', 'Try the registration form', 'data-v="new"', 'link')}</div></div>`;
+    }
     const long = !fresh && S.long;
-    return `${demoRow}<div class="card">
+    return `${window.SVS_BETA ? '' : demoRow}<div class="card">
       <h2>${fresh ? T`Register for the SvS battle` : T`Sign in`}</h2>
-      ${seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
+      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real PIN.</div><div class="row">${btn('door', 'Back to the views', 'data-v="in"', 'link')}</div>`
+    : seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
       <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
         ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
         ${dropBox('door', f.got ? `<img src="${f.got.url}" alt="">` : `<img src="images/sample-profile.webp" alt="${T`1. Your Chief Profile`}" loading="lazy" decoding="async">`, T`Fill this in for me`, f.got ? `${f.got.filled.length ? `<b>✓ ${T`Filled in: ${f.got.filled.map(k => T(FOUND[k])).join(', ')}.`}</b> ` : ''}${f.got.missing.length ? T`Not found, please type: ${f.got.missing.map(k => T(FOUND[k])).join(', ')}.` : ''}` : T`Take a screenshot of your Chief Profile. Your Account ID, name and tag are filled in below.`, f.reading, f.got ? T`Choose another screenshot` : T`Choose a screenshot`)}

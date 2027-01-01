@@ -16,7 +16,7 @@ const problems = [];
 let checks = 0;
 const expect = (ok, what) => { checks += 1; if (!ok) problems.push(what); };
 
-async function open(browser, host, phone) {
+async function open(browser, host, phone, signedOut) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } });
   const outside = [];
   await context.route('**/*', route => {
@@ -27,7 +27,7 @@ async function open(browser, host, phone) {
     return fs.existsSync(file) ? route.fulfill({ contentType: TYPES[path.extname(file)] || 'text/plain', body: fs.readFileSync(file) }) : route.fulfill({ status: 404, body: '' });
   });
   /* As someone who has used the page before: a language, and a sign-in that must not be used on a test page */
-  await context.addInitScript(() => { localStorage.setItem('wos_resource_event_stacker_lang_v1', 'en'); localStorage.setItem('svs-tracker-session', 'a-token'); });
+  await context.addInitScript(out => { localStorage.setItem('wos_resource_event_stacker_lang_v1', 'en'); if (!out) localStorage.setItem('svs-tracker-session', 'a-token'); }, !!signedOut);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on('pageerror', e => problems.push(`${host}: ${e.message}`));
@@ -45,6 +45,14 @@ async function open(browser, host, phone) {
       expect(await page.locator('.ver').innerText() === `BETA v${version}`, `${where}: the chip doesn't say BETA and the version`);
       expect(/^BETA\./.test(await page.locator('#main .note').first().innerText()), `${where}: no BETA note`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${where}: too wide`);
+      expect(await page.locator('#main input, #main form').count() === 0, `${where}: the first page asks for an account`);
+      expect(/Your real account doesn't work here/.test(await page.locator('#main').innerText()), `${where}: doesn't say that real accounts don't work`);
+      await page.click('[data-act="door"][data-v="new"]');
+      await page.waitForSelector('form[data-form="register"]');
+      expect(/Practice only/.test(await page.locator('#main').innerText()) && await page.locator('form[data-form="login"]').count() === 0, `${where}: registering isn't marked as practice`);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `beta-register-${phone ? 'phone' : 'computer'}.png`) });
+      await page.click('[data-act="door"][data-v="in"]');
+      await page.waitForSelector('[data-act="demo"]');
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `beta-${phone ? 'phone' : 'computer'}.png`) });
       await page.click('[data-act="demo"][data-v="900000001"]');
       await page.waitForSelector('#nav button');
@@ -77,6 +85,13 @@ async function open(browser, host, phone) {
     expect(outside.includes('script.google.com'), `${host}: the real Sheet isn't asked`);
     expect(await page.locator('.ver').innerText() === `v${version}`, `${host}: the chip is wrong`);
     expect(!/BETA\.|Demo\./.test(await page.locator('#main').innerText()), `${host}: says it is a test`);
+    await context.close();
+  }
+  /* A live visitor who isn't signed in gets the sign-in form and none of the made-up players */
+  {
+    const { context, page } = await open(browser, 'wos-svs-2931.pages.dev', false, true);
+    await page.waitForSelector('form[data-form="login"] [data-bind="pin"]');
+    expect(await page.locator('[data-act="demo"]').count() === 0 && await page.locator('[data-act="door"]').count() === 2, 'the live sign-in has changed');
     await context.close();
   }
   await browser.close();

@@ -2,12 +2,10 @@
 .cp { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .cp > * { min-width: 0; }
 .cp h4 { margin: 0 0 6px; font-size: .84rem; }
-.cp-col { display: contents; }
-.cp-map { order: 1; } .cp-now { order: 2; } .cp-pick { order: 3; } .cp-march { order: 4; } .cp-quads { order: 5; } .cp-copy { order: 6; }
 .cp-tools { display: flex; gap: 6px; }
 .cp-lab { font-size: .84rem; font-weight: 700; }
 .cp-stage { position: relative; margin-inline: -10px; }
-.cp-svg { display: block; width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cp-svg { display: block; width: 100%; aspect-ratio: 1; max-height: max(480px, calc(100vh - 150px)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cp-svg text { font-family: var(--sans); font-weight: 700; text-anchor: middle; }
 .cp-snow { fill: #DCE9F2; }
 .cp-alert { fill: #F6E4DC; }
@@ -43,7 +41,23 @@
 .cp-key svg { flex: none; width: 22px; height: 22px; }
 .cp-zoom { display: flex; gap: 6px; }
 .cp-zoom button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; font-size: 1.3rem; font-weight: 700; }
-.cp-now { display: flex; flex-direction: column; gap: 12px; font-size: .88rem; }
+.cp-say { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: .88rem; }
+.cp-say .good { color: var(--teal); font-weight: 700; }
+.cp-say .bad { color: var(--red); font-weight: 700; }
+/* The pop-up at a spot */
+.cp-now { position: absolute; z-index: 5; width: 350px; max-height: calc(100% - 16px); overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 14px; font-size: .88rem; background: var(--card); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: 0 12px 34px rgba(28, 25, 23, .28); }
+.cp-now[hidden] { display: none; }
+.cp-now > * { flex: none; }
+.cp-top { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; }
+.cp-top > div { display: flex; flex-direction: column; gap: 2px; }
+.cp-choice h4 { position: sticky; top: -14px; z-index: 1; margin: 0; padding: 10px 0 6px; background: var(--card); }
+.cp-choice ul { list-style: none; margin: 0 0 6px; padding: 0; }
+.cp-choice li { border-top: 1px solid var(--border); }
+.cp-choice .cp-row { width: 100%; }
+.cp-choice .cp-row:hover, .cp-choice .cp-row:focus-visible { background: var(--teal-soft); }
+.cp-role { margin-inline-end: 3px; display: inline-block; padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 6px; background: #fff; color: var(--ink); font-style: normal; font-size: .76rem; font-weight: 700; white-space: nowrap; }
+.cp-role.lead { border-color: var(--gold-border); background: var(--gold-soft); }
+.cp-here { fill: #0F766E; fill-opacity: .55; stroke: var(--ink); stroke-width: 3; }
 .cp-who { display: grid; grid-template-columns: 72px minmax(0, 1fr) 40px; gap: 12px; align-items: center; }
 .cp-who > div { display: flex; flex-direction: column; gap: 4px; }
 .cp-nm { font-size: 1.1rem; line-height: 1.25; overflow-wrap: anywhere; }
@@ -117,12 +131,12 @@
 .cp-q { border-top: 4px solid var(--g); padding-top: 6px; }
 .cp-warn { color: var(--red); font-weight: 700; }
 @media (min-width: 900px) {
-  .cp { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
-  .cp-col { display: flex; flex-direction: column; gap: 14px; }
+  .cp { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .cp-map, .cp-quads, .cp-copy { grid-column: 1 / -1; }
   .cp-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .cp-copy { grid-column: 1 / -1; }
   .cp-list { max-height: 560px; }
   .cp-march .cp-nums { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(150px, 1fr); }
   .cp-march .cp-nums .cp-two { grid-column: auto; }
 }
+@media (max-width: 719px) { .cp-now { position: fixed; inset: auto 0 var(--below, 0px); width: auto; max-height: 56vh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); } }
 @media (max-width: 560px) { .cp-levels { gap: 3px; } .cp-stage { margin-inline: -14px; } }

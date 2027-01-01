@@ -161,7 +161,7 @@
      o.speeds: { id: { bonus, pet } }, what a player has of their own. o.base: { bonus, pet }, for everybody else.
      o.edit: may change things. o.changed(spots, spheres, quads, enemy, speeds, base): after every change. o.art(name): the address of a picture, for example 'castle/city-7' for images/castle/city-7.webp. */
   function mount(el, o) {
-    const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', speeds: { ...o.speeds }, base: { bonus: 0, pet: 8, ...o.base }, pet: true, mode: 'land', run: null, sel: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
+    const S = { spots: { ...o.spots }, spheres: { ...o.spheres }, quads: { ...o.quads }, enemy: o.enemy || '', speeds: { ...o.speeds }, base: { bonus: 0, pet: 8, ...o.base }, pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: 'open', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, last: null, say: '', copy: '', done: '' };
     const by = new Map(o.players.map(p => [p.id, p]));
     const groupOf = p => o.groups.find(g => g.name === p.group) || { name: '', alliance: '', color: '#57534E' };
     const level = id => S.spheres[id] || 0;
@@ -174,9 +174,8 @@
     const ours = (x, y) => quads(x, y).find(q => sides.includes(S.quads[q])); // the quarter of one of our alliances, if it is one
     const home = id => { const a = groupOf(by.get(id) || {}).alliance; return a ? QUADS.filter(q => S.quads[q] === a) : []; };
     const athome = (id, x, y) => { const h = home(id); return !h.length || quads(x, y).some(q => h.includes(q)); };
-    const inGroup = p => S.show === 'all' || (S.show === 'open' && !!groupOf(p).name) || (S.show === 'none' ? !groupOf(p).name : p.group === S.show);
+    const inGroup = p => S.show === 'all' || (S.show === 'leads' && p.lead) || (S.show === 'joiners' && !p.lead && !!groupOf(p).name) || (S.show === 'open' && !!groupOf(p).name) || (S.show === 'none' ? !groupOf(p).name : p.group === S.show);
     const listed = () => order.filter(p => (S.find ? `${p.name} ${p.tag}`.toLowerCase().includes(S.find.toLowerCase()) : inGroup(p) && (S.show !== 'open' || !placed(p.id) || p.id === S.sel)));
-    const nextOpen = after => { const l = order.filter(p => inGroup(p) && !placed(p.id)); const at = order.findIndex(p => p.id === after); return l.find(p => order.indexOf(p) > at) || l[0]; };
     const allies = (a, b) => { const x = groupOf(by.get(a) || {}).alliance; return !!x && x === groupOf(by.get(b) || {}).alliance; };
     const coveredBy = id => Object.keys(S.spots).filter(k => k !== id && level(k) && allies(k, id) && covers(S.spots[k], level(k), S.spots[id])).sort((a, b) => level(b) - level(a));
     const inRange = id => Object.keys(S.spots).filter(k => k !== id && allies(k, id) && covers(S.spots[id], level(id), S.spots[k]));
@@ -184,6 +183,8 @@
     const seconds = (id, x, y) => { const v = speed(id); return march(x, y, v.bonus + (S.pet ? LEOPARD[v.pet] : 0)); };
     const leads = () => order.filter(p => p.lead && placed(p.id));
     const plan = () => rallies(leads().map(p => ({ id: p.id, at: S.spots[p.id], ...speed(p.id) })), S.pet, S.mode);
+    const armed = () => !!o.edit && !!S.sel && (S.moving || !placed(S.sel)); // the next tap on the map puts this player there
+    const role = p => (p.lead ? `<i class="cp-role lead">★ ${T`Rally lead`}</i>` : groupOf(p).name ? `<i class="cp-role">${T`Joiner`}</i>` : '');
     const fc = id => (by.get(id) || {}).fc || 0;
     const PICTURED = 5; // the lowest Fire Crystal level with a picture
     /* What a city looks like: the sphere is a skin, so it stands in front of the Fire Crystal city */
@@ -191,21 +192,24 @@
     const globe = (n, f, cls = '') => (look(n, f) ? `<img class="cp-globe ${cls}" src="${o.art(look(n, f))}" alt="" draggable="false">` : `<svg class="cp-globe ${cls}" viewBox="0 0 40 34" aria-hidden="true"><use href="#cp-town"/></svg>`);
 
     el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${WRECK}</svg>
-      <div class="cp"><div class="cp-col"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
+      <div class="cp"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
         <button type="button" data-cp="in" aria-label="${T`Zoom in`}">+</button><button type="button" data-cp="out" aria-label="${T`Zoom out`}">−</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
-        <div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-march"></section><section class="card cp-quads"></section></div>
-        <div class="cp-col"><section class="card cp-now" aria-live="polite"></section><section class="card cp-pick"></section></div>
+        <div class="cp-say" aria-live="polite"></div><div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg><section class="cp-now" role="dialog" hidden></section></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-pick"></section><section class="card cp-march"></section><section class="card cp-quads"></section>
         <section class="card cp-copy"></section></div>`;
     const q = s => el.querySelector(s);
     const svg = q('.cp-svg');
-    const scale = () => (svg.clientWidth || 600) / (2 * HALF) * S.zoom; // screen pixels for one drawing unit
+    /* The map fills the width of its card and stays low enough to be seen whole. Half the width and height that it shows, in drawing units: */
+    const size = () => { const W = svg.clientWidth || 600; const H = svg.clientHeight || W; const m = Math.min(W, H); return { m, w: HALF / S.zoom * W / m, h: HALF / S.zoom * H / m }; };
+    const scale = () => size().m / (2 * HALF) * S.zoom; // screen pixels for one drawing unit
 
     function view() {
-      const w = HALF / S.zoom;
-      S.cx = Math.max(w - HALF, Math.min(HALF - w, S.cx));
-      S.cy = Math.max(w - HALF, Math.min(HALF - w, S.cy));
-      svg.setAttribute('viewBox', `${S.cx - w} ${S.cy - w} ${2 * w} ${2 * w}`);
+      const { w, h } = size();
+      const keep = (c, half) => (half >= HALF ? 0 : Math.max(half - HALF, Math.min(HALF - half, c)));
+      S.cx = keep(S.cx, w);
+      S.cy = keep(S.cy, h);
+      svg.setAttribute('viewBox', `${S.cx - w} ${S.cy - h} ${2 * w} ${2 * h}`);
       svg.style.touchAction = S.zoom > 1 ? 'none' : 'pan-y';
+      beside();
     }
     function zoomTo(z, px = S.cx, py = S.cy) { // keeps the point px, py where it is on the screen
       const n = Math.max(1, Math.min(ZOOM[ZOOM.length - 1], z));
@@ -241,7 +245,7 @@
       const grid = [];
       for (let i = 0; i <= AREA.s; i += 2) { grid.push(line([AREA.x + i, AREA.y], [AREA.x + i, AREA.y + AREA.s]), line([AREA.x, AREA.y + i], [AREA.x + AREA.s, AREA.y + i])); }
       const ids = Object.keys(S.spots).filter(id => by.has(id));
-      const free = o.edit && S.sel && (!placed(S.sel) || S.moving) ? SLOTS.filter(([x, y]) => athome(S.sel, x, y) && !blocked(x, y, S.spots, S.sel)) : [];
+      const free = armed() ? SLOTS.filter(([x, y]) => athome(S.sel, x, y) && !blocked(x, y, S.spots, S.sel)) : [];
       const far = AREA.s * K;
       const TIP = { N: [0, -far], E: [far, 0], S: [0, far], W: [-far, 0] };
       const wedge = z => `<polygon class="cp-wedge${S.quads[z] === ENEMY ? ' foe' : ''}" style="--g:${tint(z)}" points="0,0 ${TIP[z[0]]} ${TIP[z[1]]}"/>`;
@@ -256,7 +260,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
         <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}${ROCKS.map(rock).join('')}
         <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
-        ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${k > .6 ? free.map(([x, y]) => `<text class="cp-sec" x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + Math.min(5, 3.5 / k)}" font-size="${Math.min(14, 10 / k)}">${seconds(S.sel, x, y)}</text>`).join('') : ''}${areas}
+        ${S.spot ? `<polygon class="cp-here" points="${box(...S.spot, 2)}"/>` : ''}${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${k > .6 ? free.map(([x, y]) => `<text class="cp-sec" x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + Math.min(5, 3.5 / k)}" font-size="${Math.min(14, 10 / k)}">${seconds(S.sel, x, y)}</text>`).join('') : ''}${areas}
         ${turret(TURRETS[0])}<image href="${o.art('castle/castle')}" x="-56" y="-64" width="112" height="106"/>${TURRETS.slice(1).map(turret).join('')}
         ${k > .5 ? `<text class="cp-name" y="${48 + t * .2}" font-size="${t}">${T`Sunfire Castle`}</text>` : ''}
         ${sorted.map(id => city(id, over)).join('')}${over.join('')}<g class="cp-run"></g><polygon class="cp-ghost" hidden/>`;
@@ -339,36 +343,100 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       q('.cp-quads').innerHTML = `<h3>${T`Who takes which quadrant`}</h3><div class="cp-four">${QUADS.map(pick).join('')}</div><label class="f">${T`Enemy state number`}<input data-enemy inputmode="numeric" maxlength="6" value="${esc(S.enemy)}" ${o.edit ? '' : 'disabled'}></label>
         <p class="muted">${T`Place the rally leads and joiners. Everybody else takes any free spot in their alliance's quadrant, so they don't need a place here.`}</p>`;
     }
-    function now() {
+    /* The line above the map: what just happened, or what a tap does next */
+    function say() {
       const p = by.get(S.sel);
-      const hint = o.edit && p && (!placed(p.id) || S.moving) ? `<p class="muted">${T`The numbers on the green spots are the seconds to the castle, with the Snow Leopard buff ${S.pet ? T`on` : T`off`}. Zoom in if you don't see them.`}</p>` : '';
-      const say = S.say ? `<p class="note ${S.say.bad ? 'bad' : 'good'}">${S.say.text}</p>` : '';
-      if (!p) { q('.cp-now').innerHTML = `${say}<p class="muted">${o.edit ? T`Choose a player in the list, then tap a spot on the map. Tap a city on the map to see its details or to move it.` : T`Tap a city on the map to see its details.`}</p>`; return; }
+      const text = S.say ? `<span class="${S.say.bad ? 'bad' : 'good'}">${S.say.text}</span>` : armed() ? `<span>${T`Tap a spot for ${esc(p.name)}.`} ${T`The numbers are the seconds to the castle, with the Snow Leopard buff ${S.pet ? T`on` : T`off`}.`}</span>` : `<span class="muted">${o.edit ? T`Tap a free spot to put a player there. Tap a city to change it, or drag it to another spot.` : T`Tap a city to see its details.`}</span>`;
+      q('.cp-say').innerHTML = text + (armed() ? btn('close', T`Cancel`) : '');
+    }
+    /* The pop-up at a spot: the details of the player who is there, or the choice of a player for it */
+    function now() {
+      say();
+      const pop = q('.cp-now');
+      const top = pop.scrollTop;
+      const p = by.get(S.sel);
+      const show = S.spot || (p && placed(p.id) && !S.moving);
+      pop.hidden = !show;
+      if (!show) { pop.innerHTML = ''; return; }
+      if (S.spot) chooser(pop); else details(pop, p);
+      pop.scrollTop = top;
+      beside();
+    }
+    /* On a wide map the pop-up stands beside its spot. On a phone it comes up from below (castle.css). */
+    function beside() {
+      const pop = q('.cp-now');
+      const spot = S.spot || S.spots[S.sel];
+      if (pop.hidden || !spot) return;
+      const { w, h } = size();
+      const W = svg.clientWidth;
+      if (getComputedStyle(pop).position === 'fixed') { pop.style.left = pop.style.top = ''; return; }
+      const k = scale();
+      const X = (sx(spot[0] + 1, spot[1] + 1) - S.cx + w) * k;
+      const Y = (sy(spot[0] + 1, spot[1] + 1) - S.cy + h) * k;
+      const gap = 26 * k + 8;
+      const left = X + gap + pop.offsetWidth <= W ? X + gap : X - gap - pop.offsetWidth;
+      pop.style.left = `${Math.max(8, Math.min(W - pop.offsetWidth - 8, left))}px`;
+      pop.style.top = `${Math.max(8, Math.min(svg.clientHeight - pop.offsetHeight - 8, Y - 90))}px`;
+    }
+    /* Brings the spot into sight, above the pop-up of a phone */
+    function reveal() {
+      const pop = q('.cp-now');
+      const mark = svg.querySelector('.cp-here, .cp-city.on');
+      if (pop.hidden || !mark) return;
+      const r = mark.getBoundingClientRect();
+      const end = getComputedStyle(pop).position === 'fixed' ? innerHeight - pop.offsetHeight : innerHeight;
+      if (r.top < 0 || r.bottom > end - 8) scrollBy({ top: r.top + r.height / 2 - end / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      const find = pop.querySelector('[data-who]');
+      if (find && getComputedStyle(pop).position !== 'fixed' && matchMedia('(pointer: fine)').matches) find.focus({ preventScroll: true });
+    }
+    const there = () => Object.keys(S.spots).find(id => S.spot && S.spots[id][0] === S.spot[0] && S.spots[id][1] === S.spot[1]) || '';
+    const sideText = (x, y) => [...new Set(quads(x, y).map(z => (S.quads[z] === ENEMY ? (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`) : S.quads[z] || T`Open`)))].join(' / ');
+    function chooser(pop) {
+      const [x, y] = S.spot;
+      const old = there();
+      pop.setAttribute('aria-label', T`Choose a player for this spot`);
+      pop.innerHTML = `<div class="cp-top"><div><b class="cp-nm">X:${x} Y:${y}</b><span>${esc(sideText(x, y))} · ${placeText(x, y)}</span>${old ? `<span>${T`Now here: ${esc(name(old))}`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>
+        <input type="search" data-who value="${esc(S.who)}" placeholder="${T`Find a name or a tag`}" aria-label="${T`Find a name or a tag`}"><div class="cp-choice">${choice()}</div>`;
+    }
+    /* Who can go to the spot: first the ones without a spot whose alliance has this quadrant */
+    function choice() {
+      const [x, y] = S.spot;
+      const old = there();
+      const all = order.filter(p => p.id !== old && (!S.who || `${p.name} ${p.tag} ${p.group}`.toLowerCase().includes(S.who.toLowerCase())));
+      const key = all.filter(p => groupOf(p).name && !placed(p.id));
+      const mine = key.filter(p => home(p.id).length && athome(p.id, x, y));
+      const parts = [[T`Not placed yet`, mine], [mine.length ? T`Not placed yet, other quadrants` : T`Not placed yet`, key.filter(p => !mine.includes(p))], [T`Already placed`, all.filter(p => placed(p.id))], [T`Not in a rally`, all.filter(p => !groupOf(p).name && !placed(p.id))]];
+      const row = p => `<li style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="give" data-id="${esc(p.id)}">${globe(level(p.id), fc(p.id))}<span><b dir="auto">${esc(p.name)}</b><small>${role(p)} ${esc(p.tag)}${groupOf(p).name ? ` · ${esc(groupOf(p).name)}` : ''}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : p.lead ? T`${seconds(p.id, x, y)} s` : ''}</em></button></li>`;
+      return parts.filter(([, l]) => l.length).map(([t, l]) => `<h4>${t} (${l.length})</h4><ul>${l.map(row).join('')}</ul>`).join('') || `<p class="muted">${T`No player with this name.`}</p>`;
+    }
+    function details(pop, p) {
       const g = groupOf(p);
       const n = level(p.id);
       const at = S.spots[p.id];
-      const head = `<div class="cp-who">${globe(n, fc(p.id), 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta"><i class="me-tag">${esc(p.tag)}</i>${fc(p.id) ? `<i class="cp-fc">FC${fc(p.id)}</i>` : ''}${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}${p.lead ? ` · ${T`Lead`}` : ''}</i>` : `<i class="muted">${T`No rally group`}</i>`}</span>
-        <span>${at ? `<b>X:${at[0]} Y:${at[1]}</b> · ${placeText(...at)}` : g.name ? (home(p.id).length ? T`Not on the map yet. Tap a green spot in the ${home(p.id).map(z => QNAME[z]).join(', ')}.` : T`Not on the map yet. Tap a green spot.`) : T`Takes any free spot in the alliance's quadrant. You can still reserve one.`}</span>${at && !athome(p.id, ...at) ? `<span class="cp-warn">${T`This spot is outside the quadrant of ${esc(g.alliance)}.`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>`;
-      const times = at ? `<div><h4>${T`March to the castle`}</h4>${two(rallies([{ id: p.id, at, ...speed(p.id) }], S.pet)[0])}</div>` : '';
-      const fields = p.lead || at ? `<div class="cp-nums">${speedFields(p.id)}</div>` : '';
+      pop.setAttribute('aria-label', p.name);
+      const head = `<div class="cp-who">${globe(n, fc(p.id), 'big')}<div><b class="cp-nm" dir="auto">${esc(p.name)}</b><span class="cp-meta">${role(p)}<i class="me-tag">${esc(p.tag)}</i>${fc(p.id) ? `<i class="cp-fc">FC${fc(p.id)}</i>` : ''}${g.name ? `<i class="cp-g" style="--g:${g.color}">${esc(g.name)}</i>` : `<i class="muted">${T`Not in a rally`}</i>`}</span>
+        <span><b>X:${at[0]} Y:${at[1]}</b> · ${placeText(...at)}</span>${!athome(p.id, ...at) ? `<span class="cp-warn">${T`This spot is outside the quadrant of ${esc(g.alliance)}.`}</span>` : ''}</div><button type="button" class="cp-x" data-cp="close" aria-label="${T`Close`}">✕</button></div>`;
+      const times = `<div><h4>${T`March to the castle`}</h4>${two(rallies([{ id: p.id, at, ...speed(p.id) }], S.pet)[0])}</div>`;
+      const fields = `<div class="cp-nums">${speedFields(p.id)}</div>`;
       const sp = SPHERE[n];
-      const from = at ? coveredBy(p.id) : [];
-      const own = sp ? `<p>${T`Own troops' Attack +${sp.troops}%. Range ${sp.range} tiles, defenders' Attack and Defense +${sp.guard}% in the own city.`}${at ? ` <b>${T`Covers ${inRange(p.id).length} allies here.`}</b>` : ''}</p>` : '';
-      const got = at && from.length ? `<p>${T`Covered by ${esc(name(from[0]))} (Frost Sphere ${ROMAN[level(from[0])]}): +${SPHERE[level(from[0])].guard}%.`}</p>` : '';
+      const from = coveredBy(p.id);
+      const own = sp ? `<p>${T`Own troops' Attack +${sp.troops}%. Range ${sp.range} tiles, defenders' Attack and Defense +${sp.guard}% in the own city.`} <b>${T`Covers ${inRange(p.id).length} allies here.`}</b></p>` : '';
+      const got = from.length ? `<p>${T`Covered by ${esc(name(from[0]))} (Frost Sphere ${ROMAN[level(from[0])]}): +${SPHERE[level(from[0])].guard}%.`}</p>` : '';
       const pick = `<div><h4>${T`Frost Sphere`}</h4><div class="cp-levels" role="group" aria-label="${T`Frost Sphere level`}">${ROMAN.map((r, i) => `<button type="button" data-cp="level" data-v="${i}" aria-pressed="${n === i}" ${o.edit ? '' : 'disabled'}>${globe(i, fc(p.id))}<span>${r || T`None`}</span></button>`).join('')}</div>${own}${got}</div>`;
       const arrows = [['1,0', '↗', T`One tile to the upper right (X +1)`], ['-1,0', '↙', T`One tile to the lower left (X −1)`], ['0,1', '↖', T`One tile to the upper left (Y +1)`], ['0,-1', '↘', T`One tile to the lower right (Y −1)`]];
-      const move = !o.edit ? '' : at ? `<div class="row">${btn('move', S.moving ? T`Tap a green spot` : T`Move`, `aria-pressed="${S.moving}"`)}${btn('off', T`Take off the map`, '', 'danger')}<span class="cp-step" role="group" aria-label="${T`Move by one tile`}">${arrows.map(([v, a, t]) => `<button type="button" class="btn" data-cp="step" data-v="${v}" aria-label="${t}" title="${t}">${a}</button>`).join('')}</span></div>` : `<div class="row">${btn('skip', T`Skip to the next player`)}</div>`;
-      q('.cp-now').innerHTML = `${say}${head}${hint}${move}${times}${fields}${pick}`;
+      const move = !o.edit ? '' : `<div class="row">${btn('move', T`Move`)}${btn('swap', T`Change player`)}${btn('off', T`Take off the map`, '', 'danger')}</div>`;
+      const steps = !o.edit ? '' : `<div class="row"><span class="cp-lab">${T`Move by one tile`}</span><span class="cp-step" role="group" aria-label="${T`Move by one tile`}">${arrows.map(([v, a, t]) => `<button type="button" class="btn" data-cp="step" data-v="${v}" aria-label="${t}" title="${t}">${a}</button>`).join('')}</span></div>`;
+      pop.innerHTML = `${head}${move}${times}${fields}${pick}${steps}`;
     }
     function rows() {
       const list = listed();
-      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id), fc(p.id))}<span><b dir="auto">${p.lead ? '★ ' : ''}${esc(p.name)}</b><small>${esc(p.tag)} · ${esc(groupOf(p).name || T`No rally group`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : T`Every lead and joiner has a spot.`}</li>`;
+      return list.length ? list.map(p => `<li class="${S.sel === p.id ? 'on' : ''}" style="--g:${groupOf(p).color}"><button type="button" class="cp-row" data-cp="pick" data-id="${esc(p.id)}" aria-pressed="${S.sel === p.id}">${globe(level(p.id), fc(p.id))}<span><b dir="auto">${esc(p.name)}</b><small>${role(p)} ${esc(p.tag)} · ${esc(groupOf(p).name || T`Not in a rally`)}</small></span><em>${placed(p.id) ? `X:${S.spots[p.id][0]}<br>Y:${S.spots[p.id][1]}` : groupOf(p).name ? T`Place` : T`Any free spot`}</em></button>${o.edit ? `<select data-level="${esc(p.id)}" aria-label="${T`Frost Sphere level`}: ${esc(p.name)}">${ROMAN.map((r, i) => `<option value="${i}" ${level(p.id) === i ? 'selected' : ''}>${r || '–'}</option>`).join('')}</select>` : ''}</li>`).join('') : `<li class="cp-empty">${S.find ? T`No player with this name.` : T`Every lead and joiner has a spot.`}</li>`;
     }
     function list() {
       const keep = q('.cp-list') ? q('.cp-list').scrollTop : 0;
       const count = f => o.players.filter(f).length;
       const open = count(p => groupOf(p).name && !placed(p.id));
-      const choices = [['open', T`Leads and joiners without a spot (${open})`], ['all', T`All players (${o.players.length})`], ...o.groups.map(g => [g.name, T`${esc(g.name)} (${count(p => p.group === g.name && placed(p.id))} of ${count(p => p.group === g.name)} placed)`]), ['none', T`Everyone else, free spots (${count(p => !groupOf(p).name)})`]];
+      const choices = [['open', T`Leads and joiners without a spot (${open})`], ['leads', T`Rally leads (${count(p => p.lead)})`], ['joiners', T`Joiners (${count(p => !p.lead && groupOf(p).name)})`], ['all', T`All players (${o.players.length})`], ...o.groups.map(g => [g.name, T`${esc(g.name)} (${count(p => p.group === g.name && placed(p.id))} of ${count(p => p.group === g.name)} placed)`]), ['none', T`Everyone else, free spots (${count(p => !groupOf(p).name)})`]];
       q('.cp-pick').innerHTML = `<h3>${T`Players`}</h3><label class="f">${T`Show`}<select data-show>${choices.map(([v, t]) => `<option value="${esc(v)}" ${S.show === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <input type="search" data-find value="${esc(S.find)}" placeholder="${T`Find a name or a tag`}" aria-label="${T`Find a name or a tag`}"><div class="cp-cap"><span>${T`Player`}</span>${o.edit ? `<span>${T`Sphere`}</span>` : ''}</div><ul class="cp-list">${rows()}</ul>`;
       q('.cp-list').scrollTop = keep;
@@ -397,11 +465,11 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       fn();
       S.say = text ? { text } : ''; S.done = '';
       if (sel !== undefined) S.sel = sel;
-      S.moving = false;
+      S.moving = false; S.spot = null;
       draw();
       if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base);
     }
-    const refuse = b => { S.say = { bad: true, text: { castle: T`No city fits there: the castle and its turrets need this ground.`, rock: T`A wreckage site is in the way there.`, edge: T`That is outside this map.`, taken: T`${esc(name(b.id))} is already there.` }[b.why] }; now(); map(); };
+    const refuse = b => { S.say = { bad: true, text: { castle: T`No city fits there: the castle and its turrets need this ground.`, rock: T`A wreckage site is in the way there.`, edge: T`That is outside this map.`, taken: T`${esc(name(b.id))} is already there.` }[b.why] }; map(); now(); };
     function put(id, x, y) {
       const b = blocked(x, y, S.spots, id);
       const was = S.spots[id];
@@ -410,23 +478,50 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
         if (!blocked(was[0], was[1], rest, id)) { change(() => { S.spots[b.id] = was; S.spots[id] = [x, y]; }, T`${esc(name(id))} and ${esc(name(b.id))} changed places.`); return; }
       }
       if (b) { refuse(b); return; }
-      const fresh = !was;
-      change(() => { S.spots[id] = [x, y]; }, T`${esc(name(id))} is at X:${x} Y:${y}.` + (athome(id, x, y) ? '' : ` <b>${T`That is outside the quadrant of ${esc(groupOf(by.get(id)).alliance)}.`}</b>`));
-      if (fresh) { const n = nextOpen(id); S.sel = n ? n.id : ''; if (n) S.say = { text: `${S.say.text} ${T`Next: ${esc(n.name)}.`}` }; draw(); }
+      change(() => { S.spots[id] = [x, y]; }, landed(id, x, y), '');
     }
-    const choose = id => { S.sel = id; S.moving = false; S.say = ''; tools(); map(); now(); list(); if (!S.run) marches(); };
+    const landed = (id, x, y) => T`${esc(name(id))} is at X:${x} Y:${y}.` + (athome(id, x, y) ? '' : ` <b class="bad">${T`That is outside the quadrant of ${esc(groupOf(by.get(id)).alliance)}.`}</b>`);
+    /* A player from the pop-up goes to its spot. Whoever is there takes the other spot in return, or comes off the map. */
+    function give(id) {
+      const [x, y] = S.spot;
+      const old = there();
+      const was = S.spots[id];
+      const next = { ...S.spots };
+      delete next[id]; delete next[old];
+      const b = blocked(x, y, next);
+      if (b) { S.spot = null; refuse(b); return; }
+      next[id] = [x, y];
+      const back = old && was && !blocked(was[0], was[1], next);
+      if (back) next[old] = was;
+      change(() => { S.spots = next; }, back ? T`${esc(name(id))} and ${esc(name(old))} changed places.` : landed(id, x, y) + (old ? ` ${T`${esc(name(old))} is off the map.`}` : ''), '');
+    }
+    const show = () => { tools(); map(); now(); list(); if (!S.run) marches(); };
+    const choose = id => { S.sel = id; S.spot = null; S.moving = false; S.say = ''; show(); if (id) reveal(); };
+    /* A tap on the map where no city is */
+    function open(x, y) {
+      const b = blocked(x, y, S.spots);
+      if (!o.edit || (b && b.why === 'edge')) { choose(''); return; }
+      S.sel = ''; S.spot = null; S.moving = false; S.say = '';
+      if (b) { refuse(b); return; }
+      S.spot = [x, y]; S.who = '';
+      q('.cp-now').scrollTop = 0;
+      show(); reveal();
+    }
+    const fromList = id => { const on = S.sel === id; choose(on ? '' : id); if (!on && !placed(id)) q('.cp-map').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
     const acts = {
       in: () => zoomTo(ZOOM.find(z => z > S.zoom + .01) || S.zoom), out: () => zoomTo([...ZOOM].reverse().find(z => z < S.zoom - .01) || 1), fit: () => { S.cx = S.cy = 0; zoomTo(1, 0, 0); },
       range: d => { S.range = d.v; tools(); map(); },
       pet: d => { stop(); S.pet = !!d.v; map(); now(); marches(); }, mode: d => { stop(); S.mode = d.v; marches(); }, play, halt: stop,
-      see: d => choose(S.sel === d.id ? '' : d.id),
-      pick: d => { choose(S.sel === d.id ? '' : d.id); if (S.sel && innerWidth < 900) q('.cp-map').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
-      close: () => choose(''), skip: () => { const n = nextOpen(S.sel); choose(n ? n.id : ''); },
-      move: () => { S.moving = !S.moving; S.say = ''; map(); now(); },
-      off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`),
+      see: d => fromList(d.id),
+      pick: d => fromList(d.id),
+      give: d => give(d.id),
+      swap: () => { const at = S.spots[S.sel]; S.sel = ''; S.spot = at; S.who = ''; q('.cp-now').scrollTop = 0; show(); reveal(); },
+      close: () => choose(''),
+      move: () => { S.moving = true; S.say = ''; map(); now(); },
+      off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`, ''),
       step: d => { const [x, y] = d.v.split(',').map(Number); const at = S.spots[S.sel]; const b = blocked(at[0] + x, at[1] + y, S.spots, S.sel); if (b) refuse(b); else change(() => { S.spots[S.sel] = [at[0] + x, at[1] + y]; }, ''); },
       level: d => change(() => { if (+d.v) S.spheres[S.sel] = +d.v; else delete S.spheres[S.sel]; }, ''),
-      undo: () => { const l = S.last; if (!l) return; stop(); S.speeds = l.speeds; S.base = l.base; S.spots = l.spots; S.spheres = l.spheres; S.quads = l.quads; S.enemy = l.enemy; S.sel = l.sel; S.last = null; S.moving = false; S.say = { text: T`The last change is undone.` }; draw(); if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base); },
+      undo: () => { const l = S.last; if (!l) return; stop(); S.speeds = l.speeds; S.base = l.base; S.spots = l.spots; S.spheres = l.spheres; S.quads = l.quads; S.enemy = l.enemy; S.sel = l.sel; S.last = null; S.moving = false; S.spot = null; S.say = { text: T`The last change is undone.` }; draw(); if (o.changed) o.changed(S.spots, S.spheres, S.quads, S.enemy, S.speeds, S.base); },
       clear: () => change(() => { S.spots = {}; }, T`The map is empty. Undo brings everyone back.`, ''),
       copy: d => navigator.clipboard.writeText(S.out[+d.v]).then(() => { S.done = d.v; copies(); }, () => { S.say = { bad: true, text: T`Your browser did not allow copying.` }; now(); })
     };
@@ -442,10 +537,15 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if ('base' in d) { change(() => { S.base[d.base] = (d.base === 'pet' ? +e.target.value : percent(e.target.value)) || 0; }, ''); again(`[data-base="${d.base}"]`); return; }
       if ('quad' in d) { change(() => { S.quads[d.quad] = e.target.value; }, ''); q(`[data-quad="${d.quad}"]`).focus({ preventScroll: true }); } else if ('enemy' in d) change(() => { S.enemy = e.target.value.trim(); }, ''); else if ('show' in d) { S.show = e.target.value; S.find = ''; list(); } else if ('copy' in d) { S.copy = e.target.value; S.done = ''; copies(); } else if ('level' in d) { const v = +e.target.value; change(() => { if (v) S.spheres[d.level] = v; else delete S.spheres[d.level]; }, ''); const again = el.querySelector(`[data-level="${CSS.escape(d.level)}"]`); if (again) again.focus({ preventScroll: true }); }
     });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && (S.spot || S.sel)) { choose(''); return; }
+      if (e.key === 'Enter' && 'who' in e.target.dataset) { const first = q('.cp-choice [data-cp=give]'); if (first && S.who) give(first.dataset.id); }
+    });
+    el.addEventListener('input', e => { if ('who' in e.target.dataset) { S.who = e.target.value; q('.cp-choice').innerHTML = choice(); } });
     el.addEventListener('input', e => { if ('find' in e.target.dataset) { S.find = e.target.value; q('.cp-list').innerHTML = rows(); } });
 
     /* ---------- Fingers and the mouse on the map ---------- */
-    const at = e => { const r = svg.getBoundingClientRect(); const w = HALF / S.zoom; return [S.cx - w + (e.clientX - r.left) / r.width * 2 * w, S.cy - w + (e.clientY - r.top) / r.height * 2 * w]; };
+    const at = e => { const r = svg.getBoundingClientRect(); const { w, h } = size(); return [S.cx - w + (e.clientX - r.left) / r.width * 2 * w, S.cy - h + (e.clientY - r.top) / r.height * 2 * h]; };
     const tile = (X, Y) => [(X - Y) / (2 * K) + MID, (-X - Y) / (2 * K) + MID];
     const near = (X, Y) => { const [x, y] = tile(X, Y); return [Math.floor(x / 2) * 2, Math.floor(y / 2) * 2]; }; // the usual spot under the finger
     const fingers = new Map();
@@ -487,14 +587,14 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if (!ok) { map(); return; }
       if (d.far) { if (d.city && d.to) { S.sel = d.city; put(d.city, ...d.to); } return; }
       const aim = near(...at(e));
-      if (o.edit && S.sel && d.id !== S.sel && (S.moving || (!placed(S.sel) && !d.id))) { put(S.sel, ...aim); return; }
-      choose(d.id || '');
+      if (armed() && d.id !== S.sel && (S.moving || !d.id)) { put(S.sel, ...aim); return; }
+      if (d.id) choose(d.id === S.sel ? '' : d.id); else open(...aim);
     };
     svg.addEventListener('pointerup', end(true));
     svg.addEventListener('pointercancel', end(false));
     svg.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTo(S.zoom * Math.exp(-e.deltaY / 200), ...at(e)); }, { passive: false });
-    let wide = 0;
-    const ro = new ResizeObserver(() => { if (svg.clientWidth !== wide) { wide = svg.clientWidth; map(); } });
+    let seen = '';
+    const ro = new ResizeObserver(() => { const now_ = `${svg.clientWidth} ${svg.clientHeight}`; if (seen !== now_) { seen = now_; view(); map(); } });
     ro.observe(svg);
     view(); draw();
     return { state: S, redraw: draw };

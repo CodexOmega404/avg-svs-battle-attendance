@@ -58,7 +58,7 @@ async function applyLanguage(code, notify) {
   const put = (id, words) => { document.getElementById(id).textContent = words; };
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  document.title = `${T`SvS Battle Attendance`} · ${T`State 2931`}`;
+  document.title = `${window.SVS_BETA ? 'BETA · ' : ''}${T`SvS Battle Attendance`} · ${T`State 2931`}`;
   document.querySelector('.masthead .eyebrow').textContent = T`State 2931`;
   put('title', T`SvS Battle Attendance`);
   put('foot', T`Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.`);
@@ -169,7 +169,7 @@ window.Guests = {
     : setTimeout(fn, delay));
   setInterval(() => checkForUpdate(), 300000);
   setTimeout(() => whenIdle(() => checkForUpdate(true), 2000), 1500);
-  document.querySelectorAll('[data-shown-version]').forEach(el => { el.textContent = `v${version}`; }); // beside the title, and at the end of the page
+  document.querySelectorAll('[data-shown-version]').forEach(el => { el.textContent = `${window.SVS_BETA ? 'BETA ' : ''}v${version}`; el.classList.toggle('beta', !!window.SVS_BETA); }); // beside the title, and at the end of the page
 
   let saved = null;
   try { saved = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) { /* the browser blocks it */ }

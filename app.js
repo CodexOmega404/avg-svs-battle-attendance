@@ -38,6 +38,9 @@
     }
     return lazyLoaded.get(name);
   }
+  /* On the beta page (config.js) and wherever else there is no backend */
+  const testNote = window.SVS_BETA ? '<div class="note"><b>BETA.</b> This page is for testing. All players here are made up and nothing is saved. The real tracker is at <a href="https://wos-svs-2931.pages.dev/">wos-svs-2931.pages.dev</a>.</div>'
+    : LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>';
   let demoClient = null;
   async function getDemo() {
     if (LIVE) return null;
@@ -518,7 +521,7 @@
     const old = $('grid');
     const place = old && [old.scrollTop, old.scrollLeft];
     const cards = [...$('main').querySelectorAll('.card')];
-    $('main').innerHTML = (LIVE ? '' : '<div class="note"><b>Demo.</b> All players here are made up and nothing is saved.</div>') + assumeBanner() + page();
+    $('main').innerHTML = testNote + assumeBanner() + page();
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
     if ($('grid')) table.aim();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);

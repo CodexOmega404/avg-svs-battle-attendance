@@ -1070,6 +1070,7 @@ var CASTLE_MID = [594, 594, 12]; // no city fits between the castle and its turr
 var CASTLE_AREA = [582, 582, 36];
 var CASTLE_ROCKS = [[616, 580, 5], [582, 615, 5]];
 var CASTLE_QUADS = ['NW', 'NE', 'SW', 'SE'];
+var CASTLE_HOLDS = { C: 'Sunfire Castle', N: 'North turret', E: 'East turret', S: 'South turret', W: 'West turret' }; // who takes which building
 var CASTLE_LOG = 60;
 function castleOpen_() { return settings_().castle === battleDate_(); } // for one battle only, so the next plan starts hidden
 function castleRow_(key) {
@@ -1085,7 +1086,7 @@ function castle_(date) {
   var v = map.v;
   return {
     date: date, mapRev: map.rev, ownRev: own.rev, rev: map.rev + '.' + own.rev, by: map.by, at: map.at, log: v.log || [], who: v.who || {},
-    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {} }
+    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, holds: v.holds || { C: '', N: '', E: '', S: '', W: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {} }
   };
 }
 function storeCastle_(c, staff, before) {
@@ -1097,13 +1098,13 @@ function storeCastle_(c, staff, before) {
   };
   Object.keys(c.who).forEach(function (id) { if (!s.spots[id]) delete c.who[id]; });
   if (own(s) !== own(before)) write('players', c.ownRev + 1, own(s));
-  write(c.date, c.mapRev + 1, JSON.stringify({ spots: s.spots, quads: s.quads, enemy: s.enemy, base: s.base, who: c.who, log: c.log.slice(0, CASTLE_LOG) }));
+  write(c.date, c.mapRev + 1, JSON.stringify({ spots: s.spots, quads: s.quads, holds: s.holds, enemy: s.enemy, base: s.base, who: c.who, log: c.log.slice(0, CASTLE_LOG) }));
 }
 /* One value of the map in the only form it is kept in, so that two can be compared */
 function castleValue_(k, v) {
   if (k === 'spot') return filled_(v) ? [whole_(v[0], 1, 1199, 'A place'), whole_(v[1], 1, 1199, 'A place')] : null;
   if (k === 'sphere') return whole_(v || 0, 0, 6, 'A Frost Sphere level');
-  if (k === 'quad') return line_(v, 12);
+  if (k === 'quad' || k === 'hold') return line_(v, 12);
   if (k === 'enemy') return line_(v, 6);
   var out = {};
   v = v || {};
@@ -1111,7 +1112,7 @@ function castleValue_(k, v) {
   if (k === 'base' || filled_(v.pet)) out.pet = whole_(v.pet || 0, 0, 8, 'A Snow Leopard level');
   return k === 'base' || Object.keys(out).length ? out : null;
 }
-function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, quad: s.quads }[k] || s; }
+function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, quad: s.quads, hold: s.holds }[k] || s; }
 function castleGet_(s, c) { return castleValue_(c.k, castlePart_(s, c.k)[c.i]); }
 function castleMeet_(a, b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[2] && b[1] < a[1] + a[2]; }
 /* Puts one set into `s`. Answers with what stood in the way, or ''. */
@@ -1131,7 +1132,7 @@ function castleSet_(s, set, names) {
     var city = [c.to[0], c.to[1], 2];
     var a = CASTLE_AREA;
     if (city[0] < a[0] || city[1] < a[1] || city[0] + 2 > a[0] + a[2] || city[1] + 2 > a[1] + a[2] || castleMeet_(city, CASTLE_MID) || CASTLE_ROCKS.some(function (r) { return castleMeet_(city, r); })) throw problem_('bad', 'No city fits at this place.');
-    Object.keys(s.spots).forEach(function (id) { if (id !== c.i && castleMeet_(city, [s.spots[id][0], s.spots[id][1], 2])) clash = 'spot:' + id; });
+    Object.keys(s.spots).forEach(function (id) { if (!clash && id !== c.i && castleMeet_(city, [s.spots[id][0], s.spots[id][1], 2])) clash = 'spot:' + id; });
   });
   return clash;
 }
@@ -1159,9 +1160,9 @@ function saveCastle_(q) {
     if (!Array.isArray(set) || !set.length) throw problem_('bad', 'The changes could not be read.');
     count += set.length;
     return set.map(function (x) {
-      var k = ['spot', 'sphere', 'speed', 'quad', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
-      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0)) throw problem_('bad', 'The changes could not be read.');
-      return { k: k, i: k === 'quad' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
+      var k = ['spot', 'sphere', 'speed', 'quad', 'hold', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
+      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0) || (k === 'hold' && Object.keys(CASTLE_HOLDS).indexOf(x.i) < 0)) throw problem_('bad', 'The changes could not be read.');
+      return { k: k, i: k === 'quad' || k === 'hold' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
     });
   });
   if (count > 1000) throw problem_('bad', 'The changes could not be read.');
@@ -1183,7 +1184,7 @@ function saveCastle_(q) {
       c.log = [[key, me]].concat(c.log.filter(function (l) { return l[0] !== key; }));
       if (JSON.stringify(x.was) === JSON.stringify(x.to)) return;
       var at = function (v) { return 'X:' + v[0] + ' Y:' + v[1]; };
-      did.push((names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? at(x.to) : 'off the map') + (x.was ? ', was ' + at(x.was) : ', new') : x.k === 'sphere' ? 'Frost Sphere ' + x.to + (x.was ? ', was ' + x.was : ', new') : x.k === 'quad' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
+      did.push((x.k === 'hold' ? CASTLE_HOLDS[x.i] : names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? at(x.to) : 'off the map') + (x.was ? ', was ' + at(x.was) : ', new') : x.k === 'sphere' ? 'Frost Sphere ' + x.to + (x.was ? ', was ' + x.was : ', new') : x.k === 'quad' || x.k === 'hold' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
     });
   });
   var who = q.who && typeof q.who === 'object' ? q.who : {};

@@ -58,4 +58,21 @@ assert(bent <= 8 && side <= 5);
 tail.forEach(t => assert(gameWidth(t) < 316, t));
 const plan = R.layout({ NW: '🔴 2930', NE: '🔶 ASH', SW: '🔴 2930', SE: '🔵 DAZ' }, tail);
 console.log(plan.text, plan.middle.map(x => +x.toFixed(1)), plan.right);
+/* Several alliances in one quadrant: kept as one short text that the deployed Code.gs takes (12 characters), and the drawing still fits the chat */
+assert.deepStrictEqual(['DAZ', 'DAZ•AVG•BLS', '*', ''].map(R.sidesOf), [['DAZ'], ['DAZ', 'AVG', 'BLS'], [], []]);
+assert.deepStrictEqual([R.toggle('', 'DAZ'), R.toggle('DAZ', 'AVG'), R.toggle('DAZ•AVG', 'BLS'), R.toggle('DAZ•AVG•BLS', 'HOT'), R.toggle('DAZ•AVG•BLS', 'AVG'), R.toggle('DAZ', 'DAZ'), R.toggle('DAZ•AVG', '*'), R.toggle('*', 'DAZ'), R.toggle('*', '*')],
+  ['DAZ', 'DAZ•AVG', 'DAZ•AVG•BLS', null, 'DAZ•BLS', '', '*', 'DAZ', '']);
+const many = ['🔴 2930', 'OPEN', ...['DAZ•AVG', 'ASH•HOT•RTS'].map(R.inRows)];
+bent = side = 0;
+let wide = 0;
+many.forEach(NW => many.forEach(SW => many.forEach(NE => ['🔵 DAZ', R.inRows('DAZ•AVG•BLS')].forEach(SE => {
+  const p = R.layout({ NW, NE, SW, SE }, tail);
+  bent = Math.max(bent, Math.max(...p.middle) - Math.min(...p.middle));
+  side = Math.max(side, Math.max(...p.right) - Math.min(...p.right));
+  wide = Math.max(wide, p.width);
+  assert(p.text.length <= 500 && p.text.split('\n').length <= 11 && !/ {2}|\u3000{6}/.test(p.text), p.text);
+}))));
+console.log('several alliances: middle column within', bent.toFixed(1), 'pixels, right column within', side.toFixed(1), ', widest', wide.toFixed(0));
+console.log(R.layout({ NW: '🔴 2930', NE: R.inRows('ASH•HOT•RTS'), SW: '🔴 2930', SE: R.inRows('DAZ•AVG•BLS') }, tail).text);
+assert(bent <= 8 && side <= 8 && wide < 576);
 console.log('Castle Placement: all rules hold.');

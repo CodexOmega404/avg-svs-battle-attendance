@@ -129,6 +129,9 @@ const server = http.createServer((req, res) => {
     await step('the earlier plan can be looked at and brought back whole, by the other admin', async () => {
       await openLog(a);
       assert.strictEqual(await a.locator('[data-act="seeCopy"]').count(), 2);
+      const first = (await text(a, '[data-planlog]')).replace(/[\u2068\u2069]/g, '');
+      assert.match(first, /New\s+Added AAA\s*Pebble and BBB\s*Hazel as joiners of DAZ primary/);
+      assert.match(first, /Deleted\s+Removed AAA\s*Ember as lead of DAZ primary/);
       await photo(a, 'log-computer', '[data-planlog]');
       await a.locator('[data-act="seeCopy"]').first().click();
       await a.waitForSelector('#popup >> text=This is the plan that is saved now.');

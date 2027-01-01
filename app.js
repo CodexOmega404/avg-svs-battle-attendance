@@ -2491,7 +2491,7 @@ ${standing(now)}
         <button type="button" class="rp-slot-main" data-act="openHeroPick" ${dataAttrs} aria-label="${esc(`${slotLabel}: ${h.name}`)}">
           ${H.portraitHtml(h, kind === 'lead' ? 48 : 44)}
           <span class="rp-slot-body">
-            <small class="rp-slot-num">${esc(slotLabel)}</small>
+            <small class="rp-slot-num">${kind !== 'lead' && priName ? `#${slotIdx + 1} · <bdi>${esc(priName)}</bdi>` : esc(slotLabel)}</small>
             <b>${esc(h.name)}</b>
             ${heroBadge(h)}
             ${extra}
@@ -2762,7 +2762,7 @@ ${standing(now)}
           </div>
           <div class="rp-step">
             ${stepHead(2, T`Choose lead heroes`)}
-            <div class="rp-slots rp-slots-3">${[0, 1, 2].map(slot => heroSlotCard(i, 'lead', slot, r.leadHeroes[slot], g, byId, sortedPlayers)).join('')}</div>
+            <div class="rp-slots-box"><div class="rp-slots rp-slots-3">${[0, 1, 2].map(slot => heroSlotCard(i, 'lead', slot, r.leadHeroes[slot], g, byId, sortedPlayers)).join('')}</div></div>
           </div>
           <div class="rp-step">
             ${stepHead(3, T`Configure rally lead ratio`)}
@@ -2781,7 +2781,7 @@ ${standing(now)}
           </div>
           <div class="rp-step">
             ${stepHead(2, T`Top 1–4 joiner heroes`)}
-            <div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'joiner', slot, r.joinerHeroes[slot], g, byId, sortedPlayers)).join('')}</div>
+            <div class="rp-slots-box"><div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'joiner', slot, r.joinerHeroes[slot], g, byId, sortedPlayers)).join('')}</div></div>
           </div>
           <div class="rp-step">
             ${stepHead(3, T`Configure rally joiner ratio`)}
@@ -2804,7 +2804,7 @@ ${standing(now)}
                 <label class="f">${T`Label`}<input data-g="${i}" data-f="altLabel" maxlength="60" placeholder="PLAN C" value="${esc(g.altLabel || '')}"></label>
                 <label class="f">${T`Ratio`}<input data-g="${i}" data-f="altRatio" maxlength="40" placeholder="40/10/50" value="${esc(g.altRatio || '')}"></label>
               </div>
-              <div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'alt', slot, altHeroes[slot] || '', g, byId, sortedPlayers)).join('')}</div>
+              <div class="rp-slots-box"><div class="rp-slots rp-slots-4">${[0, 1, 2, 3].map(slot => heroSlotCard(i, 'alt', slot, altHeroes[slot] || '', g, byId, sortedPlayers)).join('')}</div></div>
             </div>
           </details>
         </section>

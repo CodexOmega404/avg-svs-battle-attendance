@@ -6,7 +6,7 @@
   --gold: #92400E; --gold-soft: #FDF2E4; --gold-border: #E8C597;
   /* The last ones are for signs in chief names that many devices have no letters for, such as ꫀ, ༺ or ꧁. index.html loads them, and a browser fetches one only when such a sign shows. */
   --rare: 'Noto Sans Tai Viet', 'Noto Sans Javanese', 'Noto Serif Tibetan', 'Noto Sans Balinese', 'Noto Sans Syloti Nagri', 'Noto Sans Tagalog', 'Noto Sans Bamum';
-  --serif: 'Fraunces', Georgia, serif, var(--rare); --sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif, var(--rare);
+  --serif: var(--font-title), var(--rare); --sans: var(--font-text), var(--rare);
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --other: #a8a29e;
 }
 *, *::before, *::after { box-sizing: border-box; }

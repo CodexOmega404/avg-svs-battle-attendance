@@ -36,7 +36,7 @@
     padding: 0;
     background: var(--bg);
     color: var(--ink);
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-text);
     line-height: 1.45;
     -webkit-text-size-adjust: 100%; /* stops iPhone browsers from enlarging text in wide table cells */
     text-size-adjust: 100%;
@@ -100,7 +100,7 @@
   }
 
   h1.title {
-    font-family: 'Fraunces', Georgia, serif;
+    font-family: var(--font-title);
     font-size: clamp(21px, 4.5vw, 28px);
     line-height: 1.15;
     margin: 0;
@@ -133,7 +133,7 @@
   .pill-badge.purple { background: var(--accent-purple-soft); border-color: #C4B5FD; color: var(--accent-purple); }
 
   .card-title {
-    font-family: 'Fraunces', Georgia, serif;
+    font-family: var(--font-title);
     font-size: 18px;
     margin: 0 0 4px;
     color: var(--ink);

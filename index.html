@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-version="34.19.0" data-words="ed0d6df8" data-lazy="demo.js:173fbe7a,heroes.js:3d316eb5,chat-format.js:0d873671,firebase-plan.js:8a16a729,poll-reader.js:87d06c80,screens.js:8dcebaf4,castle.js:4f099eef,castle-page.js:c8d3351f">
+<html lang="en" data-version="34.19.1" data-words="ed0d6df8" data-lazy="demo.js:173fbe7a,heroes.js:3d316eb5,chat-format.js:0d873671,firebase-plan.js:8a16a729,poll-reader.js:87d06c80,screens.js:8dcebaf4,castle.js:4f099eef,castle-page.js:c8d3351f">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -20,13 +20,51 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231C1917'/><path d='M8 12V7h3v2h3V7h4v2h3V7h3v5l-2 2v8h2v3H8v-3h2v-8z' fill='%23FCD34D'/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
+  <link rel="preload" href="fonts/onest.v2.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/fraunces.v2.woff2" as="font" type="font/woff2" crossorigin />
+  <script>/* A returning reader's language needs these files too: fetch them early so the text doesn't jump */
+  (function(){var f={tr:['onest-ext','fraunces-ext'],ru:['onest-ru','title-ru'],ar:['text-ar','title-ar'],ko:['title-ko-a']},l='';try{l=localStorage.getItem('wos_resource_event_stacker_lang_v1')||''}catch(e){}
+  (f[(l||navigator.language||'').slice(0,2).toLowerCase()]||[]).forEach(function(n){var k=document.createElement('link');k.rel='preload';k.as='font';k.type='font/woff2';k.crossOrigin='';k.href='fonts/'+n+'.v2.woff2';document.head.appendChild(k)})})();</script>
+  <style id="font-set">
+  /* FONT SET (final, set by the site owner on Jan 2, 2027). Fraunces = titles, Onest = all other text. See AGENTS.md.
+     Never remove, swap or lazy-load these for speed work, and keep font-display: swap. */
+  @font-face{font-family:'Fraunces';src:url('fonts/fraunces.v2.woff2') format('woff2');font-weight:600 700;font-style:normal;font-display:swap;unicode-range:U+0020-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2248,U+2260,U+2264-2265}
+  @font-face{font-family:'Fraunces';src:url('fonts/fraunces-ext.v2.woff2') format('woff2');font-weight:600 700;font-style:normal;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-017F,U+0218-021B,U+1E9E}
+  @font-face{font-family:'Onest';src:url('fonts/onest.v2.woff2') format('woff2');font-weight:400 800;font-style:normal;font-display:swap;unicode-range:U+0020-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+2248,U+2260,U+2264-2265}
+  @font-face{font-family:'Onest';src:url('fonts/onest-ext.v2.woff2') format('woff2');font-weight:400 800;font-style:normal;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-017F,U+0218-021B,U+1E9E}
+  @font-face{font-family:'Onest';src:url('fonts/onest-ru.v2.woff2') format('woff2');font-weight:400 800;font-style:normal;font-display:swap;unicode-range:U+0400-045F,U+0490-0491,U+2116}
+  @font-face{font-family:'Title RU';src:url('fonts/title-ru.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+0400-045F,U+0490-0491,U+2116}
+  @font-face{font-family:'Title AR';src:url('fonts/title-ar.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+0600-06FF,U+FDFA}
+  @font-face{font-family:'Text AR';src:url('fonts/text-ar.v2.woff2') format('woff2');font-weight:400 800;font-style:normal;font-display:swap;unicode-range:U+0600-06FF,U+FDFA}
+  @font-face{font-family:'Title KO';src:url('fonts/title-ko-a.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+3131-318E,U+AC00-D7A3}
+  @font-face{font-family:'Title KO 2';src:url('fonts/title-ko-b.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+3131-318E,U+AC00-D7A3}
+  @font-face{font-family:'Title ZH';src:url('fonts/title-zh-a.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF}
+  @font-face{font-family:'Title ZH 2';src:url('fonts/title-zh-b.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF}
+  @font-face{font-family:'Title JA';src:url('fonts/title-ja-a.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF}
+  @font-face{font-family:'Title JA 2';src:url('fonts/title-ja-b.v2.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap;unicode-range:U+3000-30FF,U+4E00-9FFF,U+FF00-FFEF}
+  /* Same-size stand-ins shown for a moment while the real fonts load, so the page doesn't jump */
+  @font-face{font-family:'Text Stand-in';src:local('Arial'),local('ArialMT'),local('Liberation Sans');font-weight:100 500;size-adjust:105.1%;ascent-override:92.3%;descent-override:29.0%;line-gap-override:0%}
+  @font-face{font-family:'Text Stand-in';src:local('Arial Bold'),local('Arial-BoldMT'),local('Liberation Sans Bold');font-weight:600 900;size-adjust:101.0%;ascent-override:96.0%;descent-override:30.2%;line-gap-override:0%}
+  @font-face{font-family:'Text Stand-in 2';src:local('Roboto'),local('Roboto-Regular');font-weight:100 500;size-adjust:106.6%;ascent-override:91.0%;descent-override:28.6%;line-gap-override:0%}
+  @font-face{font-family:'Text Stand-in 2';src:local('Roboto Bold'),local('Roboto-Bold');font-weight:600 900;size-adjust:107.1%;ascent-override:90.6%;descent-override:28.5%;line-gap-override:0%}
+  @font-face{font-family:'Title Stand-in';src:local('Georgia Bold'),local('Georgia-Bold');font-weight:400 900;size-adjust:96.0%;ascent-override:101.9%;descent-override:26.6%;line-gap-override:0%}
+  @font-face{font-family:'Title Stand-in 2';src:local('Noto Serif Bold'),local('NotoSerif-Bold');font-weight:400 900;size-adjust:97.8%;ascent-override:100.0%;descent-override:26.1%;line-gap-override:0%}
+  :root{
+    --font-title:'Fraunces','Title Stand-in','Title Stand-in 2',Georgia,serif;
+    --font-text:'Onest','Text Stand-in','Text Stand-in 2',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  }
+  :root:lang(ru){--font-title:'Fraunces','Title RU','Title Stand-in','Title Stand-in 2',Georgia,serif}
+  :root:lang(ar){--font-title:'Fraunces','Title AR','Title Stand-in','Title Stand-in 2',Georgia,serif;--font-text:'Onest','Text AR','Text Stand-in','Text Stand-in 2',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  :root:lang(ko){--font-title:'Fraunces','Title KO','Title KO 2','Title Stand-in','Title Stand-in 2','Noto Serif KR','AppleMyungjo',serif;--font-text:'Onest','Text Stand-in','Text Stand-in 2','Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR','Malgun Gothic',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  :root:lang(zh){--font-title:'Fraunces','Title ZH','Title ZH 2','Title Stand-in','Title Stand-in 2','Noto Serif SC','Songti SC',serif;--font-text:'Onest','Text Stand-in','Text Stand-in 2','PingFang SC','Noto Sans SC','Noto Sans CJK SC','Microsoft YaHei',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  :root:lang(ja){--font-title:'Fraunces','Title JA','Title JA 2','Title Stand-in','Title Stand-in 2','Noto Serif JP','Hiragino Mincho ProN',serif;--font-text:'Onest','Text Stand-in','Text Stand-in 2','Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  button,input,select,textarea{font-family:inherit}
+  </style>
   <!-- Rare signs in chief names (--rare in style.css). Loaded without holding up the page. -->
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tai+Viet&family=Noto+Sans+Balinese:wght@700&family=Noto+Sans+Syloti+Nagri&family=Noto+Sans+Tagalog&family=Noto+Sans+Bamum:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Tibetan:wght@700&family=Noto+Sans+Javanese:wght@700&text=%E0%BC%BA%E0%BC%BB%E0%BC%BC%E0%BC%BD%E0%BC%92%E0%BC%93%E0%BC%84%E0%BC%85%E0%BC%8A%E0%BF%90%E0%BF%87%E0%BC%8E%E0%BC%B4%E0%BF%82%EA%A7%81%EA%A7%82%EA%A7%84%EA%A7%85%EA%A7%83%EA%A7%8A%EA%A7%8B%EA%A6%BF&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="shared.css?v=8936e5ae" />
-  <link rel="stylesheet" href="style.css?v=dc97a767" />
+  <link rel="stylesheet" href="shared.css?v=d2e0e496" />
+  <link rel="stylesheet" href="style.css?v=7816beca" />
   <link rel="stylesheet" href="castle.css?v=7da3b50e" />
 </head>
 <body>

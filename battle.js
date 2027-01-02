@@ -1,0 +1,228 @@
+/* The page Live Battle: who holds the castle, which rallies are on their way, what each of ours has to do, the exact start times for the in-game chat, and whether
+   the battle can still be won. Every rally, every change of the castle and every leader is saved on its own (firebase-plan.js, followBoard), so several people can
+   work at once. Loaded when somebody opens the page. `rules` works without a browser: tools/check_battle.js.
+   Times are milliseconds in UTC, lengths are seconds. What the game does, and what nobody has confirmed yet: README.md, "Live Battle". */
+(function (root) {
+  'use strict';
+  const LEN = 300; // a castle rally waits 5 minutes
+  const COVER = 20; // a rally of ours that lands at most this long after one of theirs covers it
+  const LATE = 6; // seconds before landing by which a recall has to be called
+  const HOLD = 9000; // 2.5 hours in a row win at once
+  const START = 12 * 36e5;
+  const END = 17 * 36e5;
+  const pad = n => String(n).padStart(2, '0');
+  const dur = s => { const n = Math.max(0, Math.ceil(s)); const h = Math.floor(n / 3600); return h ? `${h}:${pad(Math.floor(n / 60) % 60)}:${pad(n % 60)}` : `${Math.floor(n / 60)}:${pad(n % 60)}`; };
+  /* "1:30:45", "46:33" or "55" as seconds, NaN for anything else */
+  const secs = x => { const a = String(x === undefined ? '' : x).trim().split(':'); return !a.length || a.length > 3 || a.some(v => !/^\d{1,5}$/.test(v)) || a.slice(1).some(v => +v > 59) ? NaN : a.reduce((n, v) => n * 60 + +v, 0); };
+  const game = ms => new Date(Math.round(ms / 1000) * 1000).toISOString().slice(11, 19); // the game's own clock
+  const clock = ms => { const d = new Date(Math.round(ms / 1000) * 1000); const h = d.getUTCHours(); return `${h % 12 || 12}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} ${h < 12 ? 'AM' : 'PM'}`; };
+
+  /* What the saved items say at a moment. items: [{ id, k, gone, ... }] */
+  function board(items, now, o) {
+    const on = items.filter(x => !x.gone);
+    const set = on.find(x => x.k === 'set') || {};
+    const day = Date.parse(`${o.battle}T00:00:00Z`);
+    const us = set.usTag || o.us || 'BLS';
+    const foe = set.foeTag || o.foe || 'FOE';
+    const endAt = set.endAt || day + END;
+    const startAt = set.endAt ? set.endAt - (END - START) : day + START;
+    const rallies = on.filter(x => x.k === 'rally').map(x => {
+      const launch = x.start + (x.solo ? 0 : x.len === undefined ? LEN : x.len) * 1000;
+      return { ...x, tag: x.tag || (x.foe ? foe : us), name: x.name || '', end: x.end || '', launch, land: launch + x.march * 1000 };
+    }).sort((a, b) => a.land - b.land || (b.foe ? 1 : 0) - (a.foe ? 1 : 0) || (a.id < b.id ? -1 : 1));
+    const holds = on.filter(x => x.k === 'hold' && x.at <= now).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    /* The same alliance again is no change */
+    const turns = holds.filter((h, i) => !i || holds[i - 1].tag !== h.tag);
+    const last = turns[turns.length - 1];
+    const until = Math.min(now, endAt);
+    const read = on.filter(x => x.k === 'total' && x.at <= now).sort((a, b) => b.at - a.at)[0];
+    const from = read ? read.at : startAt;
+    const tot = { us: read ? read.us : 0, foe: read ? read.them : 0, ours: 0 };
+    turns.forEach((h, i) => {
+      const a = Math.max(h.at, from);
+      const b = Math.min(i + 1 < turns.length ? turns[i + 1].at : until, until);
+      if (b > a) tot[h.tag === us ? 'us' : h.foe ? 'foe' : 'ours'] += (b - a) / 1000;
+    });
+    return {
+      now, us, foe, endAt, startAt, rallies, turns, read, tot, holder: last ? last.tag : '', foeHolds: !!(last && last.foe), since: last ? last.at : 0,
+      open: rallies.filter(r => !r.end), known: !!(read || turns.length), pages: o.pages || {},
+      hits: rallies.filter(r => r.foe && r.end).map(r => ({ id: r.id, name: r.name, out: r.end, at: r.endAt || r.land })),
+      waits: rallies.filter(r => r.foe && !r.end && r.land <= now && now - r.land < 180000)
+    };
+  }
+  /* Can it still be won on total time? B: seconds that nobody else may take. While they hold, each second costs two: theirs grows, and one is gone for us. */
+  function race(b) {
+    const left = Math.max(0, Math.floor((b.endAt - b.now) / 1000));
+    const behind = Math.round(b.tot.foe - b.tot.us);
+    const B = left - behind; // a lead of ours may be spent too
+    const row = b.holder ? b.since + HOLD * 1000 : 0;
+    const tie = B === 0 && behind > 0; // on equal totals the one who got there first counts, and that are they
+    return { left, behind, B, allow: Math.max(0, Math.min(HOLD - 1, left, Math.floor((B - 1) / 2))), lost: B < 0 || tie, won: behind < 0 && -behind > left, passes: b.holder === b.us && behind >= 0 && B > 0 ? b.now + (behind + 1) * 1000 : 0, row: row && row <= b.endAt && (b.holder === b.us || b.foeHolds) ? row : 0 };
+  }
+  const gap = (r, f) => Math.round((r.land - f.land) / 1000);
+  /* Ours that land soon enough after theirs to take the castle back. A rally of the alliance that holds it, begun before it did, counts too. */
+  const coverOf = (f, b) => b.open.filter(r => !r.foe && gap(r, f) > 0 && gap(r, f) <= COVER);
+  /* What a rally of ours should do now. k: go, wait, ready, recall, unknown. f, h: the enemy rally it is about. by: until when */
+  function advise(r, b) {
+    const gone = b.now >= r.launch;
+    if (b.foeHolds) return { k: 'go', t: 'land' };
+    if (b.holder && r.tag === b.us && b.holder !== b.us) return { k: 'go', t: 'in' };
+    const f = b.open.filter(z => z.foe && gap(r, z) > 0 && gap(r, z) <= COVER).pop();
+    if (f && f.land > b.now) return { k: 'wait', t: 'keep', f };
+    if (f) return { k: 'unknown', t: 'ask', f }; // landed, and nobody has said yet who holds the castle
+    if (!b.holder) return { k: 'ready', t: 'noholder' };
+    const h = b.hits.filter(z => z.out === 'held' && r.land - z.at <= COVER * 1000 && r.land > z.at).pop();
+    if (!gone && r.tag === b.us) return { k: 'ready', t: 'backup' };
+    if (!gone && !h) return { k: 'ready', t: 'ready' };
+    return { k: 'recall', t: h ? 'held' : 'own', h, by: Math.max(h ? h.at + 2000 : r.land - LATE * 1000, r.launch) };
+  }
+  /* All calls, the most pressing one first: { k, t, r, f, at, p } */
+  function calls(b) {
+    const out = [];
+    const ours = b.open.filter(r => !r.foe && r.land > b.now);
+    b.waits.forEach(f => out.push({ k: 'ask', t: 'held', f, at: f.land, p: b.now - 1e6 }));
+    b.open.filter(r => r.foe && r.land > b.now).forEach((f, i, list) => {
+      if (b.foeHolds) return;
+      if (list.slice(0, i).some(z => f.land - z.land <= 5000)) return; // one call for a pair
+      if (!coverOf(f, b).length) out.push({ k: 'warn', t: 'cover', f, next: ours.find(z => z.tag !== b.us && z.land > f.land), at: f.land, p: Math.min(f.land - 14000, b.now + 30000) });
+      out.push({ k: 'fill', t: 'fill', f, at: f.land, p: f.land - 14000 });
+    });
+    ours.forEach(r => {
+      const a = advise(r, b);
+      if (a.k === 'wait') out.push({ k: 'wait', t: 'keep', r, f: a.f, at: r.land, p: a.f.land - 1000 });
+      if (a.k === 'recall' && b.now >= a.by - 16000) out.push({ k: 'recall', t: a.t, r, f: a.h, at: r.land, p: a.by - 20000 });
+      if (a.k === 'go' && (a.t === 'in' || r === ours[0])) out.push({ k: 'go', t: a.t, r, at: r.land, p: r.land - 25000 });
+      if (a.k === 'go' && a.t === 'in') out.push({ k: 'warn', t: 'empty', r, at: r.land - 1000, p: b.now + 20000 });
+    });
+    if (b.foeHolds && !ours.length) out.push({ k: 'warn', t: 'take', at: 0, p: b.now });
+    out.sort((x, y) => x.p - y.p || x.at - y.at);
+    /* The same call for two who land together is one call */
+    return out.filter((x, i) => {
+      const y = out.slice(0, i).find(z => !z.same && z.k === x.k && z.t === x.t && z.r && x.r && Math.abs(z.at - x.at) <= 1000);
+      if (!y) return true;
+      y.with = [...(y.with || []), x.r]; x.same = true;
+      return false;
+    });
+  }
+
+  /* ---------- Exact start times ---------- */
+  /* A leader is { name, off, pet, petEnd, late }: march seconds without and with the speed pet, when the pet ends, and how late the last rally landed.
+     The pet counts when it still runs at the moment the troops leave. */
+  const petRuns = (l, at) => !!(l.petEnd && l.pet && l.petEnd > at);
+  const marchAt = (l, land) => (petRuns(l, land - l.pet * 1000) ? l.pet : l.off);
+  /* Everybody lands together, or `step` seconds apart in the order of the list, and nobody has to start before `from`. */
+  function together(list, o) {
+    const len = o.len === undefined ? LEN : o.len;
+    const need = (l, land) => (len + marchAt(l, land) + (l.late || 0)) * 1000;
+    const at = (base, i) => base + i * (o.step || 0) * 1000;
+    let base = Math.ceil(o.from / 1000) * 1000 + Math.max(0, ...list.map((l, i) => (len + Math.min(l.off, l.pet || l.off) + (l.late || 0) - i * (o.step || 0)) * 1000));
+    for (let n = 0; n < 4000 && list.some((l, i) => at(base, i) - need(l, at(base, i)) < o.from); n += 1) base += 1000;
+    return list.map((l, i) => { const land = at(base, i); return { l, march: marchAt(l, land), start: land - need(l, land), land }; });
+  }
+  /* Just behind a rally of theirs. `shows`: their countdown at the moment ours has to start. */
+  function behind(list, f, gapS, now, len = LEN) {
+    const land = f.land + gapS * 1000;
+    return list.map(l => {
+      const march = marchAt(l, land);
+      const start = land - (len + march + (l.late || 0)) * 1000;
+      return { l, march, start, land, shows: Math.round((f.launch - start) / 1000), late: start < now, lands: Math.ceil((now + (len + march + (l.late || 0)) * 1000 - f.land) / 1000) };
+    }).sort((a, b) => b.start - a.start);
+  }
+  /* The way the state's planners post it (JP, 2 January 2027): title, hour, minutes and seconds, landing. Starts on both sides of an hour get the hour each.
+     The in-game chat takes 500 characters and 10 line breaks, so more than seven leaders make a second message. */
+  function post(title, list) {
+    const out = [];
+    for (let i = 0; i < list.length; i += 7) {
+      const part = list.slice(i, i + 7);
+      const hours = new Set(part.map(s => game(s.start).slice(0, 2)));
+      const lands = [...new Set(part.map(s => game(s.land)))];
+      out.push([title, hours.size === 1 ? `${[...hours][0]} (UTC)` : '(UTC)', ...part.map(s => `${s.l.name} - ${game(s.start).slice(hours.size === 1 ? 3 : 0)}${s.l.est ? ' (estimate)' : ''}`), '', lands.length > 1 ? `Lands from ${lands[0]} to ${lands[lands.length - 1]}` : `Lands at ${lands[0]}`].join('\n'));
+    }
+    return out;
+  }
+
+  /* ---------- Reading a picture of the game ---------- */
+  /* "#2931 [DAZ|Tim BLs" as { tag, name }. A reader takes ] for |, J or I. What stands small behind the name is somebody's partner alliance. */
+  function whoIs(text) {
+    const m = String(text || '').replace(/^[^[(]*/, '').match(/^[[(]+\s*([A-Za-z0-9]{3})\s*[\])|JIl!]?\s*(.*)$/);
+    if (!m) return null;
+    return { tag: m[1].toUpperCase(), name: m[2].replace(/[|©®™*~_"“”‘’=]+/g, ' ').replace(/\s+\S{0,2}$/, '').replace(/\s+[A-Z]{2}[A-Za-z]$/, '').trim().slice(0, 40) };
+  }
+  const plainName = s => String(s || '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  function distance(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (x, i) => i);
+    for (let i = 1; i <= a.length; i += 1) { const next = [i]; for (let j = 1; j <= b.length; j += 1) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+    return row[b.length];
+  }
+  /* The leader that a read name most likely means, or null. list: [{ name }] */
+  function closest(name, list) {
+    const a = plainName(name);
+    if (!a) return null;
+    const all = list.map(l => ({ l, d: distance(a, plainName(l.name)) })).sort((x, y) => x.d - y.d);
+    return all[0] && all[0].d <= Math.max(1, Math.floor(a.length / 4)) && (!all[1] || all[1].d > all[0].d) ? all[0].l : null;
+  }
+  /* Where the countdowns of the War page stand, and with them the leader of each rally. Sizes are for a screen 920 wide, measured on two of JP's pictures. */
+  const TIME = /(\d{2})\s?:\s?(\d{2})\s?:?\s?(\d{0,2})/;
+  function warRows(lines, width) {
+    const s = width / 920;
+    const mid = l => (l.y0 + l.y1) / 2;
+    return lines.filter(l => l.x1 > 780 * s && l.x0 > 520 * s && TIME.test(l.text) && /[a-z]{3}/i.test(l.text)).map(l => {
+      const head = lines.find(h => h.x0 < 120 * s && h.x1 < 330 * s && Math.abs(mid(h) - mid(l)) < 26 * s && /[a-z]{3}/i.test(h.text));
+      return { y: mid(l), text: l.text, guard: !!head && /def|line/i.test(head.text), turret: lines.some(t => t.x1 < 330 * s && t.y0 > l.y0 && t.y0 < l.y0 + 420 * s && /tur+et/i.test(t.text)) };
+    }).sort((a, b) => a.y - b.y).map(r => ({ ...r, who: r.y + (r.guard ? 303 : 74) * s, s }));
+  }
+  const timeOf = text => { const m = String(text).replace(/[oO]/g, '0').match(/(\d{1,2})\s?:\s?(\d{2})\s?:\s?(\d{2})/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : NaN; };
+  /* The Castle Battle page: time left, who holds the castle, and the two totals */
+  function occupation(lines) {
+    const all = [...lines].sort((a, b) => a.y0 - b.y0);
+    const at = re => all.find(l => re.test(l.text));
+    const own = at(/my\s*alliance/i);
+    const held = at(/occupied\s*by/i);
+    const rank = at(/occupation\s*ranking/i);
+    const time = all.find(l => /^\D{0,3}\d{2}:\d{2}:\d{2}\D{0,3}$/.test(l.text) && (!held || l.y0 < held.y0));
+    if (!held || !own || !time) return null;
+    const between = (a, b) => all.filter(l => l.y0 > a.y0 && (!b || l.y0 < b.y0));
+    const tag = list => { const l = list.find(x => /[[(]\s*[A-Za-z0-9]{3}\s*[\])|]/.test(x.text)); const m = l && l.text.match(/[[(]\s*([A-Za-z0-9]{3})\s*[\])|]/g); return m ? m[m.length - 1].replace(/[^A-Za-z0-9]/g, '').toUpperCase() : ''; };
+    const spot = (list, re) => { const l = list.find(x => re.test(x.text)); return l ? { x: l.x0, x1: l.x1, y0: l.y0, y1: l.y1 } : null; };
+    const total = list => { const l = list.find(x => /total/i.test(x.text) && !Number.isNaN(timeOf(x.text))); return l ? timeOf(l.text) : NaN; };
+    const mine = between(own, rank);
+    const first = rank ? between(rank) : [];
+    const us = { tag: tag(mine), total: total(mine) };
+    const top = { tag: tag(first), total: total(first) };
+    const over = between(held, own);
+    const holder = tag(over);
+    return { left: timeOf(time.text), holder, held: total(over), heldAt: spot(over, /total\s*occ/i), row: NaN, rowAt: spot(over, /contin/i), us, them: top.tag && top.tag !== us.tag ? top : { tag: holder !== us.tag ? holder : '', total: NaN } };
+  }
+  /* A rally on the board that a read one most likely is: the same leader, or nobody's name and the same countdown within four seconds. A rally can't be changed
+     once it has started, so the same leader with a countdown more than a minute off has started a new one. */
+  const sameRally = (list, x) => {
+    const like = list.filter(r => !r.end && !!r.foe === !!x.foe && (r.tag === x.tag || !x.tag));
+    const off = r => Math.abs(r.launch - x.launch);
+    const a = plainName(x.name);
+    const mine = a ? like.filter(r => r.name && distance(a, plainName(r.name)) <= Math.max(1, Math.floor(a.length / 4)) && off(r) <= 60000) : [];
+    return [...mine, ...like.filter(r => (!a || !r.name) && off(r) <= 4000)].sort((p, q) => off(p) - off(q))[0] || null;
+  };
+  /* How old a picture is. Its name often says it ("Screenshot_20270102-155848.png", in the device's own time), then the file's date.
+     null when neither can be right: phones that hand over a copy give it today's date. */
+  function takenAt(file, now) {
+    const m = String(file.name || '').match(/(20\d\d)[-_.]?(\d\d)[-_.]?(\d\d)\D{1,4}(\d\d)[-_.:hH]?(\d\d)[-_.:mM]?(\d\d)/);
+    const t = m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : NaN;
+    const fits = x => x <= now + 2000 && now - x < 40 * 60000;
+    if (fits(t)) return Math.min(t, now);
+    return fits(file.lastModified) && now - file.lastModified > 5000 ? file.lastModified : null;
+  }
+  /* A War page says by how much a picture is older than now when one of its rallies is on the board already. rows: [{ left, foe, tag, name }] */
+  function datedBy(rows, list, now) {
+    const found = rows.map(x => {
+      const a = plainName(x.name);
+      const r = a && list.find(z => !z.end && !!z.foe === !!x.foe && z.tag === x.tag && plainName(z.name) === a && z.launch - x.left * 1000 <= now + 2000 && now - (z.launch - x.left * 1000) < 240000);
+      return r ? r.launch - x.left * 1000 : NaN;
+    }).filter(x => !Number.isNaN(x)).sort((p, q) => p - q);
+    return found.length ? found[Math.floor(found.length / 2)] : null;
+  }
+  const twins = b => b.open.filter((r, i) => r.foe && b.open.slice(0, i).some(z => z.foe && z.tag === r.tag && Math.abs(z.launch - r.launch) <= 3000 && (!z.name || !r.name || plainName(z.name) === plainName(r.name))));
+
+  const rules = { LEN, COVER, HOLD, dur, secs, game, clock, board, race, coverOf, advise, calls, petRuns, marchAt, together, behind, post, whoIs, closest, distance, warRows, timeOf, occupation, sameRally, takenAt, datedBy, twins };
+  if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
+  root.Battle = { ...(root.Battle || {}), rules };
+})(typeof window === 'object' ? window : globalThis);

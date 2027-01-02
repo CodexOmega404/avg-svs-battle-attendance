@@ -1,0 +1,816 @@
+/* The page Live Battle: shows what battle.js works out, and saves every tap by itself. Everybody who may see the Rally Plan can watch, everybody who may edit it can enter.
+   Loaded when somebody opens the page. Who may do what is decided by firestore.rules; what this page hides is for comfort only. */
+(function (root) {
+  'use strict';
+  const { T, P } = root.I18N;
+  const B = root.Battle.rules;
+  const OURS = ['ASH', 'AVG', 'BLS', 'DAZ', 'HOT', 'RTS']; // the state's alliances in SvS (castle-page.js, SIDES)
+  const PET = 120; // minutes that the speed pet runs
+  const STATE = '2931';
+  const COLORS = ['#0E7490', '#B45309', '#7C3AED', '#BE185D', '#4D7C0F', '#1D4ED8'];
+  const sx = (x, y) => (x - y) * 10;
+  const sy = (x, y) => (1200 - x - y) * 6.2;
+  const box = (x, y, s) => [[x + s, y + s], [x + s, y], [x, y], [x, y + s]].map(p => `${sx(...p)},${sy(...p)}`).join(' ');
+
+  /* o: { S, C, esc, ask, art, copy, members(), sees(page), edits(), store(), why(), pixels(file), reader(), shortDate } */
+  function create(o) {
+    const { S, C, esc } = o;
+    const node = document.createElement('div');
+    node.className = 'stack bl';
+    let X; // everything about one battle and one sign-in
+    let off = 0; // how far this device's clock is from the real one
+    let sure = false;
+    const now = () => Date.now() + off;
+    const fresh = () => {
+      if (X) { X.stop(); X.stopDesks(); }
+      X = {
+        battle: S.data ? S.data.battle : '', token: S.token, items: [], ready: false, store: null, stop() {}, stopDesks() {}, desks: [], undo: [], saving: 0, slow: false, fail: '', say: '', shell: '',
+        tab: 'now', panel: '', sel: '', over: false, map: null, rev: '', asked: 0, wipe: false, done: '', deskOn: '', deskAt: 0, n: 0,
+        add: { foe: true, tag: '', name: '', pid: '', solo: false, gone: false, left: '5:00', march: '' }, fix: '', nums: null, pic: null,
+        time: { mode: 'both', f: '', gap: 4, step: 0, head: 30, later: 0, made: 0, title: '', tag: 'DAZ', on: {} }
+      };
+    };
+    fresh();
+    const current = x => x === X && S.data && x.battle === S.data.battle && x.token === S.token;
+    const here = () => S.view === 'battle' && node.isConnected && !document.hidden;
+    const edits = () => o.edits() && !S.assume;
+    const $ = k => node.querySelector(`[data-part="${k}"]`);
+    const put = (k, html) => { const el = $(k); if (el && el.was !== html) { el.was = html; el.innerHTML = html; return true; } return false; };
+    const btn = (b, text, v = '', cls = '', more = '') => `<button type="button" class="btn ${cls}" data-b="${b}"${v === '' ? '' : ` data-v="${esc(v)}"`} ${more}>${text}</button>`;
+    const seg = (b, at, list, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-b="${b}" data-v="${esc(v)}" aria-pressed="${String(v) === String(at)}">${t}</button>`).join('')}</div>`;
+    const cd = ms => `<span data-at="${ms}"></span>`;
+    const name = r => (r.name ? `<bdi>${esc(r.name)}</bdi>` : r.foe ? T`A rally of ${esc(r.tag)}` : T`Our rally`);
+    const both = r => `${name(r)}${r.name ? ` (${esc(r.tag)})` : ''}`;
+
+    /* ---------- The real time ----------
+       A start time is worth nothing on a clock that is off. Each answer of our own server says which second it was there; a few of them, spread over a second, narrow it down. */
+    async function setClock() {
+      let low = -Infinity;
+      let high = Infinity;
+      try {
+        for (let i = 0; i < 7; i += 1) {
+          const a = Date.now();
+          const res = await fetch(`config.js?clock=${a}`, { method: 'HEAD', cache: 'no-store' });
+          const z = Date.now();
+          const d = Date.parse(res.headers.get('date'));
+          if (Number.isNaN(d)) return;
+          const [l, h] = [d - z, d + 1000 - a];
+          if (Math.max(low, l) < Math.min(high, h)) { low = Math.max(low, l); high = Math.min(high, h); }
+          await new Promise(r => setTimeout(r, 140));
+        }
+        if (high - low < 1500) { off = Math.round((low + high) / 2); sure = true; if (Math.abs(off) < 250) off = 0; }
+      } catch (e) { /* offline: the device's own clock */ }
+    }
+
+    /* ---------- What is there ---------- */
+    const item = id => X.items.find(x => x.id === id);
+    const leadKey = l => (l.pid ? `lead_${l.pid}` : `name_${slug(`${l.tag}_${l.name}`)}`);
+    const foeKey = r => `foe_${slug(`${r.tag}_${r.name}`)}`;
+    const slug = s => { const a = String(s).normalize('NFKD').replace(/[^A-Za-z0-9_]/g, ''); let h = 7; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) % 1000000007; return `${a.slice(0, 24)}_${h.toString(36)}`; };
+    function state() {
+      const holds = X.map && X.map.holds && root.Castle ? root.Castle.rules.sidesOf(X.map.holds.C)[0] : '';
+      return B.board(X.items, now(), { battle: X.battle, us: holds || 'BLS', foe: 'VIP' });
+    }
+    /* The rally leads of the plan, then those whom somebody added by hand. Their march times are what they read in the game themselves, without and with the pet (JP,
+       2 January 2027). They hold for the spot they were read at. The Castle Map's formula only gives an estimate, which is marked as one and is never used by itself.
+       is: 'ok', 'moved' (their city stands somewhere else now) or 'open' (nobody confirmed them) */
+    function leaders() {
+      const out = new Map();
+      const R = root.Castle && root.Castle.rules;
+      const byId = new Map(o.members().map(m => [m.id, m]));
+      ((S.plan && S.plan.groups) || []).forEach(g => (g.leads || []).forEach(l => {
+        const m = byId.get(l.id);
+        if (!m || out.has(l.id)) return;
+        out.set(l.id, { pid: l.id, name: m.name, tag: C.allianceOfGroup(g.name, OURS) || String(m.tag).toUpperCase(), group: g.name });
+      }));
+      X.items.filter(x => x.k === 'lead' && !x.gone && !x.foe && !(x.pid && out.has(x.pid))).forEach(x => out.set(x.id, { pid: x.pid || '', name: x.name, tag: x.tag, group: '', own: x.id }));
+      return [...out.values()].map(l => {
+        const x = item(leadKey(l)) || item(l.own) || {};
+        const y = x.gone ? {} : x;
+        const at = X.map && X.map.spots && X.map.spots[l.pid];
+        const spot = at ? at.join() : '';
+        let guess = null;
+        if (at && R) { const v = R.speedOf(X.map, l.pid, l.tag); guess = [R.march(...at, v.bonus), R.march(...at, v.bonus + R.LEOPARD[v.pet])]; }
+        const is = !y.off ? 'open' : y.spot && spot && y.spot !== spot ? 'moved' : 'ok';
+        const est = is !== 'ok';
+        const [a, b] = is === 'moved' ? [y.off, y.pet || 0] : est ? guess || [0, 0] : [y.off, y.pet || 0];
+        return { ...l, key: leadKey(l), at, spot, guess, is, est, off: a, pet: b || a, both: !!b, petEnd: y.petEnd || 0, late: y.late || 0, okAt: y.okAt || 0, okBy: y.by || '', typed: [y.off || '', y.pet || ''] };
+      });
+    }
+    /* Who stands for a name in a picture or a box: a leader, or else anybody on the Roster */
+    const knownAs = n => { const all = leaders(); const l = all.find(z => z.name === n) || B.closest(n, all); if (l) return l; const m = [...n].length > 3 ? B.closest(n, o.members()) : null; return m ? { pid: m.id, name: m.name } : null; };
+    /* What is known about a leader of theirs: the march that somebody measured, and the pet */
+    const foeOf = r => (r.name && item(foeKey(r))) || {};
+    const foes = () => X.items.filter(x => x.k === 'lead' && x.foe && !x.gone);
+
+    /* ---------- Saving ---------- */
+    const NEW = () => `${Math.round(now()).toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    async function save(list, say, quiet) {
+      if (!edits() || !X.store || !list.length) return;
+      const x = X;
+      /* What to put back: the fields as they were, or off the board when it was new */
+      if (!quiet) {
+        x.undo.push(list.map(({ id, ...f }) => { const was = item(id); return { id, set: f, back: was ? Object.fromEntries(Object.keys({ ...f, gone: 1 }).map(k => [k, k === 'gone' ? !!was.gone : was[k] === undefined ? null : was[k]])) : { k: f.k, gone: true } }; }));
+        if (x.undo.length > 30) x.undo.shift();
+      }
+      x.say = say || '';
+      x.saving += 1;
+      const wait = setTimeout(() => { x.slow = true; paint(); }, 4000);
+      try { await x.store.save(x.battle, list); x.fail = ''; } catch (e) {
+        console.error(e);
+        if (!quiet) x.undo.pop();
+        x.fail = e.code === 'permission-denied' ? T`The live board did not accept this. Your access may have changed. Reload the page.` : T`This was not saved. Check your connection and try again.`;
+      }
+      clearTimeout(wait);
+      x.saving -= 1;
+      if (!x.saving) x.slow = false;
+      paint();
+    }
+    function undo() {
+      const last = X.undo.pop();
+      if (!last) return;
+      const mine = last.filter(u => { const is = item(u.id); return is && Object.entries(u.set).every(([k, v]) => (v === null ? is[k] === undefined : JSON.stringify(is[k]) === JSON.stringify(v))); });
+      const other = last.length - mine.length;
+      save(mine.map(u => ({ id: u.id, ...u.back })), other ? T`Somebody else has changed this since, so it stays as it is.` : T`Undone.`, true);
+      if (!mine.length) { X.say = T`Somebody else has changed this since, so it stays as it is.`; paint(); }
+    }
+    /* Who holds the castle from a moment on. An enemy rally that has just landed and wasn't marked yet gets its answer with it. */
+    function hold(tag, at, id) { const b = state(); return { id: id || `hold_${NEW()}`, k: 'hold', tag, foe: !OURS.includes(tag) && tag !== b.us, at: Math.round(at) }; }
+    function setHolder(tag) {
+      const b = state();
+      if (b.holder === tag) return;
+      const f = b.waits[b.waits.length - 1];
+      const theirs = tag === b.foe;
+      if (f && theirs) return mark(f.id, 'fell');
+      const list = [hold(tag, now())];
+      if (!theirs) { const r = b.rallies.filter(z => !z.foe && !z.end && z.tag === tag && Math.abs(z.land - b.now) < 15000)[0]; if (r) { list[0].at = Math.round(Math.min(b.now, r.land)); list.push({ id: r.id, end: 'took', endAt: list[0].at }); } }
+      save(list, T`${esc(tag)} holds the castle now.`);
+    }
+    function mark(id, end) {
+      const b = state();
+      const r = b.rallies.find(z => z.id === id);
+      if (!r) return;
+      const at = Math.round(Math.min(b.now, r.land));
+      const linked = `hold_${id}`.slice(0, 60);
+      const list = [{ id, end, endAt: at }];
+      if (end === 'fell' || end === 'took') list.push({ ...hold(r.tag, at, linked), foe: !!r.foe });
+      else if (item(linked) && !item(linked).gone) list.push({ id: linked, gone: true });
+      save(list, { held: T`Marked: we held against ${both(r)}.`, fell: T`Marked: ${both(r)} took the castle.`, took: T`Marked: ${both(r)} took the castle.`, recalled: T`Marked: ${both(r)} was recalled.` }[end]);
+    }
+    /* What one has in hand, for the others */
+    function desk(force) {
+      if (!X.store || !X.ready || !edits()) return;
+      const on = X.panel === 'fix' ? `fix:${X.fix}` : X.panel || (X.tab === 'time' ? 'time' : '');
+      if (!force && on === X.deskOn && Date.now() - X.deskAt < 60000) return;
+      X.deskOn = on; X.deskAt = Date.now();
+      Promise.resolve(X.store.desk(X.battle, { page: 'battle', on })).catch(() => {});
+    }
+
+    /* ---------- Drawing ---------- */
+    function shell() {
+      const key = [document.documentElement.lang, edits(), X.battle].join();
+      if (X.shell === key && node.firstChild) return;
+      X.shell = key;
+      node.innerHTML = `<section class="card bl-head"><div class="row spread"><h2>${T`Live Battle`}</h2><div class="bl-clock"><b data-part="clock"></b><small>UTC</small></div></div><div data-part="state"></div><div data-part="who" class="row"></div><div data-part="tabs"></div></section>
+        <div class="bl-now" data-part="p-now"><div class="stack">
+          <section class="card bl-score" data-part="score" aria-label="${T`Can we still win?`}"></section>
+          <div data-part="call" aria-live="polite"></div><div data-part="next"></div>
+          <div class="bl-stage"><svg viewBox="-200 -142 400 262" role="group" aria-label="${T`Map around the castle`}"><g data-part="ground"></g><g data-part="live"></g></svg></div>
+          <p class="muted" data-part="spot" role="status"></p></div>
+          <div class="stack">${edits() ? '<div data-part="shots"></div><div class="row" data-part="tools"></div>' : ''}<div data-part="panel"></div><p class="bl-say" role="status" data-part="say"></p><h3>${T`Landing order`}</h3><ul class="bl-lands" data-part="lands"></ul><h3>${T`Latest changes`}</h3><ul class="bl-log" data-part="log"></ul>${edits() ? '<div data-part="wipe"></div>' : ''}</div></div>
+        <div class="bl-time" data-part="p-time"><div class="stack"><section class="card" data-part="t-set"></section><section class="card" data-part="t-msg"></section></div>
+          <div class="stack"><div data-part="t-waves" class="stack"></div><section class="card"><div class="row spread"><h3>${T`Rally leaders`}</h3></div><div data-part="t-list"></div></section></div></div>`;
+    }
+    function paint() {
+      if (!node.isConnected || !S.data) return;
+      shell();
+      const b = state();
+      const text = !X.store ? o.why() : X.fail ? '' : !X.ready ? T`Loading…` : '';
+      put('state', `${X.fail ? `<div class="note bad" role="alert">${X.fail}</div>` : ''}${X.slow ? `<div class="note bad" role="alert">${T`Not sent yet. Check your connection.`}</div>` : ''}${text ? `<p class="muted">${text}</p>` : ''}${X.ready && !edits() ? `<p class="muted">${T`You can watch. Who may edit the Rally Plan can enter rallies here.`}</p>` : ''}${sure && Math.abs(off) >= 1500 ? `<p class="bl-off">${off > 0 ? T`Your device's clock is ${Math.round(off / 1000)} s behind. This page corrects it.` : T`Your device's clock is ${Math.round(-off / 1000)} s ahead. This page corrects it.`}</p>` : ''}`);
+      $('p-now').hidden = X.tab !== 'now';
+      $('p-time').hidden = X.tab !== 'time';
+      put('tabs', seg('tab', X.tab, [['now', T`Battle`], ['time', T`Start times`]], T`Live Battle`));
+      const alive = X.desks.filter(d => Date.now() - d.beat < 150000 && d.page === 'battle');
+      const busy = d => { const r = d.on.startsWith('fix:') && item(d.on.slice(4)); return r ? T`corrects ${name(r)}` : { add: T`adds a rally`, nums: T`types the totals`, pic: T`reads screenshots`, time: T`makes start times` }[d.on] || ''; };
+      put('who', X.ready ? `<span class="muted">${T`On this page now:`}</span>${[...(edits() ? [{ name: T`You`, on: '', you: 1 }] : []), ...alive].map((d, i) => `<span class="bl-chip"><i style="background:${d.you ? 'var(--ink)' : COLORS[i % COLORS.length]}">${esc([...d.name][0] || '?')}</i><bdi>${esc(d.name)}</bdi>${busy(d) ? ` <em>${busy(d)}</em>` : ''}</span>`).join('')}` : '');
+      if (X.tab === 'now') {
+        put('score', score(b));
+        const c = B.calls(b);
+        put('call', X.ready ? callCard(c[0], b) : '');
+        put('next', c[1] ? `<p class="bl-next"><span>${T`Then:`} ${says(c[1], b).who}: ${says(c[1], b).h}</span><b>${c[1].at ? cd(c[1].at) : ''}</b></p>` : '');
+        put('ground', ground());
+        put('live', live(b));
+        put('spot', X.sel ? spotText(b) : T`Only rally leaders with a rally and your own city have names. Tap a dot to see who stands there.`);
+        if (!(X.pic && X.pic.busy)) put('shots', `<label class="bl-drop" data-drop><input type="file" accept="image/*" multiple data-i="file"><b>${T`Upload screenshots`}</b><small>${T`The War page and Castle Battle. Several at once, or paste one on a PC.`}</small></label>`);
+        put('tools', `${btn('quick', T`Enemy rally starts now`, '', 'danger')}${btn('panel', T`Add a rally`, 'add', '', `aria-expanded="${X.panel === 'add'}"`)}${btn('panel', T`Type the totals`, 'nums', '', `aria-expanded="${X.panel === 'nums'}"`)}${btn('undo', T`Undo`, '', '', X.undo.length ? '' : 'disabled')}`);
+        put('say', X.say);
+        if (!typing('panel')) put('panel', panel(b));
+        put('lands', lands(b));
+        put('log', log());
+        put('wipe', X.items.some(x => !x.gone && ['rally', 'hold', 'total', 'set'].includes(x.k)) ? (X.wipe ? `<div class="note bad"><b>${T`Take everything off the board, for everybody?`}</b> ${T`The leaders' march times stay.`}<div class="row" style="margin-top:8px">${btn('wipe', T`Clear the board`, '', 'danger')}${btn('keep', T`Cancel`)}</div></div>` : btn('ask', T`Clear the board after practice`, '', 'link')) : '');
+      } else timing(b);
+      beat();
+    }
+    const typing = k => { const a = document.activeElement; return !!a && $(k) && $(k).contains(a) && a.matches('input, select') && a.type !== 'file'; };
+    /* Only what counts on: the buttons around it stay where they are */
+    function beat() {
+      const t = now();
+      const c = $('clock');
+      if (c) c.textContent = B.clock(Math.floor(t / 1000) * 1000);
+      node.querySelectorAll('[data-at]').forEach(e => { const s = B.dur((e.dataset.at - t) / 1000); if (e.textContent !== s) e.textContent = s; });
+      node.querySelectorAll('[data-up]').forEach(e => { const s = B.dur(Math.floor((Math.min(t, +e.dataset.end || t) - e.dataset.up) / 1000)); if (e.textContent !== s) e.textContent = s; });
+      node.querySelectorAll('[data-go]').forEach(e => { const v = (e.dataset.go - t) / 1000; const s = v > 0 ? T`in ${B.dur(v)}` : v > -6 ? T`Start now` : T`Started`; if (e.textContent !== s) { e.textContent = s; e.classList.toggle('soon', v < 11 && v > -6); } });
+    }
+
+    const tagBox = (tag, b) => `<b class="bl-tag ${tag === b.us ? 'us' : tag && tag !== b.foe ? 'ally' : 'foe'}">${esc(tag)}</b>`;
+    function score(b) {
+      const [us, foe] = [esc(b.us), esc(b.foe)];
+      const hold = edits() && X.ready ? `<div class="bl-hold"><small>${T`Who holds it now?`}</small><div class="row">${[...new Set([b.us, 'DAZ', b.foe])].map(t => btn('holder', esc(t), t, '', `aria-pressed="${b.holder === t}"`)).join('')}</div></div>` : '';
+      if (b.now < b.startAt) return `<div><small>${T`The battle starts`}</small><b>${o.shortDate(new Date(b.startAt).toISOString().slice(0, 10))}</b><small>${B.clock(b.startAt).replace(':00 ', ' ')} UTC</small></div><p>${T`Until then you can practice here with real start times. To try the counter too, type the totals.`}</p>`;
+      const q = B.race(b);
+      const over = b.now >= b.endAt;
+      const line = over ? T`The battle is over.`
+        : !b.known ? T`Say who holds the castle, or type the totals, and the counter starts.`
+          : q.won ? T`${us} has won on total time: ${foe} can't catch up any more.`
+            : q.lost ? `<span class="bl-bad">${T`${us} can no longer win on total time. Only 2:30:00 in a row would still count.`}</span>`
+              : b.foeHolds ? `<span class="bl-bad">${T`Every second they hold costs us two. It is over at ${B.clock(b.now + (q.allow + 1) * 1000)} UTC if nobody takes it back.`}</span>`
+                : b.holder && b.holder !== b.us ? T`${esc(b.holder)} keeps them out, but this time does not count for ${us}. Every second costs us one.`
+                  : q.passes ? T`${us} passes ${foe} at ${B.clock(q.passes)} UTC if it holds without a break.` : q.behind < 0 ? T`${us} is ahead by ${B.dur(-q.behind)}.` : '';
+      const row = q.row ? `<p class="${b.foeHolds ? 'bl-bad' : ''}">${T`${esc(b.holder)} wins at once at ${B.clock(q.row)} UTC, after 2:30:00 in a row.`}</p>` : '';
+      return `<div><small>${T`Castle`}</small>${b.holder ? tagBox(b.holder, b) : '<b>?</b>'}${b.holder ? `<small>${T`for ${`<span data-up="${b.since}" data-end="${b.endAt}"></span>`}`}</small>` : ''}</div>
+        <div><small>${T`${foe} may still hold`}</small><b class="${q.allow < 240 && !q.won ? 'bl-bad' : ''}">${b.known && !over ? (b.foeHolds && !q.lost ? cd(b.now + q.allow * 1000) : B.dur(q.allow)) : '?'}</b><small>${T`in total`}</small></div>
+        <div><small>${T`Battle left`}</small><b>${cd(b.endAt)}</b><small>${b.known ? (q.behind > 0 ? T`${us} behind by ${B.dur(q.behind)}` : T`${us} ahead by ${B.dur(-q.behind)}`) : ''}</small></div><p>${line}</p>${row}${hold}`;
+    }
+    /* How full the castle was on the newest War page picture */
+    const room = b => { const x = item('room'); return x && !x.gone && !b.foeHolds && b.now - x.at < 180000 && x.at >= b.since - 1000 ? ` ${T`${x.us} of ${x.them} places were taken ${B.dur((b.now - x.at) / 1000)} ago.`}` : ''; };
+    /* A call as words. chat: what goes into the in-game chat, in English like the planners' posts */
+    function says(c, b) {
+      const [r, f] = [c.r, c.f];
+      const all = r ? [r, ...(c.with || [])] : [];
+      const who = all.map(both).join(', ');
+      const list = all.map(x => x.name || x.tag).join('\n');
+      const us = esc(b.us);
+      const gap = r && f ? Math.round((r.land - f.land) / 1000) : 0;
+      switch (`${c.k}.${c.t}`) {
+        case 'ask.held': return { who: T`Who sees the castle`, h: T`Did we hold?`, why: T`${both(f)} has landed. Your answer tells every leader whether to recall.` };
+        case 'warn.cover': return { who: T`Counter-rally`, h: f.name ? T`Nobody covers ${name(f)}` : T`Nobody covers this rally`, why: c.next ? T`The next rally of ours, ${both(c.next)}, lands ${B.dur((c.next.land - f.land) / 1000)} after it.` : T`None of ours lands after it.`, chat: `Nobody covers the rally of ${f.name || f.tag}\nLands at ${B.game(f.land)}` };
+        case 'fill.fill': return { who: T`Everybody near the castle`, h: T`Fill the castle`, why: `${T`${both(f)} lands at ${B.clock(f.land)} UTC.`}${room(b)}`, chat: `FILL THE CASTLE\n${f.name || ''} (${f.tag}) lands at ${B.game(f.land)}` };
+        case 'wait.keep': return { who, h: T`Keep going`, why: `${T`Lands ${gap} s after ${both(f)}.`} ${T`If they take the castle, let it land. If we hold, recall.`}`, chat: `KEEP GOING\n${list}\n\nRecall only if we still hold the castle` };
+        case 'recall.held': return { who, h: T`Recall`, why: T`We held against ${f && f.name ? esc(f.name) : T`their rally`}. Landing now would hit our own troops.`, chat: `RECALL\n${list}\n\nWe still hold the castle` };
+        case 'recall.own': return { who, h: T`Recall`, why: T`We hold the castle. Landing now would hit our own troops.`, chat: `RECALL\n${list}\n\nWe still hold the castle` };
+        case 'go.land': return { who, h: T`Let it land`, why: T`${esc(b.holder)} holds the castle. This one takes it back.`, chat: `LET IT LAND\n${list}\nLands at ${B.game(r.land)}` };
+        case 'go.in': return { who, h: T`Move in`, why: T`${esc(b.holder)} empties the castle just before, so ${us} holds it again.`, chat: `MOVE IN\n${list}\nLands at ${B.game(r.land)}` };
+        case 'warn.empty': return { who: esc(b.holder), h: T`Empty the castle`, why: T`${both(r)} lands right after. From then on the time counts for ${us}. Only while no enemy rally is close.`, chat: `${b.holder}: EMPTY THE CASTLE at ${B.game(c.at)}\n${r.name || r.tag} moves in` };
+        default: return { who: T`Everybody`, h: T`Take it back`, why: T`${esc(b.holder)} holds the castle and no rally of ours is on its way.`, chat: `${b.holder} HOLDS THE CASTLE\nStart a rally now` };
+      }
+    }
+    const copyBtn = (text, label = T`Copy for the chat`) => (text ? btn('copy', X.done === text ? T`Copied ✓` : label, text) : '');
+    function callCard(c, b) {
+      if (!c) return `<div class="bl-call"><div><small>${T`Everybody`}</small><h3>${b.holder ? T`Hold, and keep a counter-rally ready` : T`Nothing is on its way`}</h3></div><p>${b.holder === b.us ? T`While ${esc(b.us)} holds the castle, only another alliance of ours can have a rally waiting.` : T`Add the first rally as soon as you see one.`}</p></div>`;
+      const w = says(c, b);
+      const more = c.k === 'ask' && edits() ? `${btn('held', T`We held`, c.f.id)}${btn('fell', T`They took it`, c.f.id)}` : c.t === 'cover' && edits() ? btn('cover', T`Who can still make it?`, c.f.id) : '';
+      return `<div class="bl-call ${c.k}"><div><small>${w.who}</small><h3>${w.h}</h3></div>${c.at > b.now ? `<b class="bl-big">${cd(c.at)}</b>` : ''}<p>${w.why}</p><div class="row">${more}${copyBtn(w.chat)}</div></div>`;
+    }
+
+    /* ---------- The map ---------- */
+    const inBlock = (x, y) => x < 606 && x + 2 > 594 && y < 606 && y + 2 > 594;
+    function quarter(x, y) { const q = X.map && X.map.quads; if (!q || !root.Castle) return x + y + 2 < 1200 ? '*' : ''; const k = root.Castle.rules.quads(x, y); return k.length ? q[k[0]] : ''; }
+    function ground() {
+      const g = [];
+      for (let x = 584; x < 616; x += 2) for (let y = 584; y < 616; y += 2) {
+        if (inBlock(x, y)) continue;
+        const q = quarter(x, y);
+        const c = q === '*' ? ['#5C1D24', '#F87171'] : x - y < 0 ? ['#3B3563', '#9D7CE8'] : ['#23447A', '#60A5FA'];
+        g.push(`<polygon points="${box(x + 0.1, y + 0.1, 1.8)}" fill="${c[0]}" fill-opacity=".75" stroke="${c[1]}" stroke-opacity=".3"/>`);
+      }
+      const tower = [['n', 604, 604], ['e', 604, 594], ['w', 594, 604], ['s', 594, 594]].map(([d, x, y]) => `<image href="${o.art(`castle/turret-${d}`)}" x="${sx(x + 1, y + 1) - 13}" y="${sy(x + 1, y + 1) - 22}" width="26" height="31"/>`).join('');
+      const signs = X.map && X.map.quads ? [['NW', -160, -124], ['NE', 160, -124], ['SW', -160, 112], ['SE', 160, 112]].map(([k, x, y]) => { const v = X.map.quads[k]; const t = v === '*' ? X.map.enemy || T`Enemy` : v; return t ? `<text x="${x}" y="${y}" font-size="12" fill="${v === '*' ? '#FCA5A5' : '#BFDBFE'}">${esc(t)}</text>` : ''; }).join('') : '';
+      const mine = S.data && S.data.me.id;
+      const dots = X.map && X.map.spots ? Object.entries(X.map.spots).map(([id, [x, y]]) => `<g data-b="dot" data-v="${esc(id)}" class="bl-dot"><polygon points="${box(x, y, 2)}" fill="${id === mine ? '#FACC15' : '#7FA6D9'}" fill-opacity="${id === mine ? 0.55 : 0.34}"/><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1)}" r="2.8" fill="#fff" fill-opacity=".75"/></g>`).join('') : '';
+      return `<rect x="-400" y="-300" width="800" height="600" fill="#111C27"/>${g.join('')}<polygon points="${box(594, 594, 12)}" fill="#3B1A22" stroke="#EF4444" stroke-width="1.8"/>${dots}<ellipse rx="50" ry="30" fill="#F59E0B" fill-opacity=".3"/><ellipse rx="50" ry="30" fill="none" stroke="#FDE047" stroke-width="2"/>${tower}<image href="${o.art('castle/castle')}" x="-34" y="-32" width="68" height="55"/>${signs}`;
+    }
+    /* Where a rally comes from. Theirs, and ours without a spot on the Castle Map, stand around the castle on their side, in the order they came. */
+    function placeOf(r, guess) {
+      const at = !r.foe && r.pid && X.map && X.map.spots && X.map.spots[r.pid];
+      if (at) return [sx(at[0] + 1, at[1] + 1), sy(at[0] + 1, at[1] + 1), false];
+      const n = guess[r.foe ? 'foe' : 'us']++;
+      const turn = [0, -1, 1, -2, 2, -3, 3][n % 7] * 0.42 * (n % 14 > 6 ? 0.55 : 1);
+      const low = X.map && X.map.quads && ['NW', 'NE'].some(k => X.map.quads[k] === '*') && !['SW', 'SE'].some(k => X.map.quads[k] === '*');
+      const down = (r.foe ? 1 : -1) * (low ? -1 : 1);
+      return [Math.sin(turn) * 165, Math.cos(turn) * 88 * down, true];
+    }
+    function live(b) {
+      const lines = [];
+      const marks = [];
+      const guess = { foe: 0, us: 0 };
+      const mine = S.data && S.data.me.id;
+      const own = X.map && X.map.spots && X.map.spots[mine];
+      const shown = [...b.open.filter(r => b.now - r.land < 15000)].sort((x, y) => (x.start - y.start) || (x.id < y.id ? -1 : 1));
+      const label = (x, y, text, sub, c, me) => {
+        const t = [...text].length > 14 ? `${[...text].slice(0, 13).join('')}…` : text;
+        const w = Math.max([...t].length * 7.4, sub ? 38 : 0) + 8;
+        const tx = Math.max(w / 2 - 197, Math.min(197 - w / 2, x));
+        const ty = Math.max(-124, Math.min(103, y));
+        return `<g pointer-events="none"><rect x="${tx - w / 2}" y="${ty - 15}" width="${w}" height="${sub ? 30 : 17}" rx="4" fill="#09111A" fill-opacity=".76"/><text x="${tx}" y="${ty - 2}" font-size="12.5" fill="${me ? '#FDE047' : '#fff'}">${esc(t)}</text>${sub ? `<text x="${tx}" y="${ty + 11}" font-size="12" fill="${c}"><tspan data-at="${sub}"></tspan></text>` : ''}</g>`;
+      };
+      const named = new Set();
+      shown.forEach(r => {
+        const [x, y, guessed] = placeOf(r, guess);
+        const c = r.foe ? '#F87171' : r.tag === b.us ? '#60A5FA' : '#C4B5FD';
+        const soft = r.foe ? '#FECACA' : '#FDE68A';
+        if (r.pid) named.add(r.pid);
+        marks.push(`<polygon points="${x},${y - 12} ${x + 19},${y} ${x},${y + 12} ${x - 19},${y}" fill="${r.foe ? '#7F1D1D' : r.tag === b.us ? '#1E3A8A' : '#4C1D95'}" stroke="${c}" stroke-width="2"${guessed ? ' stroke-dasharray="3 3"' : ''}/>`);
+        if (b.now >= r.launch) {
+          lines.push(`<path d="M${x} ${y}L0 0" stroke="${c}" stroke-width="3" stroke-dasharray="7 4" stroke-opacity=".85"/>`);
+          marks.push(`<circle data-from="${x},${y}" data-run="${r.launch},${r.land}" r="7.5" fill="${c}" stroke="#09111A" stroke-width="2"/>`);
+          marks.push(label(x, y, r.name || r.tag, r.land, soft));
+        } else marks.push(label(x, y, r.name || r.tag, r.launch, soft));
+      });
+      if (own && !named.has(mine)) marks.push(label(sx(own[0] + 1, own[1] + 1), sy(own[0] + 1, own[1] + 1), T`You`, 0, '', true));
+      const fill = b.foeHolds ? '#991B1B' : b.holder === b.us ? '#1D4ED8' : '#6D28D9';
+      return `${lines.join('')}${marks.join('')}${b.holder ? `<rect x="-27" y="14" width="54" height="20" rx="6" fill="${fill}" stroke="#fff" stroke-width="2"/><text y="28.500" font-size="13" fill="#fff" style="stroke:none">${esc(b.holder)}</text>` : ''}`;
+    }
+    /* The troops on the march move every time the clock is read, without drawing the map again */
+    function run() {
+      const t = now();
+      node.querySelectorAll('[data-run]').forEach(e => { const [a, z] = e.dataset.run.split(',').map(Number); const [x, y] = e.dataset.from.split(',').map(Number); const f = 1 - Math.max(0, Math.min(1, (t - a) / (z - a))); e.setAttribute('cx', (x * f).toFixed(1)); e.setAttribute('cy', (y * f).toFixed(1)); });
+    }
+    function spotText() {
+      const m = o.members().find(p => p.id === X.sel);
+      const at = X.map && X.map.spots && X.map.spots[X.sel];
+      const who = m || (X.people && X.people[X.sel]);
+      if (!at || !who) return '';
+      const v = root.Castle.rules.speedOf(X.map, X.sel, String(who.tag).toUpperCase());
+      return `<b><bdi>${esc(who.name)}</bdi></b> [${esc(who.tag)}], <bdi>X:${at[0]} Y:${at[1]}</bdi>. ${T`March to the castle: ${root.Castle.rules.march(...at, v.bonus)} s, with the speed pet ${root.Castle.rules.march(...at, v.bonus + root.Castle.rules.LEOPARD[v.pet])} s.`}`;
+    }
+
+    /* ---------- The lists ---------- */
+    const minutes = end => Math.max(0, Math.ceil((end - now()) / 60000));
+    function lands(b) {
+      const twin = new Set(B.twins(b).map(r => r.id));
+      const all = leaders();
+      const list = b.open.filter(r => b.now - r.land < (r.foe ? 180000 : 45000));
+      return list.map(r => {
+        const gone = b.now >= r.launch;
+        const cover = r.foe ? B.coverOf(r, b) : [];
+        const a = r.foe ? null : B.advise(r, b);
+        const l = r.foe ? foeOf(r) : all.find(z => z.pid && z.pid === r.pid) || {};
+        let ad = '';
+        if (r.land <= b.now) ad = r.foe ? `<b class="bl-bad">${T`It has landed. Did we hold?`}</b>` : `<b>${T`It has landed. Did it take the castle?`}</b>`;
+        else if (r.foe) ad = b.foeHolds ? T`More of theirs, moving in.` : cover.length ? `<b class="bl-good">${T`Covered: ${both(cover[0])} lands ${Math.round((cover[0].land - r.land) / 1000)} s after it.`}</b>` : `<b class="bl-bad">${T`Nobody of ours lands within ${B.COVER} s after it.`}</b>`;
+        else ad = { go: `<b class="bl-good">${a.t === 'in' ? T`Move in.` : T`Let it land.`}</b>`, wait: `<b class="bl-blue">${T`Keep going.`}</b> ${a.f ? T`Lands ${Math.round((r.land - a.f.land) / 1000)} s after ${both(a.f)}.` : ''}`, unknown: `<b class="bl-bad">${T`Wait for the answer: did we hold?`}</b>`, recall: `<b class="bl-bad">${T`Recall by ${B.clock(a.by || 0)}.`}</b> ${T`We hold the castle.`}`, ready: { backup: T`Backup: it helps only if they take the castle first.`, noholder: T`Say who holds the castle, then the advice comes.` }[a.t] || T`No enemy rally lands just before this one.` }[a.k];
+        /* The pet: for one of ours that hasn't left yet, whether the march it was planned with still holds */
+        let pet = '';
+        if (r.foe) pet = `${l.off ? T`March ${r.march} s, corrected on an earlier rally.` : T`March of ${r.march} s is assumed.`}${l.petEnd > b.now ? ` ${T`Speed pet: about ${minutes(l.petEnd)} min left.`}` : ''}`;
+        else if (r.est) pet = `<b class="bl-bad">${T`March of ${r.march} s is an estimate, not confirmed.`}</b>`;
+        else if (l.petEnd) pet = l.petEnd > b.now ? T`Speed pet: ${minutes(l.petEnd)} min left.` : T`Speed pet has ended.`;
+        const should = !r.foe && !gone && !r.solo && l.off && !l.est ? B.marchAt(l, r.land) : 0;
+        if (should && should !== r.march && (l.petEnd || r.est)) pet = r.est ? `${T`Their confirmed march is ${should} s.`}${edits() ? ` ${btn('march', T`Use ${should} s`, `${r.id}:${should}`)}` : ''}` : `<b class="bl-bad">${should > r.march ? T`The pet ends before it leaves: the march takes ${should} s, not ${r.march} s.` : T`With the pet the march takes ${should} s, not ${r.march} s.`}</b>${edits() ? ` ${btn('march', T`Use ${should} s`, `${r.id}:${should}`)}` : ''}`;
+        const tools = !edits() ? '' : `<div class="row">${r.foe ? `${btn('held', T`We held`, r.id)}${btn('fell', T`They took it`, r.id)}` : r.land - b.now < 15000 ? `${btn('took', T`It took the castle`, r.id)}${gone ? btn('recalled', T`Recalled`, r.id) : ''}` : gone ? btn('recalled', T`Recalled`, r.id) : ''}${btn('fix', T`Correct`, r.id)}</div>`;
+        return `<li class="${r.foe ? 'foe' : r.tag === b.us ? '' : 'ally'}"><div class="bl-nm"><b>${name(r)}</b> <small>${esc(r.tag)}${r.join ? `, ${P(r.join)`{0} joiner|{0} joiners`}` : ''}${r.solo ? `, ${T`single march`}` : ''}${r.wave ? `, <bdi>${esc(r.wave)}</bdi>` : ''}</small></div><b class="bl-cd">${cd(r.land)}</b>
+          <small>${r.solo || gone ? T`On the march` : b.now < r.start ? T`Starts ${B.clock(r.start)}` : T`Rallying, leaves in ${cd(r.launch)}`}</small><small class="end">${T`lands ${B.clock(r.land)}`}</small><p>${ad}</p>${twin.has(r.id) ? `<p class="bl-bad">${T`This looks like a rally that is on the board already.`}${edits() ? ` ${btn('off', T`Take this one off`, r.id)}` : ''}</p>` : ''}${pet ? `<p class="muted">${pet}</p>` : ''}${tools}</li>`;
+      }).join('') || `<li class="none">${X.ready ? T`No rally is on the board.` : '…'}</li>`;
+    }
+    function log() {
+      const line = x => {
+        if (x.gone) return x.k === 'rally' ? T`took ${name(x)} off the board` : '';
+        if (x.k === 'rally') return x.end ? { held: T`marked: we held against ${name(x)}`, fell: T`marked: ${name(x)} took the castle`, took: T`marked: ${name(x)} took the castle`, recalled: T`marked: ${name(x)} was recalled` }[x.end] || '' : T`put ${both(x)} on the board`;
+        if (x.k === 'hold') return x.id.startsWith('hold_r') ? '' : T`said that ${esc(x.tag)} holds the castle`;
+        if (x.k === 'total') return T`typed the totals`;
+        return '';
+      };
+      return X.items.map(x => [x, line(x)]).filter(l => l[1]).sort((a, b) => b[0].savedAt - a[0].savedAt).slice(0, 6).map(([x, text]) => `<li><time>${B.clock(x.savedAt)}</time><span><b><bdi>${esc(x.by)}</bdi></b> ${text}</span></li>`).join('') || `<li class="muted">${T`Nothing yet.`}</li>`;
+    }
+
+    /* ---------- What opens below the buttons ---------- */
+    const field = (k, label, value, more = '', small = '') => `<label class="f">${label}<input data-i="${k}" value="${esc(value)}" autocomplete="off" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
+    const num = 'inputmode="numeric" maxlength="8"';
+    function panel(b) { const p = { add: addPanel, nums: numsPanel, pic: picPanel, fix: fixPanel }[X.panel]; return p && edits() ? `<section class="card bl-panel">${p(b)}</section>` : ''; }
+    const marchFor = a => { const l = !a.foe && leaders().find(z => (a.pid ? z.pid === a.pid : z.name === a.name)); if (l && l.off) return B.marchAt(l, now() + 3e5); const f = a.foe && foes().find(z => z.name === a.name && z.tag === a.tag); return (f && f.off) || 40; };
+    function addPanel(b) {
+      const a = X.add;
+      const list = a.foe ? foes().map(z => z.name) : leaders().map(z => z.name);
+      const m = a.march || marchFor({ ...a, tag: a.tag || b.foe });
+      const left = B.secs(a.left);
+      const quick = a.gone || a.solo ? [60, 45, 30, 20] : [300, 240, 180, 120, 60, 30];
+      return `<div class="row spread"><h3>${T`Add a rally`}</h3>${btn('panel', T`Close`, '')}</div>
+        ${seg('a-foe', a.foe ? 1 : 0, [[1, T`Theirs`], [0, T`Ours`]], T`Whose rally`)} ${seg('a-solo', a.solo ? 1 : 0, [[0, T`Rally`], [1, T`Single march`]], T`Kind`)}
+        <div class="fields">${field('name', T`Leader`, a.name, `list="bl-names" maxlength="40" dir="auto"`, a.foe ? T`Can stay empty for now.` : '')}${field('tag', T`Alliance`, a.tag || (a.foe ? b.foe : 'DAZ'), 'maxlength="5" autocapitalize="characters"')}</div><datalist id="bl-names">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+        ${a.solo ? '' : seg('a-gone', a.gone ? 1 : 0, [[0, T`Still rallying`], [1, T`On the march`]], T`Where it is`)}
+        <div class="bl-pick"><b>${a.gone || a.solo ? T`Seconds until it lands` : T`Countdown`}</b><p class="muted">${T`Pick the next round number, then press Add in the second the game shows it. That is more exact than typing.`}</p><div class="row">${quick.map(s => btn('a-left', B.dur(s), B.dur(s), '', `aria-pressed="${left === s}"`)).join('')}</div></div>
+        <div class="fields">${field('left', T`Or type it`, a.left, num)}${field('march', T`March time, seconds`, m, num, a.foe ? (marchFor({ ...a, tag: a.tag || b.foe }) === 40 && !a.march ? T`40 is assumed. Correct it after their first landing.` : '') : '')}</div>
+        ${btn('add', Number.isNaN(left) ? T`Type a time like 2:05` : T`Add: the game shows ${B.dur(left)} now`, '', 'main wide', Number.isNaN(left) ? 'disabled' : '')}`;
+    }
+    function addRally(x) {
+      const b = state();
+      const a = { ...X.add, ...x };
+      const tag = (a.tag || (a.foe ? b.foe : 'DAZ')).toUpperCase().slice(0, 5);
+      const left = B.secs(a.left);
+      const march = Math.round(+a.march) || marchFor({ ...a, tag });
+      if (Number.isNaN(left) || march < 1 || march > 3600) return;
+      const t = now();
+      const len = a.solo ? 0 : B.LEN;
+      const launch = a.gone || a.solo ? t + (left - march) * 1000 : t + left * 1000;
+      const l = !a.foe && leaders().find(z => z.name === a.name);
+      const r = { id: `r_${NEW()}`, k: 'rally', name: a.name.trim().slice(0, 40), tag, foe: !!a.foe, solo: !!a.solo, start: Math.round(launch - len * 1000), len, march };
+      if (l && l.pid) r.pid = l.pid;
+      if (!a.foe && !+a.march && !(l && !l.est)) r.est = true;
+      const list = [r];
+      /* A measured march of theirs is worth keeping for the next time */
+      if (a.foe && r.name && +a.march && +a.march !== foeOf(r).off) list.push({ id: foeKey(r), k: 'lead', foe: true, name: r.name, tag, off: march });
+      save(list, T`${both(r)} is on the board.`);
+      X.add = { ...X.add, name: '', pid: '', march: '', tag: a.foe ? '' : a.tag };
+    }
+    function numsPanel(b) {
+      const n = X.nums || (X.nums = { left: B.dur((b.endAt - b.now) / 1000), us: b.us, ut: B.dur(b.tot.us), foe: b.foe, ft: B.dur(b.tot.foe), who: b.holder || b.us, row: '' });
+      const bad = ['left', 'ut', 'ft'].some(k => Number.isNaN(B.secs(n[k]))) || (n.row && Number.isNaN(B.secs(n.row)));
+      return `<div class="row spread"><h3>${T`Type the totals`}</h3>${btn('panel', T`Close`, '')}</div><p class="muted">${T`From the Castle Battle page of the event: Occupation Details. Write times as the game does, like 46:33 or 1:30:45.`}</p>
+        <div class="fields">${field('n-left', T`Battle left`, n.left, num)}<label class="f">${T`Who holds it`}<select data-i="n-who">${[...new Set([n.us, n.foe, ...OURS])].filter(Boolean).map(t => `<option ${t === n.who ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        ${field('n-us', T`Our alliance`, n.us, 'maxlength="5" autocapitalize="characters"')}${field('n-ut', T`Its total`, n.ut, num)}${field('n-foe', T`Their alliance`, n.foe, 'maxlength="5" autocapitalize="characters"')}${field('n-ft', T`Its total`, n.ft, num)}${field('n-row', T`In a row so far`, n.row, num, T`Continuous Occupation. Can stay empty.`)}</div>
+        ${btn('nums', bad ? T`Write times like 46:33 or 1:30:45` : T`Save: the game shows this now`, '', 'main wide', bad ? 'disabled' : '')}`;
+    }
+    /* What typed or read totals of the moment t change. Times held that the board counted from later on give way. */
+    function numsList(n, t) {
+      const b = state();
+      const end = Math.round((t + B.secs(n.left) * 1000) / 1000) * 1000;
+      const up = s => s.trim().toUpperCase().slice(0, 5);
+      const [us, foe, who] = [up(n.us) || b.us, up(n.foe) || b.foe, up(n.who)];
+      const list = [{ id: 'set', k: 'set', usTag: us, foeTag: foe, ...(Math.abs(end - b.endAt) > 2000 ? { endAt: end } : {}) }, { id: `total_${NEW()}`, k: 'total', at: Math.round(t), us: B.secs(n.ut), them: B.secs(n.ft) }];
+      const then = B.board(X.items, t, { battle: X.battle, us, foe });
+      const since = n.row ? t - B.secs(n.row) * 1000 : then.holder === who ? 0 : t;
+      if (since) { X.items.filter(x => x.k === 'hold' && !x.gone && x.at >= since - 1000 && x.at <= t).forEach(x => list.push({ id: x.id, gone: true })); list.push({ id: `hold_${NEW()}`, k: 'hold', tag: who, foe: who === foe || (who !== us && !OURS.includes(who)), at: Math.round(since) }); }
+      return list;
+    }
+    function saveNums(n, t) { save(numsList(n, t), T`The totals are saved.`); X.panel = ''; X.nums = null; }
+    function fixPanel(b) {
+      const r = b.rallies.find(z => z.id === X.fix);
+      if (!r) return `<p>${T`This rally is not on the board any more.`}</p>${btn('panel', T`Close`, '')}`;
+      const step = (act, list, unit) => list.map(s => btn(act, `${s > 0 ? '+' : '−'}${Math.abs(s)}${unit}`, `${r.id}:${s}`)).join('');
+      const l = r.foe ? foeOf(r) : leaders().find(z => z.pid && z.pid === r.pid);
+      const gone = b.now >= r.launch;
+      return `<div class="row spread"><h3>${T`Correct ${name(r)}`}</h3>${btn('panel', T`Close`, '')}</div>
+        <div class="bl-pick"><b>${gone ? T`The march shows` : T`The countdown shows`} <span class="bl-cd">${cd(gone ? r.land : r.launch)}</span></b><p class="muted">${T`Press until it agrees with the game.`}</p><div class="row">${step('shift', [-10, -5, -1, 1, 5, 10], ' s')}</div></div>
+        <div class="bl-pick"><b>${T`March time: ${r.march} s`}</b><div class="row">${step('marched', [-5, -1, 1, 5], ' s')}</div>${r.foe && r.name ? `<p class="muted">${T`The next rally of ${name(r)} starts with this march time.`}</p>` : ''}</div>
+        <div class="fields">${field('f-name', T`Leader`, r.name, 'maxlength="40" dir="auto"')}${field('f-tag', T`Alliance`, r.tag, 'maxlength="5" autocapitalize="characters"')}${!r.foe && !l ? '' : field('f-pet', T`Speed pet, minutes left`, l.petEnd ? minutes(l.petEnd) : '', num, r.foe ? T`Theirs show only in a battle report: the ! beside Stat Bonuses.` : '')}</div>
+        <div class="row">${r.foe || l ? btn('pet', T`The pet starts now`, r.id) : ''}${btn('off', T`Take it off the board`, r.id, 'danger')}</div>`;
+    }
+    const petKey = r => (r.foe ? (r.name ? { id: foeKey(r), k: 'lead', foe: true, name: r.name, tag: r.tag } : null) : r.pid ? { id: `lead_${r.pid}`, k: 'lead', foe: false, name: r.name, tag: r.tag, pid: r.pid } : null);
+
+    /* ---------- Pictures of the game: the main way in (JP, 2 January 2027) ---------- */
+    /* X.pic: { busy } while reading, then { shots: [{ at, how, rows, nums, holder, room }], bad } with the oldest picture first. at: when it was taken. how: where that is known from. */
+    const numsRows = n => [[T`Battle left`, B.dur(n.left)], [T`Who holds it`, `${esc(n.holder || '?')}${Number.isNaN(n.row) ? '' : `, ${T`${B.dur(n.row)} in a row`}`}`], ...[n.us, n.them].map(x => [esc(x.tag || '?'), Number.isNaN(x.total) ? T`not read` : B.dur(x.total)])];
+    function picPanel(b) {
+      const p = X.pic;
+      const top = `<div class="row spread"><h3>${p && p.busy ? T`Reading…` : T`Is this right?`}</h3>${p && p.busy ? '' : btn('panel', T`Close`, '')}</div>`;
+      if (!p) return '';
+      if (p.busy) return `${top}<p role="status">${p.busy}</p>`;
+      const some = p.shots.some(s => s.nums || s.holder || (s.rows || []).some(r => r.on));
+      return `${top}${p.bad.map(x => `<div class="note bad">${x}</div>`).join('')}${p.shots.map((s, n) => `<div class="bl-shot"><p class="muted">${s.how === 'game' ? T`Castle Battle, taken at ${B.clock(s.at)} UTC by its own countdown.` : `${s.nums ? T`Castle Battle` : T`War page`}. ${s.how ? T`Taken ${B.dur((b.now - s.at) / 1000)} ago.` : `<b class="bl-bad">${T`The file does not say when it was taken. Compare one countdown with the game.`}</b>`}`}</p>
+        ${s.nums ? `<table class="bl-read"><tbody>${numsRows(s.nums).map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table><div class="row">${btn('p-edit', T`Correct these numbers`, n)}</div>` : ''}
+        ${s.rows && s.rows.length ? `<ul class="bl-found">${s.rows.map((r, i) => { const old = B.sameRally(b.rallies, { ...r, launch: s.at + r.left * 1000 }); return `<li class="${r.on ? '' : 'out'}"><input type="checkbox" data-i="p-on:${n}:${i}" ${r.on ? 'checked' : ''} aria-label="${T`Put it on the board`}"><input data-i="p-name:${n}:${i}" value="${esc(r.name)}" maxlength="40" dir="auto" placeholder="${T`Leader`}" aria-label="${T`Leader`}"><input class="tag" data-i="p-tag:${n}:${i}" value="${esc(r.tag)}" maxlength="5" aria-label="${T`Alliance`}"><b>${cd(s.at + r.left * 1000)}</b>${seg(`p-foe:${n}:${i}`, r.foe ? 1 : 0, [[1, T`Theirs`], [0, T`Ours`]], T`Whose rally`)}<small>${[r.said && r.said !== r.name ? T`Read as ${`<bdi>${esc(r.said)}</bdi>`}.` : '', r.cut ? T`The leader is cut off in the picture. Tick it only if you know who it is.` : !r.name ? T`The name could not be read.` : '', r.turret ? T`It goes to a turret, not to the castle.` : '', old ? T`On the board already: it gets updated.` : ''].filter(Boolean).join(' ')}</small></li>`; }).join('')}</ul>` : ''}
+        ${s.holder && s.holder !== b.holder ? `<label class="bl-check"><input type="checkbox" data-i="p-hold:${n}" ${s.hold ? 'checked' : ''}> ${T`${esc(s.holder)} held the castle on this picture. Put that on the board too.`}</label>` : ''}
+        ${s.rows && s.rows.length ? `<div class="row bl-move"><small>${T`Move these countdowns:`}</small>${[-10, -5, -1, 1, 5, 10].map(v => btn('p-at', `${v > 0 ? '+' : '−'}${Math.abs(v)} s`, `${n}:${v}`)).join('')}</div>` : ''}</div>`).join('')}
+        ${some ? btn('p-add', T`Yes, put it on the board`, '', 'main wide') : `<p>${T`Nothing was found. It has to be the War page or Castle Battle, as a whole screenshot.`}</p>`}`;
+    }
+    /* Part of the picture, larger and as black letters on white */
+    function cut(img, x0, y0, x1, y1, dark) {
+      const k = 3 * Math.max(1, 920 / img.width);
+      const [x, y, w, h] = [x0, y0, x1 - x0, y1 - y0].map(Math.round);
+      const a = document.createElement('canvas');
+      a.width = w; a.height = h;
+      a.getContext('2d').putImageData(img, -x, -y);
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(a, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        const [r, n, b] = [d.data[i], d.data[i + 1], d.data[i + 2]];
+        const v = dark ? Math.max(0, Math.min(1, ((r + n + b) / 3 - 70) / 110)) : 1 - Math.max(0, Math.min(1, (Math.min(r, n, b) - 130) / 90));
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.round(255 * v);
+        d.data[i + 3] = 255;
+      }
+      return d;
+    }
+    const OURSIDE = tag => OURS.includes(tag);
+    async function readWar(ocr, img, lines, b) {
+      const rows = [];
+      let holder = '';
+      let room = null;
+      for (const r of B.warRows(lines, img.width)) {
+        const s = r.s;
+        const end = Math.min(img.height, 1430 * s); // below it the game's own bar covers the list
+        const part = async (x0, y, x1, dark, o2) => (y + 26 * s < end ? (await ocr(cut(img, x0 * s, y - 24 * s, x1 * s, y + 24 * s, dark), { mode: 'line', ...o2 })).text : '');
+        const time = B.timeOf(await part(600, r.y, 900, false, { chars: 'Ralying:0123456789 ' }));
+        const left = Number.isNaN(time) ? B.timeOf(r.text) : time;
+        if (Number.isNaN(left) || left > 3600) continue;
+        const text = await part(368, r.who, 800, true);
+        const who = B.whoIs(text) || { tag: '', name: '' };
+        const no = (text.match(/\d{4,5}/) || [''])[0];
+        /* "Def. Lineup": somebody attacks what one of our alliances holds, and that may be our own counter-rally. The state number says it, or the tag. */
+        const foe = who.tag ? !OURSIDE(who.tag) && (who.tag === b.foe || !no || B.distance(no, STATE) > 1) : false;
+        const full = (await part(790, r.y + 129 * s, 882, true, { chars: '0123456789/' })).match(/^(\d{1,2})\/(\d{1,2})$/);
+        if (r.guard && !r.turret) {
+          const top = B.whoIs(await part(368, r.y + 74 * s, 800, true));
+          if (top && (OURSIDE(top.tag) || top.tag === b.foe)) holder = top.tag;
+          if (full && +full[2] >= +full[1]) room = { us: +full[1], them: +full[2] };
+        }
+        const near = foe ? B.closest(who.name, foes()) : knownAs(who.name);
+        rows.push({ left, tag: who.tag || (text ? 'DAZ' : ''), said: who.name, name: near ? near.name : who.name, foe, turret: r.turret, on: !r.turret && !!text, cut: !text, join: !r.guard && full ? +full[1] : 0 });
+      }
+      return { rows, holder, room };
+    }
+    /* The green numbers of Castle Battle often get lost on the whole page, so each one that is missing is read again alone */
+    async function readNums(ocr, img, lines) {
+      const n = B.occupation(lines);
+      if (!n) return null;
+      const s = img.width / 920;
+      const again = async at => B.timeOf((await ocr(cut(img, at.x + (at.row ? 330 : 246) * s, at.y0 - 6 * s, 870 * s, at.y1 + 6 * s, true), { mode: 'line', chars: '0123456789:' })).text);
+      if (Number.isNaN(n.held) && n.heldAt) n.held = await again(n.heldAt);
+      if (n.rowAt) n.row = await again({ ...n.rowAt, row: 1 });
+      if (Number.isNaN(n.them.total) && n.them.tag === n.holder) n.them.total = n.held;
+      if (Number.isNaN(n.us.total) && n.us.tag === n.holder) n.us.total = n.held;
+      if (n.row > n.held) n.row = NaN;
+      return n;
+    }
+    async function readPictures(files) {
+      const x = X;
+      const list = files.filter(f => /^image\//.test(f.type || 'image/')).slice(0, 12);
+      if (!list.length || !edits() || !x.store || (x.pic && x.pic.busy)) return;
+      const got = now();
+      const picked = Date.now(); // a copy that the phone made for us just now says nothing about the picture
+      const step = text => { x.pic = { busy: text }; x.panel = 'pic'; paint(); };
+      step(T`Getting the reader ready. The first time takes a few seconds…`);
+      const shots = [];
+      const bad = [];
+      let ocr = null;
+      try { ocr = await o.reader(); } catch (e) { console.error(e); bad.push(T`The reader could not be loaded. Check your connection.`); }
+      for (let i = 0; ocr && i < list.length; i += 1) {
+        step(T`Reading picture ${i + 1} of ${list.length}…`);
+        try {
+          const { img, url } = await o.pixels(list[i]);
+          URL.revokeObjectURL(url);
+          const b = state();
+          const { lines } = await ocr(img, {});
+          const taken = B.takenAt(list[i], picked);
+          const at = taken === null ? got : taken + off;
+          const nums = await readNums(ocr, img, lines);
+          if (nums) {
+            /* The battle's own countdown says exactly when this was */
+            const own = b.endAt - nums.left * 1000;
+            const good = own <= now() + 3000 && now() - own < 45 * 60000;
+            shots.push({ nums, at: good ? own : at, how: good ? 'game' : taken === null ? '' : 'file' });
+          } else {
+            const war = await readWar(ocr, img, lines, b);
+            if (!war.rows.length) { bad.push(list.length > 1 ? T`Picture ${i + 1}: no countdown was found.` : T`No countdown was found. It has to be the War page or Castle Battle, as a whole screenshot.`); continue; }
+            const board = taken === null ? B.datedBy(war.rows, b.rallies, now()) : null;
+            shots.push({ ...war, hold: true, at: board || at, how: taken !== null ? 'file' : board ? 'board' : '' });
+          }
+        } catch (e) { console.error(e); bad.push(T`Picture ${i + 1} could not be opened. Please choose a screenshot (PNG or JPEG).`); }
+      }
+      if (!current(x)) return;
+      shots.sort((p, q) => p.at - q.at);
+      x.pic = { shots, bad };
+      paint();
+    }
+    /* All pictures together, the oldest first, so that the newest one counts */
+    function addRead() {
+      const b = state();
+      const out = new Map();
+      const set = (id, f) => out.set(id, { ...(out.get(id) || {}), id, ...f });
+      const list = [...b.rallies];
+      let n = 0;
+      let known = b.holder;
+      X.pic.shots.forEach((s, k) => {
+        if (s.nums) { numsList(asNums(s.nums, s.at, s.at), s.at).forEach(({ id, ...f }) => set(id, f)); known = s.nums.holder || known; return; }
+        s.rows.filter(r => r.on).forEach((r, i) => {
+          const launch = Math.round(s.at + r.left * 1000);
+          const tag = (r.tag || b.foe).toUpperCase().slice(0, 5);
+          const name = r.name.trim().slice(0, 40);
+          const old = B.sameRally(list, { ...r, name, tag, launch });
+          const l = !r.foe && name && knownAs(name);
+          n += 1;
+          if (old) { set(old.id, { start: launch - old.len * 1000, ...(name && !old.name ? { name, ...(l && l.pid ? { pid: l.pid } : {}) } : {}), ...(r.join ? { join: r.join } : {}) }); old.launch = launch; return; }
+          const sure = l && l.off && !l.est;
+          const f = { k: 'rally', name, tag, foe: !!r.foe, solo: false, start: launch - B.LEN * 1000, len: B.LEN, march: marchFor({ ...r, name, tag, pid: l && l.pid }), ...(l && l.pid ? { pid: l.pid } : {}), ...(r.join ? { join: r.join } : {}), ...(r.foe || sure ? {} : { est: true }) };
+          const id = `r_${NEW()}${k}${i}`;
+          set(id, f);
+          list.push({ ...f, id, launch });
+        });
+        if (s.hold && s.holder && s.holder !== known && s.at > b.since) { const h = hold(s.holder, s.at); set(h.id, h); known = s.holder; }
+        if (s.room) set('room', { k: 'room', at: Math.round(s.at), ...s.room });
+      });
+      X.pic = null; X.panel = '';
+      save([...out.values()], n ? P(n)`{0} rally is on the board.|{0} rallies are on the board.` : T`The totals are saved.`);
+    }
+
+    /* ---------- Start times ---------- */
+    /* Only confirmed march times by themselves. Somebody with an estimate comes in when a planner says so, and the message says it too. */
+    const isOn = l => !!l.off && (X.time.on[l.key] === undefined ? !l.est : X.time.on[l.key]);
+    const inWave = all => all.filter(l => l.tag === X.time.tag && isOn(l));
+    function plan(b, all) {
+      const M = X.time;
+      const list = inWave(all);
+      if (M.mode === 'back') { const f = b.open.find(r => r.id === M.f); return f ? B.behind(list, f, M.gap, M.made || b.now) : []; }
+      return list.length ? B.together(list, { from: M.made + (M.head + M.later) * 1000, step: M.step }).sort((x, y) => x.start - y.start) : [];
+    }
+    function timing(b) {
+      const M = X.time;
+      const all = leaders();
+      const theirs = b.open.filter(r => r.foe && r.land > b.now);
+      if (M.mode === 'back' && !theirs.some(r => r.id === M.f)) M.f = theirs.length ? theirs[0].id : '';
+      if (!M.made) M.made = Math.ceil(b.now / 1000) * 1000;
+      const tags = [...new Set(['DAZ', ...all.map(l => l.tag), b.us])];
+      if (!M.title) M.title = nextTitle(b);
+      const out = plan(b, all);
+      const go = out.filter(s => s.start >= b.now - 1000);
+      const late = out.filter(s => s.start < b.now - 1000);
+      if (!typing('t-set')) put('t-set', `<h3>${T`New wave`}</h3>${seg('t-mode', M.mode, [['both', T`Land together`], ['back', T`Right after their rally`]], T`What for`)}
+        <div class="fields">${field('t-title', T`Name of the wave`, M.title, 'maxlength="40"')}<label class="f">${T`Alliance`}<select data-i="t-tag">${tags.map(t => `<option ${t === M.tag ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
+        ${M.mode === 'both' ? `<div class="bl-pick"><b>${T`Time to read the message`}</b><div class="row">${[20, 30, 45, 60, 90].map(s => btn('t-head', `${s} s`, s, '', `aria-pressed="${M.head === s}"`)).join('')}</div></div><div class="bl-pick"><b>${T`Between the landings`}</b><div class="row">${[0, 1, 2].map(s => btn('t-step', `${s} s`, s, '', `aria-pressed="${M.step === s}"`)).join('')}</div></div><div class="bl-pick"><b>${T`Move it later`}</b><div class="row">${[10, 20, 30, 60].map(s => btn('t-later', `+${s} s`, s)).join('')}</div></div>${btn('t-new', T`New times from now`, '', 'wide')}`
+          : theirs.length ? `<div class="bl-pick"><b>${T`After which rally`}</b><div class="row">${theirs.map(r => btn('t-f', `${both(r)} ${cd(r.land)}`, r.id, '', `aria-pressed="${M.f === r.id}"`)).join('')}</div></div><div class="bl-pick"><b>${T`How long after it`}</b><div class="row">${[1, 2, 3, 4, 6].map(s => btn('t-gap', `${s} s`, s, '', `aria-pressed="${M.gap === s}"`)).join('')}</div><p class="muted">${T`1 second gives them no time to refill, but you no time to recall. 4 seconds leave time for a fast recall.`}</p></div>` : `<p>${T`Add their rally on the Battle tab first. Then the exact second for each leader stands here.`}</p>`}`);
+      const texts = go.length ? B.post(M.title, go) : [];
+      put('t-msg', `<h3>${T`For the game chat`}</h3>${go.length ? texts.map(m => `<div class="bl-bubble" dir="auto">${esc(m)}</div>`).join('') : `<p>${!inWave(all).length ? T`No leader of ${esc(M.tag)} has a confirmed march time yet. Type them in the list, or ask with the message there.` : M.mode === 'back' && !M.f ? '' : late.length ? T`Too late for all of them. Press New times, or take a rally that is on its way.` : ''}</p>`}${go.length ? `<div class="row">${edits() ? btn('t-put', T`Copy, and put it on the board`, '', 'main') : ''}${texts.map((m, i) => copyBtn(m, texts.length > 1 ? T`Copy part ${i + 1}` : T`Copy only`)).join('')}</div><p class="muted">${T`The times use the game's 24-hour clock, like your planners' posts. Everybody lands at the same second if they start on theirs.`}</p>` : ''}`);
+      /* Waves that are on the board and whose troops haven't left */
+      const waves = new Map();
+      b.open.filter(r => !r.foe && r.wave && r.launch > b.now).forEach(r => waves.set(r.wave, [...(waves.get(r.wave) || []), r]));
+      put('t-waves', [...waves].map(([w, list]) => {
+        const begun = list.some(r => r.start <= b.now);
+        const sorted = [...list].sort((x, y) => x.start - y.start);
+        const text = B.post(w, sorted.map(r => ({ l: { name: r.name }, start: r.start, land: r.land }))).join('\n\n');
+        return `<section class="card bl-wave"><div class="row spread"><h3><bdi>${esc(w)}</bdi></h3><span>${T`lands ${B.clock(sorted[0].land)}`}</span></div><ul>${sorted.map(r => `<li><b>${name(r)}</b><span>${B.clock(r.start)}</span><b data-go="${r.start}"></b></li>`).join('')}</ul><div class="row">${copyBtn(text)}${edits() ? (begun ? `<span class="muted">${T`Somebody has started, so it can't be moved any more.`}</span>` : [10, 20, 30, 60].map(s => btn('w-later', `+${s} s`, `${s}:${w}`)).join('')) : ''}${edits() ? btn('w-off', T`Take it off`, w, 'danger') : ''}</div></section>`;
+      }).join(''));
+      const team = all.filter(l => l.tag === M.tag);
+      const open = team.filter(l => l.is !== 'ok' || !l.both);
+      const askText = open.length ? ['MARCH TIME CHECK', 'How many seconds does your march to the castle take?', 'Open the march screen, read the time, don\'t send.', 'Write here: without pet / with pet', '', `Missing: ${open.map(l => l.name).join(', ')}`.slice(0, 300)].join('\n') : '';
+      if (!typing('t-list')) put('t-list', `<p>${T`${team.filter(l => l.is === 'ok').length} of ${team.length} are confirmed.`} ${T`Each leader reads the seconds to the castle in the game and tells you, without and with the pet.`}</p>${askText ? `<div class="row">${copyBtn(askText, T`Copy the question for the chat`)}</div>` : ''}<ul class="bl-leads">${team.map(l => {
+        const s = out.find(z => z.l.key === l.key);
+        const on = isOn(l);
+        const pet = l.petEnd > b.now;
+        const line = !s ? '' : s.late || s.start < b.now - 1000 ? (M.mode === 'back' ? `<span class="bl-bad">${s.shows > B.LEN ? T`Too late: would have had to start before theirs.` : T`Too late: had to start when their countdown showed ${B.dur(s.shows)}.`}</span>` : '')
+            : `${M.mode === 'back' ? T`Starts when their countdown shows ${B.dur(s.shows)}, at ${B.clock(s.start)}.` : T`Starts ${B.clock(s.start)}.`} ${s.march === l.pet && l.pet !== l.off ? T`March ${s.march} s, with the pet.` : T`March ${s.march} s.`}${l.est ? ` <span class="bl-bad">${T`This start is an estimate.`}</span>` : ''}${pet && !l.both ? ` <span class="bl-bad">${T`The pet is on, but nobody gave the march with it.`}</span>` : ''}${pet && l.both && s.march !== l.pet ? ` <span class="bl-bad">${T`The pet ends before the troops leave.`}</span>` : ''}`;
+        return `<li class="${on ? '' : 'out'}"><div class="row spread"><b><bdi>${esc(l.name)}</bdi></b>${s && !s.late && s.start >= b.now - 1000 ? `<b data-go="${s.start}"></b>` : ''}</div>
+          <p class="bl-is ${l.is}"><b>${{ ok: T`Confirmed`, moved: T`Confirm again`, open: T`Not confirmed` }[l.is]}</b> ${l.is === 'ok' ? `${T`${l.off} s without the pet`}${l.both ? `, ${T`${l.pet} s with it`}` : `. ${T`With the pet: not given yet.`}`}` : l.is === 'moved' ? T`Their city has moved since.` : l.guess ? T`Estimate: ${l.guess[0]} s, with the pet ${l.guess[1]} s.` : T`No estimate either: no spot on the Castle Map.`}</p>${line ? `<p>${line}</p>` : ''}
+          ${edits() ? `<div class="bl-nums">${btn('t-on', on ? T`In the wave ✓` : l.est && l.off ? T`Use it anyway` : T`Not in it`, l.key, '', `aria-pressed="${on}" ${l.off ? '' : 'disabled'}`)}<label>${T`No pet`}<input data-i="l-off:${l.key}" ${num} value="${l.typed[0]}">s</label><label>${T`with pet`}<input data-i="l-pet:${l.key}" ${num} value="${l.typed[1]}">s</label>${l.is === 'moved' ? btn('l-ok', T`Still right`, l.key) : ''}<label>${T`pet runs`}<input data-i="l-end:${l.key}" ${num} value="${pet ? minutes(l.petEnd) : ''}">${T`min`}</label>${btn('l-pet', T`Pet starts now`, l.key)}<span class="bl-late">${btn('l-late', '−', `${l.key}:-1`, '', `aria-label="${T`Last landing one second earlier`}"`)}<small>${l.late ? (l.late > 0 ? T`landed ${l.late} s late last time` : T`landed ${-l.late} s early last time`) : T`landed on time last time`}</small>${btn('l-late', '+', `${l.key}:1`, '', `aria-label="${T`Last landing one second later`}"`)}</span>${l.pid ? '' : btn('l-off', T`Remove`, l.key)}</div>` : ''}</li>`;
+      }).join('') || `<li class="muted">${T`No rally lead of ${esc(M.tag)} is in the Rally Plan.`}</li>`}</ul>${edits() ? `<div class="bl-more">${field('l-new', T`A leader who is not in the Rally Plan`, '', 'maxlength="40" dir="auto"')}${btn('l-add', T`Add to ${esc(M.tag)}`)}</div>` : ''}`);
+    }
+    const nextTitle = b => { const n = new Set(b.rallies.filter(r => r.wave && r.tag === X.time.tag && !r.foe).map(r => r.wave)).size; return `${X.time.tag} Wave ${n + 1}`; };
+    function putWave() {
+      const b = state();
+      const out = plan(b, leaders()).filter(s => s.start >= b.now - 1000);
+      if (!out.length) return;
+      const text = B.post(X.time.title, out);
+      copied(text[0]);
+      const key = NEW();
+      save(out.map((s, i) => ({ id: `r_${key}${i}`, k: 'rally', name: s.l.name, tag: s.l.tag, foe: false, solo: false, start: s.start, len: B.LEN, march: s.march, wave: X.time.title, ...(s.l.pid ? { pid: s.l.pid } : {}), ...(s.l.est ? { est: true } : {}) })), '');
+      X.time.title = ''; X.time.made = 0; X.time.later = 0;
+    }
+    const leadSave = (key, set) => { const l = leaders().find(z => z.key === key); if (l) save([{ id: key, k: 'lead', foe: false, name: l.name.slice(0, 40), tag: l.tag, ...(l.pid ? { pid: l.pid } : {}), ...set }], ''); };
+    function copied(text) { Promise.resolve(o.copy(text)).then(() => { X.done = text; paint(); setTimeout(() => { X.done = ''; paint(); }, 1800); }, () => { X.say = T`Your browser did not allow copying.`; paint(); }); }
+
+    /* ---------- Taps and typing ---------- */
+    const acts = {
+      tab: v => { X.tab = v; X.panel = ''; if (v === 'time') { X.time.made = 0; X.time.later = 0; } },
+      panel: v => { X.panel = X.panel === v ? '' : v; X.nums = null; X.say = ''; if (v !== 'pic') X.pic = null; },
+      quick: () => addRally({ foe: true, solo: false, gone: false, left: '5:00', name: '', tag: '', march: '' }),
+      add: () => addRally({}), undo, holder: setHolder, held: v => mark(v, 'held'), fell: v => mark(v, 'fell'), took: v => mark(v, 'took'), recalled: v => mark(v, 'recalled'),
+      fix: v => { X.fix = v; X.panel = 'fix'; X.say = ''; $('panel').scrollIntoView({ block: 'nearest' }); },
+      off: v => { const r = item(v); save([{ id: v, gone: true }], T`${name(r || {})} is off the board.`); if (X.panel === 'fix') X.panel = ''; },
+      shift: v => { const [id, s] = v.split(':'); const r = item(id); if (r) save([{ id, start: r.start + s * 1000 }], ''); },
+      marched: v => { const [id, s] = v.split(':'); const r = item(id); if (!r) return; const march = Math.max(1, r.march + +s); save([{ id, march, est: false }, ...(r.foe && r.name ? [{ id: foeKey(r), k: 'lead', foe: true, name: r.name, tag: r.tag || state().foe, off: march }] : [])], ''); },
+      march: v => { const [id, s] = v.split(':'); save([{ id, march: +s, est: false }], ''); },
+      pet: v => { const r = state().rallies.find(z => z.id === v); const k = r && petKey(r); if (k) save([{ ...k, petEnd: Math.round(now() + PET * 60000) }], T`The pet of ${name(r)} is counted down.`); else X.say = T`Type the leader's name first.`; },
+      cover: v => { X.tab = 'time'; X.panel = ''; Object.assign(X.time, { mode: 'back', f: v, tag: 'DAZ', title: 'DAZ retake', made: 0, later: 0 }); window.scrollTo(0, 0); },
+      copy: copied,
+      dot: v => { X.sel = X.sel === v ? '' : v; },
+      'a-foe': v => { Object.assign(X.add, { foe: v === '1', name: '', tag: '', march: '' }); }, 'a-solo': v => { Object.assign(X.add, { solo: v === '1', left: v === '1' ? '0:30' : '5:00' }); }, 'a-gone': v => { Object.assign(X.add, { gone: v === '1', left: v === '1' ? '0:30' : '5:00' }); }, 'a-left': v => { X.add.left = v; },
+      nums: () => saveNums(X.nums, now()),
+      'p-at': v => { const [n, s] = v.split(':'); const p = X.pic.shots[+n]; p.at += s * 1000; p.how = p.how || 'hand'; }, 'p-add': addRead,
+      'p-edit': v => { const s = X.pic.shots[+v]; X.nums = asNums(s.nums, s.at, now()); X.pic = null; X.panel = 'nums'; },
+      ask: () => { X.wipe = true; }, keep: () => { X.wipe = false; },
+      wipe: () => { X.wipe = false; save(X.items.filter(x => !x.gone && x.k !== 'lead').map(x => ({ id: x.id, gone: true })), T`The board is empty.`); },
+      't-mode': v => { Object.assign(X.time, { mode: v, made: 0, later: 0, title: v === 'back' ? `${X.time.tag} retake` : '' }); }, 't-head': v => { Object.assign(X.time, { head: +v, made: 0, later: 0 }); }, 't-step': v => { X.time.step = +v; }, 't-gap': v => { X.time.gap = +v; }, 't-f': v => { X.time.f = v; X.time.made = 0; },
+      't-later': v => { X.time.later += +v; }, 't-new': () => { X.time.made = 0; X.time.later = 0; }, 't-put': putWave,
+      't-on': v => { const l = leaders().find(z => z.key === v); if (l) X.time.on[v] = !isOn(l); },
+      'l-ok': v => { const l = leaders().find(z => z.key === v); if (l && l.typed[0]) leadSave(v, { spot: l.spot, okAt: Math.round(now()) }); },
+      'w-later': v => { const [s, ...w] = v.split(':'); const list = state().open.filter(r => r.wave === w.join(':') && !r.foe); if (list.every(r => r.start > now())) save(list.map(r => ({ id: r.id, start: r.start + s * 1000 })), ''); },
+      'w-off': v => save(state().open.filter(r => r.wave === v && !r.foe && r.launch > now()).map(r => ({ id: r.id, gone: true })), ''),
+      'l-pet': v => leadSave(v, { petEnd: Math.round(now() + PET * 60000) }), 'l-late': v => { const i = v.lastIndexOf(':'); const key = v.slice(0, i); const l = leaders().find(z => z.key === key); if (l) leadSave(key, { late: Math.max(-60, Math.min(60, l.late + +v.slice(i + 1))) }); },
+      'l-off': v => save([{ id: v, gone: true }], ''),
+      'l-add': () => { const box = node.querySelector('[data-i="l-new"]'); const n = box.value.trim(); if (!n) { box.focus(); return; } const l = { pid: '', name: n, tag: X.time.tag }; box.value = ''; save([{ id: leadKey(l), k: 'lead', foe: false, name: n, tag: l.tag }], ''); }
+    };
+    /* Numbers that were read, as they have to be typed a little later: what runs on meanwhile is added */
+    function asNums(n, t, at) {
+      const go = Math.max(0, Math.round((at - t) / 1000));
+      const more = tag => (tag && tag === n.holder ? go : 0);
+      const b = state();
+      const val = (x, tag, old) => (Number.isNaN(x) ? B.dur(old) : B.dur(x + more(tag)));
+      return { left: B.dur(n.left - go), us: n.us.tag || b.us, ut: val(n.us.total, n.us.tag, b.tot.us), foe: n.them.tag || b.foe, ft: val(n.them.total, n.them.tag, b.tot.foe), who: n.holder || b.holder || b.us, row: Number.isNaN(n.row) ? '' : B.dur(n.row + go) };
+    }
+    node.addEventListener('click', e => {
+      const el = e.target.closest('[data-b]');
+      if (!el || el.disabled) return;
+      let [b, v] = [el.dataset.b, el.dataset.v || ''];
+      if (b.startsWith('p-foe:')) { const [, n, i] = b.split(':'); const r = X.pic.shots[+n].rows[+i]; r.foe = v === '1'; paint(); return; }
+      if (!acts[b]) return;
+      acts[b](v);
+      if (document.activeElement && node.contains(document.activeElement) && document.activeElement.matches('input')) document.activeElement.blur();
+      paint(); desk();
+    });
+    const typed = (el, done) => {
+      const [k, i] = el.dataset.i ? [el.dataset.i.split(':')[0], el.dataset.i.split(':').slice(1).join(':')] : [];
+      const v = el.value;
+      if (!k) return;
+      if (k === 'file') { if (done && el.files.length) { const list = [...el.files]; el.value = ''; readPictures(list); } return; }
+      if (['name', 'tag', 'left', 'march'].includes(k)) { X.add[k] = k === 'tag' ? v.toUpperCase() : v; if (k === 'name' && done) { const l = !X.add.foe && leaders().find(z => z.name === v); if (l) X.add.tag = l.tag; const f = X.add.foe && foes().find(z => z.name === v); if (f) X.add.tag = f.tag; } } else if (k.startsWith('n-')) X.nums[k.slice(2)] = v;
+      else if (k.startsWith('p-')) { const [n, m] = i.split(':'); const s = X.pic.shots[+n]; if (k === 'p-hold') s.hold = el.checked; else if (k === 'p-on') s.rows[+m].on = el.checked; else s.rows[+m][k.slice(2)] = k === 'p-tag' ? v.toUpperCase() : v; } else if (k === 't-title') X.time.title = v.trim().slice(0, 40) || nextTitle(state());
+      else if (k === 't-tag') { Object.assign(X.time, { tag: v, title: '', made: 0 }); if (X.time.mode === 'back') X.time.title = `${v} retake`; } else if (done) saved(k, i, v);
+      if (!done) { if (k === 'left' || k.startsWith('n-')) again(); return; }
+      paint();
+    };
+    /* While somebody types, only the button below says what it will do */
+    function again() {
+      const p = document.createElement('div');
+      p.innerHTML = panel(state());
+      const key = X.panel === 'add' ? 'add' : 'nums';
+      const [a, b] = [p, node].map(x => x.querySelector(`[data-part="panel"] [data-b="${key}"], .bl-panel [data-b="${key}"]`));
+      if (a && b) { b.innerHTML = a.innerHTML; b.disabled = a.disabled; }
+    }
+    function saved(k, i, v) {
+      const n = Math.round(+v);
+      const good = v.trim() !== '' && n >= 0 && n <= 3600;
+      const l = k.startsWith('l-') && leaders().find(z => z.key === i);
+      if (k === 'l-off') leadSave(i, good && n ? { off: n, spot: l.spot, okAt: Math.round(now()), ...(l.is === 'moved' ? { pet: null } : {}) } : { off: null });
+      if (k === 'l-pet') leadSave(i, { pet: good && n ? n : null });
+      if (k === 'l-end') leadSave(i, { petEnd: good && n <= 24 * 60 ? Math.round(now() + n * 60000) : 0 });
+      const r = X.panel === 'fix' && state().rallies.find(z => z.id === X.fix);
+      if (!r) return;
+      if (k === 'f-name') save([{ id: r.id, name: v.trim().slice(0, 40) }], '');
+      if (k === 'f-tag' && v.trim()) save([{ id: r.id, tag: v.trim().toUpperCase().slice(0, 5) }], '');
+      if (k === 'f-pet') { const key = petKey(r); if (key) save([{ ...key, petEnd: good && n <= 24 * 60 ? Math.round(now() + n * 60000) : 0 }], ''); else { X.say = T`Type the leader's name first.`; } }
+    }
+    node.addEventListener('input', e => { e.stopPropagation(); typed(e.target, false); });
+    node.addEventListener('change', e => { e.stopPropagation(); typed(e.target, true); desk(); });
+    node.addEventListener('focusout', () => setTimeout(() => { if (here()) paint(); }, 0));
+
+    document.addEventListener('paste', e => { const list = here() && e.clipboardData ? [...e.clipboardData.files].filter(f => /^image\//.test(f.type)) : []; if (list.length && X.tab === 'now' && edits()) { e.preventDefault(); readPictures(list); } });
+    const dropOn = (e, on) => { const d = e.target.closest && e.target.closest('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.toggle('on', on); };
+    node.addEventListener('dragover', e => dropOn(e, true));
+    node.addEventListener('dragleave', e => dropOn(e, false));
+    node.addEventListener('drop', e => { dropOn(e, false); if (e.defaultPrevented && e.dataTransfer) readPictures([...e.dataTransfer.files]); });
+
+    /* ---------- Staying up to date ---------- */
+    function join() {
+      if (!S.data) return;
+      if (!current(X)) fresh();
+      const store = o.store();
+      if (store === X.store) return;
+      X.stop(); X.stopDesks();
+      X.store = store; X.ready = false; X.fail = '';
+      if (!store) { X.items = []; X.desks = []; return; }
+      const x = X;
+      x.stop = store.follow(x.battle, {
+        items: list => { if (!current(x)) return; x.items = list; x.ready = true; if (here()) paint(); },
+        fail: e => { if (!current(x)) return; x.fail = e && e.code === 'permission-denied' ? T`The live board is not open yet. The added database rules have to be published first.` : T`The live board can't be reached. Check your connection.`; paint(); }
+      });
+      x.stopDesks = store.desks(x.battle, list => { if (!current(x)) return; x.desks = list; if (here()) paint(); });
+      desk(true);
+    }
+    async function loadMap() {
+      if (!S.data || !S.data.castle || Date.now() - X.asked < 45000 || !(o.sees('castle') || S.data.castle.open)) return;
+      const x = X;
+      x.asked = Date.now();
+      try {
+        const out = await o.ask('castle', { date: x.battle, rev: x.rev || undefined });
+        if (!current(x)) return;
+        x.rev = out.rev;
+        if (out.map) { x.map = root.Castle.rules.fresh(out.map); x.people = out.people || {}; if (here()) paint(); }
+      } catch (e) { /* without the map the board works all the same */ }
+    }
+    let last = 0;
+    setInterval(() => {
+      if (!here()) return;
+      beat(); run();
+      if (Date.now() - last < 490) return;
+      last = Date.now();
+      join(); paint(); desk(); loadMap();
+    }, 120);
+    document.addEventListener('visibilitychange', () => { if (here()) { X.asked = 0; setClock(); } });
+
+    return {
+      html: () => '<div id="battle"></div>',
+      placed() {
+        const at = document.getElementById('battle');
+        if (!at) return;
+        if (!current(X)) fresh();
+        at.append(node);
+        join(); paint(); run(); loadMap();
+        if (!sure) setClock();
+      },
+      forget: fresh,
+      test: { now, state, leaders, readPictures, get X() { return X; } }
+    };
+  }
+  root.BattlePage = { create };
+})(window);

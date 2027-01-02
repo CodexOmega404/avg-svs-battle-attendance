@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const CODES = ['ko', 'zh', 'ja', 'es', 'pt', 'tr', 'ar', 'id', 'de', 'fr', 'it', 'ru'];
-const PAGES = ['app.js', 'roster.js', 'came.js', 'logs.js', 'popup.js', 'core.js', 'guests.js', 'castle.js', 'castle-page.js'];
+const PAGES = ['app.js', 'roster.js', 'came.js', 'logs.js', 'popup.js', 'core.js', 'guests.js', 'castle.js', 'castle-page.js', 'battle.js', 'battle-page.js'];
 const file = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
 const problems = [];
 

@@ -141,6 +141,60 @@ service cloud.firestore {
       }
     }
 
+    // ---------- The live battle board (battle.js) and live news of the Castle Map (castle-page.js) ----------
+    // Who sees the Rally Plan may watch, who edits the Rally Plan may enter
+    function textFits(d, key, most) {
+      return !(key in d) || (d[key] is string && d[key].size() <= most);
+    }
+    function numberFits(d, key, least, most) {
+      return !(key in d) || (d[key] is int && d[key] >= least && d[key] <= most);
+    }
+    function flagFits(d, key) {
+      return !(key in d) || d[key] is bool;
+    }
+    // One rally, one change of who holds the castle, one reading of the totals, one leader's march times, the room in the castle, or the board's settings
+    function isValidItem(d) {
+      return d.keys().hasAll(['k', 'gone', 'by', 'byId', 'byTag', 'savedAt'])
+        && d.keys().hasOnly(['k', 'gone', 'by', 'byId', 'byTag', 'savedAt', 'name', 'tag', 'pid', 'foe', 'solo', 'start', 'len', 'march', 'wave', 'end', 'endAt', 'at', 'us', 'them', 'usTag', 'foeTag', 'off', 'pet', 'petEnd', 'late', 'spot', 'okAt', 'est', 'join'])
+        && d.k in ['rally', 'hold', 'total', 'lead', 'set', 'room']
+        && d.gone is bool
+        && isSigned(d.byId, d.by, d.byTag)
+        && d.savedAt == request.time
+        && textFits(d, 'name', 60) && textFits(d, 'tag', 10) && textFits(d, 'pid', 30) && textFits(d, 'wave', 40) && textFits(d, 'end', 12) && textFits(d, 'spot', 12)
+        && textFits(d, 'usTag', 10) && textFits(d, 'foeTag', 10)
+        && flagFits(d, 'foe') && flagFits(d, 'solo') && flagFits(d, 'est')
+        && numberFits(d, 'start', 0, 9999999999999) && numberFits(d, 'endAt', 0, 9999999999999) && numberFits(d, 'at', 0, 9999999999999) && numberFits(d, 'petEnd', 0, 9999999999999) && numberFits(d, 'okAt', 0, 9999999999999)
+        && numberFits(d, 'len', 0, 3600) && numberFits(d, 'march', 1, 3600) && numberFits(d, 'off', 1, 3600) && numberFits(d, 'pet', 1, 3600) && numberFits(d, 'late', -120, 120)
+        && numberFits(d, 'us', 0, 20000) && numberFits(d, 'them', 0, 20000) && numberFits(d, 'join', 0, 1000);
+    }
+    // What somebody has in hand right now: the rally they type in, or what they just changed on the Castle Map. The Sheet still decides what counts there.
+    function isValidDesk(d) {
+      return d.keys().hasAll(['uid', 'name', 'tag', 'page', 'on', 'sets', 'n', 'beat', 'savedAt'])
+        && d.keys().hasOnly(['uid', 'name', 'tag', 'page', 'on', 'sets', 'n', 'beat', 'savedAt'])
+        && isSigned(d.uid, d.name, d.tag)
+        && d.page in ['battle', 'castle']
+        && d.on is string && d.on.size() <= 60
+        && d.sets is string && d.sets.size() <= 6000
+        && d.n is int && d.n >= 0 && d.n <= 1000000
+        && d.beat is int && d.beat > 0
+        && d.savedAt == request.time;
+    }
+    match /battle_boards/{battleId}/items/{itemId} {
+      allow read: if isBattle(battleId) && seesPlan();
+      allow create: if editsPlan() && isBattle(battleId) && isValidId(itemId) && isValidItem(incoming());
+      // Nothing is ever erased: taking something off the board marks it as gone
+      allow update: if editsPlan() && isBattle(battleId) && isValidItem(incoming()) && incoming().k == existing().k;
+      allow delete: if false;
+    }
+    match /battle_boards/{battleId}/desks/{uid} {
+      allow read: if isBattle(battleId) && seesPlan();
+      allow create, update: if editsPlan()
+        && isBattle(battleId)
+        && uid == request.auth.uid
+        && isValidDesk(incoming());
+      allow delete: if isStaff() && uid == request.auth.uid;
+    }
+
     // Auto-Help answers from before the Sheet kept them (until the battle of Jan 2, 2027). Nothing is added any more.
     match /battle_extras/{battleId}/members/{accountId} {
       allow read: if isStaff();

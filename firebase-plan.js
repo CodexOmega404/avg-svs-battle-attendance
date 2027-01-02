@@ -29,6 +29,8 @@ import {
   onSnapshot,
   setDoc,
   deleteDoc,
+  writeBatch,
+  deleteField,
   runTransaction,
   serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
@@ -950,6 +952,64 @@ const FirebasePlan = {
         try { fn(); } catch (e) { /* ignore */ }
       });
     };
+  },
+
+  /* ---------- The live battle board (battle.js) ----------
+     Each rally, each change of the castle, each reading of the totals and each leader's march times is a document of its own, and a save touches only
+     the fields that changed. So two people can work at once: different fields both stay, and for the same field the last one counts.
+     on: { items(list), fail(err) } */
+  followBoard(battleId, on) {
+    if (!db || !auth || !auth.currentUser || !battleId) return () => {};
+    const all = new Map();
+    return follow((good, bad) => onSnapshot(
+      collection(db, 'battle_boards', safeId(battleId, 20), 'items'),
+      (snap) => {
+        good();
+        snap.docChanges().forEach((c) => {
+          if (c.type === 'removed') all.delete(c.doc.id);
+          else { const x = c.doc.data({ serverTimestamps: 'estimate' }); all.set(c.doc.id, { ...x, id: c.doc.id, savedAt: x.savedAt && x.savedAt.toMillis ? x.savedAt.toMillis() : Date.now() }); }
+        });
+        on.items([...all.values()]);
+      },
+      bad
+    ), (err) => { if (on.fail) on.fail(err); });
+  },
+
+  /* list: [{ id, ...fields that change }], saved together or not at all. null takes a field away. */
+  async saveBoard(battleId, list) {
+    await ensureInit();
+    await FirebasePlan.connect();
+    const user = auth && auth.currentUser;
+    if (!db || !user) throw new Error('Live sync is not connected yet.');
+    const me = signer(user);
+    await allowed(() => {
+      const batch = writeBatch(db);
+      list.forEach(({ id, ...fields }) => batch.set(doc(db, 'battle_boards', safeId(battleId, 20), 'items', safeId(id, 60)), { gone: false, ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === null ? deleteField() : v])), by: me.by, byId: me.byId, byTag: me.tag, savedAt: serverTimestamp() }, { merge: true }));
+      return batch.commit();
+    });
+  },
+
+  /* What the others have in hand: [{ uid, name, tag, page, on, sets, n, beat }], without one's own. */
+  followDesks(battleId, on) {
+    if (!db || !auth || !auth.currentUser || !battleId) return () => {};
+    return follow((good, bad) => onSnapshot(
+      query(collection(db, 'battle_boards', safeId(battleId, 20), 'desks'), limit(40)),
+      (snap) => {
+        good();
+        const list = [];
+        snap.forEach((d) => { if (d.id !== currentUid) list.push(d.data()); });
+        on(list);
+      },
+      bad
+    ), () => {});
+  },
+
+  async saveDesk(battleId, { page, on, sets, n }) {
+    const user = auth && auth.currentUser;
+    if (!db || !user || !pass) return;
+    await setDoc(doc(db, 'battle_boards', safeId(battleId, 20), 'desks', user.uid), {
+      uid: user.uid, name: pass.name, tag: pass.tag, page, on: clampStr(on, 60), sets: sets || '', n: n || 0, beat: Date.now(), savedAt: serverTimestamp(),
+    });
   },
 
   /* The newest entries of one battle's log, once and without following it, for the page Logs */

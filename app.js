@@ -84,13 +84,45 @@
       .then(() => window.CastlePage || loadLazyScript('castle-page.js'))
       .then(() => {
         castle = window.CastlePage.create({
-          S, C, ask, esc, serverSays, shortDate, members: visibleMembers, sees: canPage, edits: () => can('editCastle'), master: isMasterAdmin,
+          S, C, ask, esc, serverSays, shortDate, members: visibleMembers, sees: canPage, edits: () => can('editCastle'), master: isMasterAdmin, live: () => (canPage('plan') ? boardStore() : null),
           /* Who leads and joins may be told to players only from the plan that counts: Firebase's, or the Sheet's when Firebase is not to be had */
           planKnown: () => !LIVE || (fbLive() ? S.fbKnown === S.data.battle : !!S.fb.failed)
         });
       })
       .catch(e => { console.error(e); castleFail = true; })
       .then(() => { castleJob = null; if (S.view === 'castle') draw(); });
+  }
+  /* Live Battle: battle.js has the rules, battle-page.js the page. Its map is the Castle Map's, so castle.js comes along. */
+  let battle = null;
+  let battleJob = null;
+  let battleFail = false;
+  let boardDemo = null;
+  let board = null;
+  /* Where the board is saved: Firebase, or the made-up one of the demo. Null while there is no live connection. */
+  function boardStore() {
+    if (!LIVE) {
+      if (!boardDemo && window.Demo && window.Demo.board && S.staff) boardDemo = window.Demo.board({ battle: S.data.battle, me: S.data.me, members: S.staff.members, client: async q => (await getDemo())({ ...q, token: S.token, date: S.data.battle }) });
+      return boardDemo;
+    }
+    const F = window.FirebasePlan;
+    if (!fbLive() || !F || !F.followBoard) return null;
+    if (!board) board = { follow: (b, on) => F.followBoard(b, on), save: (b, list) => F.saveBoard(b, list), desks: (b, fn) => F.followDesks(b, fn), desk: (b, d) => F.saveDesk(b, d) };
+    return board;
+  }
+  function ensureBattle() {
+    if (battle || battleJob) return;
+    battleFail = false;
+    battleJob = Promise.all([window.Castle ? null : loadLazyScript('castle.js'), window.ChatFormat ? null : loadLazyScript('chat-format.js'), window.Battle ? null : loadLazyScript('battle.js')])
+      .then(() => window.BattlePage || loadLazyScript('battle-page.js'))
+      .then(() => {
+        battle = window.BattlePage.create({
+          S, C, esc, ask, copy, shortDate, pixels, members: visibleMembers, sees: canPage, edits: () => can('editPlan'), art: n => `images/${n}.webp`, store: boardStore,
+          why: () => (LIVE && (S.fb.failed || (S.fb.ready && !S.fb.available)) ? T`The live board can't be reached. Check your connection.` : T`Connecting…`),
+          reader: async () => { await loadReader(); return plainReader; }
+        });
+      })
+      .catch(e => { console.error(e); battleFail = true; })
+      .then(() => { battleJob = null; if (S.view === 'battle') draw(); });
   }
   let fbModuleJob = null;
   function ensureFirebasePlan() {
@@ -435,7 +467,7 @@
   const can = perm => !!(meAccess() && meAccess()[perm]);
   const canPage = page => !!(meAccess() && meAccess().pages && meAccess().pages[page]);
   /* A staff page, or the castle map while it is shown to players. An older Code.gs has no castle map, and then it stays away. */
-  const mayOpen = page => (page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
+  const mayOpen = page => (page === 'battle' ? canPage('plan') : page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
   const isMasterAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'all');
   const isScriptOwner = () => !S.assume && !!(S.data && S.data.me && C.isScriptOwner(S.data.me));
   const isAllianceAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'own');
@@ -481,7 +513,7 @@
     S.msg = null;
     if (next) {
       if (!next.access) S.view = 'time';
-      else if (C.ACCESS_PAGES.includes(S.view) && !mayOpen(S.view)) {
+      else if ([...C.ACCESS_PAGES, 'battle'].includes(S.view) && !mayOpen(S.view)) {
         S.view = C.ACCESS_PAGES.find(p => next.access.pages[p]) || 'time';
       }
     }
@@ -543,6 +575,7 @@
       ...(pages.roster ? [['roster', T`Roster`]] : []),
       ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
       ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
+      ...(pages.plan ? [['battle', T`Live Battle`]] : []),
       ...(pages.insights ? [['insights', T`Insights`]] : []),
       ...(pages.history ? [['history', T`History`]] : []),
       ...(pages.sheet ? [['sheet', T`State Sheet`]] : []),
@@ -562,18 +595,18 @@
   function draw() {
     const d = S.data;
     const me = d ? d.me : S.wake && S.wake.me;
-    if (d && !d.me.mustChange && !S.made && C.ACCESS_PAGES.includes(S.view) && !mayOpen(S.view)) {
+    if (d && !d.me.mustChange && !S.made && [...C.ACCESS_PAGES, 'battle'].includes(S.view) && !mayOpen(S.view)) {
       S.view = 'time';
     }
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
-    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, settings, logs: logsPage }[S.view];
+    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, battle: liveBattle, settings, logs: logsPage }[S.view];
     if (d) remember();
     $('main').lang = document.documentElement.lang;
     $('main').dir = document.documentElement.dir || 'ltr';
-    document.body.classList.toggle('roomy', (S.view === 'roster' && !!S.staff || S.view === 'castle') && !!d);
+    document.body.classList.toggle('roomy', (S.view === 'roster' && !!S.staff || S.view === 'castle' || S.view === 'battle') && !!d);
     const old = $('grid');
     const place = old && [old.scrollTop, old.scrollLeft];
     const cards = [...$('main').querySelectorAll('.card')];
@@ -581,6 +614,7 @@
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
     if ($('grid')) table.drawn();
     if (castle && S.view === 'castle') castle.placed();
+    if (battle && S.view === 'battle') battle.placed();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */
     const same = spot.bind ? `[data-bind="${CSS.escape(spot.bind)}"]` : spot.ebind ? `[data-ebind="${CSS.escape(spot.ebind)}"]` : spot.act ? `[data-act="${CSS.escape(spot.act)}"]${spot.v !== undefined ? `[data-v="${CSS.escape(spot.v)}"]` : ''}${spot.id !== undefined ? `[data-id="${CSS.escape(spot.id)}"]` : ''}` : '';
@@ -1775,6 +1809,7 @@ ${standing(now)}
 
   /* ---------- Reading screenshots ---------- */
   let reader = null;
+  let plainReader = null; // the text reader alone, for the pictures of Live Battle
   const script = src => new Promise((done, bad) => { const s = document.createElement('script'); s.src = src; s.onload = done; s.onerror = () => bad(new Error('load')); document.head.appendChild(s); });
   function loadReader() {
     if (!reader) {
@@ -1795,6 +1830,7 @@ ${standing(now)}
           const part = o => ({ text: o.text.trim(), sure: o.confidence, ...o.bbox });
           return { text: r.data.text.trim(), lines: lines.map(part), words: lines.flatMap(l => l.words.map(part)) };
         };
+        plainReader = ocr;
         return img => window.Screens.read(img, ocr, ref);
       })();
       reader.catch(() => { reader = null; });
@@ -3084,6 +3120,13 @@ ${standing(now)}
     return castle ? castle.html() : `<div class="card"><h2>${T`Castle Map`}</h2>${castleFail ? `<p>${T`This page could not be loaded. Check your connection.`}</p><div class="row">${btn('castleAgain', T`Try again`)}</div>` : `<p class="muted">${T`Loading…`}</p>`}</div>`;
   }
 
+  /* ---------- Live Battle: battle-page.js ---------- */
+  function liveBattle() {
+    if (!S.staff) return needStaff(() => '')();
+    if (!battle && !battleFail) ensureBattle();
+    return battle ? battle.html() : `<div class="card"><h2>${T`Live Battle`}</h2>${battleFail ? `<p>${T`This page could not be loaded. Check your connection.`}</p><div class="row">${btn('battleAgain', T`Try again`)}</div>` : `<p class="muted">${T`Loading…`}</p>`}</div>`;
+  }
+
   /* ---------- Chief names that an admin corrected for the Roster ----------
      The profile keeps the registered name (core.js, named). Code.gs is pasted by hand, so it can be older than the page and not know this yet. */
   const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b>${isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
@@ -3422,6 +3465,7 @@ ${standing(now)}
     paste: v => pasteFrom(v),
     me: () => acts.view('account'),
     castleAgain: () => { castleFail = false; draw(); },
+    battleAgain: () => { battleFail = false; draw(); },
     view: v => {
       const leaving = S.view;
       const wasCollab = isCollabView(leaving);
@@ -3447,7 +3491,8 @@ ${standing(now)}
       window.scrollTo(0, 0);
       if (v === 'plan') ensurePlanAssets();
       if (isCollabView(v) && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
-      if (C.ACCESS_PAGES.includes(v) && canPage(v) && !S.staff && !S.wake) loadStaff();
+      if (v === 'battle' && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
+      if ((C.ACCESS_PAGES.includes(v) ? canPage(v) : v === 'battle' && canPage('plan')) && !S.staff && !S.wake) loadStaff();
       if (v === 'logs') logs.load();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },

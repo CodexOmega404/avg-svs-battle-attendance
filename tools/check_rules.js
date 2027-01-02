@@ -147,6 +147,40 @@ async function refusals(admin) {
   await each('anything else', [], db => getDoc(doc(db, 'test', 'connection')));
   await each('writing anything else', [], db => setDoc(doc(db, 'other', 'x'), { a: 1 }));
 
+  /* The live battle board: whoever sees the plan may watch, whoever edits it may enter. Nothing is ever erased. */
+  const spotOn = (db, id, b = BATTLE) => doc(db, 'battle_boards', b, 'items', id);
+  const item = (m, more) => ({ k: 'rally', gone: false, by: m.name, byId: m.uid, byTag: m.tag, savedAt: at(), name: 'Otter', tag: 'DAZ', pid: '100000001', foe: false, start: now, len: 300, march: 36, ...more });
+  const desk = (m, more) => ({ uid: m.uid, name: m.name, tag: m.tag, page: 'battle', on: 'add', sets: '', n: 0, beat: Date.now(), savedAt: at(), ...more });
+  const deskOf = (db, who) => doc(db, 'battle_boards', BATTLE, 'desks', who);
+  people['somebody for the castle map alone'] = reach('10', says('10', { plan: '', castle: 'edit' }));
+  people['somebody who sees the castle map alone'] = reach('11', says('11', { plan: '', castle: 'view' }));
+  const names = mine;
+  const own = who => (who === 'somebody for the castle map alone' ? { uid: '10', id: '10', name: 'Admin 10', tag: 'ABC' } : who === 'somebody who sees the castle map alone' ? { uid: '11', id: '11', name: 'Admin 11', tag: 'ABC' } : names(who));
+  const all = async (what, allowed, job) => { for (const who of Object.keys(people)) await check(what, who, allowed.includes(who), db => job(db, own(who))); };
+  const MAP = ['somebody for the castle map alone', 'somebody who sees the castle map alone']; // passes that the script doesn't give: they open nothing
+  await all('putting a rally on the board', EDIT, (db, m) => setDoc(spotOn(db, `r_${m.uid}`), item(m)));
+  await all('changing a rally of somebody else', EDIT, (db, m) => setDoc(spotOn(db, 'r_8'), { march: 40, gone: false, by: m.name, byId: m.uid, byTag: m.tag, savedAt: at() }, { merge: true }));
+  await all('watching the board', SEE, db => getDocs(collection(db, 'battle_boards', BATTLE, 'items')));
+  await all('reading one rally', SEE, db => getDoc(spotOn(db, 'r_8')));
+  await all('listing the boards', [], db => getDocs(collection(db, 'battle_boards')));
+  await all('writing beside the board', [], (db, m) => setDoc(doc(db, 'battle_boards', BATTLE), item(m)));
+  await all('a board for something that is no battle', [], (db, m) => setDoc(spotOn(db, 'r_1', 'test'), item(m)));
+  await all('erasing a rally', [], db => deleteDoc(spotOn(db, 'r_8')));
+  await all('saying what one does', EDIT, (db, m) => setDoc(deskOf(db, m.uid || 'x'), desk(m)));
+  await all('news of the castle map', EDIT, (db, m) => setDoc(deskOf(db, m.uid || 'x'), desk(m, { page: 'castle', sets: '[]', n: 1 })));
+  await all('seeing who is there', SEE, db => getDocs(query(collection(db, 'battle_boards', BATTLE, 'desks'), limit(40))));
+  await all('news in the name of somebody else', [], (db, m) => setDoc(deskOf(db, '8x'), desk(m)));
+  await all('taking away the desk of somebody else', [], db => deleteDoc(deskOf(db, 'another')));
+  MAP.forEach(w => { delete people[w]; });
+  const X = 'an editor';
+  const field_ = async (what, works, more) => check(`a rally with ${what}`, X, works, (db, m) => setDoc(spotOn(db, `t_${(id += 1)}`), item(m, more)));
+  for (const k of ['hold', 'total', 'lead', 'set', 'room']) await check(`an item of the kind ${k}`, X, true, (db, m) => setDoc(spotOn(db, `k_${k}`), item(m, { k })));
+  await check('another kind afterwards', X, false, (db, m) => setDoc(spotOn(db, 'k_hold'), item(m, { k: 'rally' })));
+  await field_('every field that fits', true, { solo: true, wave: 'DAZ Wave 2', end: 'held', endAt: now, at: now, us: 0, them: 18000, usTag: 'BLS', foeTag: 'VIP', off: 40, pet: 34, petEnd: now, late: -2, spot: '604,592', okAt: now, est: true, join: 9 });
+  for (const [what, more] of [['an unknown kind', { k: 'other' }], ['an unknown field', { more: 1 }], ['the name of somebody else', { by: 'Admin 1' }], ['the ID of somebody else', { byId: '1' }], ['another alliance behind the name', { byTag: 'XYZ' }], ['an own time', { savedAt: new Date(0) }],
+    ['a name that is too long', { name: 'x'.repeat(61) }], ['a number for a name', { name: 5 }], ['a march of no seconds', { march: 0 }], ['a march of hours', { march: 3601 }], ['half a second', { march: 30.5 }], ['a text for a number', { start: 'now' }], ['a list for a flag', { foe: [] }], ['too much time held', { us: 20001 }], ['a whole map inside', { wave: { a: 1 } }]]) await field_(what, false, more);
+  for (const [what, more] of [['too many changes', { sets: 'x'.repeat(6001) }], ['another page', { page: 'plan' }], ['an unknown field', { more: 1 }], ['another name', { name: 'Admin 1' }], ['a list instead of a text', { sets: [] }]]) await check(`a desk with ${what}`, X, false, (db, m) => setDoc(deskOf(db, m.uid), desk(m, more)));
+
   /* An editor can't write under another name, skip a version, or put in what doesn't belong there */
   const E = 'an editor';
   const other = [['id', { id: '1' }], ['name', { name: 'Admin 1' }], ['alliance', { tag: 'XYZ' }], ['sign-in', { uid: '1' }]];
@@ -242,6 +276,25 @@ async function refusals(admin) {
     if (older) { await change; await assert.rejects(a.plan.getCopy(old), e => e.code === 'altered'); } else {
       await assert.rejects(change, e => e.code === 'permission-denied');
       assert.strictEqual((await a.plan.getCopy(old)).groups[0].note, 'keep me');
+    }
+
+    /* The live battle board: two admins change different fields of one rally at once, and both changes stay. null takes a field away. */
+    if (!older) {
+      const seen = { a: [], b: [] };
+      a.plan.followBoard(BATTLE, { items: l => { seen.a = l; } });
+      b.plan.followBoard(BATTLE, { items: l => { seen.b = l; } });
+      await a.plan.saveBoard(BATTLE, [{ id: 'r1', k: 'rally', name: 'Frost', tag: 'VIP', foe: true, start: 1798904000000, len: 300, march: 40 }, { id: 'h1', k: 'hold', tag: 'BLS', foe: false, at: 1798900000000 }]);
+      await until(() => seen.b.length === 2, 'the other admin does not see the rally');
+      await Promise.all([a.plan.saveBoard(BATTLE, [{ id: 'r1', march: 44 }]), b.plan.saveBoard(BATTLE, [{ id: 'r1', wave: 'x', name: 'Frostbite' }])]);
+      const one = l => l.find(x => x.id === 'r1') || {};
+      await until(() => [seen.a, seen.b].every(l => one(l).march === 44 && one(l).name === 'Frostbite'), 'two changes at once: one got lost');
+      assert(one(seen.a).savedAt > 1e12);
+      await b.plan.saveBoard(BATTLE, [{ id: 'r1', wave: null }]);
+      await until(() => one(seen.a).wave === undefined && one(seen.a).name === 'Frostbite', 'a field that was taken away');
+      let desks = [];
+      a.plan.followDesks(BATTLE, l => { desks = l; });
+      await b.plan.saveDesk(BATTLE, { page: 'castle', on: '', sets: '[[]]', n: 3 });
+      await until(() => desks.length === 1 && desks[0].name === 'Admin 2' && desks[0].n === 3, 'what the other admin does');
     }
 
     /* The largest plan that fits still saves */

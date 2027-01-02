@@ -17,6 +17,7 @@ This repository is public. Real player names, IDs, screenshots, passwords, PINs 
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
 | `castle.js`, `castle.css`, `castle-page.js` | The Castle Map: its rules and drawing, and loading and saving it |
+| `battle.js`, `battle.css`, `battle-page.js` | Live Battle: its rules, and the page |
 | `logs.js` | Logs: who changed what, and when |
 | `came.js` | History, and the list where State Admins mark who came |
 | `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
@@ -25,6 +26,21 @@ This repository is public. Real player names, IDs, screenshots, passwords, PINs 
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
 | `firebase-plan.js`, `firestore.rules` | The live Rally Plan in Firebase, and who may do what there |
+
+## Live Battle
+
+One page for the hours of the castle battle (asked by JP, 2 January 2027): who holds the castle, which rallies are on their way, what each of ours has to do, and whether the battle can still be won. Whoever sees the Rally Plan can watch, whoever edits it can enter.
+
+- **Screenshots first.** The War page and Castle Battle are read on the device by the tracker's own text reader (`loadReader` in `app.js`). Several at once, or pasted on a PC. Somebody looks before it goes on the board. A newer picture updates a rally that is there already (`sameRally`). A picture's age comes from its file name or date, from a rally that is on the board already, or for Castle Battle from its own countdown.
+- **Everything is saved on its own** in `battle_boards/<battle>/items`: a rally, a change of the castle, the totals, a leader's march times. So several people can work at once. Different fields both stay, and for the same field the last one counts. Undo leaves alone what somebody else has changed since. Nothing is ever erased, only marked as `gone`.
+- **March times are what the leaders read in the game**, in seconds, without and with the speed pet (JP, 2 January 2027). They hold for the spot they were read at. After the city moved the page asks again. The Castle Map's formula gives an estimate only, is marked as one everywhere, and never comes into a wave by itself.
+- **Start times** go into the in-game chat in the planners' own form (`post`), because many play on one phone and never open the page. Start = landing - 5:00 - march. A pet that ends before the troops leave gives the slower march.
+- **The win counter** (`race`): the longest total counts, or 2:30:00 in a row. While the enemy holds the castle every second costs two. An alliance of ours other than the one that fights for it costs one.
+- **The time** comes from our own server (`setClock`), because a device's clock can be seconds off.
+- **Not confirmed in the game yet:** whether a castle rally can wait for less than 5 minutes, how late a rally can still be recalled, and what happens when a rally lands on a castle that its own alliance holds.
+- `firestore.rules` has an added part for it, and its older parts are unchanged. Without it the page says that the rules have to be published first. Checks: `tools/check_battle.js`, and the board in `tools/check_rules.js`.
+
+**The Castle Map, live:** each change also goes to `battle_boards/<battle>/desks` at once, so that other open maps show it in about a second. The Sheet stays the truth: each page asks it right after and then lets the news go (`heard` in `castle-page.js`). Without Firebase the map works as before, with a question every 20 seconds.
 
 ## Signing in
 

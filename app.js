@@ -567,7 +567,7 @@
     if (d) remember();
     $('main').lang = document.documentElement.lang;
     $('main').dir = document.documentElement.dir || 'ltr';
-    document.body.classList.toggle('roomy', S.view === 'roster' && !!S.staff && !!d);
+    document.body.classList.toggle('roomy', (S.view === 'roster' && !!S.staff || S.view === 'castle') && !!d);
     const old = $('grid');
     const place = old && [old.scrollTop, old.scrollLeft];
     const cards = [...$('main').querySelectorAll('.card')];

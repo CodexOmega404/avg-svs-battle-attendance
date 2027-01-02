@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "RallyPlan": {
+      "title": "RallyPlan",
+      "description": "Master Rally Plan for a specific SvS battle date with 3 lead hero slots, 4 joiner hero slots, lead/joiner ratios, assigned players, and optimistic-locking revision counter.",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Battle date identifier (e.g. 2026-12-30)."
+        },
+        "rev": {
+          "type": "integer",
+          "description": "Monotonic revision counter incremented by +1 on every save to prevent concurrent overwrites."
+        },
+        "groups": {
+          "type": "array",
+          "description": "Up to 20 rally groups with lead/joiner hero slots, ratios, and assigned players."
+        },
+        "texts": {
+          "type": "object",
+          "description": "Optional map of playerId to custom Roster assignment text (e.g. RALLY LEAD or custom note, up to 500 entries)."
+        },
+        "brief": {
+          "type": "object",
+          "description": "Optional state-wide SFC Battle Brief notes (extraLeads, pets, plans) for Alliance Chat and Discord export."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "In-game chief name of the admin who saved this revision."
+        },
+        "updatedById": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "In-game Account ID of the admin who saved this revision."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that saved this revision."
+        },
+        "updatedByTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "description": "Alliance tag of the admin who saved this revision."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the battle plan was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the battle plan was last saved."
+        }
+      },
+      "required": ["battleId", "rev", "groups", "updatedBy", "updatedById", "updatedByUid", "updatedByTag", "createdAt", "updatedAt"]
+    },
+    "PlanPresence": {
+      "title": "PlanPresence",
+      "description": "Live presence heartbeat of an admin currently viewing or editing a battle's Roster or Rally Plan.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the active session."
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "In-game Account ID of the active admin."
+        },
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent battle date ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "In-game chief name of the active admin."
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "description": "Alliance tag of the active admin."
+        },
+        "view": {
+          "type": "string",
+          "enum": ["plan", "roster"],
+          "description": "Which admin workspace the admin currently has open."
+        },
+        "editing": {
+          "type": "boolean",
+          "description": "Whether this admin currently has unsaved edits."
+        },
+        "heartbeatMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds of the latest heartbeat for staleness pruning."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest presence update."
+        }
+      },
+      "required": ["uid", "accountId", "battleId", "name", "tag", "editing", "heartbeatMs", "updatedAt"]
+    },
+    "PlanLogEntry": {
+      "title": "PlanLogEntry",
+      "description": "Immutable audit log entry capturing which admin edited the Rally Plan, what changed, and when.",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent battle date ID."
+        },
+        "rev": {
+          "type": "integer",
+          "description": "Plan revision created by this edit."
+        },
+        "byUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that made the edit."
+        },
+        "byId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "In-game Account ID of the admin who made the edit."
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "In-game chief name of the admin who made the edit."
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "description": "Alliance tag of the admin who made the edit."
+        },
+        "changes": {
+          "type": "array",
+          "description": "Human-readable list of up to 20 changes made in this save."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the edit was saved."
+        }
+      },
+      "required": ["battleId", "rev", "byUid", "byId", "by", "tag", "changes", "createdAt"]
+    },
+    "BattleMemberExtra": {
+      "title": "BattleMemberExtra",
+      "description": "Per-battle player status stored in Firestore (such as Ultra Value Monthly Card Auto-Help healing availability) so mobile users do not have to manually update Google Apps Script.",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Battle date identifier (e.g. 2027-01-02)."
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Player Account ID."
+        },
+        "autoHelp": {
+          "type": "string",
+          "enum": ["", "yes", "no"],
+          "description": "Whether the player will have Ultra Value Monthly Card (Auto-Help healing) active on SvS day."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that saved this status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["battleId", "accountId", "autoHelp", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StaffAccessOverride": {
+      "title": "StaffAccessOverride",
+      "description": "Fine-grained RBAC role preset and guardrail configuration for a staff member, synced via Firestore so presets and visibility toggles work immediately without updating Code.gs.",
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target staff member Account ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["", "rep", "planner", "admin"],
+          "description": "Base role key."
+        },
+        "roleTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "description": "Assigned alliance tag when alliance-scoped."
+        },
+        "access": {
+          "type": "object",
+          "description": "Sanitized permission map (scope, viewAll, pages, and function booleans)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "In-game chief name of the admin who updated this access."
+        },
+        "updatedById": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Account ID of the admin who updated this access."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session that saved this access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["accountId", "role", "roleTag", "updatedBy", "updatedById", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rally_plans/{battleId}": {
+      "schema": { "$ref": "#/entities/RallyPlan" },
+      "description": "Master Rally Plan document per SvS battle date."
+    },
+    "/rally_plans/{battleId}/presence/{uid}": {
+      "schema": { "$ref": "#/entities/PlanPresence" },
+      "description": "Live active-editor presence documents for a battle's Rally Plan."
+    },
+    "/rally_plans/{battleId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/PlanLogEntry" },
+      "description": "Immutable edit audit log entries for a battle's Rally Plan."
+    },
+    "/battle_extras/{battleId}/members/{accountId}": {
+      "schema": { "$ref": "#/entities/BattleMemberExtra" },
+      "description": "Per-battle player extras (Ultra Value Monthly Card Auto-Help status)."
+    },
+    "/staff_access/{accountId}": {
+      "schema": { "$ref": "#/entities/StaffAccessOverride" },
+      "description": "Fine-grained RBAC role preset and guardrail configuration per staff member."
+    }
+  }
+}
+

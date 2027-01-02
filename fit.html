@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>fit test</title>
+<body style="margin:0;font:13px monospace"><pre id="o" style="white-space:pre-wrap">running</pre><div id="f"></div>
+<script>
+const Q=new URLSearchParams(location.search),H=location.hostname,IDS=''.split(',').filter(Boolean);
+const LANGS=(Q.get('l')||'en,de,ru,fr,es,pt,it,tr,id,ar,ja,ko,zh').split(',');
+const WS=(Q.get('w')||'320,390,1280').split(',').map(Number);
+const SRC=(Q.get('s')||'new,old').split(',');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const sig=e=>{let s=[];for(let i=0;e&&i<3&&e.tagName!=='BODY';i++,e=e.parentElement){const c=(e.getAttribute('class')||'').split(/\s+/).filter(x=>x&&!/active|open|^on$/.test(x)).slice(0,2).join('.');s.unshift(e.tagName.toLowerCase()+(e.id?'#'+e.id:c?'.'+c:''))}return s.join('>')};
+function measure(w){
+  const d=w.document,out=[],V=d.documentElement.clientWidth,cs=e=>w.getComputedStyle(e),seen=new Map();
+  const st=e=>{let s=seen.get(e);if(!s){const c=cs(e);s={ox:c.overflowX,oy:c.overflowY,pos:c.position,box:parseFloat(c.borderLeftWidth)>0||!/rgba\(0, 0, 0, 0\)|transparent/.test(c.backgroundColor),to:c.textOverflow,clamp:c.webkitLineClamp};seen.set(e,s)}return s};
+  if(d.documentElement.scrollWidth>V+1)out.push(['PAGE','page','',d.documentElement.scrollWidth-V]);
+  const tw=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT);let n;const r=d.createRange();
+  while(n=tw.nextNode()){const t=n.data.trim(),p=n.parentElement;if(!t||!p||/^(SCRIPT|STYLE|NOSCRIPT|OPTION|TEMPLATE|TITLE)$/.test(p.tagName)||p.closest('svg,[hidden],.sr-only,.visually-hidden'))continue;
+    if(!p.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+    r.selectNodeContents(n);const b=r.getBoundingClientRect();if(!b.width)continue;
+    let e=p,boxed=false,scrolled=false,lvl=0;
+    while(e&&e!==d.documentElement){const s=st(e),q=e.getBoundingClientRect();if(s.pos==='absolute'&&q.width<=2)break;
+      const over=Math.max(b.right-q.right,q.left-b.left);
+      if(cs(e).display!=='inline'){
+      if(/auto|scroll/.test(s.ox)){if(over>1&&e.scrollWidth>e.clientWidth+1){out.push(['SCROLL',sig(e),'',e.scrollWidth-e.clientWidth]);scrolled=true;}break}
+      if(/hidden|clip/.test(s.ox)&&over>1){out.push([s.to==='ellipsis'?'DOTS':'CUT',sig(p),t,over]);scrolled=true;break}
+      if(!boxed&&s.box&&lvl<4){boxed=true;if(over>1.5)out.push(['SPILL',sig(e),t,over])}
+      if(/hidden|clip/.test(s.oy)&&b.bottom-q.bottom>3){out.push([s.clamp!=='none'?'CLAMP':'CUTLOW',sig(p),t,b.bottom-q.bottom]);break}
+      lvl++}
+      if(s.pos==='fixed')break;e=e.parentElement}
+    if(!scrolled&&(b.right>V+1||b.left<-1)&&b.right>0&&b.left<V)out.push(['OFF',sig(p),t,Math.max(b.right-V,-b.left)]);
+  }
+  const cx=d.createElement('canvas').getContext('2d');
+  d.querySelectorAll('select,input[placeholder],button select').forEach(e=>{if(!e.checkVisibility({visibilityProperty:true,opacityProperty:true}))return;const c=cs(e);let t=e.tagName==='SELECT'?(e.selectedOptions[0]||{}).text||'':e.value||e.placeholder;if(!t)return;if(c.textTransform==='uppercase')t=t.toUpperCase();
+    cx.font=`${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;const room=e.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight),x=cx.measureText(t).width+(parseFloat(c.letterSpacing)||0)*t.length;if(x>room+1)out.push(['BOX',sig(e),t,x-room])});
+  return out}
+const vis=e=>e.checkVisibility({visibilityProperty:true})&&!e.disabled;
+const CF={
+ svs:{steps:async(w,go)=>{const d=w.document,c=async(q,ms=180)=>{const e=[...d.querySelectorAll(q)].find(vis);if(e){e.click();await wait(ms)}return !!e};
+   await go('door');await c('[data-act="door"][data-v="new"]');await go('register');await c('[data-act="demo"][data-v="900000001"]',900);
+   for(const v of ['time','chief','troops','progress','account','roster','insights','history','sheet','castle','plan','settings']){if(await c(`#nav [data-v="${v}"]`,500)||v==='time')await go(v)}
+   await c('#nav [data-v="chief"]',300);await c('[data-act="mode"][data-v="manual"],[data-v="manual"]',400);await go('chief by hand');
+   await c('#nav [data-v="troops"]',300);await c('[data-v="manual"]',400);await c('[data-act="addTroop"]',200);await go('troops by hand');
+   await c('#nav [data-v="roster"]',500);await c('.person',400);await go('player pop-up');await c('#popup .modal-close');
+   await c('#nav [data-v="plan"]',600);await c('[data-act="togglePlanDemo"]',900);d.querySelectorAll('details').forEach(x=>x.open=true);
+   const de=d.documentElement.lang==='de';await go('plan demo');
+   d.querySelectorAll('.rp-slot .h-tag').forEach(e=>{const k=e.textContent.split(' · ');e.textContent='Gen 19 · '+(w.__mk||'Marksman')});await wait(50);await go('plan, Gen 19 in every card');
+   await c('[data-act="openHeroPick"]',500);await go('hero list');await c('[data-act="heroInfo"],[data-act="heroLook"]',300);await go('hero detail')}},
+ heroes:{seed:()=>{const r={};IDS.forEach((i,k)=>r[i]={star:k%5,widget:k%11});const s=JSON.stringify({profile:{currentGen:10,spenderTier:'small',focusPriority:['svs','bear','arena']},roster:r,customPlan:IDS.slice(-6).map(h=>({heroId:h,targetStar:5,targetWidget:10,ownedShards:12,ownedWidgetChests:3,priority:'high',note:''})),step1Completed:true,auditMode:'full',selectedHeroIds:[]});['avg_hero_invest_state_v1','avg_hero_invest_state_backup_v1'].forEach(k=>localStorage.setItem(k,s))},
+   steps:async(w,go)=>{const d=w.document,N=()=>[...d.querySelectorAll('nav')].map(n=>[...n.querySelectorAll('button')]).filter(b=>b.length>=5&&vis(b[0]))[0]||[];
+   for(let i=0;i<5;i++){const b=N()[i];if(!b)continue;b.click();await wait(500);if(i===0)for(const j of [0,1,2,3]){const s=[...d.querySelectorAll('main ol button, main [aria-label*="tep"] button')].filter(vis)[j];if(s){s.click();await wait(300)}await go('tab1 step'+(j+1))}else await go('tab'+(i+1));d.querySelectorAll('details:not([open])').forEach(x=>x.open=true)}
+   }},
+ any:{steps:async(w,go)=>{const d=w.document;const tabs=[...new Set([...d.querySelectorAll('button[data-tab]')].map(b=>b.dataset.tab))];
+   for(const t of tabs.length?tabs:['']){if(t){const b=[...d.querySelectorAll(`button[data-tab="${t}"]`)].find(vis);if(!b)continue;b.click();await wait(350)}
+     d.querySelectorAll('details:not([open])').forEach(x=>x.open=true);await go(t||'page');
+     const subs=[...d.querySelectorAll('.mode-btn,[role=tab]')].filter(b=>!b.dataset.tab&&vis(b)).slice(0,10);
+     for(const b of subs){if(!b.isConnected||!vis(b))continue;b.click();await wait(250);await go(t+'/'+(b.id||b.dataset.view||b.dataset.mode||b.textContent.trim().slice(0,12)))}
+     if(H.includes('events')&&t==='daily'){const b=[...d.querySelectorAll('[data-event-id],[data-event],.ev-open,.cal-chip')].filter(vis)[0];if(b){b.click();await wait(400);await go('event pop-up');const x=[...d.querySelectorAll('.modal-close')].find(vis);if(x)x.click();await wait(200)}}
+   }}}
+};
+const cf=H.includes('svs')?CF.svs:H.includes('heroes')?CF.heroes:CF.any;
+const MK={en:'Marksman',de:'Scharfschützen',ru:'Стрелки',fr:'Tireurs',es:'Tiradores'};
+const R=new Map();let views=0;const errs=[];
+async function one(src,lang,W){
+  ['wos_resource_event_stacker_lang_v1','wos_foundry_lang_v1'].forEach(k=>localStorage.setItem(k,lang));if(cf.seed)cf.seed();
+  const fr=document.createElement('iframe');fr.style.cssText=`width:${W}px;height:900px;border:0`;document.getElementById('f').replaceChildren(fr);
+  fr.src=src==='old'?'old/index.html':'./?fit='+Date.now();await new Promise(r=>fr.onload=r);const w=fr.contentWindow,d=w.document;
+  w.addEventListener('error',e=>errs.push(src+' '+lang+' '+e.message));w.__mk=MK[lang];
+  const s=d.createElement('style');s.textContent='html,body,*{scrollbar-width:none!important}*,*::before,*::after{transition:none!important;animation-duration:.001s!important;animation-delay:0s!important}';d.head.append(s);
+  await wait(500);await d.fonts.ready;await wait(150);
+  if(d.documentElement.lang!==lang)errs.push(`${src} asked ${lang} got ${d.documentElement.lang}`);
+  await cf.steps(w,async v=>{await d.fonts.ready;views++;for(const [k,g,t,px] of measure(w)){const key=k+' | '+v+' | '+g;let x=R.get(key);if(!x)R.set(key,x={new:{},old:{},t:''});const at=lang+W;x[src][at]=Math.max(x[src][at]||0,Math.round(px));if(src==='new'&&px>=Math.max(...Object.values(x.new)))x.t=t.slice(0,40)}});
+}
+const fmt=o=>{const k=Object.keys(o);return k.slice(0,9).map(x=>x+':'+o[x]).join(' ')+(k.length>9?` +${k.length-9}`:'')};
+(async()=>{const all=[];for(const l of LANGS)for(const W of WS)for(const s of SRC)all.push([s,l,W]);let i=0;
+for(const a of all){document.getElementById('o').textContent='at '+(++i)+' of '+all.length;try{await one(...a)}catch(e){errs.push(a+' '+e)}}
+document.getElementById('f').replaceChildren();
+const A=[],B=[];for(const [k,x] of R){const nw={},both={};for(const [at,p] of Object.entries(x.new)){if(p>(x.old[at]||0)+1)nw[at]=p+(x.old[at]?'('+x.old[at]+')':'');else both[at]=p}
+ if(Object.keys(nw).length)A.push(k+' | "'+x.t+'" | '+fmt(nw));else if(Object.keys(both).length)B.push(k+' | "'+x.t+'" | '+fmt(both))}
+document.getElementById('o').textContent=`views ${views}\nERR ${[...new Set(errs)].slice(0,12).join(' ; ')}\nNEW FROM FONTS ${A.length}\n${A.sort().join('\n')}\n\nALREADY THERE ${B.length}\n${B.sort().slice(0,Q.get('b')||25).join('\n')}\nZZEND`;document.title='ZZEND'})();
+</script></html>

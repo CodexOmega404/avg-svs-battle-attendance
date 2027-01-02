@@ -1,0 +1,236 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Hardened Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidBrief(b) {
+      return b is map
+        && b.keys().hasOnly(['extraLeads', 'pets', 'plans'])
+        && (!('extraLeads' in b) || (b.extraLeads is string && b.extraLeads.size() <= 400))
+        && (!('pets' in b) || (b.pets is string && b.pets.size() <= 500))
+        && (!('plans' in b) || (b.plans is string && b.plans.size() <= 800));
+    }
+
+    function isValidRallyPlan(data) {
+      return data.keys().hasAll(['battleId', 'rev', 'groups', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['battleId', 'rev', 'groups', 'texts', 'brief', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'createdAt', 'updatedAt'])
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.rev is int && data.rev >= 1 && data.rev <= 1000000
+        && data.groups is list && data.groups.size() <= 20
+        && (data.groups.size() == 0 || data.groups[0] is map)
+        && (!('texts' in data) || (data.texts is map && data.texts.size() <= 500))
+        && (!('brief' in data) || isValidBrief(data.brief))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
+        && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByTag is string && data.updatedByTag.size() <= 10
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll(['uid', 'accountId', 'battleId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'accountId', 'battleId', 'name', 'tag', 'view', 'editing', 'heartbeatMs', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.tag is string && data.tag.size() <= 10
+        && (!('view' in data) || data.view in ['plan', 'roster'])
+        && data.editing is bool
+        && data.heartbeatMs is int && data.heartbeatMs > 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanLog(data) {
+      return data.keys().hasAll(['battleId', 'rev', 'byUid', 'byId', 'by', 'tag', 'changes', 'createdAt'])
+        && data.keys().hasOnly(['battleId', 'rev', 'byUid', 'byId', 'by', 'tag', 'changes', 'createdAt'])
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.rev is int && data.rev >= 1 && data.rev <= 1000000
+        && isValidId(data.byUid)
+        && data.byUid == request.auth.uid
+        && data.byId is string && data.byId.size() >= 1 && data.byId.size() <= 30 && data.byId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.by is string && data.by.size() >= 1 && data.by.size() <= 60
+        && data.tag is string && data.tag.size() <= 10
+        && data.changes is list && data.changes.size() >= 1 && data.changes.size() <= 20
+        && data.changes[0] is string && data.changes[0].size() >= 1 && data.changes[0].size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBattleExtra(data) {
+      return data.keys().hasAll(['battleId', 'accountId', 'autoHelp', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['battleId', 'accountId', 'autoHelp', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.autoHelp is string && data.autoHelp in ['', 'yes', 'no']
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessPages(p) {
+      return p is map
+        && p.keys().hasOnly(['roster', 'insights', 'history', 'sheet', 'plan', 'settings'])
+        && (!('roster' in p) || p.roster is bool)
+        && (!('insights' in p) || p.insights is bool)
+        && (!('history' in p) || p.history is bool)
+        && (!('sheet' in p) || p.sheet is bool)
+        && (!('plan' in p) || p.plan is bool)
+        && (!('settings' in p) || p.settings is bool);
+    }
+
+    function isValidAccessMap(a) {
+      return a is map
+        && a.keys().hasOnly(['scope', 'viewAll', 'pages', 'verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'])
+        && (!('scope' in a) || (a.scope is string && a.scope in ['own', 'all']))
+        && (!('viewAll' in a) || a.viewAll is bool)
+        && (!('pages' in a) || isValidAccessPages(a.pages))
+        && (!('verify' in a) || a.verify is bool)
+        && (!('editProfile' in a) || a.editProfile is bool)
+        && (!('manageMembers' in a) || a.manageMembers is bool)
+        && (!('fixNames' in a) || a.fixNames is bool)
+        && (!('editPlan' in a) || a.editPlan is bool)
+        && (!('markAttendance' in a) || a.markAttendance is bool)
+        && (!('manageSettings' in a) || a.manageSettings is bool)
+        && (!('manageAdmins' in a) || a.manageAdmins is bool);
+    }
+
+    function isValidStaffAccess(data) {
+      return data.keys().hasAll(['accountId', 'role', 'roleTag', 'updatedBy', 'updatedById', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['accountId', 'role', 'roleTag', 'access', 'updatedBy', 'updatedById', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.role is string && data.role in ['', 'rep', 'planner', 'admin']
+        && data.roleTag is string && data.roleTag.size() <= 10
+        && (!('access' in data) || isValidAccessMap(data.access))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
+        && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Collections ----------
+    match /rally_plans/{battleId} {
+      allow get: if isValidId(battleId) && isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(battleId)
+        && isValidRallyPlan(incoming())
+        && incoming().battleId == battleId
+        && incoming().rev == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(battleId)
+        && isValidRallyPlan(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'texts', 'brief', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
+        && incoming().battleId == existing().battleId
+        && incoming().createdAt == existing().createdAt
+        && incoming().rev == existing().rev + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      match /presence/{uid} {
+        allow get: if isValidId(battleId) && isValidId(uid) && isSignedIn();
+        allow list: if isValidId(battleId) && isSignedIn();
+        allow create: if isSignedIn()
+          && isValidId(battleId)
+          && isValidId(uid)
+          && isOwner(uid)
+          && isValidPresence(incoming())
+          && incoming().battleId == battleId
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(battleId)
+          && isValidId(uid)
+          && isOwner(uid)
+          && isValidPresence(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'name', 'tag', 'view', 'editing', 'heartbeatMs', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().battleId == existing().battleId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(battleId) && isValidId(uid) && isOwner(uid);
+      }
+
+      match /logs/{logId} {
+        allow get: if isValidId(battleId) && isValidId(logId) && isSignedIn();
+        allow list: if isValidId(battleId) && isSignedIn();
+        allow create: if isSignedIn()
+          && isValidId(battleId)
+          && isValidId(logId)
+          && isValidPlanLog(incoming())
+          && incoming().battleId == battleId
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/rally_plans/$(battleId));
+        allow update, delete: if false;
+      }
+    }
+
+    match /battle_extras/{battleId}/members/{accountId} {
+      allow get: if isValidId(battleId) && isValidId(accountId) && isSignedIn();
+      allow list: if isValidId(battleId) && isSignedIn() && resource.data.battleId == battleId;
+      allow create: if isSignedIn()
+        && isValidId(battleId)
+        && isValidId(accountId)
+        && isValidBattleExtra(incoming())
+        && incoming().battleId == battleId
+        && incoming().accountId == accountId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(battleId)
+        && isValidId(accountId)
+        && isValidBattleExtra(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['autoHelp', 'updatedByUid', 'updatedAt'])
+        && incoming().battleId == existing().battleId
+        && incoming().accountId == existing().accountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /staff_access/{accountId} {
+      allow get: if isValidId(accountId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.role in ['', 'rep', 'planner', 'admin'];
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidStaffAccess(incoming())
+        && incoming().accountId == accountId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && isValidStaffAccess(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'roleTag', 'access', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedAt'])
+        && incoming().accountId == existing().accountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

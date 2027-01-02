@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-version="34.19.0" data-words="ed0d6df8" data-lazy="demo.js:173fbe7a,heroes.js:3d316eb5,chat-format.js:0d873671,firebase-plan.js:8a16a729,poll-reader.js:87d06c80,screens.js:8dcebaf4,castle.js:4f099eef,castle-page.js:c8d3351f">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>State 2931 SvS Battle Attendance Tracker</title>
+  <meta name="description" content="Plan our SvS castle battle together. Share the times that work for you, keep your Chief Profile up to date, and help State 2931 get ready as one team." />
+  <!-- The preview that Discord and other chats show for the link. They need the picture's whole address. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="State 2931" />
+  <meta property="og:title" content="State 2931 SvS Battle Attendance Tracker" />
+  <meta property="og:description" content="Plan our SvS castle battle together. Share the times that work for you, keep your Chief Profile up to date, and help State 2931 get ready as one team." />
+  <meta property="og:image" content="https://wos-svs-2931.pages.dev/images/icon-512.png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+  <meta property="og:image:alt" content="A golden castle tower" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="apple-touch-icon" href="images/icon-512.png" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231C1917'/><path d='M8 12V7h3v2h3V7h4v2h3V7h3v5l-2 2v8h2v3H8v-3h2v-8z' fill='%23FCD34D'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
+  <!-- Rare signs in chief names (--rare in style.css). Loaded without holding up the page. -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tai+Viet&family=Noto+Sans+Balinese:wght@700&family=Noto+Sans+Syloti+Nagri&family=Noto+Sans+Tagalog&family=Noto+Sans+Bamum:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Tibetan:wght@700&family=Noto+Sans+Javanese:wght@700&text=%E0%BC%BA%E0%BC%BB%E0%BC%BC%E0%BC%BD%E0%BC%92%E0%BC%93%E0%BC%84%E0%BC%85%E0%BC%8A%E0%BF%90%E0%BF%87%E0%BC%8E%E0%BC%B4%E0%BF%82%EA%A7%81%EA%A7%82%EA%A7%84%EA%A7%85%EA%A7%83%EA%A7%8A%EA%A7%8B%EA%A6%BF&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="shared.css?v=8936e5ae" />
+  <link rel="stylesheet" href="style.css?v=dc97a767" />
+  <link rel="stylesheet" href="castle.css?v=7da3b50e" />
+</head>
+<body>
+  <!-- shared.js and shared.css (the mascots, the turtle, the language window) expect these names. They come from the Event Guide. -->
+  <div class="scroll-viewport">
+  <div class="container">
+    <header class="masthead">
+      <div class="masthead-top">
+        <div class="brand">
+          <div>
+            <div class="eyebrow">State 2931</div>
+            <div class="title-line"><h1 class="title" id="title">SvS Battle Attendance</h1><span class="ver" data-shown-version dir="ltr"></span></div>
+          </div>
+          <!-- The player who is signed in (app.js, meChip) -->
+          <div id="who"></div>
+        </div>
+        <div class="masthead-right">
+          <button type="button" class="lang-btn" id="btn-lang-picker" aria-label="Select Language">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="lang-btn-label">English</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <!-- Brings back the turtle and the mascot, or sends them away -->
+          <button type="button" class="lang-btn guests-btn" id="btn-guests" aria-expanded="false" aria-controls="guests-menu">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="4.6" cy="11.2" rx="2.3" ry="3"/><ellipse cx="9.2" cy="5.9" rx="2.4" ry="3.3"/><ellipse cx="14.8" cy="5.9" rx="2.4" ry="3.3"/><ellipse cx="19.4" cy="11.2" rx="2.3" ry="3"/><path d="M12 11.2c-3 0-6.2 3.6-6.2 6.6 0 2 1.4 3 3 3 1.3 0 2.1-.7 3.2-.7s1.9.7 3.2.7c1.6 0 3-1 3-3 0-3-3.2-6.6-6.2-6.6z"/></svg>
+          </button>
+          <div class="guests-menu hidden" id="guests-menu" role="group">
+            <button type="button" role="switch" aria-checked="true" id="guest-turtle"><span></span><i aria-hidden="true"></i></button>
+            <button type="button" role="switch" aria-checked="true" id="guest-mascot"><span></span><i aria-hidden="true"></i></button>
+          </div>
+          <div class="pill-badge amber" id="header-date-pill"></div>
+        </div>
+      </div>
+      <div class="time-bar">
+        <div class="time-switch" role="group" aria-label="Time zone">
+          <button type="button" class="chip-btn" data-time-mode="utc">UTC (Game Time)</button>
+          <button type="button" class="chip-btn" data-time-mode="local">My Time</button>
+        </div>
+        <!-- Save-for-SvS turtle (filled by renderTurtle in shared.js) -->
+        <div class="turtle hidden" id="turtle">
+          <div class="turtle-walker" id="turtle-walker">
+            <div class="turtle-board">
+              <span class="turtle-post" aria-hidden="true"></span>
+              <div class="turtle-face">
+                <p class="turtle-sign" id="turtle-sign" aria-live="polite"></p>
+                <button type="button" class="turtle-bye" id="turtle-bye">✕</button>
+              </div>
+              <svg class="turtle-snow" viewBox="0 0 44 9" aria-hidden="true"><path d="M1 8.3 Q3 4 9 4.8 Q13 0.8 20 2.2 Q28 0.2 32 4 Q40 3.4 43 8.3Z" fill="#FFF" stroke="#8FB4CC" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 6 Q17 4.5 21 5.6" fill="none" stroke="#C9DEEA" stroke-width="1.2" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+      <nav id="nav"></nav>
+    </header>
+    <main id="main" aria-live="polite"></main>
+    <footer><span id="foot"></span> <span id="version" data-shown-version></span></footer>
+  </div>
+  </div>
+
+  <!-- First-visit and switchable language picker -->
+  <div class="modal-backdrop hidden" id="lang-modal" role="dialog" aria-modal="true" aria-labelledby="lang-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">Language · 언어 · 中文 · Español · العربية · 日本語</div>
+          <h2 class="card-title" id="lang-modal-title" style="margin:0;"></h2>
+        </div>
+        <button type="button" class="modal-close" id="lang-close-btn">✕</button>
+      </div>
+      <div class="modal-body-scroll">
+        <p id="lang-modal-desc" style="margin:0 0 10px; font-size:13px; color:var(--ink-muted);"></p>
+        <div class="lang-grid" id="lang-options-grid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn main wide" id="lang-footer-close-btn"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <button type="button" class="update-notice hidden" id="update-notice"></button>
+  <div id="tip" role="tooltip" hidden></div>
+  <script defer src="config.js"></script>
+  <script defer src="core.js?v=d129e78a"></script>
+  <script defer src="i18n.js?v=4a0b31d1"></script>
+  <script defer src="popup.js?v=64088965"></script>
+  <script defer src="roster.js?v=a522bf3d"></script>
+  <script defer src="came.js?v=a8643b63"></script>
+  <script defer src="logs.js?v=3fe96238"></script>
+  <script defer src="app.js?v=731dc7cd"></script>
+  <script defer src="shared.js?v=2869c291"></script>
+  <script defer src="guests.js?v=331ef2f1"></script>
+</body>
+</html>

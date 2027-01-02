@@ -33,12 +33,12 @@ const setRules = async text => {
   assert(res.ok, `the rules were not taken: ${await res.text()}`);
 };
 /* What the script says in a pass (backend/Code.gs, firebasePass_) */
-const says = (id, more) => ({ until: Date.now() + 6 * 3600000, plan: 'edit', logs: false, name: `Admin ${id}`, tag: 'ABC', ...more });
+const says = (id, more) => ({ until: Date.now() + 2 * 3600000, plan: 'edit', logs: false, name: `Admin ${id}`, tag: 'ABC', ...more });
 let apps = 0;
 /* The Firestore library as somebody with this sign-in has it. Without a pass it is a visitor's. */
-function reach(uid, svs) {
+function reach(uid, svs, signedIn = Date.now()) {
   const db = store.getFirestore(initializeApp({ projectId: PROJECT, apiKey: 'x' }, `app${apps += 1}`));
-  store.connectFirestoreEmulator(db, '127.0.0.1', PORT, uid ? { mockUserToken: { sub: uid, ...(svs ? { svs } : {}) } } : {});
+  store.connectFirestoreEmulator(db, '127.0.0.1', PORT, uid ? { mockUserToken: { sub: uid, auth_time: Math.floor(signedIn / 1000), ...(svs ? { svs } : {}) } } : {});
   return db;
 }
 /* One admin's browser, with the real Firestore library */
@@ -54,7 +54,7 @@ function browser(id) {
   const names = Object.keys(given).filter(k => /^[A-Za-z_$][\w$]*$/.test(k) && k !== 'default');
   new Function(...names, source)(...names.map(k => given[k]));
   given.window.setInterval = () => {};
-  given.window.FirebasePlan.usePasses({ on: () => !older, who: () => id, get: async () => ({ pass: 'x', hours: 6 }) });
+  given.window.FirebasePlan.usePasses({ on: () => !older, who: () => id, get: async () => ({ pass: 'x', hours: 2 }) });
   return { db, plan: given.window.FirebasePlan };
 }
 const group = (name, more = {}) => ({
@@ -82,6 +82,7 @@ async function refusals(admin) {
     'nobody signed in': reach(''),
     'a visitor without a pass': reach('visitor'),
     'a pass that has ended': reach('1', says('1', { until: now - 1000 })),
+    'a pass made to last for years, four hours later': reach('1', says('1', { until: now + 50 * 365 * 86400000 }), now - 4 * 3600000),
     'a pass without an end': reach('1', { plan: 'edit', logs: true, name: 'Admin 1', tag: 'ABC' }),
     'a pass whose end is a text': reach('1', says('1', { until: String(now + 9e6) })),
     'a pass that says nothing of the plan': reach('5', says('5', { plan: '' })),
@@ -91,7 +92,7 @@ async function refusals(admin) {
     'an editor': reach('8', says('8')),
     'an editor with rare signs': reach('9', says('9', { name: '༺Frost_Fox༻ 『ꜱɴᴏᴡʏ』 ❄️🦊', tag: 'ÄÖ1' })),
   };
-  const NONE = Object.keys(people).slice(0, 5);
+  const NONE = Object.keys(people).slice(0, 6);
   const planRef = db => doc(db, 'rally_plans', BATTLE);
   const revNow = async () => (await getDoc(planRef(admin))).data().rev;
   const mine = (who, more) => { const s = who === 'an editor with rare signs' ? ['9', '༺Frost_Fox༻ 『ꜱɴᴏᴡʏ』 ❄️🦊', 'ÄÖ1'] : who === 'a viewer' ? ['7', 'Admin 7', 'ABC'] : who === 'an editor' ? ['8', 'Admin 8', 'ABC'] : who === 'somebody who sees the Logs alone' ? ['6', 'Admin 6', 'ABC'] : who.startsWith('a pass that says') || who === 'a made-up right' ? ['5', 'Admin 5', 'ABC'] : who === 'a visitor without a pass' ? ['visitor', 'Admin 1', 'ABC'] : ['1', 'Admin 1', 'ABC']; return { uid: s[0], id: s[0], name: s[1], tag: s[2], ...more }; };
@@ -113,7 +114,10 @@ async function refusals(admin) {
   const EDIT = SEE.slice(1);
   const LOGS = ['somebody who sees the Logs alone', ...SEE];
   const STAFF = Object.keys(people).filter(w => !NONE.includes(w));
-  const aCopy = (await getDocs(query(collection(admin, 'rally_plans', BATTLE, 'logs'), orderBy('createdAt', 'desc'), limit(1)))).docs[0].id;
+  /* A line of the log that has its copy. The newest save was made without one. */
+  let aCopy = '';
+  for (const l of (await getDocs(query(collection(admin, 'rally_plans', BATTLE, 'logs'), orderBy('createdAt', 'desc'), limit(40)))).docs) if (!aCopy && (await getDoc(doc(admin, 'rally_plans', l.id))).exists()) aCopy = l.id;
+  assert(aCopy, 'no save left a copy');
 
   await each('reading the plan', SEE, db => getDoc(planRef(db)));
   await each('reading a battle without a plan', SEE, db => getDoc(doc(db, 'rally_plans', '2027-01-30')));

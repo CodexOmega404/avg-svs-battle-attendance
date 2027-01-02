@@ -16,7 +16,10 @@ service cloud.firestore {
       return request.auth != null
         && 'svs' in request.auth.token
         && pass().until is int
-        && request.time.toMillis() < pass().until;
+        && request.time.toMillis() < pass().until
+        // Whatever a pass says, a sign-in ends 3 hours after it was made. So a pass that somebody made with a stolen key dies soon after the key is deleted.
+        // It has to be longer than PASS_HOURS in backend/Code.gs.
+        && request.time.toMillis() < request.auth.token.auth_time * 1000 + 3 * 3600000;
     }
     function seesPlan() {
       return isStaff() && pass().plan in ['view', 'edit'];

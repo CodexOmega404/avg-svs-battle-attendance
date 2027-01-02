@@ -285,7 +285,7 @@ const note = '[data-g="0"][data-f="note"]';
       hours(3 / 3600); // three seconds
       await afresh(b);
       await b.waitForTimeout(3500);
-      hours(6);
+      hours(2);
       const n = asks();
       await b.context().setOffline(true);
       await b.waitForTimeout(500);
@@ -297,7 +297,7 @@ const note = '[data-g="0"][data-f="note"]';
       hours(3 / 3600);
       await afresh(b);
       await b.waitForTimeout(3500);
-      hours(6);
+      hours(2);
       await reads(b, 'while the pass was out');
       const got = await save(b, 'saved with a new pass', [a]);
       assert.strictEqual(got.uid, EDITOR);
@@ -339,7 +339,7 @@ const note = '[data-g="0"][data-f="note"]';
       assert.strictEqual(await t.locator(note).inputValue(), 'a long text');
       await shut(t);
       sign(true);
-      hours(6);
+      hours(2);
     });
     await step('the script is away for a while: the pass goes on', async () => {
       const script = u => u.href.startsWith(stage.backendUrl);
@@ -385,7 +385,7 @@ const note = '[data-g="0"][data-f="note"]';
       await t.waitForTimeout(500);
       assert.strictEqual(await t.locator('#nav [data-v="plan"]').count(), 0);
       await shut(t, b);
-      hours(6);
+      hours(2);
       role(EDITOR, 'planner', { scope: 'all', editPlan: true });
     });
 

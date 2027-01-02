@@ -59,13 +59,13 @@ A **state planner** sees every alliance and the Rally Plan, but can't verify, re
 
 The live Rally Plan is in Firebase. With these steps only your staff can open it. Do them in this order, and not on a battle day: every step works with the one before it, so nobody is locked out in between. It takes about 15 minutes, on a computer.
 
-**Before you start:** the live page has to show version 34.20.0 or higher.
+**Before you start:** the live page has to show version 34.20.1 or higher. From the moment it does until part D is done, don't open the tracker in Google AI Studio: it can publish the new rules by itself, and before the key is in place they shut everybody out of the live plan.
 
 **A. Make the key**
 
 1. Open [Service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts?project=gen-lang-client-0620717123) in the Google account that owns the Firebase project.
 2. **Create service account**. Name: `svs-sign-in`. Then **Create and continue**.
-3. Give it **no role**: leave the next two parts empty, and choose **Done**. So the key can sign passes and nothing else. It can't open the database itself.
+3. Give it **no role**: leave the next two parts empty, and choose **Done**. So the key can't open the database itself. But whoever has it can sign in as anybody in this Firebase project, also in your other app there. So treat it like a password.
 4. Open the new account in the list, then **Keys > Add key > Create new key > JSON > Create**. A file is downloaded.
 
 This file is a secret. Never send it to anyone, and never put it on GitHub or in a chat.
@@ -86,14 +86,17 @@ This file is a secret. Never send it to anyone, and never put it on GitHub or in
 
 1. Open [the rules in Firebase](https://console.firebase.google.com/project/gen-lang-client-0620717123/firestore/databases/ai-studio-avgsvsbattleatte-3b2b7445-8010-47d7-9270-fe9cd88bbbfe/rules). Copy what is there into a text file, in case you want to go back.
 2. Replace everything with [firestore.rules](../firestore.rules), then **Publish**. It can take a minute to count.
-3. In the tracker: **Settings > Check the protection**. It has to say **Protected**. Then save a note in the Rally Plan once more.
+3. In the tracker: **Settings > Check the protection**. It has to say **Protected**. Then save a note in the Rally Plan once more. If that is refused, go back (below).
+4. Look through the Edit log once for names or changes that you don't know. Until now, outsiders could write there.
+
+Leave **Anonymous** sign-in on in Firebase. It counts for the whole project, so your other app may need it, and with these rules it gives nobody anything here. With it off, **Check the protection** can't really try.
 
 **Going back:** publish the earlier rules again. That alone is enough, and it can be done at any time. Plans, edit log and copies stay as they are, in both directions.
 
 **From then on**
 
-- Don't let Google AI Studio work on this Firebase project's rules. It doesn't see changes that were made in the console, and publishes its own rules over them.
-- If the key file ever gets out: delete the key in the same place (Keys), make a new one, and do B.2 and B.3 again.
+- You can go on using Google AI Studio for the tracker, but it doesn't see rules that were changed in the console, and can publish its own over them. So let it load the newest version from GitHub before you work in it, don't let it change the rules, and press **Settings > Check the protection** each time you are done there. If it doesn't say **Protected**, do part D again.
+- If the key file ever gets out: delete the key in the same place (Keys), make a new one, and do B.2 and B.3 again. Passes made with the old key end within 3 hours.
 - Whoever can open the Sheet's script can read the key. Keep the Sheet to yourself.
 
 ## Later

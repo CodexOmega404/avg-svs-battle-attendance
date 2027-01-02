@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const SHOTS = process.argv[2];
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
-const HARMLESS = /^(fonts\.googleapis\.com|fonts\.gstatic\.com|guide\.oxpro\.stream)$/; // letters, and the turtle's public calendar
+const HARMLESS = /^(fonts\.googleapis\.com|fonts\.gstatic\.com|wos-events-2931\.pages\.dev)$/; // letters, and the turtle's public calendar
 const version = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/data-version="([\d.]+)"/)[1];
 const problems = [];
 let checks = 0;

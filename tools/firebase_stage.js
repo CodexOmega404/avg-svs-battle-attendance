@@ -29,14 +29,14 @@ async function start(folder, { project, port }) {
   ];
   const up = async p => { for (let i = 0; i < 80; i += 1) { try { await fetch(`http://127.0.0.1:${p}/`); return; } catch (e) { await wait(500); } } throw new Error(`nothing answers on ${p}`); };
   await Promise.all([up(ports.store), up(ports.auth)]);
-  const stage = { backendUrl: '', down: false, root: ROOT };
+  const stage = { backendUrl: '', down: false, late: 0, root: ROOT };
   const server = http.createServer((req, res) => {
     const file = path.join(stage.root, path.normalize(decodeURIComponent(req.url.split('?')[0])).replace(/\/$/, '/index.html'));
     const name = path.basename(file);
     if (!file.startsWith(stage.root) || !fs.existsSync(file) || (stage.down && name === 'firebase-applet-config.json')) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
     if (name === 'config.js') res.end(`window.SVS_BACKEND = '${stage.backendUrl}';`);
-    else if (name === 'firebase-applet-config.json') res.end(JSON.stringify({ apiKey: 'x', projectId: project, firestoreDatabaseId: '(default)' }));
+    else if (name === 'firebase-applet-config.json') setTimeout(() => res.end(JSON.stringify({ apiKey: 'x', projectId: project, firestoreDatabaseId: '(default)' })), stage.late);
     else if (name === 'firebase-plan.js') {
       /* The same file, with every sign-in and every database led to the emulators */
       const text = fs.readFileSync(file, 'utf8');
@@ -57,6 +57,10 @@ const getFirestore = (...a) => { const x = realStore(...a); connectFirestoreEmul
     async look(where) {
       const res = await fetch(`http://127.0.0.1:${ports.store}/v1/projects/${project}/databases/(default)/documents/${where}`, { headers: { Authorization: 'Bearer owner' } });
       return res.json();
+    },
+    async drop(where) {
+      const res = await fetch(`http://127.0.0.1:${ports.store}/v1/projects/${project}/databases/(default)/documents/${where}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+      assert(res.ok, await res.text());
     },
     async put(where, fields) {
       const res = await fetch(`http://127.0.0.1:${ports.store}/v1/projects/${project}/databases/(default)/documents/${where}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify({ fields }) });

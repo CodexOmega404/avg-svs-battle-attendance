@@ -1397,7 +1397,7 @@ test('the pass for the live Rally Plan: signed with the key, for staff alone, an
     assert(JSON.stringify(body.claims).length < 1000, 'Firebase takes 1,000 characters at most');
     const { until, ...says } = body.claims.svs;
     assert(Number.isInteger(until) && Math.abs(until - Date.now() - out.hours * 3600000) < 5000);
-    assert.strictEqual(out.hours, 6);
+    assert.strictEqual(out.hours, 2);
     return says;
   };
   assert.deepStrictEqual(read(BOSS), { plan: 'edit', logs: true, name: 'Player 100001', tag: 'AVG' });

@@ -746,6 +746,7 @@
           ${pick('t-gap', T`How long after it`, [1, 2, 3, 4], M.gap)}${M.f ? `${pick('t-read', T`If they are late: time to read the message`, [0, 5, 10, 20], M.read)}${btn('t-new', T`New times from now`, '', 'wide')}` : `<p class="muted">${T`Both sides wait 5 minutes and march about 30 s, so ${esc(M.tag)} has only about 2 s. Post the standby message before they come, and press the red button the moment they start.`}</p>`}`}`);
       /* Before they come: what each leader of DAZ does the moment their rally starts */
       const wait = M.mode === 'back' && !M.f ? B.standby(inWave(all), M.foeMarch, M.gap, b.now, b.need).slice(0, 7).sort((x, y) => x.wait - y.wait) : [];
+      M.waits = wait.map(s => s.l.key);
       const made = go.length ? chatTexts(parts(b, go)) : [];
       if (wait.length) made.push([`${M.tag} STANDBY`, 'When their rally starts, start yours:', ...wait.map(s => `${s.l.name} - ${s.wait ? `${s.wait} s later` : 'at once'}`)].join('\n'));
       const texts = made.map((m, i) => ({ m, label: made.length > 1 ? T`Copy part ${i + 1}` : T`Copy only` }));
@@ -814,11 +815,12 @@
       copied(chatTexts(parts(b, out))[0]);
       keepWave(b, out);
     }
+    /* Only the leaders who were in the standby message that was copied last: others became free later and were never told */
     function putStandby() {
       const b = state();
       const M = X.time;
       const f = b.open.find(r => r.id === M.f);
-      const out = f ? B.standby(inWave(leaders()), M.foeMarch, M.gap, f.start, b.need).map(s => ({ ...s, march: s.march - (s.l.late || 0), start: f.start + s.wait * 1000 })) : [];
+      const out = f ? B.standby(inWave(leaders()).filter(l => !M.stood || M.stood.includes(l.key)), M.foeMarch, M.gap, f.start, b.need).map(s => ({ ...s, march: s.march - (s.l.late || 0), start: f.start + s.wait * 1000 })) : [];
       if (out.length) keepWave(b, out);
     }
     function keepWave(b, out) {
@@ -829,7 +831,7 @@
     }
     const setStart = text => { const t = B.utc(text, now()); Object.assign(X.time, { atText: text.trim(), at: Number.isNaN(t) ? 0 : t, put: false }); };
     const leadSave = (key, set) => { const l = leaders().find(z => z.key === key); if (l) save([{ id: key, k: 'lead', foe: false, name: l.name.slice(0, 40), tag: l.tag, ...(l.pid ? { pid: l.pid } : {}), ...set }], ''); };
-    function copied(text) { Promise.resolve(o.copy(text)).then(() => { X.done = text; paint(); setTimeout(() => { X.done = ''; paint(); }, 1800); }, () => { X.say = T`Your browser did not allow copying.`; paint(); }); }
+    function copied(text) { if (text.startsWith(`${X.time.tag} STANDBY\n`)) X.time.stood = [...(X.time.waits || [])]; Promise.resolve(o.copy(text)).then(() => { X.done = text; paint(); setTimeout(() => { X.done = ''; paint(); }, 1800); }, () => { X.say = T`Your browser did not allow copying.`; paint(); }); }
 
     /* ---------- Taps and typing ---------- */
     const acts = {
@@ -912,7 +914,7 @@
       if (['name', 'tag', 'left', 'march'].includes(k)) { X.add[k] = k === 'tag' ? v.toUpperCase() : v; if (k === 'name' && done) { const l = !X.add.foe && leaders().find(z => z.name === v); if (l) X.add.tag = l.tag; const f = X.add.foe && foes().find(z => z.name === v); if (f) X.add.tag = f.tag; } } else if (k.startsWith('n-')) X.nums[k.slice(2)] = v;
       else if (k.startsWith('p-')) { const [n, m] = i.split(':'); const s = X.pic.shots[+n]; if (k === 'p-hold') s.hold = el.checked; else if (k === 'p-on') s.rows[+m].on = el.checked; else s.rows[+m][k.slice(2)] = k === 'p-tag' ? v.toUpperCase() : v; } else if (k === 't-title') X.time.title = v.trim().slice(0, 40) || nextTitle(state());
       else if (k === 't-at') { setStart(v); if (done) el.blur(); }
-      else if (k === 't-tag') { X.time.put = false; Object.assign(X.time, { tag: v, title: '', made: 0 }); } else if (done) saved(k, i, v);
+      else if (k === 't-tag') { X.time.put = false; Object.assign(X.time, { tag: v, title: '', made: 0, stood: null }); } else if (done) saved(k, i, v);
       if (!done) { if (k === 'left' || k.startsWith('n-')) again(); return; }
       paint();
     };

@@ -1896,7 +1896,7 @@ async function troopPage(browser, size) {
   await cell('inf', 't').selectOption('11');
   await cell('inf', 'fc').selectOption('9');
   await cell('inf', 'n').fill('1.2M');
-  is(await f.locator('[data-army="inf"] .unit').innerText().then(t => t.replace(/\s+/g, ' ').trim()), 'T11 Helios', 'the tile of T11');
+  is(await f.locator('[data-army="inf"] .tname').innerText(), 'T11 Helios', 'the name of T11');
   await save();
   is([await bar(), mine(who.nothing).inf, mine(who.nothing).lan], ['Everything is saved.', { fc: 9, t: 11, n: 1200000 }, null], 'the first save');
 

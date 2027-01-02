@@ -122,7 +122,9 @@
     const acc = m => root.Core.accessOf(m, settings, members);
     const need = (q, perm, msg) => { const s = who(q); const a = acc(s); if (!a || !a[perm]) fail('denied', msg || 'You do not have permission to do this.'); return [s, a]; };
     const open = m => (m.role ? { ...m, access: acc(m) } : { ...m, access: undefined });
-    const mine = m => ({ me: { ...open(m), fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, castle: { open: castleOpen }, token: m.id });
+    const ways = {}; // how the made-up players sign in
+    const chosen = (m, q) => { ways[m.id] = q.key ? 'long' : q.password ? 'password' : 'pin'; return m; };
+    const mine = m => ({ me: { ...open(m), fixed: undefined, way: ways[m.id] || 'password' }, passwords: true, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, castle: { open: castleOpen }, token: m.id });
     const reach = (s, m) => { const a = acc(s); return !!a && (a.scope === 'all' || (s.roleTag && String(m.tag).toUpperCase() === String(s.roleTag).toUpperCase())); };
     const other = (q, perm, msg) => { const [s, a] = perm ? need(q, perm, msg) : [who(q), acc(who(q))]; const m = members.find(x => x.id === q.id); if (!m || !reach(s, m)) fail('denied', 'This member is not in your alliance.'); return [m, s, a]; };
     /* Earlier versions, as backend/Code.gs keeps them */
@@ -143,8 +145,8 @@
       .forEach(([h, by, did, name]) => logged(by, did, members.find(m => m.name === name), ago2(h)));
     const act = {
       logs(q) { const a = acc(who(q)); if (!a || !a.pages.logs) fail('denied', 'Your role does not allow seeing the Logs.'); return { log, before: 0 }; },
-      register(q) { if (code && String(q.code || '').toUpperCase() !== code) fail('code', 'The registration code is wrong.'); if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(m); },
-      login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
+      register(q) { if (code && String(q.code || '').toUpperCase() !== code) fail('code', 'The registration code is wrong.'); if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(chosen(m, q)); },
+      login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID, password or PIN is wrong.')); },
       loginKey() { return fail('wrong', 'The long code is wrong.'); },
       me: q => mine(who(q)),
       saveAccount(q) {
@@ -317,7 +319,7 @@
         return { open: castleOpen };
       },
       saveBattle(q) { const m = who(q); const autoHelp = q.answer !== 'no' && (q.autoHelp === 'yes' || q.autoHelp === 'no') ? q.autoHelp : ''; attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, autoHelp, at: new Date().toISOString() }); return mine(m); },
-      changePin: q => mine(who(q)),
+      changePin: q => mine(chosen(who(q), q)),
       deleteMe(q) { const m = who(q); castleMove(m.id, m.id); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
       list(q) {
         const s = who(q);

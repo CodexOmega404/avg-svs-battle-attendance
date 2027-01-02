@@ -7,7 +7,7 @@ Members of State 2931 say when they can fight in the SvS castle battle (12:00 to
 - **The live Rally Plan** is in Firebase, where every open page sees a change at once. Only staff get in, with a pass from that script ("Who gets into Firebase" below).
 - **Auto Mode** reads game screenshots on the player's device: [docs/READER.md](docs/READER.md).
 
-This repository is public. Real player names, IDs, screenshots, PINs and the Sheet's link stay out of it.
+This repository is public. Real player names, IDs, screenshots, passwords, PINs and the Sheet's link stay out of it.
 
 | File | What it does |
 |---|---|
@@ -25,6 +25,17 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
 | `firebase-plan.js`, `firestore.rules` | The live Rally Plan in Firebase, and who may do what there |
+
+## Signing in
+
+With the Account ID and a password or a 6-digit PIN, in the same box, or with a 16-digit long code alone (passwords asked by JP, 2 January 2027; since 34.21.0). Somebody new has the password as the first choice. Under **Account > Password and sign-in** everybody can change their password, or change from any of these ways to another. That signs out their other devices.
+
+- **Nothing changed for older accounts.** PINs, long codes and sign-ins from before go on, and nobody has to take a password.
+- **Rules:** 8 to 64 characters, in any writing. Refused are well-known passwords, rows such as 12345678, the alliance tag or chief name alone, and anything with the Account ID in it (`password_` and `easy_` in `Code.gs`). Capitals, digits or signs aren't asked for, because length helps more. Spaces at the ends don't count, as phones add them.
+- **Five wrong tries** lock the account for 15 minutes, for a password as for a PIN.
+- **Lost:** a representative or admin resets it in the Roster. That gives a PIN for one sign-in, after which the player has to choose for themselves.
+- **How it is kept:** only as a hash. It goes through the script's own secret first, which isn't in the Sheet, and then through 20,000 rounds of PBKDF2. So nobody can read a password, the owner of the Sheet neither. It is never in the log, in Firebase or in the browser's storage.
+- **With an older script in the Sheet** the page offers no password and everything else works. It hears that from the script's plain answer when somebody starts to register (`knowWays` in `app.js`).
 
 ## Roster
 
@@ -137,7 +148,7 @@ One list of what staff changed, newest first, with who, what, and the time as `J
 - **New, Edited, Deleted, Restored:** each line starts with what happened, and then says it as a sentence. Where an entry can't tell whether something was there before, such as a place on the Castle Map from before 34.15.0, it says Edited. Since 34.15.0 `Code.gs` notes the earlier place and sphere too (", was X:600 Y:590" or ", new"). The page reads both.
 - **The Rally Plan's Edit log** shows its entries in the same words and with the same chips (`planLines`).
 - Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
-- PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
+- Passwords, PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
 - The Sheet's part can be trusted, because the script knows who is signed in. In Firebase the rules compare the name in each entry with the writer's pass. Entries from before the rules of 34.20.0 were not compared.
 - With an older script in the Sheet, only the Rally Plan's part shows, and the page says so.
 
@@ -269,7 +280,7 @@ The answers say who meant to come. Who was there, a State Admin marks by hand: *
 https://beta.wos-svs-2931.pages.dev shows the branch `beta`, so a change can be tried before members get it. Cloudflare builds it by itself after every push. The live page shows `gemini`.
 
 - **No test can touch real data.** `config.js` goes by the address: every address that ends in `.wos-svs-2931.pages.dev` is the demo with made-up players. It never asks the Sheet or Firebase for anything. `node tools/check_beta.js` proves it. Branches from before this change don't have it, and their preview pages still use the real Sheet: bring them up to date before you share their links.
-- **No sign-in there.** Testers pick one of three made-up players. Real accounts don't work, and the page never asks for a PIN to sign in. The registration form can be tried as practice.
+- **No sign-in there.** Testers pick one of three made-up players. Real accounts don't work, and the page never asks for a password or PIN to sign in. The registration form can be tried as practice.
 - **What it can't show:** what you change there is gone after a reload, two testers don't see each other's changes, and a change to `backend/Code.gs` or to saving in Firebase needs its own checks.
 - **To try a change:** merge its branch into `beta`, give it the next version with `tools/stamp.js`, and push. The page shows BETA and that version beside its title.
 - **To go live:** open a pull request from the change's own branch to `gemini`, not from `beta`, which can hold other changes that aren't ready. Afterwards merge `gemini` into `beta`.
@@ -291,6 +302,7 @@ The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17
 node tools/check_core.js
 node tools/check_castle.js
 node tools/check_backend.js
+node tools/check_sign_in.js [folder with jsdom] [an older Code.gs]   # registering, signing in, and changing and resetting passwords, PINs and long codes in the real page; needs jsdom, no browser
 node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Firebase
 node tools/check_rules.js <folder>   # the same with Google's Firestore emulator and our firestore.rules, and who is refused; the file says what the folder needs
 node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with the emulators (tools/firebase_stage.js); needs Playwright

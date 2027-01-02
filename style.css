@@ -76,6 +76,12 @@ a { color: inherit; font-weight: 700; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 label.f, .f { display: flex; flex-direction: column; gap: 4px; font-size: .84rem; font-weight: 700; min-width: 0; }
 .f small { font-weight: 500; color: var(--muted); }
+/* A box for a password, with the button that shows it at its end */
+.secret { position: relative; display: block; }
+.secret input { padding-inline-end: 50px !important; }
+.secret button { position: absolute; inset-block: 1px; inset-inline-end: 1px; width: 46px; min-height: 42px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.secret button[aria-pressed=true] { color: var(--ink); }
+.secret svg { width: 21px; height: 21px; }
 input:not([type=checkbox]):not([type=file]), select, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; font-size: 16px; font-weight: 500; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex: none; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; font-size: .9rem; }
@@ -645,12 +651,12 @@ select[data-word] { margin-inline-end: 6px; }
 .rp-slot.empty b { font-size: .84rem; color: var(--ink); }
 .rp-slot.empty small { font-size: .76rem; }
 .rp-slot.filled { display: flex; align-items: stretch; background: #fff; border-color: var(--teal-border); overflow: hidden; }
-.rp-slot-main { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px; border: 0; background: none; text-align: start; }
+.rp-slot-main { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px; border: 0; background: none; text-align: start; }
 .rp-slot-main:hover { background: var(--teal-soft); }
 .rp-slot-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rp-slot-num { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); overflow-wrap: anywhere; }
 .rp-slot-num bdi { text-transform: none; letter-spacing: 0; font-size: .74rem; }
-.rp-slot .h-tag { display: block; max-width: 100%; padding: 1px 5px; font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-slot .h-tag { display: block; max-width: 100%; padding: 1px 4px; font-size: .7rem; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 290px) { .rp-slot .h-tag { white-space: normal; } } /* the smallest phones, one card in a row */
 .rp-slot-body b { font-size: .92rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-extra { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; font-size: .74rem; color: var(--muted); min-width: 0; }

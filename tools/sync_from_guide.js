@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /* Copies the mascots, the turtle, the language window and the shared look from the Event Guide, so they are drawn and
    animated in one place only.
-   Usage: node tools/sync_from_guide.js [path to the guide's index.html]
+   Usage: node tools/sync_from_guide.js [path to the guide's folder]
    Without a path it reads the live guide. Writes shared.css and shared.js, and stamps index.html with their versions so
    browsers don't mix old and new files. Never edit those two files by hand. */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const GUIDE = 'https://guide.oxpro.stream/';
+const GUIDE = 'https://wos-events-2931.pages.dev/';
 const ROOT = path.resolve(__dirname, '..');
 
 /* Left out: the mascots' "Avengers assemble" show. It is AVG's own, and this tracker is for the whole state (JP, 27 December 2026).
@@ -48,20 +48,29 @@ function swap(source, from, to) {
 /* An object literal in the guide's script, from "const NAME = {" to its closing line */
 const object = (source, name) => new Function(`return ${cut(source, [`  const ${name} = {`, '\n  };']).replace(/^.*?=/, '')}}`)();
 
+/* The guide's look is in index.html, its code and texts in app.js, and its mascots and turtle in mascots.js */
+async function guideFile(name) {
+  const folder = process.argv[2];
+  if (folder) return fs.readFileSync(path.join(folder, name), 'utf8');
+  const r = await fetch(`${GUIDE}${name === 'index.html' ? '' : name}?sync=${Date.now()}`);
+  if (!r.ok) throw new Error(`The guide answered ${r.status} for ${name}`);
+  return r.text();
+}
+
 async function main() {
-  const file = process.argv[2];
-  const html = file ? fs.readFileSync(file, 'utf8') : await fetch(`${GUIDE}?sync=${Date.now()}`).then(r => {
-    if (!r.ok) throw new Error(`The guide answered ${r.status}`);
-    return r.text();
-  });
+  const html = await guideFile('index.html');
+  const script = `${await guideFile('app.js')}\n${await guideFile('mascots.js')}`;
   const css = CSS_PARTS.map(p => cut(html, p)).join('\n\n');
-  let js = JS_PARTS.map(p => cut(html, p)).join('\n\n');
+  let js = JS_PARTS.map(p => cut(script, p)).join('\n\n');
   js = swap(js, '    setupShow();\n', ''); // the show's own start
   js = swap(js, ' && !show && ', ' && ');
+  /* The guide hands these to mascots.js through "api". Here they are plain names in the same script. */
+  js = js.replace(/\bapi\.(runs|siteTop|data)\(\)/g, (all, name) => ({ runs: 'RUNS', siteTop: 'siteTop', data: 'DATA' })[name]);
+  if (/\bapi\./.test(js)) throw new Error('The guide changed: mascots.js asks for something new through "api"');
   js = swap(js, "['detail-modal', 'lang-modal']", "['lang-modal']"); // this page has one popup only
 
-  const ui = object(html, 'UI_I18N');
-  const extra = object(html, 'UI_EXTRA');
+  const ui = object(script, 'UI_I18N');
+  const extra = object(script, 'UI_EXTRA');
   const texts = Object.fromEntries(Object.entries(ui).map(([code, all]) => {
     const own = Object.fromEntries(TEXTS.map(key => {
       if (!all[key]) throw new Error(`The guide has no "${key}" in "${code}"`);

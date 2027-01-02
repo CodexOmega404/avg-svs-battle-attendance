@@ -1526,7 +1526,7 @@ async function live(browser, backend) {
   await h.click('#popup [data-act="setRole"]');
   await h.waitForFunction(() => /Alliance Rep \(R4\)/.test(document.querySelector('#grid').innerText));
   await h.click('[data-v="pin"]');
-  await h.locator('.btn', { hasText: 'Reset the PIN' }).click();
+  await h.locator('.btn', { hasText: 'Reset the sign-in' }).click();
   const pin = (await h.locator('.pin').innerText()).trim();
   await h.click('#popup .modal-close');
   await go(h, 'plan');
@@ -1551,6 +1551,10 @@ async function live(browser, backend) {
   await d.f.click('[data-act="door"][data-v="new"]');
   for (const [k, v] of Object.entries({ id: '555555555', name: 'Pip', tag: 'BBB' })) await d.f.locator(`[data-bind="${k}"]`).fill(v);
   await d.f.locator('[data-bind="rank"]').selectOption('R1');
+  await d.f.waitForSelector('[data-act="how"][data-v="password"][aria-pressed="true"]');
+  await sound(d.f, 'live, register with a password');
+  await picture(d.page, d.f, 'live-register-password');
+  await d.f.click('[data-act="how"][data-v="random"]');
   await d.f.locator('main .btn.main', { hasText: 'Register' }).click();
   await d.f.waitForSelector('text=New players need a registration code.');
   await d.f.locator('[data-bind="code"]').fill('nope');
@@ -1593,7 +1597,7 @@ async function live(browser, backend) {
   await d.f.click('[data-act="savedMade"]');
   await signIn({ key: long }, { id: '555555555', pin: random });
   await d.f.locator('main .btn.main').click();
-  await d.f.waitForSelector('text=The Account ID or the PIN is wrong.');
+  await d.f.waitForSelector('text=The Account ID, password or PIN is wrong.');
   await d.f.click('[data-act="long"][data-v="1"]');
   await d.f.locator('[data-bind="key"]').fill(long);
   await d.f.locator('main .btn.main').click();

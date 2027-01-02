@@ -1353,5 +1353,15 @@
   "Image copied ✓": "تم نسخ الصورة ✓",
   "Copy map image": "نسخ صورة الخريطة",
   "Download PNG": "تنزيل PNG",
-  "Availability warning: {0} is marked {1} on a closest core spot.": "تنبيه حضور: {0} محدد كـ {1} في أقرب موقع أساسي."
+  "Availability warning: {0} is marked {1} on a closest core spot.": "تنبيه حضور: {0} محدد كـ {1} في أقرب موقع أساسي.",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "لم تقبل الخطة المباشرة هذا التغيير. ربما تغيّرت صلاحيتك. انسخ ما تريد الاحتفاظ به ثم أعد تحميل الصفحة.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "لا يملك السكربت مفتاحًا بعد. الخطوات في docs/SETUP.md تحت \"Protect the Rally Plan\".",
+  "The script signed you in to the live plan.": "سجّل السكربت دخولك إلى الخطة المباشرة.",
+  "The script has a key, but its sign-in to the live plan did not work.": "لدى السكربت مفتاح، لكن تسجيل الدخول إلى الخطة المباشرة لم ينجح.",
+  "Protected. Only staff with access can open the live plan.": "محمية. لا يمكن فتح الخطة المباشرة إلا للمشرفين الذين لديهم صلاحية.",
+  "Protection of the live Rally Plan": "حماية خطة الحشود المباشرة",
+  "Check the protection": "تحقّق من الحماية",
+  "This could not be checked. Please try again.": "تعذّر التحقق. يُرجى المحاولة مرة أخرى.",
+  "Not protected yet.": "غير محمية بعد.",
+  "The new rules can be published in Firebase now.": "يمكن الآن نشر القواعد الجديدة في Firebase."
 }

@@ -1353,5 +1353,15 @@
   "Image copied ✓": "이미지 복사됨 ✓",
   "Copy map image": "지도 이미지 복사",
   "Download PNG": "PNG 다운로드",
-  "Availability warning: {0} is marked {1} on a closest core spot.": "참가 경고: {0} 님이 최단 핵심 자리에 {1} 상태로 배치되어 있습니다."
+  "Availability warning: {0} is marked {1} on a closest core spot.": "참가 경고: {0} 님이 최단 핵심 자리에 {1} 상태로 배치되어 있습니다.",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "실시간 계획이 이 변경을 받아들이지 않았습니다. 권한이 바뀌었을 수 있습니다. 남겨 둘 내용을 복사한 다음 페이지를 새로 고치세요.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "스크립트에 아직 키가 없습니다. 방법은 docs/SETUP.md의 \"Protect the Rally Plan\"에 있습니다.",
+  "The script signed you in to the live plan.": "스크립트가 실시간 계획에 로그인해 주었습니다.",
+  "The script has a key, but its sign-in to the live plan did not work.": "스크립트에 키는 있지만 실시간 계획 로그인이 되지 않았습니다.",
+  "Protected. Only staff with access can open the live plan.": "보호되고 있습니다. 권한이 있는 운영진만 실시간 계획을 열 수 있습니다.",
+  "Protection of the live Rally Plan": "실시간 집결 계획 보호",
+  "Check the protection": "보호 상태 확인",
+  "This could not be checked. Please try again.": "확인하지 못했습니다. 다시 시도해 주세요.",
+  "Not protected yet.": "아직 보호되지 않습니다.",
+  "The new rules can be published in Firebase now.": "이제 Firebase에서 새 규칙을 게시할 수 있습니다."
 }

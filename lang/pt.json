@@ -1353,5 +1353,15 @@
   "Image copied ✓": "Imagem copiada ✓",
   "Copy map image": "Copiar imagem do mapa",
   "Download PNG": "Baixar PNG",
-  "Availability warning: {0} is marked {1} on a closest core spot.": "Aviso de presença: {0} está marcado como {1} em uma posição central mais próxima."
+  "Availability warning: {0} is marked {1} on a closest core spot.": "Aviso de presença: {0} está marcado como {1} em uma posição central mais próxima.",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "O plano ao vivo não aceitou esta alteração. Seu acesso pode ter mudado. Copie o que quiser manter e depois recarregue a página.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "O script ainda não tem chave. Os passos estão em docs/SETUP.md, em \"Protect the Rally Plan\".",
+  "The script signed you in to the live plan.": "O script fez seu login no plano ao vivo.",
+  "The script has a key, but its sign-in to the live plan did not work.": "O script tem uma chave, mas não conseguiu fazer login no plano ao vivo.",
+  "Protected. Only staff with access can open the live plan.": "Protegido. Só a equipe com acesso pode abrir o plano ao vivo.",
+  "Protection of the live Rally Plan": "Proteção do plano de rally ao vivo",
+  "Check the protection": "Verificar a proteção",
+  "This could not be checked. Please try again.": "Não foi possível verificar. Tente novamente.",
+  "Not protected yet.": "Ainda não está protegido.",
+  "The new rules can be published in Firebase now.": "As novas regras já podem ser publicadas no Firebase."
 }

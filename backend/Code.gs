@@ -27,6 +27,8 @@ var MAX_MEMBERS = 3000;
 var MAX_GUESTS = 500; // players an admin added who have not registered
 var GROUPS = ['DAZ primary', 'DAZ secondary', 'ASH GROUP 1', 'ASH GROUP 2', 'ASH GROUP 3', 'ASH GROUP 4']; // the state sheet's own list
 var SESSION_DAYS = 45;
+var FIREBASE_PROJECT = 'gen-lang-client-0620717123'; // where the page keeps the live Rally Plan, as in firebase-applet-config.json
+var PASS_HOURS = 2; // how long a pass for the live Rally Plan lasts. The page asks for a new one every hour. firestore.rules end every sign-in after 3 hours.
 var TROOPS = ['inf', 'lan', 'mrk'];
 var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
 var STATS = ['Atk', 'Def', 'Let', 'Hea'];
@@ -73,6 +75,7 @@ function onOpen() {
     .addItem('1. Set up', 'setUp')
     .addItem('2. Make someone an admin', 'makeAdmin').addItem('3. Reset a sign-in', 'resetFromSheet')
     .addItem('4. Add starting points from an older copy', 'addFromCopy')
+    .addItem('5. Connect the live Rally Plan', 'connectFirebase')
     .addToUi();
 }
 function setUp() {
@@ -157,6 +160,27 @@ function addFromCopy() {
   ui.alert('Done. Members who got an earlier version: ' + changed + '. You can delete the copy now.');
 }
 
+/* The key that this script signs its passes with (firebasePass_ below). docs/SETUP.md, step 8, says where it comes from. */
+function connectFirebase() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.prompt('Connect the live Rally Plan', 'Open the key file in a text editor, copy everything in it, and paste it here.', ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  var key = readKey_(answer.getResponseText());
+  if (typeof key === 'string') { ui.alert(key + ' Nothing was changed.'); return; }
+  PropertiesService.getScriptProperties().setProperty('firebase', JSON.stringify(key));
+  ui.alert('Done. Now delete the key file from your computer and empty the trash. Then reload the tracker.');
+}
+/* The key from the file's text, or a sentence about what is wrong with it */
+function readKey_(text) {
+  var file = null;
+  try { file = JSON.parse(String(text || '').trim()); } catch (e) { /* not the file */ }
+  if (!file || typeof file !== 'object' || file.type !== 'service_account' || !file.client_email || !file.private_key) return 'This is not the whole text of the key file.';
+  if (file.project_id !== FIREBASE_PROJECT) return 'This key belongs to another project (' + line_(file.project_id, 60) + ').';
+  var key = { email: String(file.client_email), key: String(file.private_key) };
+  try { passText_(key, '1', {}); } catch (e) { return 'Google could not sign anything with this key. Please make a new one.'; }
+  return key;
+}
+
 /* ---------- Web app ---------- */
 function doGet() {
   return reply_({ ok: true, service: 'svs-tracker' });
@@ -199,6 +223,7 @@ var ACTIONS = {
   login: { write: true, run: login_ },
   loginKey: { run: loginKey_ },
   me: { run: function (q) { return mine_(session_(q)); } },
+  firebasePass: { run: firebasePass_ },
   saveAccount: { write: true, run: saveAccount_ },
   saveChief: { write: true, run: saveChief_ },
   saveTroops: { write: true, run: saveTroops_ },
@@ -306,7 +331,9 @@ function mine_(rec) {
   var me = open_(rec, rec.m.role ? all_() : null);
   delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
-  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), versions: true, castle: { open: castleOpen_() } }; // versions: this backend keeps earlier ones. castle: it has the castle map, and whether players see it
+  var out = { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), versions: true, castle: { open: castleOpen_() } }; // versions: this backend keeps earlier ones. castle: it has the castle map, and whether players see it
+  if (rec.m.role && firebaseKey_()) out.firebase = true; // staff can get a pass for the live Rally Plan
+  return out;
 }
 /* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
 function open_(rec, allList) {
@@ -1820,6 +1847,41 @@ function session_(q) {
   if (!rec || String(rec.s.v) !== parts[1] || rec.s.salt.slice(0, 8) !== parts[2]) throw out;
   if (rec.s.temp && ['me', 'changePin'].indexOf(q.action) < 0) throw problem_('newpin', 'Please choose your own PIN first.');
   return rec;
+}
+
+/* ---------- The pass for the live Rally Plan ----------
+   The page keeps the Rally Plan in Firebase, where every open page sees a change at once. Firebase doesn't know our members, so this script, which does, gives
+   staff a pass: who they are, and whether they may see or edit the plan. Firebase takes the pass as their sign-in, and firestore.rules go by it alone.
+   A pass is signed with a key that only this script has (menu: 5. Connect the live Rally Plan). It can't be made or changed by anyone else. Members get none,
+   because nothing of theirs is in Firebase. Without a key everything else works as before. */
+function firebaseKey_() {
+  var kept = PropertiesService.getScriptProperties().getProperty('firebase');
+  return kept ? JSON.parse(kept) : null;
+}
+function firebasePass_(q) {
+  var rec = staff_(q);
+  var key = firebaseKey_();
+  if (!key) return { pass: '' };
+  var a = accessOf_(rec.m);
+  return {
+    hours: PASS_HOURS,
+    pass: passText_(key, rec.m.id, {
+      until: Date.now() + PASS_HOURS * 3600000,
+      plan: a.editPlan ? 'edit' : a.pages.plan ? 'view' : '',
+      logs: !!a.pages.logs,
+      name: line_(name_(rec.m.name), 60) || 'Admin', tag: line_(rec.m.tag, 10)
+    })
+  };
+}
+/* What Firebase calls a custom token: firebase.google.com/docs/auth/admin/create-custom-tokens. It has to be used within the hour. */
+function passText_(key, id, says) {
+  var part = function (o) { return Utilities.base64EncodeWebSafe(JSON.stringify(o), Utilities.Charset.UTF_8).replace(/=+$/, ''); };
+  var at = Math.floor(Date.now() / 1000);
+  var text = part({ alg: 'RS256', typ: 'JWT' }) + '.' + part({
+    iss: key.email, sub: key.email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: at, exp: at + 3600, uid: id, claims: { svs: says }
+  });
+  return text + '.' + Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(text, key.key)).replace(/=+$/, '');
 }
 
 /* ---------- The Sheet ---------- */

@@ -1,20 +1,44 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Pillar 1: Global Safety Net (Default Deny)
+    // Everything that no line below allows is refused
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // ---------- Hardened Primitives ----------
-    function isSignedIn() {
-      return request.auth != null;
+    // ---------- Who is asking ----------
+    // The tracker's script (backend/Code.gs, firebasePass_) signs a pass for each member of the staff, and Firebase takes it as their sign-in.
+    // request.auth.uid is then their Account ID, and the pass says what they may do. A page without a pass gets nothing here.
+    function pass() {
+      return request.auth.token.svs;
     }
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
+    function isStaff() {
+      return request.auth != null
+        && 'svs' in request.auth.token
+        && pass().until is int
+        && request.time.toMillis() < pass().until
+        // Whatever a pass says, a sign-in ends 3 hours after it was made. So a pass that somebody made with a stolen key dies soon after the key is deleted.
+        // It has to be longer than PASS_HOURS in backend/Code.gs.
+        && request.time.toMillis() < request.auth.token.auth_time * 1000 + 3 * 3600000;
     }
+    function seesPlan() {
+      return isStaff() && pass().plan in ['view', 'edit'];
+    }
+    function editsPlan() {
+      return isStaff() && pass().plan == 'edit';
+    }
+    // Everything that is written carries the name of the one who writes it
+    function isSigned(id, name, tag) {
+      return id == request.auth.uid && name == pass().name && tag == pass().tag;
+    }
+
+    // ---------- Small words ----------
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    // The plan of a battle stands under its date. Any other name in rally_plans is a full copy of one saved version.
+    function isBattle(id) {
+      return id.matches('^20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]$');
     }
     function incoming() {
       return request.resource.data;
@@ -23,7 +47,7 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // ---------- Validation Blueprints ----------
+    // ---------- What a document may hold ----------
     function isValidBrief(b) {
       return b is map
         && b.keys().hasOnly(['extraLeads', 'pets', 'plans'])
@@ -43,7 +67,6 @@ service cloud.firestore {
         && (!('brief' in data) || isValidBrief(data.brief))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
         && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
-        && isValidId(data.updatedByUid)
         && data.updatedByUid == request.auth.uid
         && data.updatedByTag is string && data.updatedByTag.size() <= 10
         && data.createdAt is timestamp
@@ -53,184 +76,77 @@ service cloud.firestore {
     function isValidPresence(data) {
       return data.keys().hasAll(['uid', 'accountId', 'battleId', 'name', 'tag', 'editing', 'heartbeatMs', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'accountId', 'battleId', 'name', 'tag', 'view', 'editing', 'heartbeatMs', 'updatedAt'])
-        && isValidId(data.uid)
         && data.uid == request.auth.uid
-        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
-        && data.tag is string && data.tag.size() <= 10
+        && isSigned(data.accountId, data.name, data.tag)
         && (!('view' in data) || data.view in ['plan', 'roster'])
         && data.editing is bool
         && data.heartbeatMs is int && data.heartbeatMs > 0
-        && data.updatedAt is timestamp;
+        && data.updatedAt == request.time;
     }
 
     function isValidPlanLog(data) {
       return data.keys().hasAll(['battleId', 'rev', 'byUid', 'byId', 'by', 'tag', 'changes', 'createdAt'])
         && data.keys().hasOnly(['battleId', 'rev', 'byUid', 'byId', 'by', 'tag', 'changes', 'createdAt'])
-        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.rev is int && data.rev >= 1 && data.rev <= 1000000
-        && isValidId(data.byUid)
         && data.byUid == request.auth.uid
-        && data.byId is string && data.byId.size() >= 1 && data.byId.size() <= 30 && data.byId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.by is string && data.by.size() >= 1 && data.by.size() <= 60
-        && data.tag is string && data.tag.size() <= 10
+        && isSigned(data.byId, data.by, data.tag)
         && data.changes is list && data.changes.size() >= 1 && data.changes.size() <= 20
         && data.changes[0] is string && data.changes[0].size() >= 1 && data.changes[0].size() <= 200
-        && data.createdAt is timestamp;
-    }
-
-    function isValidBattleExtra(data) {
-      return data.keys().hasAll(['battleId', 'accountId', 'autoHelp', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['battleId', 'accountId', 'autoHelp', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && data.battleId is string && data.battleId.size() >= 1 && data.battleId.size() <= 20 && data.battleId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.autoHelp is string && data.autoHelp in ['', 'yes', 'no']
-        && isValidId(data.updatedByUid)
-        && data.updatedByUid == request.auth.uid
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAccessPages(p) {
-      return p is map
-        && p.keys().hasOnly(['roster', 'insights', 'history', 'sheet', 'plan', 'settings'])
-        && (!('roster' in p) || p.roster is bool)
-        && (!('insights' in p) || p.insights is bool)
-        && (!('history' in p) || p.history is bool)
-        && (!('sheet' in p) || p.sheet is bool)
-        && (!('plan' in p) || p.plan is bool)
-        && (!('settings' in p) || p.settings is bool);
-    }
-
-    function isValidAccessMap(a) {
-      return a is map
-        && a.keys().hasOnly(['scope', 'viewAll', 'pages', 'verify', 'editProfile', 'manageMembers', 'fixNames', 'editPlan', 'markAttendance', 'manageSettings', 'manageAdmins'])
-        && (!('scope' in a) || (a.scope is string && a.scope in ['own', 'all']))
-        && (!('viewAll' in a) || a.viewAll is bool)
-        && (!('pages' in a) || isValidAccessPages(a.pages))
-        && (!('verify' in a) || a.verify is bool)
-        && (!('editProfile' in a) || a.editProfile is bool)
-        && (!('manageMembers' in a) || a.manageMembers is bool)
-        && (!('fixNames' in a) || a.fixNames is bool)
-        && (!('editPlan' in a) || a.editPlan is bool)
-        && (!('markAttendance' in a) || a.markAttendance is bool)
-        && (!('manageSettings' in a) || a.manageSettings is bool)
-        && (!('manageAdmins' in a) || a.manageAdmins is bool);
-    }
-
-    function isValidStaffAccess(data) {
-      return data.keys().hasAll(['accountId', 'role', 'roleTag', 'updatedBy', 'updatedById', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['accountId', 'role', 'roleTag', 'access', 'updatedBy', 'updatedById', 'updatedByUid', 'createdAt', 'updatedAt'])
-        && data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 30 && data.accountId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.role is string && data.role in ['', 'rep', 'planner', 'admin']
-        && data.roleTag is string && data.roleTag.size() <= 10
-        && (!('access' in data) || isValidAccessMap(data.access))
-        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 60
-        && data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 30 && data.updatedById.matches('^[a-zA-Z0-9_\\-]+$')
-        && isValidId(data.updatedByUid)
-        && data.updatedByUid == request.auth.uid
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.createdAt == request.time;
     }
 
     // ---------- Collections ----------
     match /rally_plans/{battleId} {
-      allow get: if isValidId(battleId) && isSignedIn();
+      allow get: if isValidId(battleId) && seesPlan();
       allow list: if false;
-      allow create: if isSignedIn()
+      // A new plan carries its writer's name. A copy carries the name of whoever saved that version, and is never changed afterwards.
+      allow create: if editsPlan()
         && isValidId(battleId)
         && isValidRallyPlan(incoming())
+        && (!isBattle(battleId) || isSigned(incoming().updatedById, incoming().updatedBy, incoming().updatedByTag))
         && incoming().battleId == battleId
         && incoming().rev == 1
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
-        && isValidId(battleId)
+      allow update: if editsPlan()
+        && isBattle(battleId)
         && isValidRallyPlan(incoming())
+        && isSigned(incoming().updatedById, incoming().updatedBy, incoming().updatedByTag)
         && incoming().diff(existing()).affectedKeys().hasOnly(['rev', 'groups', 'texts', 'brief', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedByTag', 'updatedAt'])
-        && incoming().battleId == existing().battleId
-        && incoming().createdAt == existing().createdAt
         && incoming().rev == existing().rev + 1
         && incoming().updatedAt == request.time;
       allow delete: if false;
 
+      // Who has the plan open right now
       match /presence/{uid} {
-        allow get: if isValidId(battleId) && isValidId(uid) && isSignedIn();
-        allow list: if isValidId(battleId) && isSignedIn();
-        allow create: if isSignedIn()
+        allow read: if isValidId(battleId) && seesPlan();
+        allow create, update: if editsPlan()
           && isValidId(battleId)
-          && isValidId(uid)
-          && isOwner(uid)
+          && uid == request.auth.uid
           && isValidPresence(incoming())
-          && incoming().battleId == battleId
-          && incoming().updatedAt == request.time;
-        allow update: if isSignedIn()
-          && isValidId(battleId)
-          && isValidId(uid)
-          && isOwner(uid)
-          && isValidPresence(incoming())
-          && incoming().diff(existing()).affectedKeys().hasOnly(['accountId', 'name', 'tag', 'view', 'editing', 'heartbeatMs', 'updatedAt'])
-          && incoming().uid == existing().uid
-          && incoming().battleId == existing().battleId
-          && incoming().updatedAt == request.time;
-        allow delete: if isValidId(battleId) && isValidId(uid) && isOwner(uid);
+          && incoming().battleId == battleId;
+        allow delete: if isStaff() && uid == request.auth.uid;
       }
 
+      // The edit log: lines are only ever added. The page Logs shows them too.
       match /logs/{logId} {
-        allow get: if isValidId(battleId) && isValidId(logId) && isSignedIn();
-        allow list: if isValidId(battleId) && isSignedIn();
-        allow create: if isSignedIn()
-          && isValidId(battleId)
+        allow read: if isValidId(battleId) && (seesPlan() || (isStaff() && pass().logs == true));
+        allow create: if editsPlan()
+          && isBattle(battleId)
           && isValidId(logId)
           && isValidPlanLog(incoming())
           && incoming().battleId == battleId
-          && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/rally_plans/$(battleId));
         allow update, delete: if false;
       }
     }
 
+    // Auto-Help answers from before the Sheet kept them (until the battle of Jan 2, 2027). Nothing is added any more.
     match /battle_extras/{battleId}/members/{accountId} {
-      allow get: if isValidId(battleId) && isValidId(accountId) && isSignedIn();
-      allow list: if isValidId(battleId) && isSignedIn() && resource.data.battleId == battleId;
-      allow create: if isSignedIn()
-        && isValidId(battleId)
-        && isValidId(accountId)
-        && isValidBattleExtra(incoming())
-        && incoming().battleId == battleId
-        && incoming().accountId == accountId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
-        && isValidId(battleId)
-        && isValidId(accountId)
-        && isValidBattleExtra(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['autoHelp', 'updatedByUid', 'updatedAt'])
-        && incoming().battleId == existing().battleId
-        && incoming().accountId == existing().accountId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if false;
+      allow read: if isStaff();
+      allow write: if false;
     }
 
-    match /staff_access/{accountId} {
-      allow get: if isValidId(accountId) && isSignedIn();
-      allow list: if isSignedIn() && resource.data.role in ['', 'rep', 'planner', 'admin'];
-      allow create: if isSignedIn()
-        && isValidId(accountId)
-        && isValidStaffAccess(incoming())
-        && incoming().accountId == accountId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isSignedIn()
-        && isValidId(accountId)
-        && isValidStaffAccess(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'roleTag', 'access', 'updatedBy', 'updatedById', 'updatedByUid', 'updatedAt'])
-        && incoming().accountId == existing().accountId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if false;
-    }
+    // staff_access was a copy of the roles for an older script. The Sheet keeps the roles, so nobody reads or writes the copy any more.
   }
 }

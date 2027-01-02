@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, lossShown: '', form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '', pass: '' }, lock: '', fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, lossShown: '', form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
   /* The groups as they were last loaded or saved, for everyone's S.plan: what is missing later was taken out here, on this page */
   let savedGroups = [];
   let planNow = null;
@@ -113,7 +113,7 @@
   /* ---------- Talking to the Sheet ---------- */
   const wait = ms => new Promise(done => setTimeout(done, ms));
   async function ask(action, body) {
-    if (S.assume && !['list', 'me', 'castle', 'logs'].includes(action)) {
+    if (S.assume && !['list', 'me', 'castle', 'logs', 'firebasePass'].includes(action)) {
       throw Object.assign(new Error(T`Preview mode is active. Exit preview to save real changes.`), { code: 'preview' });
     }
     const q = { ...body, action, token: S.token };
@@ -132,7 +132,7 @@
         if (out.code !== 'busy') {
           /* A first try may have been saved although its answer got lost */
           if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.pin }));
-          return check(out, q.token);
+          return check(out, q.token, action);
         }
         last = out;
       } catch (e) {
@@ -140,11 +140,12 @@
         last = { code: 'offline', error: K`The tracker could not be reached. Check your connection and try again. Nothing on this page is lost.` };
       }
     }
-    return check(last, q.token);
+    return check(last, q.token, action);
   }
-  function check(out, token) {
+  function check(out, token, action) {
     if (out.ok) return out;
-    if (out.code === 'signin' && S.token && (!LIVE || token === S.token)) leave(); // a late answer about an older sign-in must not end this one
+    /* A late answer about an older sign-in must not end this one. Nor does a pass, which the page asks for by itself: somebody may be writing. */
+    if (out.code === 'signin' && S.token && (!LIVE || token === S.token) && action !== 'firebasePass') leave();
     throw Object.assign(new Error((out.error || K`Something went wrong.`).replace('such as AVG', 'such as ABC')), { code: out.code });
   }
   function keep(token) {
@@ -158,51 +159,33 @@
     const { versions, castle: map } = S.data;
     try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, versions, castle: map, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
   }
+  /* An older Code.gs keeps a person's role alone, and their switches are in Firebase */
   let fbMySyncKey = '';
-  async function syncMyFirebaseExtras() {
-    if (!LIVE || !S.data || !S.data.me) return;
-    const { me, battle, battles } = S.data;
-    const key = `${me.id}:${battle}`;
-    if (fbMySyncKey === key) return;
-    fbMySyncKey = key;
+  async function syncMyFirebaseAccess() {
+    if (!LIVE || !S.data || !S.data.me || !S.data.me.role || S.data.me.access) return;
+    const { me } = S.data;
+    if (fbMySyncKey === me.id) return;
+    fbMySyncKey = me.id;
     const fp = await ensureFirebasePlan();
-    if (!fp || !S.data || !S.data.me || S.data.me.id !== me.id || S.data.battle !== battle) return;
-    const prev = battles.filter(b => b.date < battle && b.answer === 'yes').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    const [curEx, prevEx, staffEx] = await Promise.all([
-      fp.getBattleExtra(battle, me.id),
-      prev ? fp.getBattleExtra(prev.date, me.id) : Promise.resolve(null),
-      me.role && !me.access ? fp.getStaffAccess(me.id) : Promise.resolve(null)
-    ]);
-    if (!S.data || !S.data.me || S.data.me.id !== me.id || S.data.battle !== battle) return;
-    let dirty = false;
-    if (curEx && curEx.autoHelp) {
-      const a = answerFor(battle);
-      if (a && !a.autoHelp) {
-        a.autoHelp = curEx.autoHelp;
-        if (!S.form.autoHelp) S.form.autoHelp = curEx.autoHelp;
-        dirty = true;
-      }
-    }
-    if (prev && prevEx && prevEx.autoHelp && !prev.autoHelp) {
-      prev.autoHelp = prevEx.autoHelp;
-      dirty = true;
-    }
-    if (staffEx && staffEx.access && !S.data.me.access) {
-      S.data.me.access = staffEx.access;
-      if (staffEx.roleTag) S.data.me.roleTag = staffEx.roleTag;
-      remember();
-      dirty = true;
-      if (S.staff && canPage('plan')) { ensurePlanAssets(); syncFirebasePlan(); }
-    }
-    if (dirty) draw();
+    const kept = fp && await fp.getStaffAccess(me.id);
+    if (!kept || !kept.access || !S.data || !S.data.me || S.data.me.id !== me.id || S.data.me.access) return;
+    S.data.me.access = kept.access;
+    if (kept.roleTag) S.data.me.roleTag = kept.roleTag;
+    remember();
+    if (S.staff && canPage('plan')) { ensurePlanAssets(); syncFirebasePlan(); }
+    draw();
   }
+  /* The Sheet keeps the Auto-Help answers. Those from the days before it did are in Firebase, for battles until this one. */
+  const LAST_EXTRAS = '2027-01-02';
   async function syncStaffFirebaseExtras(date) {
     if (!LIVE || !S.staff || !S.data) return;
     const targetDate = date || S.date || S.data.battle;
+    const open = targetDate <= LAST_EXTRAS && S.staff.attendance.some(a => a.date === targetDate && a.answer !== 'no' && !a.autoHelp);
+    if (!open && S.staff.rbac) return;
     const fp = await ensureFirebasePlan();
     if (!fp || !S.staff || !S.data) return;
     const [extras, staffMap] = await Promise.all([
-      fp.loadBattleExtras(targetDate),
+      open ? fp.loadBattleExtras(targetDate) : Promise.resolve(null),
       !S.staff.rbac ? fp.loadAllStaffAccess() : Promise.resolve(null)
     ]);
     if (!S.staff || !S.data) return;
@@ -250,14 +233,15 @@
     logs.forget();
     if (castle) castle.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, lock: '', fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    if (LIVE && window.FirebasePlan && window.FirebasePlan.forget) window.FirebasePlan.forget();
   }
   function enter(out) {
     if (out.token) keep(out.token);
-    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions, castle: out.castle || null };
+    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions, castle: out.castle || null, firebase: !!out.firebase };
     S.vers = null; // what was just saved is a new version
     S.date = S.date || out.battle;
-    if (LIVE) syncMyFirebaseExtras();
+    syncMyFirebaseAccess();
   }
   /* Runs something that talks to the Sheet, with the buttons off meanwhile and the outcome as a message */
   async function work(job, good, about = '') {
@@ -2093,7 +2077,7 @@ ${standing(now)}
     members: () => visibleMembers(),
     loadStaff: () => loadStaff(), hourHead, dates: () => dates(), pct: v => `${Math.round(v).toLocaleString('en-US')}%`,
     word, byHand,
-    fbLive: () => fbLive(),
+    fbLive: () => fbLive(), liveReady: () => liveReady(), liveRev: p => liveRev(p), refusal: e => refusal(e),
     editorsHtml: ctx => planEditorsHtml(ctx),
     logHtml: () => planLogHtml(),
     pingPlan: opts => pingPlan(opts),
@@ -2307,6 +2291,10 @@ ${standing(now)}
   const cleanPct = v => { const n = parseInt(String(v || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const formatCustomRatio = cr => `${cleanPct(cr.inf)}/${cleanPct(cr.lan)}/${cleanPct(cr.mrk)}`;
   const fbLive = () => LIVE && S.fb.available && S.fb.connected;
+  /* Before a save: waits until Firebase has connected or failed, so that a quick save doesn't go to the Sheet, where the live plan never gets it */
+  const liveReady = async () => { await joinLive(); return fbLive() && !!window.FirebasePlan; };
+  /* The version of the live plan that this plan goes back to. The Sheet counts its own saves, so the number of a plan from there says nothing: 0 */
+  const liveRev = plan => (plan && plan.live && plan.rev) || 0;
   const otherEditors = () => (S.editors || []).filter(e => {
     if (S.data && e.id === S.data.me.id) return false;
     if (S.fb.uid && e.uid === S.fb.uid) return false;
@@ -2330,6 +2318,14 @@ ${standing(now)}
     if (fbUnsub) { try { fbUnsub(); } catch (e) { /* ignore */ } fbUnsub = null; }
     fbSubBattle = '';
   }
+  /* Before something is saved: with Firebase, unless it is out of reach. Right after the page opened it may still be signing in, and then the Sheet would be the wrong place. */
+  async function joinLive() {
+    if (!LIVE || !canPage('plan')) return;
+    if (!window.FirebasePlan) await ensureFirebasePlan();
+    if (window.FirebasePlan && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed) Object.assign(S.fb, await window.FirebasePlan.connect());
+  }
+  /* What the page says when Firebase refuses a save */
+  const refusal = e => (e.code === 'permission-denied' ? Object.assign(new Error(T`The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.`), { code: 'refused' }) : e);
   async function syncFirebasePlan() {
     if (!LIVE || !S.data || !S.data.battle || !canPage('plan') || !window.FirebasePlan) {
       stopFirebasePlan();
@@ -2349,7 +2345,7 @@ ${standing(now)}
     fbSubOnce = battleId;
     fbUnsub = window.FirebasePlan.subscribe(battleId, {
       onPlan: remote => {
-        const prevRev = S.plan ? (S.plan.rev || 0) : 0;
+        const prevRev = liveRev(S.plan);
         S.fbRemote = remote && JSON.parse(JSON.stringify(remote)); // apart from S.plan, so that what is typed on this page doesn't change it
         S.fbKnown = battleId;
         if (remote) {
@@ -2415,8 +2411,15 @@ ${standing(now)}
   function bootFirebase() {
     if (!LIVE || fbBooted || !window.FirebasePlan) return;
     fbBooted = true;
+    /* The script signs a pass for the live plan, for staff alone (Code.gs, firebasePass_) */
+    if (window.FirebasePlan.usePasses) window.FirebasePlan.usePasses({ on: () => !!(S.data && S.data.firebase), who: () => (S.data ? S.data.me.id : ''), get: () => ask('firebasePass', {}) });
     window.FirebasePlan.onState(st => {
+      const lost = fbLive() && !st.connected && st.failed;
+      const news = S.view === 'settings' && isScriptOwner() && st.pass !== S.fb.pass;
       Object.assign(S.fb, st);
+      if (news) draw();
+      if (!st.connected) stopFirebasePlan();
+      if (lost && S.data && S.staff && !(S.plan && S.plan.dirty)) { S.fbRemote = null; loadStaff(); } // the page says that it shows the Sheet's plan now, so it has to
       if (castle) castle.changed(); // the map says when it still waits for the plan
       if (S.data && canPage('plan') && (st.connected || (!st.needsAnon && !st.failed))) syncFirebasePlan();
       else if (S.view === 'plan' || S.view === 'roster') draw();
@@ -3000,10 +3003,10 @@ ${standing(now)}
   }
   /* An older Code.gs keeps the role alone, so the switches are kept in Firebase. When that fails there, they are not saved at all. */
   async function keepAccess(id, role, roleTag, access) {
-    if (!LIVE) return;
+    if (!LIVE || S.staff.rbac) return;
     const fp = await ensureFirebasePlan();
     const kept = fp && await fp.saveStaffAccess(id, { role, roleTag, access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
-    if (!kept && !S.staff.rbac) throw Object.assign(new Error(K`The role is saved, but its switches are not. Please try again.`), { code: 'access' });
+    if (!kept) throw Object.assign(new Error(K`The role is saved, but its switches are not. Please try again.`), { code: 'access' });
   }
   /* Who may do nothing but plan, or only look, is a planner. An older Code.gs knows the role alone, and "admin" there may do everything. */
   function roleFor(a) {
@@ -3236,8 +3239,17 @@ ${standing(now)}
       <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Default for older representatives without custom visibility: allow viewing every alliance.`}</label></div>
       <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
       <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>` : ''}
-      ${canSet && isScriptOwner() ? `<div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>` : ''}`;
+      ${canSet && isScriptOwner() ? `<div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>${LIVE ? protection() : ''}` : ''}`;
   });
+  /* Does the live plan ask who somebody is? For the owner of the script, who sets it up: docs/SETUP.md, "Protect the Rally Plan" */
+  function protection() {
+    const sign = !S.data.firebase ? `<div class="note">${T`The script has no key yet. The steps are in docs/SETUP.md, under "Protect the Rally Plan".`}</div>`
+      : S.fb.pass === 'ok' ? `<div class="note good">✓ ${T`The script signed you in to the live plan.`}</div>`
+      : S.fb.pass === 'failed' ? `<div class="note bad">${T`The script has a key, but its sign-in to the live plan did not work.`}</div>` : `<p class="muted">${T`One moment…`}</p>`;
+    const lock = S.lock === 'locked' ? `<div class="note good">✓ ${T`Protected. Only staff with access can open the live plan.`}</div>`
+      : S.lock === 'open' ? `<div class="note bad">${T`Not protected yet.`}${S.data.firebase && S.fb.pass === 'ok' ? ` ${T`The new rules can be published in Firebase now.`}` : ''}</div>` : '';
+    return `<div class="card" id="protection"><h3>${T`Protection of the live Rally Plan`}</h3>${sign}${lock}${S.about === 'protection' ? message() : ''}<div class="row">${btn('checkLock', S.busy ? T`Loading…` : T`Check the protection`)}</div></div>`;
+  }
 
   /* ---------- Logs: logs.js ---------- */
   const logs = window.Logs.create({ S, esc, seesAll: () => !!meAccess() && (meAccess().scope === 'all' || !!meAccess().viewAll) && (!S.assume || meAccess().scope === 'all'), btn, ask, draw, isScriptOwner, codeGsBtns, shortDate, serverSays, live: LIVE, firebase: () => ensureFirebasePlan(), dates: () => dates() });
@@ -3318,10 +3330,6 @@ ${standing(now)}
       const battle = S.data.battle;
       const autoHelp = S.form.answer === 'no' ? '' : (S.form.autoHelp || '');
       const out = await ask('saveBattle', { date: battle, answer: S.form.answer, slots: S.form.slots.join(''), autoHelp });
-      if (LIVE) {
-        const fp = await ensureFirebasePlan();
-        if (fp) await fp.saveBattleExtra(battle, out.me.id, autoHelp).catch(() => null);
-      }
       enter(out);
       const cur = answerFor(battle);
       if (cur) cur.autoHelp = autoHelp;
@@ -3503,17 +3511,12 @@ ${standing(now)}
       S.setup = '';
       const back = S.plan.back || null;
       work(async () => {
-        if (LIVE && !window.FirebasePlan) await ensureFirebasePlan();
-        if (LIVE && S.fb.available && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed && window.FirebasePlan) {
-          const st = await window.FirebasePlan.connect();
-          Object.assign(S.fb, st);
-        }
-        if (fbLive() && window.FirebasePlan) {
+        if (await liveReady()) {
           const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
           let out;
           try {
             out = await window.FirebasePlan.savePlan(S.data.battle, {
-              expectedRev: S.plan.rev || 0,
+              expectedRev: liveRev(S.plan),
               prevGroups: S.fbBaseGroups || [],
               groups: S.plan.groups,
               texts: S.plan.texts || {},
@@ -3531,9 +3534,9 @@ ${standing(now)}
               S.planConflict = e.remote || { by: '', at: '', rev: (S.plan.rev || 0) + 1 };
               throw Object.assign(new Error(T`Another admin saved a newer plan while you were editing.`), { code: 'changed' });
             }
-            throw e;
+            throw refusal(e);
           }
-          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
+          S.plan = { ...S.plan, live: true, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
           S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
           S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
           S.planConflict = null;
@@ -3618,6 +3621,13 @@ ${standing(now)}
       S.setup = '';
       loadStaff();
     },
+    checkLock: () => work(async () => {
+      S.lock = '';
+      const fp = await ensureFirebasePlan();
+      const lock = fp && await fp.checkLock(S.data.battle).catch(e => { console.error(e); return ''; });
+      if (!lock) throw Object.assign(new Error(K`This could not be checked. Please try again.`), { code: 'offline' });
+      S.lock = lock;
+    }, '', 'protection'),
     copyScript: () => {
       if (!isScriptOwner()) return;
       const done = txt => copy(txt).then(
@@ -4062,7 +4072,7 @@ ${standing(now)}
       const inPopup = el.dataset.in === 'popup';
       work(async () => {
         const saved = (await ask('setRole', { id: m.id, role: '' })).member;
-        if (LIVE) {
+        if (LIVE && !S.staff.rbac) {
           const fp = await ensureFirebasePlan();
           if (fp) await fp.saveStaffAccess(m.id, { role: '', roleTag: '', access: null, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
         }

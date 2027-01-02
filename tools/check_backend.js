@@ -1347,6 +1347,87 @@ test('logs: newest first, a thousand at a time, and only for those who may', b =
   const kept = b.call({ action: 'setRole', token: boss.token, id: '100000002', role: 'rep', access: { scope: 'own', verify: true, pages: { roster: true } } });
   assert.strictEqual(kept.member.access.pages.logs, true);
 });
+test('the pass for the live Rally Plan: signed with the key, for staff alone, and it says what each may do', b => {
+  const crypto = require('crypto');
+  const project = b.box.FIREBASE_PROJECT;
+  assert.strictEqual(project, JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../firebase-applet-config.json'), 'utf8')).projectId);
+  const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const { privateKey, publicKey } = pair();
+  const file = more => JSON.stringify({ type: 'service_account', project_id: project, private_key: privateKey, client_email: `sign-in@${project}.iam.gserviceaccount.com`, token_uri: 'x', ...more }, null, 2);
+  const NAME = '༺Frost_Fox༻ 『ꜱɴᴏᴡʏ』 ❄️🦊';
+  const [BOSS, PLANNER, VIEWER, REP, READER, MEMBER] = ['100001', '100002', '100003', '100004', '100005', '100006'].map((id, i) => ({ id, ...join(b, id, 'AVG', i === 1 ? { name: NAME } : {}) }));
+  b.admin(BOSS.id);
+  const role = (who, r, access) => assert.equal(b.call({ action: 'setRole', token: BOSS.token, id: who.id, role: r, access }).ok, true);
+  role(PLANNER, 'planner', { scope: 'all', editPlan: true });
+  role(VIEWER, 'planner', { scope: 'all', editPlan: false, editCastle: false, pages: { roster: true, plan: true } });
+  role(REP, 'rep', { scope: 'own', pages: { roster: true } });
+  role(READER, 'rep', { scope: 'own', pages: { roster: true, logs: true } });
+  const me = who => b.call({ action: 'me', token: who.token });
+  const pass = who => b.call({ action: 'firebasePass', token: who.token });
+
+  /* No key yet: everything else works, and there is no pass */
+  assert.deepStrictEqual([me(BOSS).firebase, pass(BOSS).ok, pass(BOSS).pass], [undefined, true, '']);
+  /* What is not the key file changes nothing, and the answer says why */
+  [['', /whole text/], ['hello', /whole text/], ['null', /whole text/], ['{}', /whole text/], [file().slice(0, 300), /whole text/], [file({ type: 'authorized_user' }), /whole text/], [file({ project_id: 'another' }), /another project \(another\)/], [file({ private_key: '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n' }), /could not sign/]].forEach(([text, says]) => {
+    b.answers.push(text);
+    b.box.connectFirebase();
+    assert.match(b.said.pop(), says);
+    assert.strictEqual(b.props.firebase, undefined);
+  });
+  /* Pasted into a box with one line, the file loses its line breaks */
+  b.answers.push(file().replace(/\n/g, ''));
+  b.box.connectFirebase();
+  assert.match(b.said.pop(), /^Done\./);
+  assert.deepStrictEqual(Object.keys(JSON.parse(b.props.firebase)), ['email', 'key']);
+
+  const read = who => {
+    const out = pass(who);
+    assert.equal(out.ok, true, out.error);
+    const parts = out.pass.split('.');
+    assert.strictEqual(parts.length, 3);
+    parts.forEach(p => assert.match(p, /^[\w-]+$/));
+    assert(crypto.verify('sha256', Buffer.from(parts.slice(0, 2).join('.')), publicKey, Buffer.from(parts[2], 'base64url')), 'the signature is wrong');
+    assert(!crypto.verify('sha256', Buffer.from(parts.slice(0, 2).join('.')), pair().publicKey, Buffer.from(parts[2], 'base64url')));
+    const [head, body] = parts.slice(0, 2).map(p => JSON.parse(Buffer.from(p, 'base64url').toString('utf8')));
+    /* Google's own list for a token made without its library: firebase.google.com/docs/auth/admin/create-custom-tokens */
+    assert.deepStrictEqual(head, { alg: 'RS256', typ: 'JWT' });
+    const now = Date.now() / 1000;
+    assert.deepStrictEqual([body.iss, body.sub, body.aud, body.uid], [`sign-in@${project}.iam.gserviceaccount.com`, body.iss, 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', who.id]);
+    assert(Number.isInteger(body.iat) && body.iat <= now && body.iat > now - 5 && body.exp - body.iat === 3600);
+    assert(JSON.stringify(body.claims).length < 1000, 'Firebase takes 1,000 characters at most');
+    const { until, ...says } = body.claims.svs;
+    assert(Number.isInteger(until) && Math.abs(until - Date.now() - out.hours * 3600000) < 5000);
+    assert.strictEqual(out.hours, 2);
+    return says;
+  };
+  assert.deepStrictEqual(read(BOSS), { plan: 'edit', logs: true, name: 'Player 100001', tag: 'AVG' });
+  assert.deepStrictEqual(read(PLANNER), { plan: 'edit', logs: false, name: NAME, tag: 'AVG' });
+  assert.deepStrictEqual(read(VIEWER), { plan: 'view', logs: false, name: 'Player 100003', tag: 'AVG' });
+  assert.deepStrictEqual(read(REP), { plan: '', logs: false, name: 'Player 100004', tag: 'AVG' });
+  assert.deepStrictEqual(read(READER), { plan: '', logs: true, name: 'Player 100005', tag: 'AVG' });
+  /* Nobody else */
+  code(pass(MEMBER), 'denied');
+  code(b.call({ action: 'firebasePass' }), 'signin');
+  code(b.call({ action: 'firebasePass', token: BOSS.token.replace('100001.', '100002.') }), 'signin');
+  assert.deepStrictEqual([me(BOSS).firebase, me(REP).firebase, me(MEMBER).firebase], [true, true, undefined]);
+  /* What was taken away is not in the next pass */
+  role(PLANNER, 'planner', { scope: 'all', editPlan: false, editCastle: false, pages: { roster: true, plan: true } });
+  assert.strictEqual(read(PLANNER).plan, 'view');
+  role(PLANNER, '');
+  code(pass(PLANNER), 'denied');
+  b.call({ action: 'resetPin', token: BOSS.token, id: REP.id });
+  code(pass(REP), 'signin');
+  /* The key stays with the script: no answer, no tab and no log has any of it */
+  const secret = privateKey.split('\n')[3];
+  const seen = JSON.stringify([me(BOSS), pass(BOSS), b.call({ action: 'list', token: BOSS.token }), b.call({ action: 'logs', token: BOSS.token }), Object.values(b.sheets).map(x => x.rows), b.said, b.box.errors]);
+  assert(!seen.includes(secret) && !seen.includes('PRIVATE KEY'));
+  /* A name from long ago, longer and dirtier than today's: still one that Firebase and the rules take */
+  const rec = b.box.find_(BOSS.id);
+  rec.m.name = ` \u202e${'🦊'.repeat(40)}\ud83e `;
+  b.box.storeData_(rec);
+  const long = read(BOSS).name;
+  assert(long.length <= 60 && long === long.trim() && !/[\ud800-\udbff]$/.test(long) && !long.includes('\u202e'));
+});
 console.log(`${n} checks passed`);
 
 

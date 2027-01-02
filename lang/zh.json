@@ -1353,5 +1353,15 @@
   "Image copied ✓": "图片已复制 ✓",
   "Copy map image": "复制地图图片",
   "Download PNG": "下载 PNG",
-  "Availability warning: {0} is marked {1} on a closest core spot.": "出勤提醒：{0} 在最近核心位置上标记为{1}。"
+  "Availability warning: {0} is marked {1} on a closest core spot.": "出勤提醒：{0} 在最近核心位置上标记为{1}。",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "实时计划没有接受这次更改。你的权限可能已变更。请先复制要保留的内容，然后重新加载页面。",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "脚本还没有密钥。步骤见 docs/SETUP.md 中的“Protect the Rally Plan”。",
+  "The script signed you in to the live plan.": "脚本已让你登录实时计划。",
+  "The script has a key, but its sign-in to the live plan did not work.": "脚本有密钥，但未能登录实时计划。",
+  "Protected. Only staff with access can open the live plan.": "已受保护。只有拥有权限的管理人员能打开实时计划。",
+  "Protection of the live Rally Plan": "实时集结计划的保护",
+  "Check the protection": "检查保护状态",
+  "This could not be checked. Please try again.": "无法检查。请重试。",
+  "Not protected yet.": "尚未受保护。",
+  "The new rules can be published in Firebase now.": "现在可以在 Firebase 中发布新规则了。"
 }

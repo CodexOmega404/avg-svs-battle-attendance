@@ -1353,5 +1353,15 @@
   "Image copied ✓": "Görsel kopyalandı ✓",
   "Copy map image": "Harita görselini kopyala",
   "Download PNG": "PNG indir",
-  "Availability warning: {0} is marked {1} on a closest core spot.": "Katılım uyarısı: {0}, en yakın merkez noktasında {1} olarak işaretli."
+  "Availability warning: {0} is marked {1} on a closest core spot.": "Katılım uyarısı: {0}, en yakın merkez noktasında {1} olarak işaretli.",
+  "The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.": "Canlı plan bu değişikliği kabul etmedi. Yetkin değişmiş olabilir. Saklamak istediklerini kopyala, sonra sayfayı yenile.",
+  "The script has no key yet. The steps are in docs/SETUP.md, under \"Protect the Rally Plan\".": "Betiğin henüz anahtarı yok. Adımlar docs/SETUP.md içinde, \"Protect the Rally Plan\" başlığı altında.",
+  "The script signed you in to the live plan.": "Betik, canlı planda oturumunu açtı.",
+  "The script has a key, but its sign-in to the live plan did not work.": "Betiğin anahtarı var, ama canlı planda oturum açamadı.",
+  "Protected. Only staff with access can open the live plan.": "Korunuyor. Canlı planı yalnızca yetkisi olan ekip açabilir.",
+  "Protection of the live Rally Plan": "Canlı ralli planının korunması",
+  "Check the protection": "Korumayı kontrol et",
+  "This could not be checked. Please try again.": "Kontrol edilemedi. Lütfen tekrar dene.",
+  "Not protected yet.": "Henüz korunmuyor.",
+  "The new rules can be published in Firebase now.": "Yeni kurallar artık Firebase'de yayımlanabilir."
 }

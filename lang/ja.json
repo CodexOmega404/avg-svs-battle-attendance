@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "代表はまだ確認していません。",
   "You changed something after it was verified. Your representative only has to check what is new.": "確認後に内容が変更されました。代表は新しい部分だけを確認すれば大丈夫です。",
   "No FC": "FCなし",
-  "Enter your troops": "兵士を入力",
   "FC level": "FCレベル",
   "Tier": "ティア",
   "Save my troops": "兵士を保存",
@@ -721,7 +720,6 @@
   "Add another tier": "別のティアを追加",
   "Troops that could not be read: {0}. Please add them by hand.": "読み取れなかった兵士：{0}。手動で追加してください。",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "ゲームに表示されなくなったため、フォームから外しました：{0}。",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "兵舎には1つのティアしか表示されません。ほかのティアもある場合は、下で追加するか、全兵士の一覧を使ってください。",
   "The same tier is there twice. Please correct or remove one: {0}.": "同じティアが2回あります。どちらかを直すか削除してください：{0}。",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "ティアごとの兵士の数を入力するか、不要なティアを削除してください：{0}。",
   "Counts": "基準",
@@ -1363,5 +1361,11 @@
   "Check the protection": "保護を確認",
   "This could not be checked. Please try again.": "確認できませんでした。もう一度お試しください。",
   "Not protected yet.": "まだ保護されていません。",
-  "The new rules can be published in Firebase now.": "これで Firebase で新しいルールを公開できます。"
+  "The new rules can be published in Firebase now.": "これで Firebase で新しいルールを公開できます。",
+  "Tap a picture to change it, and type how many you have beside it.": "画像をタップすると変更できます。兵士の数は横に入力してください。",
+  "Did your troops change?": "兵士に変化がありましたか？",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "ゲームでアバター、次に \"Troops\" をタップし、一覧のスクショを1枚撮ってください。画像が自動で埋まるので、確認するだけです。",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "読み取れるのは英語版ゲームのスクショだけです。ゲームが他の言語の場合は、画像に手で入力してください。",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "兵舎には1つのティアしか表示されません。ほかのティアもある場合は、それも追加するか、全兵士の一覧を使ってください。",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>認識できませんでした。</b>見本と比べるか、画像に手で入力してください。読み取れるのは英語版ゲームだけです。"
 }

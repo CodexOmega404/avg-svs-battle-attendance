@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "아직 대표가 확인하지 않았습니다.",
   "You changed something after it was verified. Your representative only has to check what is new.": "확인된 뒤에 내용을 변경했습니다. 대표는 새로 바뀐 부분만 확인하면 됩니다.",
   "No FC": "FC 없음",
-  "Enter your troops": "병력 입력",
   "FC level": "FC 레벨",
   "Tier": "티어",
   "Save my troops": "병력 저장",
@@ -721,7 +720,6 @@
   "Add another tier": "다른 티어 추가",
   "Troops that could not be read: {0}. Please add them by hand.": "읽지 못한 병력: {0}. 직접 추가해 주세요.",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "게임에 더 이상 표시되지 않아 양식에서 뺐습니다: {0}.",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "병영에는 한 티어만 표시됩니다. 다른 티어도 있으면 아래에 추가하거나 전체 병력 목록을 사용하세요.",
   "The same tier is there twice. Please correct or remove one: {0}.": "같은 티어가 두 번 있습니다. 하나를 고치거나 삭제하세요: {0}.",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "티어마다 병력 수를 입력하거나 필요 없는 티어를 삭제하세요: {0}.",
   "Counts": "기준",
@@ -1363,5 +1361,11 @@
   "Check the protection": "보호 상태 확인",
   "This could not be checked. Please try again.": "확인하지 못했습니다. 다시 시도해 주세요.",
   "Not protected yet.": "아직 보호되지 않습니다.",
-  "The new rules can be published in Firebase now.": "이제 Firebase에서 새 규칙을 게시할 수 있습니다."
+  "The new rules can be published in Firebase now.": "이제 Firebase에서 새 규칙을 게시할 수 있습니다.",
+  "Tap a picture to change it, and type how many you have beside it.": "그림을 탭하면 바꿀 수 있습니다. 병력 수는 그 옆에 입력하세요.",
+  "Did your troops change?": "병력이 바뀌었나요?",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "게임에서 아바타를 누른 다음 \"Troops\"를 누르고 목록을 한 번 스크린샷하세요. 그림이 자동으로 채워지니 확인만 하면 됩니다.",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "스크린샷은 영어로 된 게임만 읽습니다. 게임이 다른 언어라면 그림을 직접 채워 주세요.",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "병영에는 한 티어만 표시됩니다. 다른 티어도 있으면 함께 추가하거나 전체 병력 목록을 사용하세요.",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>인식하지 못했습니다.</b> 샘플과 비교하거나 그림을 직접 채워 주세요. 판독기는 영어 게임 화면만 읽습니다."
 }

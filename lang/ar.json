@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "لم يراجعه ممثلك بعد.",
   "You changed something after it was verified. Your representative only has to check what is new.": "غيّرت شيئًا بعد التحقق. يكفي أن يراجع ممثلك الجديد فقط.",
   "No FC": "بدون FC",
-  "Enter your troops": "أدخل قواتك",
   "FC level": "مستوى FC",
   "Tier": "مستوى T",
   "Save my troops": "احفظ قواتي",
@@ -721,7 +720,6 @@
   "Add another tier": "إضافة مستوى T آخر",
   "Troops that could not be read: {0}. Please add them by hand.": "قوات تعذرت قراءتها: {0}. أضفها يدويًا.",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "أُزيلت من النموذج لأن اللعبة لم تعد تعرضها: {0}.",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "يعرض المعسكر مستوى T واحدًا فقط. إذا كانت لديك مستويات أخرى، فأضفها أدناه أو استخدم قائمة جميع القوات.",
   "The same tier is there twice. Please correct or remove one: {0}.": "مستوى T نفسه موجود مرتين. صحح أحدهما أو أزله: {0}.",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "أضف عدد قواتك من كل مستوى T، أو أزل المستوى الذي لا تحتاجه: {0}.",
   "Counts": "يُحتسب",
@@ -1363,5 +1361,11 @@
   "Check the protection": "تحقّق من الحماية",
   "This could not be checked. Please try again.": "تعذّر التحقق. يُرجى المحاولة مرة أخرى.",
   "Not protected yet.": "غير محمية بعد.",
-  "The new rules can be published in Firebase now.": "يمكن الآن نشر القواعد الجديدة في Firebase."
+  "The new rules can be published in Firebase now.": "يمكن الآن نشر القواعد الجديدة في Firebase.",
+  "Tap a picture to change it, and type how many you have beside it.": "اضغط على صورة لتغييرها، واكتب العدد بجانبها.",
+  "Did your troops change?": "هل تغيّرت قواتك؟",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "في اللعبة، اضغط صورتك الرمزية ثم \"Troops\"، والتقط صورة شاشة واحدة للقائمة. ستُملأ الصورة تلقائيًا وما عليك إلا مراجعتها.",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "تُقرأ لقطات اللعبة بالإنجليزية فقط. إذا كانت لعبتك بلغة أخرى، فاملأ الصورة يدويًا.",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "يعرض المعسكر مستوى T واحدًا فقط. إذا كانت لديك مستويات أخرى، فأضفها أيضًا أو استخدم قائمة جميع القوات.",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>لم يتم التعرف عليها.</b> قارنها بالأمثلة أو املأ الصورة يدويًا. القارئ يعرف اللعبة بالإنجليزية فقط."
 }

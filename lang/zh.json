@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "代表尚未核对。",
   "You changed something after it was verified. Your representative only has to check what is new.": "核实之后你又做了更改。代表只需核对新的部分。",
   "No FC": "无 FC",
-  "Enter your troops": "填写部队",
   "FC level": "FC 等级",
   "Tier": "阶级",
   "Save my troops": "保存部队",
@@ -721,7 +720,6 @@
   "Add another tier": "添加其他阶级",
   "Troops that could not be read: {0}. Please add them by hand.": "无法识别的部队：{0}。请手动添加。",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "游戏中已不再显示，因此已从表单中移除：{0}。",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "兵营只显示一个阶级。如果你还有其他阶级，请在下方添加，或使用全部部队列表。",
   "The same tier is there twice. Please correct or remove one: {0}.": "同一阶级出现了两次。请更正或移除其中一个：{0}。",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "请填写每个阶级的数量，或移除不需要的阶级：{0}。",
   "Counts": "以此为准",
@@ -1363,5 +1361,11 @@
   "Check the protection": "检查保护状态",
   "This could not be checked. Please try again.": "无法检查。请重试。",
   "Not protected yet.": "尚未受保护。",
-  "The new rules can be published in Firebase now.": "现在可以在 Firebase 中发布新规则了。"
+  "The new rules can be published in Firebase now.": "现在可以在 Firebase 中发布新规则了。",
+  "Tap a picture to change it, and type how many you have beside it.": "点击图片即可更改，并在旁边填写数量。",
+  "Did your troops change?": "部队有变化吗？",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "在游戏中点击头像，再点击 \"Troops\"，给列表截一张图。图中内容会自动填好，你只需核对。",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "只能读取英文版游戏的截图。如果你的游戏是其他语言，请手动填写图中内容。",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "兵营只显示一个阶级。如果你还有其他阶级，请一并添加，或使用全部部队列表。",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>无法识别。</b>请与示例对比，或手动填写图中内容。读取器只认识英文版游戏。"
 }

@@ -160,7 +160,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex
 .pick > select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .stage.edit .ch { grid-template-columns: repeat(3, 36px); gap: 0; }
 .stage.edit .ch .pick { display: grid; place-items: center; height: 48px; }
-.stage.edit .gi::after, .stage.edit .hub .face > span:not(:empty)::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 9.5l4 4 4-4' fill='none' stroke='%233A3A7C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px #1B1B4A80; }
+.stage.edit .gi::after, .stage.edit .hub .face > span:not(:empty)::after, .camp .lvl::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 9.5l4 4 4-4' fill='none' stroke='%233A3A7C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px #1B1B4A80; }
 .pick:hover > .face { filter: brightness(1.1); }
 /* Changed and not saved yet */
 .pick.chg::after { content: ''; position: absolute; z-index: 1; top: -3px; right: 0; width: 13px; height: 13px; border: 2px solid #fff; border-radius: 50%; background: #F59E0B; pointer-events: none; }
@@ -472,18 +472,63 @@ details[open] summary::before { content: '–'; }
 @keyframes waking { to { opacity: .25; } }
 @media (prefers-reduced-motion: no-preference) { .btn, .slot, .seg button { transition: background .12s, border-color .12s; } }
 @media (max-width: 560px) { .trow { grid-template-columns: 1fr 1fr; } }
-/* Troops: one row for each tier */
-.army h4 { margin: 0; font-size: 1rem; text-transform: uppercase; }
-section.army { padding-top: 12px; border-top: 1px solid var(--border); }
-.army [data-army] { display: grid; gap: 8px; margin-top: 8px; }
-.army .trow { grid-template-columns: 32px 1fr 1.25fr 1.25fr 44px; }
-.army .trow .btn { padding: 0; width: 44px; min-height: 44px; }
-.army .sign { min-height: 32px; }
-.army .sign .fc { width: 30px; height: 32px; display: block; }
-.army .trow.open { padding: 8px; margin: 0 -8px; border-radius: 10px; background: var(--gold-soft); }
-.army .counts { color: var(--teal); font-weight: 700; font-size: .88rem; }
-.army .counts:empty { display: none; }
-@media (max-width: 560px) { .army .trow { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.5fr) 44px; } .army .trow input { grid-column: 2 / -2; grid-row: 2; } }
+/* Troops: the gear's picture with one row for each tier (troopStage in app.js) */
+.camps { direction: inherit; display: grid; gap: 14px; padding: 12px; }
+.camp { display: grid; gap: 8px; }
+.camp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.camp-top h3 { margin: 0; font: 800 1rem/1.3 var(--font-text); text-shadow: 0 1px 2px #1B1B4A; }
+.camp-top .btn { padding-inline: 2px; color: #fff; font-size: .86rem; text-align: start; }
+.camp .trow { position: relative; grid-template-columns: 72px 52px minmax(0, 1fr) 40px; gap: 14px; padding: 8px 4px 8px 8px; border: 2px solid transparent; border-radius: 14px; background: #2A2A6652; text-transform: none; }
+.camp .trow.main { border-color: #fff; background: #FFFFFF2E; }
+.camp .trow > .pill { display: none; }
+.camp .trow.main > .pill { display: block; position: absolute; top: -11px; inset-inline-end: 44px; z-index: 2; padding: 1px 10px; line-height: 1.3; }
+.camp .unit { direction: ltr; background: linear-gradient(var(--a), var(--b)); border: 2px solid #FFFFFF8C; }
+.camp .unit.blue { --a: #8FB0DC; --b: #4A6CA5; }
+.camp .unit.purple { --a: #BE92F0; --b: #7443BE; }
+.camp .unit.orange { --a: #F9BE85; --b: #CE6B26; }
+.camp .unit.red { --a: #F58A7C; --b: #AE2A30; }
+.camp .unit.none { --a: #2E2E6880; --b: #2E2E6880; border: 2px dashed #D9D5F5; }
+.camp .unit svg { position: absolute; top: 14px; right: 5px; width: 36px; height: 36px; }
+.camp .unit path { fill: #FFFFFF38; stroke: #fff; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
+.camp .unit.none svg { opacity: .6; }
+.camp .unit small { position: absolute; left: 5px; right: 17px; bottom: 5px; font-size: 11px; font-weight: 800; line-height: 1.1; text-align: left; color: #fff; text-shadow: 0 1px 2px #000000B3; }
+.camp .lvl { position: relative; display: grid; place-items: center; width: 52px; height: 56px; }
+.camp .lvl .fc { width: 52px; height: 55.5px; filter: drop-shadow(0 3px 6px #1B1B4A80); }
+.camp .lvl .none { grid-area: 1 / 1; width: 50px; height: 54px; }
+.camp .lvl .none path { fill: #2E2E6880; stroke: #D9D5F5; stroke-width: 3; }
+.camp .lvl .none.gap path { stroke-dasharray: 5 4; }
+.camp .lvl small { grid-area: 1 / 1; max-width: 46px; font-size: 11px; line-height: 1.1; text-align: center; text-shadow: 0 1px 2px #1B1B4A; }
+.camp .lvl::after { right: -7px; bottom: -3px; }
+.camp .num input { min-height: 44px; padding: 4px; border: 2px solid #fff; color: var(--ink); font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.camp .num input::placeholder { font-weight: 500; }
+.camp .btn.x { width: 40px; min-height: 44px; padding: 0; border: 0; background: none; color: #E4E0FF; }
+.camp .btn.x:hover { background: #FFFFFF24; }
+.camp .counts { font-size: .84rem; font-weight: 600; line-height: 1.35; }
+.camp .counts:empty { display: none; }
+/* What a row still needs: with several tiers, its number too */
+.camp .trow.open .pick > select:has(option[value=""]:checked) + .face .gi { outline: 3px dashed #FFD166; outline-offset: 1px; }
+.camp .trow.open .pick > select:has(option[value=""]:checked) + .face .none path { stroke: #FFD166; }
+.camp .trow.open:has(~ .trow) input:placeholder-shown, .trow ~ .trow.open input:placeholder-shown { border: 2px dashed var(--gold); background: #FFF6E3; }
+@container (min-width: 284px) and (max-width: 380px) {
+  .camp .trow { grid-template-columns: 64px 46px minmax(0, 1fr) 34px; gap: 10px; padding-inline: 6px 0; }
+  .camp .unit { width: 64px; height: 64px; }
+  .camp .unit svg { top: 12px; width: 32px; height: 32px; }
+  .camp .unit small { right: 12px; left: 2px; font-size: 10px; letter-spacing: -.01em; }
+  .camp .lvl, .camp .lvl .fc { width: 46px; height: 49px; }
+  .camp .lvl::after { right: -4px; }
+  .camp .btn.x { width: 34px; }
+  .camp .trow.main > .pill { inset-inline-end: 36px; }
+}
+@container (max-width: 283.9px) {
+  .camp .trow { grid-template-columns: 72px 52px minmax(0, 1fr); gap: 8px 12px; }
+  .camp .trow > :nth-child(2) { grid-row: 1 / 3; }
+  .camp .trow .num { grid-column: 2 / -1; grid-row: 2; margin-inline-end: 6px; }
+  .camp .trow .btn.x { grid-column: 3; grid-row: 1; justify-self: end; }
+}
+.four .find .samples { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+@media (min-width: 900px) { .four { grid-template-rows: auto auto 1fr; } .four > :first-child { grid-row: 1 / 4; } }
+/* Somebody new on a phone: the screenshots first, because they fill in the picture */
+@media (max-width: 899px) { .four.new > :nth-child(3) { order: -1; } }
 table.army { width: 100%; }
 /* My profile on the Account page: the pieces two by two on a phone */
 #profile h4, .admin-edit h4 { margin: 0; font-size: 1rem; }
@@ -914,8 +959,9 @@ select[data-word] { margin-inline-end: 6px; }
 
 
 /* Earlier versions, and My Progress */
-.versions { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.version { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.versions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.version { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@media (max-width: 340px) { #main .version .diff th, #main .version .diff td { padding: 7px 3px; font-size: .78rem; } }
 .version p { margin: 0; }
 .version summary { cursor: pointer; padding: 8px 0; font-size: .88rem; font-weight: 700; }
 #main .diff td:last-child { white-space: normal; }

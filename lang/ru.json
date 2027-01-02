@@ -242,7 +242,6 @@
   "Remove": "Удалить",
   "Add another tier": "Добавить ещё тир",
   "Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, your highest tier with at least 100,000 troops counts.": "Необязательно. Все ваши войска с количеством, например FC10 T11 (Helios). Для каждого типа засчитывается самый высокий тир, где есть минимум 100 000 войск.",
-  "Enter your troops": "Укажите ваши войска",
   "How many you have is optional. Only you, your representative and the State Admins can see it.": "Количество войск указывать необязательно. Его видите только вы, ваш представитель и админы штата.",
   "Save my troops": "Сохранить мои войска",
   "Attack": "Атака",
@@ -307,7 +306,6 @@
   "If the list goes on, scroll down in the game and add another screenshot.": "Если список продолжается, прокрутите вниз в игре и добавьте ещё скриншот.",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "Убрано из формы, так как игра больше их не показывает: {0}.",
   "Please choose the tier yourself.": "Выберите тир самостоятельно.",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "В лагере виден только один тир. Если есть другие, добавьте их ниже или используйте общий список войск.",
   "<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.": "<b>Игра не найдена на этом изображении.</b> Сделайте скриншот только игры или обрежьте картинку до окна игры.",
   "<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.": "<b>Не распознано.</b> Сравните с примерами или используйте ручной режим. Распознавание работает только для игры на английском языке.",
   "This is the {0} window.": "Это окно предмета «{0}».",
@@ -1363,5 +1361,11 @@
   "Check the protection": "Проверить защиту",
   "This could not be checked. Please try again.": "Не удалось проверить. Попробуйте ещё раз.",
   "Not protected yet.": "Пока не защищено.",
-  "The new rules can be published in Firebase now.": "Теперь новые правила можно опубликовать в Firebase."
+  "The new rules can be published in Firebase now.": "Теперь новые правила можно опубликовать в Firebase.",
+  "Tap a picture to change it, and type how many you have beside it.": "Нажмите на картинку, чтобы изменить её, и впишите рядом количество.",
+  "Did your troops change?": "Ваши войска изменились?",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "В игре нажмите на аватар, затем «Войска», и сделайте один скриншот списка. Картинка заполнится сама, останется только проверить.",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "Читаются только скриншоты игры на английском языке. Если у вас другой язык в игре, заполните картинку вручную.",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "В лагере виден только один тир. Если есть другие, добавьте и их или используйте общий список войск.",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>Не распознано.</b> Сравните с примерами или заполните картинку вручную. Распознавание работает только для игры на английском языке."
 }

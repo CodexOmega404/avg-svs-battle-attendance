@@ -376,7 +376,7 @@
   const stage = (middle, piece, cls = '') => `<div class="stage ${cls}">${middle}<ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
   /* After a change in the form: the pictures, words and numbers follow the boxes that lie over them */
   function paintStage(root, f) {
-    const at = root && root.querySelector('.stage.edit');
+    const at = root && root.querySelector('.stage.edit:not(.camps)');
     if (!at) return;
     C.PIECES.forEach(p => {
       at.querySelector(`[data-face="gear.${p}"]`).innerHTML = pieceFace(p, f.gear[p]);
@@ -1219,6 +1219,7 @@
   const modes = kind => seg('mode', S.mode[kind], [['auto', T`Auto Mode`], ['manual', T`Manual Mode`]], T`How to fill this in`);
   /* For browsers and frames that don't let a button look at what was copied */
   const englishOnly = () => (document.documentElement.lang === 'en' ? '' : `<p class="note">${T`Auto Mode reads screenshots of the game in English only. If your game is in another language, use Manual Mode.`}</p>`);
+  const typeInstead = () => (document.documentElement.lang === 'en' ? '' : `<p class="note">${T`Screenshots are read in English only. If your game is in another language, fill in the picture by hand.`}</p>`);
   const pasteSpot = () => (S.pasting ? `<div class="pastebox"><div id="pastespot" contenteditable="true" role="textbox" aria-label="${T`Paste your screenshot here`}"></div><p class="muted">${window.matchMedia('(pointer: coarse)').matches ? T`Tap and hold in the box, then choose <b>Paste</b>.` : T`Press <b>Ctrl+V</b>, or <b>⌘V</b> on a Mac.`} ${T`If that doesn't work here, choose the screenshot file instead.`}</p></div>` : '');
   const HOW = {
     chief: [['sample-profile.webp', K`1. Your Chief Profile`, K`Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.`], ['sample-gear.webp', K`2. Each piece of gear`, K`On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.`]],
@@ -1281,7 +1282,7 @@
     if ($('pieces')) $('pieces').outerHTML = pieces();
     paintStage($('main'), S.form);
     showFill($('main'), S.form);
-    showSave();
+    showSave('chief');
   }
   function showEditGaps() {
     if (!S.edit) return;
@@ -1326,35 +1327,63 @@
     });
     return out;
   }
-  const changeText = n => (n ? P(n)`Not saved yet: {0} change|Not saved yet: {0} changes` : S.data.me.chief ? T`Everything is saved.` : T`Not saved yet.`);
+  /* The same for the troops. A tier that was taken out is one change, and a row with the saved values again is none. */
+  function troopChanges() {
+    const out = new Set();
+    if (!S.data.me.troops) return out;
+    const was = savedForm().troops;
+    const count = v => { const n = C.countFrom(v.n); return n === null ? v.n.trim() : n; };
+    const key = v => [v.fc, v.t, count(v)].join(' ');
+    TROOPS.forEach(([k]) => {
+      const left = new Map(Object.entries(was[k]).filter(([, v]) => filled(v)));
+      const rows = rowsOf(k).filter(([, v]) => filled(v)).filter(([, v]) => {
+        const hit = [...left].find(([, old]) => key(old) === key(v));
+        return !hit || !left.delete(hit[0]);
+      });
+      rows.forEach(([id, v]) => {
+        const old = left.get(id) || BLANK();
+        left.delete(id);
+        ['fc', 't', 'n'].forEach(f => { if (f === 'n' ? count(v) !== count(old) : v[f] !== old[f]) out.add(`troops.${k}.${id}.${f}`); });
+      });
+      left.forEach((v, id) => out.add(`troops.${k}.${id}`));
+    });
+    return out;
+  }
+  const changesIn = part => (part === 'chief' ? chiefChanges() : troopChanges());
+  const changeText = (n, part) => (n ? P(n)`Not saved yet: {0} change|Not saved yet: {0} changes` : S.data.me[part] ? T`Everything is saved.` : T`Not saved yet.`);
   /* Only its words and states change while somebody fills in the form: a new button under a finger would lose the tap */
-  function showSave() {
+  function showSave(part) {
     const bar = $('savebar');
     if (!bar) return;
-    const n = chiefChanges().size;
+    const n = changesIn(part).size;
     bar.classList.toggle('on', n > 0);
-    $('savetext').textContent = changeText(n);
-    bar.querySelector('[data-act="saveChief"]').disabled = S.busy || (!!S.data.me.chief && !n);
-    bar.querySelector('[data-act="undoChief"]').hidden = !n;
+    $('savetext').textContent = changeText(n, part);
+    bar.querySelector(`[data-act="${PART[part].action}"]`).disabled = S.busy || (!!S.data.me[part] && !n);
+    bar.querySelector(`[data-act="${PART[part].undo}"]`).hidden = !n;
   }
-  function saveBar() {
-    const n = chiefChanges().size;
-    return `<div id="savebar" class="savebar${n ? ' on' : ''}">${message()}<div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, S.data.me.chief && !n && !S.busy ? 'disabled' : '', 'main')}${btn('undoChief', T`Undo changes`, n ? '' : 'hidden', 'link')}<span id="savetext" class="muted" role="status">${changeText(n)}</span></div></div>`;
+  function saveBar(part) {
+    const n = changesIn(part).size;
+    return `<div id="savebar" class="savebar${n ? ' on' : ''}">${message()}<div class="row">${btn(PART[part].action, S.busy ? T`Saving…` : T(PART[part].save), S.data.me[part] && !n && !S.busy ? 'disabled' : '', 'main')}${btn(PART[part].undo, T`Undo changes`, n ? '' : 'hidden', 'link')}<span id="savetext" class="muted" role="status">${changeText(n, part)}</span></div></div>`;
+  }
+  /* The top of both pages once something is saved */
+  function savedHead(part, title) {
+    const { [part]: saved, check } = S.data.me;
+    return `<div><h2>${title}</h2><p class="muted">${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}</p></div>
+      ${check && check.result === 'fix' ? `<div class="note bad"><b>${T`${`<bdi>${esc(check.by)}</bdi>`} asks you to fix something:`}</b> ${esc(check.note)}</div>` : ''}`;
   }
   /* Somebody new is led through it: how to fill it in, the screenshots, then the picture to check.
      Who comes back finds the saved profile first, ready to be tapped, with the screenshots beside it. */
   function chief() {
-    const { chief: saved, check } = S.data.me;
+    const saved = S.data.me.chief;
     const gaps = chiefGaps();
     const green = S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : '';
-    const body = side => `<div class="chief"><div class="stack">${green}${chiefFields(false)}<p id="gaps" class="note" role="status"${gaps ? '' : ' hidden'}>${esc(gaps)}</p></div>${saveBar()}<div class="stack">${side}${ownVersions('chief')}</div></div>`;
+    const body = side => `<div class="chief"><div class="stack">${green}${chiefFields(false)}<p id="gaps" class="note" role="status"${gaps ? '' : ' hidden'}>${esc(gaps)}</p></div>${saveBar('chief')}<div class="stack">${side}${ownVersions('chief')}</div></div>`;
     if (!saved) {
       return `${adminEditNotice('chief')}<div class="card"><h2>${T`Chief Profile`}</h2><p class="muted">${T`Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.`}</p>${modes('chief')}</div>
       ${S.mode.chief === 'auto' ? uploads('chief') : ''}
       <div class="card${gaps ? ' gaps' : ''}"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>${body('')}</div>`;
     }
-    return `${adminEditNotice('chief')}<div class="card${gaps ? ' gaps' : ''}"><div><h2>${T`Chief Profile`}</h2><p class="muted">${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}</p></div>
-      ${check && check.result === 'fix' ? `<div class="note bad"><b>${T`${`<bdi>${esc(check.by)}</bdi>`} asks you to fix something:`}</b> ${esc(check.note)}</div>` : ''}
+    return `${adminEditNotice('chief')}<div class="card${gaps ? ' gaps' : ''}">${savedHead('chief', T`Chief Profile`)}
       ${body(`${dropBox('chief', '', T`Upgraded something?`, T`Add new screenshots, or tap what changed in the picture.`, S.reading, T`Choose screenshots`)}
         ${shotsHtml(S.shots, false)}${gaps ? pieces() : ''}
         <details class="find"><summary>${T`How to take the screenshots`}</summary>${englishOnly()}${howTo('chief')}</details>`)}</div>`;
@@ -1445,46 +1474,85 @@
   }
   /* A row that still needs something before it can be saved */
   const rowOpen = (k, v, admin) => filled(v) && (v.fc === '' || v.t === '' || (!v.n.trim() && rowsNow(k, admin).rows.length > 1));
+  /* ---- The troops in one picture, as the gear on Chief Profile: a tile for the tier, the game's sign for the level, and the number ----
+     The tiles carry a sign of their own for each type, because there are no pictures of every tier. Their colors follow the camps in the game:
+     purple for T7 and T8, orange for T9 and T10, red from T11. */
+  const ARMS = {
+    inf: 'M20 4C26 8 31 9 35 9V20C35 28 28 34 20 37C12 34 5 28 5 20V9C9 9 14 8 20 4ZM20 11V30M12 18H28',
+    lan: 'M6 34L26 14M35 5L31 18L22 9ZM12 22L18 28M9 25L15 31',
+    mrk: 'M10 5C32 7 33 30 35 30M10 5C12 25 33 28 35 30M6 34L30 10M30 10H22M30 10V18M6 34V28M6 34H12'
+  };
+  const tierBand = t => (t > 10 ? 'red' : t > 8 ? 'orange' : t > 6 ? 'purple' : 'blue');
+  const troopFace = (k, t) => `<span class="gi unit ${t ? tierBand(+t) : 'none'}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${ARMS[k]}"/></svg>${t ? `<b>T${t}</b>${TIER[t] ? ` <small>${TIER[t]}</small>` : ''}` : '<b>T?</b>'}</span>`;
+  const levelFace = fc => `<span class="lvl">${fcIcon(+fc) || `<svg class="none${fc === '' ? ' gap' : ''}" viewBox="0 0 60 64" aria-hidden="true"><path d="M30 3L56 18V46L30 61L4 46V18Z"/></svg><small>${fc === '' ? 'FC' : T`No FC`}</small>`}</span>`;
+  /* The row of the tier that counts, where a type has several */
+  function countingRow(k, admin) {
+    const { rows, list } = rowsNow(k, admin);
+    if (rows.length < 2 || !list || !C.counted(list)) return '';
+    const main = C.mainTroop({ troops: C.packTroops({ [k]: list }, []) }, k);
+    return (rowsOf(k, admin).find(([, v]) => v.t === String(main.t) && v.fc === String(main.fc)) || [''])[0];
+  }
   function troopRows(k, admin) {
     const fcs = Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? T`No FC` : `FC${10 - i}`]);
     const tiers = Array.from({ length: 12 }, (_, i) => [String(12 - i), tier(12 - i)]);
     const name = T(typeName(k));
     const rows = rowsOf(k, admin);
-    const addAct = admin ? 'eAddTroop' : 'addTroop';
-    const dropAct = admin ? 'eDropTroop' : 'dropTroop';
-    return `${rows.map(([id, v], i) => {
+    const main = countingRow(k, admin);
+    const fresh = admin ? new Set() : troopChanges();
+    const pick = (path, box, face, cls = '') => `<div class="pick ${cls}${fresh.has(path) ? ' chg' : ''}" data-pick="${path}">${box}${face === undefined ? '' : `<div class="face" data-face="${path}" aria-hidden="true">${face}</div>`}</div>`;
+    return `<div class="camp-top"><h3>${name}</h3>${btn(admin ? 'eAddTroop' : 'addTroop', `+ ${T`Add another tier`}`, `data-v="${k}"`, 'link')}</div>${rows.map(([id, v], i) => {
       const at = `troops.${k}.${id}`;
       const label = `${name}${rows.length > 1 ? ` ${i + 1}` : ''}`;
-      return `<div class="trow${rowOpen(k, v, admin) ? ' open' : ''}" data-row="${k}.${id}"><span class="sign" data-fc>${fcIcon(+v.fc)}</span>${select(`${at}.fc`, fcs, T`FC level`, `${label}: ${T`FC level`}`, '', admin)}${select(`${at}.t`, tiers, T`Tier`, `${label}: ${T`Tier`}`, '', admin)}<input ${admin ? 'data-ebind' : 'data-bind'}="${at}.n" value="${esc(v.n)}" class="${isRead(`${at}.n`, admin) ? 'read' : ''}" data-caps inputmode="text" autocomplete="off" placeholder="${T`How many`}" aria-label="${label}: ${T`How many`}">${rows.length > 1 || filled(v) ? `<button type="button" class="btn x" data-act="${dropAct}" data-v="${k}.${id}" aria-label="${T`Remove`}: ${label}">✕</button>` : ''}</div>`;
-    }).join('')}<div class="row">${btn(addAct, `+ ${T`Add another tier`}`, `data-v="${k}"`, 'link')}<span class="counts" data-counts="${k}" role="status">${countsText(k, admin)}</span></div>`;
+      return `<div class="trow${rowOpen(k, v, admin) ? ' open' : ''}${id === main ? ' main' : ''}" data-row="${k}.${id}">${countsPill()}
+        ${pick(`${at}.t`, select(`${at}.t`, tiers, T`Tier`, `${label}: ${T`Tier`}`, '', admin), troopFace(k, v.t))}
+        ${pick(`${at}.fc`, select(`${at}.fc`, fcs, T`FC level`, `${label}: ${T`FC level`}`, '', admin), levelFace(v.fc))}
+        ${pick(`${at}.n`, `<input ${admin ? 'data-ebind' : 'data-bind'}="${at}.n" value="${esc(v.n)}" class="${isRead(`${at}.n`, admin) ? 'read' : ''}" data-caps inputmode="text" autocomplete="off" placeholder="${T`How many`}" aria-label="${label}: ${T`How many`}">`, undefined, 'num')}
+        ${rows.length > 1 || filled(v) ? `<button type="button" class="btn x" data-act="${admin ? 'eDropTroop' : 'dropTroop'}" data-v="${k}.${id}" aria-label="${T`Remove`}: ${label}">✕</button>` : ''}</div>`;
+    }).join('')}<span class="counts" data-counts="${k}" role="status">${countsText(k, admin)}</span>`;
   }
-  /* After a change in the form, without drawing its boxes anew */
+  const troopStage = admin => `<div class="stage edit camps">${TROOPS.map(([k]) => `<section class="camp" data-army="${k}">${troopRows(k, admin)}</section>`).join('')}</div>
+      <p class="note" data-sum role="status"${sumText(admin) ? '' : ' hidden'}>${sumText(admin)}</p>`;
+  /* After a change in the form, without drawing its boxes anew: the pictures, the tier that counts, and what is not saved yet */
   function troopNotes(k, admin) {
     const root = admin ? $('popup') : $('main');
     if (!root) return;
-    rowsOf(k, admin).forEach(([id, v]) => { const el = root.querySelector(`[data-row="${k}.${id}"]`); if (el) el.classList.toggle('open', rowOpen(k, v, admin)); });
+    const main = countingRow(k, admin);
+    rowsOf(k, admin).forEach(([id, v]) => {
+      const el = root.querySelector(`[data-row="${k}.${id}"]`);
+      if (!el) return;
+      el.classList.toggle('open', rowOpen(k, v, admin));
+      el.classList.toggle('main', id === main);
+      el.querySelector(`[data-face="troops.${k}.${id}.t"]`).innerHTML = troopFace(k, v.t);
+      el.querySelector(`[data-face="troops.${k}.${id}.fc"]`).innerHTML = levelFace(v.fc);
+    });
     const cEl = root.querySelector(`[data-counts="${k}"]`);
     if (cEl) cEl.textContent = countsText(k, admin);
     const el = root.querySelector('[data-sum]');
     if (el) { el.textContent = sumText(admin); el.hidden = !el.textContent; }
+    if (admin || S.view !== 'troops') return;
+    const fresh = troopChanges();
+    root.querySelectorAll('[data-pick]').forEach(p => p.classList.toggle('chg', fresh.has(p.dataset.pick)));
+    showSave('troops');
   }
+  /* Laid out as Chief Profile (asked by JP, 2 January 2027): the picture, saving, then the screenshots, with the way to them folded away.
+     Somebody new gets the same card. On a phone the screenshots come first then, because the picture is still empty. */
   function troops() {
     const saved = S.data.me.troops;
-    return `${adminEditNotice('troops')}<div class="card"><h2>${T`Troops`}</h2><p class="muted">${T`Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, your highest tier with at least 100,000 troops counts.`}</p>${modes('troops')}</div>
-      ${S.mode.troops === 'auto' ? uploads('troops') : ''}
-      <div class="card"><h3>${S.mode.troops === 'auto' ? T`Check and correct` : T`Enter your troops`}</h3>
-      ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
-      ${TROOPS.map(([k, t]) => `<section class="army"><h4>${T(t)}</h4><div data-army="${k}">${troopRows(k)}</div></section>`).join('')}
-      <p class="note" data-sum role="status"${sumText() ? '' : ' hidden'}>${sumText()}</p>
-      <p class="muted">🔒 ${T`How many you have is optional. Only you, your representative and the State Admins can see it.`}</p>
-      ${message()}<div class="row">${btn('saveTroops', S.busy ? T`Saving…` : T`Save my troops`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div>${ownVersions('troops')}</div>`;
+    const screenshots = `<details class="find"><summary>${T`How to take the screenshots`}</summary>${saved ? typeInstead() : ''}${howTo('troops')}</details>`;
+    return `${adminEditNotice('troops')}<div class="card">${saved ? savedHead('troops', T`Troops`) : `<div><h2>${T`Troops`}</h2><p class="muted">${T`Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, your highest tier with at least 100,000 troops counts.`}</p></div>`}
+      <div class="chief four${saved ? '' : ' new'}"><div class="stack">${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
+        <p class="muted">${T`Tap a picture to change it, and type how many you have beside it.`}</p>${troopStage(false)}
+        <p class="muted">🔒 ${T`How many you have is optional. Only you, your representative and the State Admins can see it.`}</p></div>${saveBar('troops')}<div class="stack">
+        ${saved ? dropBox('troops', '', T`Did your troops change?`, T`Add new screenshots, or tap what changed in the picture.`, S.reading, T`Choose screenshots`)
+    : `${typeInstead()}${dropBox('troops', '', T`Upload your screenshots`, T`In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.`, S.reading, T`Choose screenshots`)}`}
+        ${shotsHtml(S.shots, false)}${screenshots}</div><div class="stack">${ownVersions('troops')}</div></div></div>`;
   }
 
   /* ---------- Clear, earlier versions and My Progress ----------
      Only with a backend that keeps earlier versions (`versions` in its answer), so that nobody can clear what can't come back. */
   const PART = {
-    chief: { action: 'saveChief', fields: ['power', 'furnace', 'gear', 'charms'], clear: K`Clear my Chief Profile`, sure: K`Clear your saved Chief Profile?`, done: K`Your Chief Profile is cleared.` },
-    troops: { action: 'saveTroops', fields: ['troops'], clear: K`Clear my troops`, sure: K`Clear your saved troops?`, done: K`Your troops are cleared.` }
+    chief: { action: 'saveChief', undo: 'undoChief', save: K`Save my Chief Profile`, fields: ['power', 'furnace', 'gear', 'charms'], clear: K`Clear my Chief Profile`, sure: K`Clear your saved Chief Profile?`, done: K`Your Chief Profile is cleared.` },
+    troops: { action: 'saveTroops', undo: 'undoTroops', save: K`Save my troops`, fields: ['troops'], clear: K`Clear my troops`, sure: K`Clear your saved troops?`, done: K`Your troops are cleared.` }
   };
   /* The boxes of one part as they are saved. Those of the other pages keep what stands in them. */
   function resetPart(part) {
@@ -1869,9 +1937,10 @@ ${standing(now)}
       if (r.t) put(`${at}.t`, String(r.t), admin);
       sortRows(k, admin);
       const got = [r.fc && fcIcon(r.fc), r.t && tier(r.t)].filter(Boolean).join(' ') + (r.n ? ` · ${C.countText(r.n)}` : '');
-      return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, !r.t && T`Please choose the tier yourself.`, T`A camp shows one tier only. If you have others, add them below, or use the list of all troops.`, !admin && S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
+      return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, !r.t && T`Please choose the tier yourself.`, T`A camp shows one tier only. If you have others, add them too, or use the list of all troops.`, !admin && S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
     }
     if (r.kind === 'lost') return { html: T`<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.` };
+    if (!admin && S.view === 'troops') return { html: T`<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.` };
     return { html: T`<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.` };
   }
   function useGear(r, p, admin = false) {
@@ -2016,8 +2085,7 @@ ${standing(now)}
       ${chiefFields(true)}
       <hr>
       <h4>${T`Troops`}</h4>
-      ${TROOPS.map(([k, t]) => `<section class="army"><h4>${T(t)}</h4><div data-army="${k}">${troopRows(k, true)}</div></section>`).join('')}
-      <p class="note" data-sum role="status"${sumText(true) ? '' : ' hidden'}>${sumText(true)}</p>
+      ${troopStage(true)}
       <p class="muted">${T`The player will be notified what you updated and can confirm it or update their stats themselves.`}</p>
       ${message(true)}
       <div class="row">${btn('adminSave', S.busy ? T`Saving…` : T`Save update`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>
@@ -3382,6 +3450,7 @@ ${standing(now)}
       }, T`Saved. Thank you!`);
     },
     undoChief: () => { resetPart('chief'); S.msg = null; draw(); },
+    undoTroops: () => { resetPart('troops'); S.msg = null; draw(); },
     saveTroops: () => {
       const all = Object.fromEntries(TROOPS.map(([k]) => [k, rowsNow(k)]));
       const which = test => TROOPS.filter(([k]) => test(all[k])).map(([, name]) => T(name)).join(', ');
@@ -4154,10 +4223,7 @@ ${standing(now)}
       keys.reduce((o, k) => o[k], c.form)[last] = el.value;
       if (c.read.has(path)) el.classList.toggle('read', isRead(path, admin));
       if (admin) showEditGaps(); else showGaps();
-      if (troop) {
-        if (last === 'fc') el.closest('.trow').querySelector('[data-fc]').innerHTML = fcIcon(+el.value);
-        troopNotes(keys[1], admin);
-      }
+      if (troop) troopNotes(keys[1], admin);
     } else if ('newname' in el.dataset) S.act.name = el.value;
     else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
     else if ('hfind' in el.dataset && S.heroPick) { S.heroPick.q = el.value; const list = $('hplist'); if (list) list.innerHTML = heroPickerList(S.heroPick); }

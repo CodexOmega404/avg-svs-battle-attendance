@@ -82,6 +82,15 @@ Chief Profile, the Account page, a player's details and the admins' editor show 
 - **In the middle** stand the Furnace's sign and the city power, and both are changed there. The city pictures of the Castle Map are too small for it: enlarged they looked blurred (JP, 1 January 2027).
 - It stays left to right in Arabic too, because the game's places do.
 
+### The troops, laid out like the gear
+
+The Troops page follows Chief Profile (asked by JP, 2 January 2027; `troops` in `app.js`): one card, the picture on the left, then saving with the number of changes and Undo, the screenshots, and the way to them folded away. The save bar, the top of the page and the CSS are the same ones (`saveBar`, `savedHead`, `.chief`).
+
+- **The picture** (`troopStage`) has a row for each tier: a tile for the tier, the game's sign for the FC level, and the number. Tile and sign have the real box over them, as the gear has. There is no Auto or Manual Mode here, because everything can be tapped or typed in the picture. The admins' editor shows the same picture.
+- **The tiles** carry a drawn sign for each type: there are no pictures of every tier. Their colors follow the camps in the game: purple for T7 and T8, orange for T9 and T10, red for T11. Blue for T1 to T6 and red for T12 are choices, not checked in the game.
+- **The tier that counts** has a white edge and the word Counts, as soon as a type has several tiers with their numbers. The line under the type says why.
+- **Somebody new** gets the same card, with one sentence on where the list is in the game. On a phone the screenshots come before the empty picture.
+
 ### Clear, earlier versions and My Progress
 
 Members can clear their own Chief Profile or troops, bring an earlier version back, and see what they upgraded from one SvS to the next. One list in the Sheet serves all of it (`_versions`, one row per player; the rules stand in `Code.gs`, "Earlier versions").

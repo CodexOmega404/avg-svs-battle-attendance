@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "Temsilcin henüz kontrol etmedi.",
   "You changed something after it was verified. Your representative only has to check what is new.": "Doğrulandıktan sonra bir şeyi değiştirdin. Temsilcinin yalnızca yeni olanı kontrol etmesi yeterli.",
   "No FC": "FC yok",
-  "Enter your troops": "Birliklerini yaz",
   "FC level": "FC seviyesi",
   "Tier": "Kademe",
   "Save my troops": "Birliklerimi kaydet",
@@ -721,7 +720,6 @@
   "Add another tier": "Başka kademe ekle",
   "Troops that could not be read: {0}. Please add them by hand.": "Okunamayan birlik sayısı: {0}. Lütfen elle ekle.",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "Oyun artık göstermediği için formdan çıkarıldı: {0}.",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "Kamp yalnızca bir kademe gösterir. Başka kademelerin varsa aşağıya ekle ya da bütün birliklerin listesini kullan.",
   "The same tier is there twice. Please correct or remove one: {0}.": "Aynı kademe iki kez var. Birini düzelt ya da kaldır: {0}.",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Her kademeden kaç birliğin olduğunu ekle ya da gerekmeyen kademeyi kaldır: {0}.",
   "Counts": "Sayılan",
@@ -1363,5 +1361,11 @@
   "Check the protection": "Korumayı kontrol et",
   "This could not be checked. Please try again.": "Kontrol edilemedi. Lütfen tekrar dene.",
   "Not protected yet.": "Henüz korunmuyor.",
-  "The new rules can be published in Firebase now.": "Yeni kurallar artık Firebase'de yayımlanabilir."
+  "The new rules can be published in Firebase now.": "Yeni kurallar artık Firebase'de yayımlanabilir.",
+  "Tap a picture to change it, and type how many you have beside it.": "Değiştirmek için bir resme dokun, kaç tane olduğunu yanına yaz.",
+  "Did your troops change?": "Birliklerin değişti mi?",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "Oyunda avatarına, sonra \"Troops\" düğmesine dokun ve listenin ekran görüntüsünü al. Resim kendiliğinden dolar, sen yalnızca kontrol et.",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "Yalnızca İngilizce oyunun ekran görüntüleri okunur. Oyunun başka bir dildeyse resmi elle doldur.",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "Kamp yalnızca bir kademe gösterir. Başka kademelerin varsa onları da ekle ya da bütün birliklerin listesini kullan.",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>Tanınmadı.</b> Örneklerle karşılaştır ya da resmi elle doldur. Okuyucu oyunun yalnızca İngilizcesini bilir."
 }

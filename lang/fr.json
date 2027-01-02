@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "Pas encore vérifié par ton représentant.",
   "You changed something after it was verified. Your representative only has to check what is new.": "Tu as modifié quelque chose après la vérification. Ton représentant n’a plus qu’à vérifier ce qui est nouveau.",
   "No FC": "Sans FC",
-  "Enter your troops": "Saisis tes troupes",
   "FC level": "Niveau FC",
   "Tier": "Niveau T",
   "Save my troops": "Enregistrer mes troupes",
@@ -721,7 +720,6 @@
   "Add another tier": "Ajouter un autre niveau T",
   "Troops that could not be read: {0}. Please add them by hand.": "Troupes qui n’ont pas pu être lues : {0}. Ajoute-les à la main.",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "Retirées du formulaire, car le jeu ne les montre plus : {0}.",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "Un camp ne montre qu’un seul niveau T. Si tu en as d’autres, ajoute-les ci-dessous ou utilise la liste de toutes les troupes.",
   "The same tier is there twice. Please correct or remove one: {0}.": "Le même niveau T y est deux fois. Corrige ou retire l’un des deux : {0}.",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Ajoute combien tu en as de chaque niveau T, ou retire celui dont tu n’as pas besoin : {0}.",
   "Counts": "Compte",
@@ -1363,5 +1361,11 @@
   "Check the protection": "Vérifier la protection",
   "This could not be checked. Please try again.": "Impossible de vérifier. Réessaie.",
   "Not protected yet.": "Pas encore protégé.",
-  "The new rules can be published in Firebase now.": "Les nouvelles règles peuvent maintenant être publiées dans Firebase."
+  "The new rules can be published in Firebase now.": "Les nouvelles règles peuvent maintenant être publiées dans Firebase.",
+  "Tap a picture to change it, and type how many you have beside it.": "Touche une image pour la changer, et écris à côté combien tu en as.",
+  "Did your troops change?": "Tes troupes ont changé ?",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "Dans le jeu, touche ton avatar, puis \"Troops\", et fais une capture de la liste. Elle remplit l’image, tu n’as plus qu’à vérifier.",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "Seules les captures du jeu en anglais sont lues. Si ton jeu est dans une autre langue, remplis l’image à la main.",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "Un camp ne montre qu’un seul niveau T. Si tu en as d’autres, ajoute-les aussi ou utilise la liste de toutes les troupes.",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>Non reconnue.</b> Compare avec les exemples ou remplis l’image à la main. Le lecteur ne connaît que le jeu en anglais."
 }

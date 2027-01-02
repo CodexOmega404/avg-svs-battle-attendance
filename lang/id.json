@@ -126,7 +126,6 @@
   "Not checked by your representative yet.": "Belum diperiksa perwakilanmu.",
   "You changed something after it was verified. Your representative only has to check what is new.": "Kamu mengubah sesuatu setelah diverifikasi. Perwakilanmu hanya perlu memeriksa yang baru.",
   "No FC": "Tanpa FC",
-  "Enter your troops": "Masukkan pasukanmu",
   "FC level": "Level FC",
   "Tier": "Tier",
   "Save my troops": "Simpan pasukan saya",
@@ -721,7 +720,6 @@
   "Add another tier": "Tambah tier lain",
   "Troops that could not be read: {0}. Please add them by hand.": "Pasukan yang tidak terbaca: {0}. Tambahkan secara manual.",
   "Taken out of the form, because the game doesn't show them any more: {0}.": "Dikeluarkan dari formulir karena game tidak menampilkannya lagi: {0}.",
-  "A camp shows one tier only. If you have others, add them below, or use the list of all troops.": "Kamp hanya menampilkan satu tier. Jika kamu punya tier lain, tambahkan di bawah atau pakai daftar semua pasukan.",
   "The same tier is there twice. Please correct or remove one: {0}.": "Tier yang sama tercantum dua kali. Perbaiki atau hapus salah satu: {0}.",
   "Please add how many you have of each tier, or remove the tier you don't need: {0}.": "Tambahkan jumlah tiap tier, atau hapus tier yang tidak kamu perlukan: {0}.",
   "Counts": "Dihitung",
@@ -1363,5 +1361,11 @@
   "Check the protection": "Periksa perlindungan",
   "This could not be checked. Please try again.": "Tidak bisa diperiksa. Coba lagi.",
   "Not protected yet.": "Belum terlindungi.",
-  "The new rules can be published in Firebase now.": "Aturan baru sekarang bisa dipublikasikan di Firebase."
+  "The new rules can be published in Firebase now.": "Aturan baru sekarang bisa dipublikasikan di Firebase.",
+  "Tap a picture to change it, and type how many you have beside it.": "Ketuk gambar untuk mengubahnya, lalu ketik jumlahnya di sebelahnya.",
+  "Did your troops change?": "Pasukanmu berubah?",
+  "In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.": "Di game, ketuk avatarmu, lalu \"Troops\", dan ambil satu screenshot daftarnya. Gambar akan terisi, kamu tinggal memeriksanya.",
+  "Screenshots are read in English only. If your game is in another language, fill in the picture by hand.": "Hanya screenshot game berbahasa Inggris yang bisa dibaca. Jika game-mu memakai bahasa lain, isi gambarnya sendiri.",
+  "A camp shows one tier only. If you have others, add them too, or use the list of all troops.": "Kamp hanya menampilkan satu tier. Jika kamu punya tier lain, tambahkan juga atau pakai daftar semua pasukan.",
+  "<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.": "<b>Tidak dikenali.</b> Bandingkan dengan contoh, atau isi gambarnya sendiri. Pembaca hanya mengenal game berbahasa Inggris."
 }

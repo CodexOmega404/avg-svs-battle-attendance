@@ -11,7 +11,7 @@
  *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
  *   Log          everything that staff changed: when, who, what, and for whom. The page Logs shows it to Super Admins, and to staff whom they allow.
  *   _versions    hidden: earlier Chief Profiles and troops of each player, for going back and for their own progress page
- *   _castle      hidden: who stands where around Sunfire Castle, one row per battle, and each player's Frost Sphere and march speed
+ *   _castle      hidden: who stands where around Sunfire Castle, one row per battle, and each player's Frost Sphere and march speed, and each alliance's march speed
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
  * Members holds the name each player registered. Attendance, Who came and Rally Plan hold the name that the Roster shows when the row is written.
  * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
@@ -1094,7 +1094,7 @@ function setCell_(plan, id, cell) {
 /* ---------- Castle map: who stands where around Sunfire Castle ----------
    Every change says what the page showed before (`was`), as in assign_. Changes that belong together, such as two players who swap, come as one set:
    it is saved whole or not at all. A set that no longer fits what the Sheet holds is left out and named in `missed`, with who was faster.
-   Two rows of _castle: the battle's date with the map, and "players" with what stays from battle to battle, each player's Frost Sphere and march speed.
+   Two rows of _castle: the battle's date with the map, and "players" with what stays from battle to battle: each player's Frost Sphere and march speed, and each alliance's march speed.
    Who leads and joins comes from the page (`who`), because the Rally Plan may live in Firebase, where this script can't look.
    Measures, and what `to` may be, are the same as in castle.js. */
 var CASTLE_MID = [594, 594, 12]; // no city fits between the castle and its turrets
@@ -1117,12 +1117,12 @@ function castle_(date) {
   var v = map.v;
   return {
     date: date, mapRev: map.rev, ownRev: own.rev, rev: map.rev + '.' + own.rev, by: map.by, at: map.at, log: v.log || [], who: v.who || {},
-    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, holds: v.holds || { C: '', N: '', E: '', S: '', W: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {} }
+    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, holds: v.holds || { C: '', N: '', E: '', S: '', W: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {}, allySpeeds: own.v.allySpeeds || {} }
   };
 }
 function storeCastle_(c, staff, before) {
   var s = c.state;
-  var own = function (x) { return JSON.stringify({ spheres: x.spheres, speeds: x.speeds }); };
+  var own = function (x) { return JSON.stringify({ spheres: x.spheres, speeds: x.speeds, allySpeeds: x.allySpeeds }); };
   var write = function (key, rev, text) {
     if (text.length > 48000) throw problem_('bad', 'The castle map is too long for one cell of the Sheet.');
     put_(sheet_('_castle'), [key, rev, text, cell_(staff), new Date().toISOString()]);
@@ -1140,10 +1140,10 @@ function castleValue_(k, v) {
   var out = {};
   v = v || {};
   if (k === 'base' || filled_(v.bonus)) out.bonus = number_(v.bonus || 0, 0, 500, 'A march speed');
-  if (k === 'base' || filled_(v.pet)) out.pet = whole_(v.pet || 0, 0, 8, 'A Snow Leopard level');
+  if (k === 'base' || (k === 'speed' && filled_(v.pet))) out.pet = whole_(v.pet || 0, 0, 8, 'A Snow Leopard level');
   return k === 'base' || Object.keys(out).length ? out : null;
 }
-function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, quad: s.quads, hold: s.holds }[k] || s; }
+function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, ally: s.allySpeeds, quad: s.quads, hold: s.holds }[k] || s; }
 function castleGet_(s, c) { return castleValue_(c.k, castlePart_(s, c.k)[c.i]); }
 function castleMeet_(a, b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[2] && b[1] < a[1] + a[2]; }
 /* Puts one set into `s`. Answers with what stood in the way, or ''. */
@@ -1191,9 +1191,9 @@ function saveCastle_(q) {
     if (!Array.isArray(set) || !set.length) throw problem_('bad', 'The changes could not be read.');
     count += set.length;
     return set.map(function (x) {
-      var k = ['spot', 'sphere', 'speed', 'quad', 'hold', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
-      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0) || (k === 'hold' && Object.keys(CASTLE_HOLDS).indexOf(x.i) < 0)) throw problem_('bad', 'The changes could not be read.');
-      return { k: k, i: k === 'quad' || k === 'hold' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
+      var k = ['spot', 'sphere', 'speed', 'ally', 'quad', 'hold', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
+      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0) || (k === 'hold' && Object.keys(CASTLE_HOLDS).indexOf(x.i) < 0) || (k === 'ally' && !/^[A-Z0-9]{3}$/.test(x.i))) throw problem_('bad', 'The changes could not be read.');
+      return { k: k, i: k === 'quad' || k === 'hold' || k === 'ally' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
     });
   });
   if (count > 1000) throw problem_('bad', 'The changes could not be read.');
@@ -1215,6 +1215,7 @@ function saveCastle_(q) {
       c.log = [[key, me]].concat(c.log.filter(function (l) { return l[0] !== key; }));
       if (JSON.stringify(x.was) === JSON.stringify(x.to)) return;
       var at = function (v) { return 'X:' + v[0] + ' Y:' + v[1]; };
+      if (x.k === 'ally') { did.push(x.i + ' alliance march speed = ' + (x.to ? x.to.bonus + '%' : 'default') + (x.was ? ', was ' + x.was.bonus + '%' : ', new')); return; }
       did.push((x.k === 'hold' ? CASTLE_HOLDS[x.i] : names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? at(x.to) : 'off the map') + (x.was ? ', was ' + at(x.was) : ', new') : x.k === 'sphere' ? 'Frost Sphere ' + x.to + (x.was ? ', was ' + x.was : ', new') : x.k === 'quad' || x.k === 'hold' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
     });
   });

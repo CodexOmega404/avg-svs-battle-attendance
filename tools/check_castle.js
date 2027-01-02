@@ -23,6 +23,19 @@ assert.deepStrictEqual(R.LEOPARD, [0, 15, 17, 19, 21, 23, 25, 27, 30]);
   assert.strictEqual(R.rallies(two, false, 'start')[0].sec, R.march(606, 606, 15));
   assert.deepStrictEqual(R.rallies([], true, 'land'), []);
 }
+/* Whose march speed counts: a player's own, then their alliance's, then everybody's. 0 is a number too. */
+{
+  const s = R.fresh({ base: { bonus: 5, pet: 7 }, allySpeeds: { DAZ: { bonus: 20 }, ASH: { bonus: 0 } }, speeds: { own: { bonus: 12.5 }, pet: { pet: 3 } } });
+  assert.deepStrictEqual([['x', 'DAZ'], ['x', 'ASH'], ['x', 'AVG'], ['x', ''], ['own', 'DAZ'], ['pet', 'DAZ']].map(([id, a]) => R.speedOf(s, id, a)),
+    [{ bonus: 20, pet: 7 }, { bonus: 0, pet: 7 }, { bonus: 5, pet: 7 }, { bonus: 5, pet: 7 }, { bonus: 12.5, pet: 7 }, { bonus: 20, pet: 3 }]);
+  const set = R.diff(s, { ...R.fresh(s), allySpeeds: { DAZ: { bonus: 0 } } });
+  assert.deepStrictEqual(set, [{ k: 'ally', i: 'DAZ', was: { bonus: 20 }, to: { bonus: 0 } }, { k: 'ally', i: 'ASH', was: { bonus: 0 }, to: null }]);
+  const next = R.apply(s, set).state;
+  assert.deepStrictEqual(next.allySpeeds, { DAZ: { bonus: 0 } });
+  assert.deepStrictEqual(R.apply(next, R.inverse(set)).state, s);
+  assert.deepStrictEqual(R.apply(next, set.map(c => ({ ...c, was: { bonus: 1 }, to: { bonus: 2 } }))), { clash: 'ally:DAZ' });
+  assert.deepStrictEqual(R.fresh({ speeds: { a: { bonus: 1 } } }).allySpeeds, {}); // a map from before 34.25.0
+}
 assert.strictEqual(R.SLOTS.filter(([x, y]) => !R.place(x, y).out).length, 160); // 14 x 14 cities, without the 6 x 6 of the castle
 assert.strictEqual(R.blocked(604, 606, {}), null);
 assert.strictEqual(R.blocked(604, 604, {}).why, 'castle');

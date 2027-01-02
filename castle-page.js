@@ -55,7 +55,7 @@
       Object.entries(M.people).forEach(([id, p]) => { if (!known.has(id)) players.push({ id, name: p.name, tag: p.tag, fc: p.fc, shift: 'none', avail: '' }); });
       players.forEach(p => { [p.group, p.lead] = group(p.id); });
       const names = all ? S.plan.groups.map(g => g.name) : byGroup([...new Set(players.map(p => p.group).filter(Boolean))]);
-      const tags = [...new Set(players.map(p => String(p.tag).toUpperCase()))];
+      const tags = [...new Set([...Object.keys(SIDES), ...players.map(p => String(p.tag).toUpperCase())])]; // the state's own ones too: a player who looks at the map only gets those who are on it
       const colors = {};
       names.forEach((n, i) => { const at = C.GROUPS.findIndex(g => g.name === n); colors[n] = COLORS[(at < 0 ? C.GROUPS.length + i : at) % COLORS.length]; });
       const groups = names.map(name => ({ name, alliance: C.allianceOfGroup(name, tags), color: colors[name] }));
@@ -69,16 +69,17 @@
     function show(note) {
       if (!M.map) { top(); return; }
       const c = cast();
-      const key = [document.documentElement.lang, edits(), whole(), M.old].join();
+      const key = [document.documentElement.lang, edits(), whole(), M.old, M.oldSpeeds].join();
       if (!M.app || M.key !== key) {
         field.innerHTML = '';
         if (!node.isConnected) { M.app = null; return; }
         M.key = key;
         const m = M;
+        const older = T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`;
         const box = document.createElement('div'); // a new one each time, so that the listeners of the old map go with it
         field.append(box);
         M.app = root.Castle.mount(box, {
-          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, battle: c.battle, meId: c.meId, signs: SIGNS, sides: Object.keys(SIDES), old: M.old ? T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".` : '', edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
+          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, battle: c.battle, meId: c.meId, signs: SIGNS, sides: Object.keys(SIDES), old: M.old ? older : '', oldSpeeds: M.oldSpeeds ? older : '', edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
           changed: set => { if (!current(m)) return; m.queue.push(set); m.fail = ''; send(); }
         });
       }
@@ -108,7 +109,7 @@
       M.rev = out.rev;
       M.open = !!out.open;
       if (S.data && S.data.castle) S.data.castle.open = M.open;
-      if (out.map) { M.old = !out.map.holds; M.map = R.fresh(out.map); M.people = out.people || {}; }
+      if (out.map) { M.old = !out.map.holds; M.oldSpeeds = !out.map.allySpeeds; M.map = R.fresh(out.map); M.people = out.people || {}; }
     }
     /* The groups of the placed players, for those who can't see the Rally Plan. Null when the Sheet has them already, or the plan is not known for sure. */
     function labels(state) {

@@ -110,6 +110,11 @@
 .cp-clock { min-width: 3.2em; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .cp-base { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; margin: 0; padding: 0; border: 0; min-width: 0; }
 .cp-base legend { padding: 0; margin-bottom: 6px; font-size: .84rem; font-weight: 700; }
+/* One number for each alliance, several beside each other */
+.cp-ally { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.cp-ally .f > span { padding-inline-start: 6px; border-inline-start: 4px solid var(--g); }
+.cp-ally .f input { width: 100%; }
+.cp-ally p { grid-column: 1 / -1; margin: 0; }
 .cp-rallies { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .cp-rallies li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px; border-bottom: 1px solid var(--border); border-inline-start: 4px solid var(--g); }
 .cp-rallies li.on { background: var(--teal-soft); }

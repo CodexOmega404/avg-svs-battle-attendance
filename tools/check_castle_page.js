@@ -253,8 +253,83 @@ const server = http.createServer((req, res) => {
       assert.deepStrictEqual(sheet().map.spots[FREE], [614, 590]);
       assert.strictEqual(await boss.evaluate(() => window.Tracker.unsaved()), false);
     });
+    await step('one march speed for an alliance counts for everyone in its groups, and a number of their own still comes first', async () => {
+      const own = id => boss.locator(`.cp-march [data-speed="${id}"]`);
+      const off = async id => parseInt(await boss.locator(`[data-rally="${id}"] .cp-two b`).first().textContent(), 10);
+      const was = [await off(LEAD), await off(PLANNER)];
+      const type = async (field, v) => { await field.fill(v); await field.press('Tab'); await saved(boss); };
+      assert.deepStrictEqual(await boss.evaluate(() => [...document.querySelectorAll('[data-ally]')].map(x => x.dataset.ally)), ['ASH', 'AVG', 'BLS', 'DAZ', 'HOT', 'RTS']);
+      await type(boss.locator('[data-ally="DAZ"]'), '25');
+      assert.deepStrictEqual(sheet().map.allySpeeds, { DAZ: { bonus: 25 } });
+      const R = require('../castle.js').rules;
+      assert.deepStrictEqual([await off(LEAD), await off(PLANNER)], [R.march(...sheet().map.spots[LEAD], 25), was[1]]);
+      assert(await off(LEAD) < was[0]);
+      assert.strictEqual(await own(LEAD).getAttribute('placeholder'), '25');
+      await type(own(LEAD), '40');
+      assert.strictEqual(await off(LEAD), R.march(...sheet().map.spots[LEAD], 40));
+      assert.match(await boss.textContent('.cp-ally'), /With another number of their own: Ember\./);
+      await type(boss.locator('[data-ally="DAZ"]'), '0');
+      assert.deepStrictEqual([sheet().map.allySpeeds, sheet().map.speeds[LEAD]], [{ DAZ: { bonus: 0 } }, { bonus: 40 }]);
+      await type(own(LEAD), '');
+      assert.strictEqual(await off(LEAD), was[0]);
+      await type(boss.locator('[data-ally="DAZ"]'), '25');
+      await other(fox, () => fox.waitForFunction(() => document.querySelector('[data-ally="DAZ"]').value === '25'));
+      await shot(boss, 'alliance-speed');
+      await boss.click('[data-cp="undo"]');
+      await saved(boss);
+      assert.deepStrictEqual(sheet().map.allySpeeds, { DAZ: { bonus: 0 } });
+      await type(boss.locator('[data-ally="DAZ"]'), '');
+      assert.deepStrictEqual(sheet().map.allySpeeds, {});
+    });
+    await step('a script from before the alliances\' march speed: the page says so, and everything else still saves', async () => {
+      const page = await enter(BOSS);
+      await page.route(u => String(u) === backendUrl, async r => { const res = await r.fetch(); const out = await res.json(); if (out.map) delete out.map.allySpeeds; await r.fulfill({ response: res, json: out }); });
+      await open(page);
+      assert.match(await page.textContent('.cp-ally'), /Paste the new Code\.gs/);
+      assert.strictEqual(await page.locator('[data-ally]').count(), 0);
+      await page.fill('[data-base="bonus"]', '7');
+      await page.press('[data-base="bonus"]', 'Tab');
+      await saved(page);
+      assert.strictEqual(sheet().map.base.bonus, 7);
+      await page.fill('[data-base="bonus"]', '0');
+      await page.press('[data-base="bonus"]', 'Tab');
+      await saved(page);
+      await page.context().close();
+    });
+    await step('the name of a quadrant stays clear of every city, also with three alliances, and the map can be saved as a picture', async () => {
+      const page = await enter(BOSS);
+      await open(page);
+      for (const a of ['DAZ', 'RTS', 'HOT']) await side(page, 'side', 'SE', a).click();
+      await saved(page);
+      const touch = () => page.evaluate(() => {
+        const box = (x, top = 0) => { const b = x.getBBox(); return [b.x, b.y + b.height * top, b.x + b.width, b.y + b.height * (1 - top)]; };
+        const names = [...document.querySelectorAll('.cp-tac-banner')].flatMap(g => [...g.querySelectorAll('path')].map(x => box(x)).concat([...g.querySelectorAll('text[stroke]')].map(x => box(x, .1))));
+        const cities = [...document.querySelectorAll('.cp-tac-city polygon')].map(x => box(x));
+        return [names.length, names.filter(a => cities.some(c => { const gap = (at, from, to) => Math.max(0, from - at, at - to); return gap((c[0] + c[2]) / 2, a[0], a[2]) / (c[2] - c[0]) * 2 + gap((c[1] + c[3]) / 2, a[1], a[3]) / (c[3] - c[1]) * 2 < 1; })).length];
+      });
+      assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.cp-tac-banner path + text')].map(t => t.textContent)), ['DAZ', 'RTS', 'HOT']);
+      for (const at of [[606, 594], [608, 592], [610, 590], [612, 588]]) {
+        const now = sheet().map.spots[FREE];
+        const out = backend.call({ action: 'saveCastle', token: token[BOSS], date: battle, sets: [[{ k: 'spot', i: FREE, was: now, to: at }]] });
+        if (out.missed.length) continue;
+        await other(page, () => page.waitForTimeout(600));
+        const [n, bad] = await touch();
+        assert(n >= 4, String(n));
+        assert.strictEqual(bad, 0, `a city at ${at} touches the name`);
+      }
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-cp="pngSave"]')]);
+      assert.match(file.suggestedFilename(), /^svs-castle-map.*\.png$/);
+      const png = fs.readFileSync(await file.path());
+      assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1920, 1200]);
+      assert(png.length > 100000, `the picture has only ${png.length} bytes`);
+      if (shots) fs.writeFileSync(path.join(shots, 'picture.png'), png);
+      for (const a of ['DAZ', 'RTS', 'HOT']) await side(page, 'side', 'SE', a).click();
+      await saved(page);
+      await page.context().close();
+      await other(boss, () => boss.waitForTimeout(600));
+    });
     await step('a change in the Rally Plan reaches the map, and the groups that players will see', async () => {
-      await boss.evaluate(p => window.newPlan(p), { ...plan, rev: 4, groups: [plan.groups[0], { ...plan.groups[1], name: 'ASH GROUP 2' }] });
+      for (const page of [fox, boss]) await page.evaluate(p => window.newPlan(p), { ...plan, rev: 4, groups: [plan.groups[0], { ...plan.groups[1], name: 'ASH GROUP 2' }] });
       for (let i = 0; i < 20 && sheet().people[PLANNER].group !== 'ASH GROUP 2'; i += 1) await boss.waitForTimeout(100);
       assert.strictEqual(sheet().people[PLANNER].group, 'ASH GROUP 2');
     });

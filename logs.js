@@ -125,6 +125,8 @@
       const name = speed[1] === 'base' ? 'everyone else' : who(speed[1]);
       return says ? edit(`Set for ${name}: ${says}`) : del(`Cleared the march speed of ${name}`);
     }
+    const ally = s.match(/^([A-Z0-9]{3}) alliance march speed = (?:([\d.]+%)|default)(?:, (new)|, was ([\d.]+%))?$/);
+    if (ally) return ally[2] ? (ally[3] ? add : edit)(`March speed of ${ally[1]}: ${ally[4] ? `${ally[4]} → ` : ''}${ally[2]}`) : del(`Cleared the march speed of ${ally[1]}`);
     const quad = s.match(/^(NW|NE|SW|SE) = (.*)$/s);
     if (quad) return edit(`Quadrant ${quad[1]} is now ${{ '*': 'enemy', enemy: 'enemy', '': 'open', open: 'open' }[quad[2]] || `for ${quad[2].replace(/•/g, ' • ')}`}`);
     const hold = s.match(/^(Sunfire Castle|(?:North|East|South|West) turret) = (?!X:|off the map|Frost Sphere)(.*)$/s);

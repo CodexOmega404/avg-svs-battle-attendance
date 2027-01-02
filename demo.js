@@ -106,7 +106,7 @@
     let castleOpen = false;
     let castle = null; // { rev, map, who, log }, made when it is first asked for, because castle.js comes later
     const castleNow = () => {
-      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ•AVG•BLS' }, holds: { C: 'DAZ', N: 'ASH', E: 'AVG', S: 'DAZ', W: '*' }, enemy: '9999' }) };
+      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, allySpeeds: { DAZ: { bonus: 10 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ•AVG•BLS' }, holds: { C: 'DAZ', N: 'ASH', E: 'AVG', S: 'DAZ', W: '*' }, enemy: '9999' }) };
       return castle;
     };
     const castleAnswer = known => {

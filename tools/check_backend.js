@@ -1159,7 +1159,7 @@ test('castle map: saved one by one, kept for the battle, spheres and speeds kept
   assert.ok(one.ok, one.error);
   assert.deepStrictEqual(one.missed, []);
   assert.deepStrictEqual(one.people, { 100000003: { name: 'Player 100000003', tag: 'AVG', fc: 0, group: 'DAZ primary', lead: true } });
-  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, holds: { C: '', N: '', E: '', S: '', W: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
+  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, holds: { C: '', N: '', E: '', S: '', W: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } }, allySpeeds: {} });
   assert.deepStrictEqual(t.ask('100000002', 'castle', { rev: one.rev }), { ok: true, rev: one.rev, open: false }); // nothing new: a short answer
   assert.strictEqual(b.sheets._castle.hidden, true);
   const logged = b.sheets.Log.rows.length;
@@ -1175,6 +1175,27 @@ test('castle map: saved one by one, kept for the battle, spheres and speeds kept
   code(t.ask('boss', 'castle'), 'date');
   const next = b.call({ action: 'castle', token: t.boss.token, date: me.battle });
   assert.deepStrictEqual([next.map.spots, next.map.spheres, next.map.quads.NW], [{}, { 100000003: 4 }, '']);
+});
+test('castle map: one march speed for each alliance, kept for good, and a Sheet from before it keeps what it has', b => {
+  const t = castleCast(b);
+  const ally = (i, was, to) => ({ k: 'ally', i, was: was === null ? null : { bonus: was }, to: to === null ? null : { bonus: to } });
+  t.save('boss', [[{ k: 'speed', i: '100000003', was: null, to: { bonus: 12.5, pet: 6 } }], [{ k: 'sphere', i: '100000003', was: 0, to: 4 }]]);
+  const row = b.sheets._castle.rows.find(r => r[0] === 'players'); // as the script before 34.25.0 left it
+  row[2] = JSON.stringify({ spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
+  assert.deepStrictEqual(t.ask('boss', 'castle').map.allySpeeds, {});
+  let r = t.save('boss', [[ally('DAZ', null, 20.5)], [ally('ASH', null, 0)], [ally('BLS', null, 5)]]);
+  assert.deepStrictEqual([r.missed, r.map.allySpeeds], [[], { DAZ: { bonus: 20.5 }, ASH: { bonus: 0 }, BLS: { bonus: 5 } }]);
+  r = t.save('100000002', [[ally('DAZ', null, 30)], [ally('BLS', 5, null)], [ally('ASH', 0, 10)]]);
+  assert.deepStrictEqual([r.missed, r.map.allySpeeds], [[{ n: 0, by: 'Player 100000001' }], { DAZ: { bonus: 20.5 }, ASH: { bonus: 10 } }]);
+  assert.deepStrictEqual([r.map.speeds, r.map.spheres], [{ 100000003: { bonus: 12.5, pet: 6 } }, { 100000003: 4 }]);
+  const said = b.sheets.Log.rows.map(x => x.join(' ')).filter(x => x.includes('alliance march speed'));
+  assert.match(said[0], /castle map: DAZ alliance march speed = 20\.5%, new; ASH alliance march speed = 0%, new; BLS alliance march speed = 5%, new/);
+  assert.match(said[1], /castle map: BLS alliance march speed = default, was 5%; ASH alliance march speed = 10%, was 0%/);
+  [ally('daz', null, 5), ally('__proto__', null, 5), ally('DAZ•AVG', null, 5), ally('', null, 5), ally('AVG', null, 501), ally('AVG', null, -1)].forEach(x => code(t.save('boss', [[x]]), 'bad'));
+  code(t.save('100000004', [[ally('AVG', null, 5)]]), 'denied');
+  b.clock.now = Date.parse(`${t.boss.battle}T18:00:00Z`);
+  const next = b.call({ action: 'castle', token: t.boss.token, date: b.call({ action: 'me', token: t.boss.token }).battle });
+  assert.deepStrictEqual([next.map.allySpeeds, next.map.speeds], [{ DAZ: { bonus: 20.5 }, ASH: { bonus: 10 } }, { 100000003: { bonus: 12.5, pet: 6 } }]);
 });
 test('castle map: two admins at once. The first one counts, and the second one hears who it was', b => {
   const t = castleCast(b);
@@ -1280,7 +1301,7 @@ test('castle map: castle.js and Code.gs judge a thousand random changes alike, a
     const id = ids[rnd(5)];
     const to = rnd(6) ? R.SLOTS[rnd(12)].map(v => v + (rnd(4) ? 0 : 1)) : null;
     const was = rnd(4) ? state.spots[id] || null : null;
-    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ•AVG•BLS'][rnd(3)] }], [{ k: 'hold', i: 'CNESW'[rnd(5)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }]][rnd(5)];
+    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ•AVG•BLS'][rnd(3)] }], [{ k: 'hold', i: 'CNESW'[rnd(5)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }], [{ k: 'ally', i: ['DAZ', 'ASH'][rnd(2)], was: [null, { bonus: 0 }, { bonus: 5 }][rnd(3)], to: [null, { bonus: 0 }, { bonus: 5 }][rnd(3)] }]][rnd(6)];
     const mine = R.apply(state, set);
     if (['edge', 'rock', 'castle'].includes(mine.clash)) continue;
     const theirs = JSON.parse(JSON.stringify(state));

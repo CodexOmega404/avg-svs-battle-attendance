@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>fit test</title>
 <body style="margin:0;font:13px monospace"><pre id="o" style="white-space:pre-wrap">running</pre><div id="f"></div>
 <script>
-const Q=new URLSearchParams(location.search),H=location.hostname,IDS=''.split(',').filter(Boolean);
+const Q=new URLSearchParams(location.search),H=location.hostname,IDS='ahmose,aiden,aisha,aisling,alonso,aurora,balor,bertha,blanchette,bradley,cara,dominic,edith,eleanor,eleonora,elif,estrella,flint,flora,fred,freya,gatot,gisela,gordon,greg,gregory,gwen,hank,hector,hendrik,hervor,jeronimo,jordan,karol,ligeia,lloyd,logan,luca,lynn,magnus,mia,molly,natalia,nikola,norah,philly,reina,renee,rufus,seigel,sonya,ursar,viveca,vulcanus,wayne,wu-ming,xura,zinman'.split(',').filter(Boolean);
 const LANGS=(Q.get('l')||'en,de,ru,fr,es,pt,it,tr,id,ar,ja,ko,zh').split(',');
 const WS=(Q.get('w')||'320,390,1280').split(',').map(Number);
 const SRC=(Q.get('s')||'new,old').split(',');
@@ -34,7 +34,7 @@ function measure(w){
 const vis=e=>e.checkVisibility({visibilityProperty:true})&&!e.disabled;
 const CF={
  svs:{steps:async(w,go)=>{const d=w.document,c=async(q,ms=180)=>{const e=[...d.querySelectorAll(q)].find(vis);if(e){e.click();await wait(ms)}return !!e};
-   await go('door');await c('[data-act="door"][data-v="new"]');await go('register');await c('[data-act="demo"][data-v="900000001"]',900);
+   await go('door');await c('[data-act="door"][data-v="new"]');await go('register');await c('[data-act="door"]:not([data-v="new"])',300);await c('[data-act="demo"][data-v="900000001"]',900);
    for(const v of ['time','chief','troops','progress','account','roster','insights','history','sheet','castle','plan','settings']){if(await c(`#nav [data-v="${v}"]`,500)||v==='time')await go(v)}
    await c('#nav [data-v="chief"]',300);await c('[data-act="mode"][data-v="manual"],[data-v="manual"]',400);await go('chief by hand');
    await c('#nav [data-v="troops"]',300);await c('[data-v="manual"]',400);await c('[data-act="addTroop"]',200);await go('troops by hand');

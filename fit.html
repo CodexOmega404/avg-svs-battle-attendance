@@ -74,9 +74,10 @@ async function sweep(src,lang){
   fr.src=src==='old'?'old/index.html':'./?fit='+Date.now();await new Promise(r=>fr.onload=r);const w=fr.contentWindow,d=w.document;await wait(700);
   const c=async(q,ms)=>{const e=[...d.querySelectorAll(q)].find(vis);if(e){e.click();await wait(ms)}};
   await c('[data-act="demo"][data-v="900000001"]',900);await c('#nav [data-v="plan"]',700);await c('[data-act="togglePlanDemo"]',1000);d.querySelectorAll('details').forEach(x=>x.open=true);
-  const T=[...d.querySelectorAll('.rp-slot .h-tag')];T.forEach(e=>{e.textContent=({en:'Gen 19 · ',de:'Gen 19 · ',ru:'Пок. 19 · '})[lang]+MK[lang]});await d.fonts.ready;
-  const out=[];for(let W=300;W<=1500;W+=5){fr.style.width=W+'px';void d.body.offsetWidth;await new Promise(r=>requestAnimationFrame(r));let m=0,lines=0;T.forEach(e=>{m=Math.max(m,e.scrollWidth-e.clientWidth);if(e.offsetHeight>26)lines++});if(m>0||lines)out.push(W+':'+m+(lines?'L'+lines:''))}
-  return `${src} ${lang} cards ${T.length}: ${out.join(' ')}`}
+  const T=[...d.querySelectorAll('.rp-slot .h-tag')];T.forEach(e=>{e.textContent=({en:'Gen 19 · ',de:'Gen 19 · ',ru:'Пок. 19 · '})[lang]+MK[lang]});[...d.querySelectorAll('.rp-slot-num bdi, .rp-jwho bdi')].forEach((e,i)=>{e.textContent=['Barry De Brook','Ivy','꧁༺Frost༻꧂','Wwwwwwwwwwwwwww','Серебряный Лис'][i%5]});await d.fonts.ready;
+  const more=[...d.querySelectorAll('.rp-slot-num,.rp-jwho')];
+  const out=[];for(let W=300;W<=1500;W+=5){fr.style.width=W+'px';void d.body.offsetWidth;await new Promise(r=>requestAnimationFrame(r));let m=0,lines=0;T.forEach(e=>{m=Math.max(m,e.scrollWidth-e.clientWidth);if(e.offsetHeight>26)lines++});let n=0;more.forEach(e=>{n=Math.max(n,e.scrollWidth-e.clientWidth)});if(m>0||lines||n>1)out.push(W+':'+m+(lines?'L'+lines:'')+(n>1?'N'+n:''))}
+  return `${src} ${lang} cards ${T.length} ${w.getComputedStyle(T[0]).fontFamily.slice(0,20)} ${w.getComputedStyle(T[0]).fontSize} names ${more.length}: ${out.join(' ')}`}
 (async()=>{if(Q.get('sweep')){let o='';for(const l of Q.get('sweep').split(','))for(const s of SRC){document.getElementById('o').textContent='at '+s+l;o+=await sweep(s,l)+'\n'}document.getElementById('f').replaceChildren();document.getElementById('o').textContent=o+'ZZEND';document.title='ZZEND';return}
 const all=[];for(const l of LANGS)for(const W of WS)for(const s of SRC)all.push([s,l,W]);let i=0;
 for(const a of all){document.getElementById('o').textContent='at '+(++i)+' of '+all.length;try{await one(...a)}catch(e){errs.push(a+' '+e)}}

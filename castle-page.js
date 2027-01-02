@@ -100,7 +100,7 @@
         : M.error ? `<div class="note bad" role="alert">${esc(M.error)}<div class="row" style="margin-top:8px"><button type="button" class="btn" data-cm="load">${T`Try again`}</button></div></div>`
           : !M.map ? `<p class="muted">${T`Loading…`}</p>`
             : edit ? `<p class="cm-state" role="status">${M.queue.length || M.sending ? T`Saving…` : T`All changes are saved.`}</p>` : '';
-      const others = liveNow() ? M.desks.filter(d => d.page === 'castle' && Date.now() - d.beat < 100000) : [];
+      const others = liveNow() ? M.desks.filter(d => d.page === 'castle' && Date.now() - d.beat < 400000) : [];
       const names = others.length ? `<p class="cm-state">${T`On the map now: ${others.map(d => `<b><bdi>${esc(d.name)}</bdi></b>`).join(', ')}`}</p>` : '';
       const text = !M.map ? '' : edit ? liveNow() ? T`Every change is saved by itself, and everybody who has the map open sees it at once.` : T`Every change is saved by itself. What other admins change appears here within about 20 seconds.`
         : o.sees('castle') ? T`You can look at the map. Only admins who may edit it can change it.`
@@ -162,7 +162,7 @@
     function say() {
       if (!liveNow() || !edits()) return;
       const sets = JSON.stringify(M.mine.filter(x => Date.now() - x.at < FRESH).map(x => x.set));
-      M.said = Date.now();
+      M.said = Date.now(); M.live.at = 'castle';
       Promise.resolve(M.live.desk(M.battle, { page: 'castle', on: '', sets: sets.length > 5900 ? '' : sets, n: M.n })).catch(() => {});
     }
     async function send() {
@@ -239,7 +239,8 @@
     /* The fields of the map have their own listeners; the tracker's would take them for its own */
     ['change', 'input'].forEach(t => node.addEventListener(t, e => e.stopPropagation()));
     setInterval(() => { if (here()) load(); }, EVERY);
-    setInterval(() => { if (!here() || !current(M)) return; join(); if (Date.now() - M.said > 50000) say(); }, 2000);
+    setInterval(() => { if (!here() || !current(M)) return; join(); if (Date.now() - M.said > 180000) say(); }, 2000);
+    setInterval(() => { if (!here() && M.said && M.live) { M.said = 0; if (M.live.at === 'castle') Promise.resolve(M.live.leave(M.battle)).catch(() => {}); } }, 500);
     document.addEventListener('visibilitychange', () => { if (here()) load(); });
     window.addEventListener('beforeunload', e => { if (busy()) { e.preventDefault(); e.returnValue = ''; } });
     const busy = () => M.queue.length > 0;

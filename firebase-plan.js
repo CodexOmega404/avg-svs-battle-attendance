@@ -1004,6 +1004,11 @@ const FirebasePlan = {
     ), () => {});
   },
 
+  async clearDesk(battleId) {
+    const user = auth && auth.currentUser;
+    if (db && user && pass) await deleteDoc(doc(db, 'battle_boards', safeId(battleId, 20), 'desks', user.uid));
+  },
+
   async saveDesk(battleId, { page, on, sets, n }) {
     const user = auth && auth.currentUser;
     if (!db || !user || !pass) return;

@@ -106,7 +106,7 @@
     let castleOpen = false;
     let castle = null; // { rev, map, who, log }, made when it is first asked for, because castle.js comes later
     const castleNow = () => {
-      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[1].id]: [596, 606], [members[7].id]: [592, 602], [members[9].id]: [590, 600], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, allySpeeds: { DAZ: { bonus: 10 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ•AVG•BLS' }, holds: { C: 'DAZ', N: 'ASH', E: 'AVG', S: 'DAZ', W: '*' }, enemy: '9999' }) };
+      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[1].id]: [606, 598], [members[7].id]: [606, 594], [members[9].id]: [608, 596], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, allySpeeds: { DAZ: { bonus: 10 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ•AVG•BLS' }, holds: { C: 'DAZ', N: 'ASH', E: 'AVG', S: 'DAZ', W: '*' }, enemy: '9999' }) };
       return castle;
     };
     const castleAnswer = known => {
@@ -488,6 +488,7 @@
       air.onmessage = ({ data: d }) => {
         if (d.list) put(d.list, d.by);
         if (d.desk) { desks.set(d.desk.uid, { ...d.desk, beat: Date.now() }); tellDesks(); if (d.desk.page === 'castle' && d.desk.sets && d.desk.sets !== '[]') client({ action: 'saveCastle', sets: JSON.parse(d.desk.sets) }); } // each tab has a made-up Sheet of its own
+        if (d.gone) { desks.delete(d.gone); tellDesks(); }
         if (d.hello && full) air.postMessage({ all: [...items.values()], desks: [...desks.values()] });
         if (d.all && !full) { full = true; d.all.forEach(x => items.set(x.id, x)); d.desks.forEach(x => desks.set(x.uid, x)); tell(); tellDesks(); }
       };
@@ -500,8 +501,8 @@
       const t = Date.now();
       const rally = (id, left, march, f) => ({ id, k: 'rally', foe: false, tag: 'DAZ', solo: false, start: t + (left - 300) * 1000, len: 300, march, ...f });
       put([{ id: 'set', k: 'set', usTag: 'BLS', foeTag: 'VIP', endAt: t + 3672e3 }, { id: 'total_0', k: 'total', at: t, us: 4908, them: 7862 }, { id: 'hold_0', k: 'hold', tag: 'BLS', foe: false, at: t - 122e3 },
-        { id: `lead_${pid(0).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(0), off: 35, pet: 30, spot: '604,592', okAt: t - 9e5, petEnd: t + 52 * 6e4 }, { id: `lead_${pid(1).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(1), off: 37, pet: 32, spot: '596,606', okAt: t - 8e5, petEnd: t + 4 * 6e4 },
-        { id: `lead_${pid(7).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(7), off: 34, pet: 29, spot: '590,604', okAt: t - 7e5 },
+        { id: `lead_${pid(0).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(0), off: 35, pet: 30, spot: '604,592', okAt: t - 9e5, petEnd: t + 52 * 6e4 }, { id: `lead_${pid(1).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(1), off: 37, pet: 32, spot: '606,598', okAt: t - 8e5, petEnd: t + 4 * 6e4 },
+        { id: `lead_${pid(7).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(7), off: 34, pet: 29, spot: '608,600', okAt: t - 7e5 },
         rally('r_a', 41, 32, { ...pid(1), wave: 'DAZ Wave 1' }), rally('r_b', 43, 30, { ...pid(0), wave: 'DAZ Wave 1' }), rally('r_c', 139, 36, { name: 'Anvil', tag: 'BLS' })], 'Ren');
       put([rally('r_d', 31, 38, { name: 'Polaris', tag: 'VIP', foe: true })], 'Mika');
       const helper = (name, page, doing) => desk({ uid: name, name, tag: 'AAA', page, on: doing, sets: '', n: 0 });
@@ -524,6 +525,7 @@
       follow(b, f) { on.add(f); if (full) tell(); return () => on.delete(f); },
       save: async (b, list) => save(list, you),
       desks(b, f) { onDesks.add(f); tellDesks(); return () => onDesks.delete(f); },
+      leave: async () => { if (air) air.postMessage({ gone: me.uid }); },
       desk: async (b, d) => {
         /* Somebody else is on the Castle Map too, and moves a city while you look */
         if (d.page === 'castle' && !moved && members[9]) {
@@ -533,7 +535,7 @@
           setTimeout(async () => {
             const now = await client({ action: 'castle' });
             const was = now.map && now.map.spots[members[9].id];
-            const to = [588, 602];
+            const to = [608, 598];
             if (!was || String(was) === String(to)) return;
             const set = [{ k: 'spot', i: members[9].id, was, to }];
             say([set], 2);

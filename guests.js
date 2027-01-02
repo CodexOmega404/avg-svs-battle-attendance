@@ -61,7 +61,9 @@ function copyShortLink() {
     if (done) copyShortLink.timer = setTimeout(() => button.classList.remove('copied'), 2200);
     showToast(done ? T`Copied short link: ${SHORT_LINK}` : T`Your browser did not allow copying.`);
   };
-  window.Tracker.copy(`https://${SHORT_LINK}`).then(() => show(true), () => show(false));
+  /* A browser that waits for a permission nobody sees would leave the tap without an answer */
+  const slow = setTimeout(() => show(false), 1200);
+  window.Tracker.copy(`https://${SHORT_LINK}`).then(() => true, () => false).then(done => { clearTimeout(slow); show(done); });
   button.focus({ preventScroll: true }); // copying takes the focus away for a moment
 }
 

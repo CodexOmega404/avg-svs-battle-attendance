@@ -918,11 +918,14 @@ async function guests(browser) {
     let now = await state();
     expect(now.done && /^Copied short link: x\.gd\/2931_svs$/.test(now.said) && now.focus === 'btn-short-link' && now.place === 'time-start', `${size}: the short link was not copied as it should: ${JSON.stringify(now)}`);
     expect(await o.f.evaluate(() => window.copied) === 'https://x.gd/2931_svs', `${size}: something else than the short link was copied`);
-    await o.f.evaluate(() => { document.execCommand = () => false; Object.defineProperty(navigator, 'clipboard', { value: undefined }); });
+    await o.f.evaluate(() => { document.execCommand = () => false; Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); });
     await o.f.click('#btn-short-link');
     await o.f.waitForFunction(() => /did not allow/.test(document.getElementById('toast').textContent));
     now = await state();
     expect(!now.done, `${size}: the short link says "copied" though the browser refused`);
+    await o.f.evaluate(() => { document.getElementById('toast').textContent = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => new Promise(() => {}) } }); });
+    await o.f.click('#btn-short-link');
+    await o.f.waitForFunction(() => /did not allow/.test(document.getElementById('toast').textContent));
     await o.f.click('[data-act="door"][data-v="new"]');
     await o.f.click('[data-act="demo"][data-v="900000004"]');
     await o.f.waitForSelector('.slot');

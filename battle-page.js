@@ -724,7 +724,7 @@
       if (M.mode === 'back' && !M.f && !M.before) { const f = theirs.filter(r => b.now - r.start < 60000 && B.coverOf(r, b).length < B.wanted(r, b)).pop(); if (f) { M.f = f.id; M.made = 0; } }
       if (!M.made) M.made = Math.ceil(b.now / 1000) * 1000;
       const tags = [...new Set(['DAZ', ...all.map(l => l.tag), b.us])];
-      if (!M.title) M.title = M.mode === 'back' ? backTitle(M.tag, b) : nextTitle(b);
+      if (!M.title || M.title === M.auto) M.title = M.auto = M.mode === 'back' ? backTitle(M.tag, b) : nextTitle(b); /* a name of ours follows the board, a typed one stays */
       const blow = M.mode === 'back' && M.f ? B.blow(theirs.find(r => r.id === M.f), b) : null;
       const pick = (k, label, list, v) => `<div class="bl-pick"><b>${label}</b><div class="row">${list.map(s => btn(k, `${s} s`, s, '', `aria-pressed="${v === s}"`)).join('')}</div></div>`;
       if (M.mode === 'retake' && M.tag === b.us) M.tag = 'DAZ';
@@ -745,7 +745,7 @@
           ${theirs.length ? `<div class="bl-pick"><b>${T`After which rally`}</b><div class="row">${btn('t-f', T`Before they start`, '-', '', `aria-pressed="${!M.f}"`)}${theirs.map(r => btn('t-f', `${both(r)} ${cd(r.land)}`, r.id, '', `aria-pressed="${M.f === r.id}"`)).join('')}</div></div>${blow && blow.n > 1 ? `<p>${T`${blow.n} of theirs land together. The times count from the last one, at ${B.clock(blow.last.land)}.`}</p>` : ''}` : ''}${M.f ? '' : pick('t-foe', T`Their march time, assumed`, [28, 30, 32, 35, 40], M.foeMarch)}
           ${pick('t-gap', T`How long after it`, [1, 2, 3, 4], M.gap)}${M.f ? `${pick('t-read', T`If they are late: time to read the message`, [0, 5, 10, 20], M.read)}${btn('t-new', T`New times from now`, '', 'wide')}` : `<p class="muted">${T`Both sides wait 5 minutes and march about 30 s, so ${esc(M.tag)} has only about 2 s. Post the standby message before they come, and press the red button the moment they start.`}</p>`}`}`);
       /* Before they come: what each leader of DAZ does the moment their rally starts */
-      const wait = M.mode === 'back' && !M.f ? B.standby(inWave(all), M.foeMarch, M.gap, b.now, b.need).slice(0, 7) : [];
+      const wait = M.mode === 'back' && !M.f ? B.standby(inWave(all), M.foeMarch, M.gap, b.now, b.need).slice(0, 7).sort((x, y) => x.wait - y.wait) : [];
       const made = go.length ? chatTexts(parts(b, go)) : [];
       if (wait.length) made.push([`${M.tag} STANDBY`, 'When their rally starts, start yours:', ...wait.map(s => `${s.l.name} - ${s.wait ? `${s.wait} s later` : 'at once'}`)].join('\n'));
       const texts = made.map((m, i) => ({ m, label: made.length > 1 ? T`Copy part ${i + 1}` : T`Copy only` }));
@@ -806,7 +806,7 @@
           ${edits() ? `<div class="bl-nums">${btn('t-on', on ? T`In the wave ✓` : l.est && l.off ? T`Use it anyway` : T`Not in it`, l.key, '', `aria-pressed="${on}" ${l.off ? '' : 'disabled'}`)}<label>${T`No pet`}<input data-i="l-off:${l.key}" ${num} value="${l.typed[0]}">s</label><label>${T`with pet`}<input data-i="l-pet:${l.key}" ${num} value="${l.typed[1]}">s</label>${l.is === 'moved' ? btn('l-ok', T`Still right`, l.key) : ''}<label>${T`pet runs`}<input data-i="l-end:${l.key}" ${num} value="${pet ? minutes(l.petEnd) : ''}">${T`min`}</label>${btn('l-pet', T`Pet starts now`, l.key)}<span class="bl-late">${btn('l-late', '−', `${l.key}:-1`, '', `aria-label="${T`Last landing one second earlier`}"`)}<small>${l.late ? (l.late > 0 ? T`landed ${l.late} s late last time` : T`landed ${-l.late} s early last time`) : T`landed on time last time`}</small>${btn('l-late', '+', `${l.key}:1`, '', `aria-label="${T`Last landing one second later`}"`)}</span>${mainOf(all, l.tag) === l ? '' : btn('l-main', T`Make main leader`, l.key)}${l.pid ? '' : btn('l-off', T`Remove`, l.key)}</div>` : ''}</li>`;
       }).join('') || `<li class="muted">${T`No rally lead of ${esc(M.tag)} is in the Rally Plan.`}</li>`}</ul>${edits() ? `<div class="bl-more">${field('l-new', T`A leader who is not in the Rally Plan`, '', 'maxlength="40" dir="auto"')}${(M.mode === 'retake' ? [b.us, M.tag] : [M.tag]).map(t => btn('l-add', T`Add to ${esc(t)}`, t)).join('')}</div>` : ''}`);
     }
-    const nextTitle = b => { const n = new Set(b.rallies.filter(r => r.wave && r.tag === X.time.tag && !r.foe).map(r => r.wave)).size; return `${X.time.tag} Wave ${n + 1}`; };
+    const nextTitle = b => { const has = new Set(b.rallies.filter(r => r.wave && r.tag === X.time.tag && !r.foe).map(r => r.wave)); let n = has.size + 1; while (has.has(`${X.time.tag} Wave ${n}`)) n++; return `${X.time.tag} Wave ${n}`; };
     function putWave() {
       const b = state();
       const out = plan(b, leaders()).filter(s => s.start > b.now);
@@ -844,7 +844,7 @@
       marched: v => { const [id, s] = v.split(':'); const r = item(id); if (!r) return; const march = Math.max(1, r.march + +s); save([{ id, march, est: false }, ...(r.foe && r.name ? [{ id: foeKey(r), k: 'lead', foe: true, name: r.name, tag: r.tag || state().foe, off: march }] : [])], ''); },
       march: v => { const [id, s] = v.split(':'); save([{ id, march: +s, est: false }], ''); },
       pet: v => { const r = state().rallies.find(z => z.id === v); const k = r && petKey(r); if (k) save([{ ...k, petEnd: Math.round(now() + PET * 60000) }], T`The pet of ${name(r)} is counted down.`); else X.say = T`Type the leader's name first.`; },
-      cover: v => { X.tab = 'time'; X.panel = ''; Object.assign(X.time, { mode: 'back', before: false, f: v, tag: 'DAZ', title: backTitle('DAZ', state()), made: 0, later: 0 }); window.scrollTo(0, 0); },
+      cover: v => { X.tab = 'time'; X.panel = ''; Object.assign(X.time, { mode: 'back', before: false, f: v, tag: 'DAZ', title: '', made: 0, later: 0 }); window.scrollTo(0, 0); },
       retake: () => { X.tab = 'time'; X.panel = ''; Object.assign(X.time, { mode: 'retake', tag: 'DAZ', title: '', made: 0, later: 0 }); window.scrollTo(0, 0); },
       copy: copied,
       dot: v => { X.sel = X.sel === v ? '' : v; },
@@ -854,7 +854,7 @@
       'p-edit': v => { const s = X.pic.shots[+v]; X.nums = asNums(s.nums, s.at, now()); X.pic = null; X.panel = 'nums'; },
       ask: () => { X.wipe = true; }, keep: () => { X.wipe = false; },
       wipe: () => { X.wipe = false; save(X.items.filter(x => !x.gone && x.k !== 'lead').map(x => ({ id: x.id, gone: true })), T`The board is empty.`); },
-      't-mode': v => { Object.assign(X.time, { mode: v, f: '', before: false, made: 0, later: 0, title: v === 'back' ? backTitle(X.time.tag, state()) : '' }); }, 't-head': v => { Object.assign(X.time, { head: +v, made: 0, later: 0, at: 0, atText: '' }); }, 't-soon': v => setStart(v), 't-step': v => { X.time.step = +v; }, 't-gap': v => { X.time.gap = +v; }, 't-delay': v => { X.time.delay = +v; }, 't-read': v => { Object.assign(X.time, { read: +v, made: 0 }); }, 't-foe': v => { X.time.foeMarch = +v; }, 't-second': v => { X.time.second = +v; }, 't-f': v => { Object.assign(X.time, { f: v === '-' ? '' : v, before: v === '-', made: 0 }); },
+      't-mode': v => { Object.assign(X.time, { mode: v, f: '', before: false, made: 0, later: 0, title: '' }); }, 't-head': v => { Object.assign(X.time, { head: +v, made: 0, later: 0, at: 0, atText: '' }); }, 't-soon': v => setStart(v), 't-step': v => { X.time.step = +v; }, 't-gap': v => { X.time.gap = +v; }, 't-delay': v => { X.time.delay = +v; }, 't-read': v => { Object.assign(X.time, { read: +v, made: 0 }); }, 't-foe': v => { X.time.foeMarch = +v; }, 't-second': v => { X.time.second = +v; }, 't-f': v => { Object.assign(X.time, { f: v === '-' ? '' : v, before: v === '-', made: 0 }); },
       't-need': v => { const [key, n] = v.split(':'); save([{ id: 'set', k: 'set', [key]: +n }], ''); },
       'l-main': v => { const l = leaders().find(z => z.key === v); if (!l) return; const row = (x, main) => ({ id: x.key, k: 'lead', foe: false, name: x.name.slice(0, 40), tag: x.tag, ...(x.pid ? { pid: x.pid } : {}), main }); save([...leaders().filter(z => z.tag === l.tag && z.main && z.key !== v).map(z => row(z, false)), row(l, true)], ''); },
       't-later': v => { if (X.time.at) setStart(B.game(X.time.at + v * 1000)); else X.time.later += +v; }, 't-new': () => { Object.assign(X.time, { made: 0, later: 0, at: 0, atText: '' }); }, 't-put': putWave, 't-stood': putStandby,
@@ -912,7 +912,7 @@
       if (['name', 'tag', 'left', 'march'].includes(k)) { X.add[k] = k === 'tag' ? v.toUpperCase() : v; if (k === 'name' && done) { const l = !X.add.foe && leaders().find(z => z.name === v); if (l) X.add.tag = l.tag; const f = X.add.foe && foes().find(z => z.name === v); if (f) X.add.tag = f.tag; } } else if (k.startsWith('n-')) X.nums[k.slice(2)] = v;
       else if (k.startsWith('p-')) { const [n, m] = i.split(':'); const s = X.pic.shots[+n]; if (k === 'p-hold') s.hold = el.checked; else if (k === 'p-on') s.rows[+m].on = el.checked; else s.rows[+m][k.slice(2)] = k === 'p-tag' ? v.toUpperCase() : v; } else if (k === 't-title') X.time.title = v.trim().slice(0, 40) || nextTitle(state());
       else if (k === 't-at') { setStart(v); if (done) el.blur(); }
-      else if (k === 't-tag') { X.time.put = false; Object.assign(X.time, { tag: v, title: '', made: 0 }); if (X.time.mode === 'back') X.time.title = backTitle(v, state()); } else if (done) saved(k, i, v);
+      else if (k === 't-tag') { X.time.put = false; Object.assign(X.time, { tag: v, title: '', made: 0 }); } else if (done) saved(k, i, v);
       if (!done) { if (k === 'left' || k.startsWith('n-')) again(); return; }
       paint();
     };

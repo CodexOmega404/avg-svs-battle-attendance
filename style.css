@@ -175,7 +175,7 @@ footer .short-link { margin-top: 10px; color: var(--ink); }
 .pick > select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .stage.edit .ch { grid-template-columns: repeat(3, 36px); gap: 0; }
 .stage.edit .ch .pick { display: grid; place-items: center; height: 48px; }
-.stage.edit .gi::after, .stage.edit .hub .face > span:not(:empty)::after, .camp .lvl::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 9.5l4 4 4-4' fill='none' stroke='%233A3A7C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px #1B1B4A80; }
+.stage.edit .gi::after, .camp .unit::after, .stage.edit .hub .face > span:not(:empty)::after, .camp .lvl::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M7 9.5l4 4 4-4' fill='none' stroke='%233A3A7C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 1px 3px #1B1B4A80; }
 .pick:hover > .face { filter: brightness(1.1); }
 /* Changed and not saved yet */
 .pick.chg::after { content: ''; position: absolute; z-index: 1; top: -3px; right: 0; width: 13px; height: 13px; border: 2px solid #fff; border-radius: 50%; background: #F59E0B; pointer-events: none; }
@@ -497,16 +497,17 @@ details[open] summary::before { content: '–'; }
 .camp .trow.main { border-color: #fff; background: #FFFFFF2E; }
 .camp .trow > .pill { display: none; }
 .camp .trow.main > .pill { display: block; position: absolute; top: -11px; inset-inline-end: 44px; z-index: 2; padding: 1px 10px; line-height: 1.3; }
-.camp .unit { direction: ltr; background: linear-gradient(var(--a), var(--b)); border: 2px solid #FFFFFF8C; }
-.camp .unit.blue { --a: #8FB0DC; --b: #4A6CA5; }
-.camp .unit.purple { --a: #BE92F0; --b: #7443BE; }
-.camp .unit.orange { --a: #F9BE85; --b: #CE6B26; }
-.camp .unit.red { --a: #F58A7C; --b: #AE2A30; }
-.camp .unit.none { --a: #2E2E6880; --b: #2E2E6880; border: 2px dashed #D9D5F5; }
-.camp .unit svg { position: absolute; top: 14px; right: 5px; width: 36px; height: 36px; }
-.camp .unit path { fill: #FFFFFF38; stroke: #fff; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
-.camp .unit.none svg { opacity: .6; }
-.camp .unit small { position: absolute; left: 5px; right: 17px; bottom: 5px; font-size: 11px; font-weight: 800; line-height: 1.1; text-align: left; color: #fff; text-shadow: 0 1px 2px #000000B3; }
+.camp .unit { position: relative; display: block; width: 72px; height: 90px; margin-block: -3px; filter: drop-shadow(0 3px 5px #1B1B4A73); }
+.camp .unit svg { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); }
+.camp .unit:not(.none)::before { content: ''; position: absolute; inset: 0; z-index: 1; background: url(images/troops.webp?v=1) calc(var(--t) * 100% / 11) calc(var(--k) * 50%) / 1200% 300%; }
+.camp .unit .arms { fill: #FFFFFF38; stroke: #fff; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
+.camp .unit text { font: 700 29px var(--font-text); fill: #fff; }
+.camp .unit .edge { fill: #2E2E6880; stroke: #D9D5F5; stroke-width: 7; stroke-dasharray: 15 11; }
+.camp .unit.none .arms { opacity: .6; }
+.camp .unit::after { z-index: 2; right: -3px; bottom: 10px; }
+.pick > select.read + .face .unit { outline: 4px solid #4ADE80; border-radius: 16px; }
+.camp .tname { display: block; margin-bottom: 3px; font-size: .9rem; font-weight: 800; line-height: 1.2; text-shadow: 0 1px 2px #1B1B4A; }
+.camp .tname:empty { display: none; }
 .camp .lvl { position: relative; display: grid; place-items: center; width: 52px; height: 56px; }
 .camp .lvl .fc { width: 52px; height: 55.5px; filter: drop-shadow(0 3px 6px #1B1B4A80); }
 .camp .lvl .none { grid-area: 1 / 1; width: 50px; height: 54px; }
@@ -521,14 +522,12 @@ details[open] summary::before { content: '–'; }
 .camp .counts { font-size: .84rem; font-weight: 600; line-height: 1.35; }
 .camp .counts:empty { display: none; }
 /* What a row still needs: with several tiers, its number too */
-.camp .trow.open .pick > select:has(option[value=""]:checked) + .face .gi { outline: 3px dashed #FFD166; outline-offset: 1px; }
+.camp .trow.open .pick > select:has(option[value=""]:checked) + .face .edge { stroke: #FFD166; }
 .camp .trow.open .pick > select:has(option[value=""]:checked) + .face .none path { stroke: #FFD166; }
 .camp .trow.open:has(~ .trow) input:placeholder-shown, .trow ~ .trow.open input:placeholder-shown { border: 2px dashed var(--gold); background: #FFF6E3; }
 @container (min-width: 284px) and (max-width: 380px) {
   .camp .trow { grid-template-columns: 64px 46px minmax(0, 1fr) 34px; gap: 10px; padding-inline: 6px 0; }
-  .camp .unit { width: 64px; height: 64px; }
-  .camp .unit svg { top: 12px; width: 32px; height: 32px; }
-  .camp .unit small { right: 12px; left: 2px; font-size: 10px; letter-spacing: -.01em; }
+  .camp .unit { width: 64px; height: 80px; }
   .camp .lvl, .camp .lvl .fc { width: 46px; height: 49px; }
   .camp .lvl::after { right: -4px; }
   .camp .btn.x { width: 34px; }

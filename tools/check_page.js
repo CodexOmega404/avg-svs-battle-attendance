@@ -222,6 +222,9 @@ async function demo(browser, size) {
   await f.locator('[data-act="leave"]').first().click();
   await f.click('[data-act="demo"][data-v="900000001"]');
   await f.waitForSelector('.slot');
+  /* The admin menu in JP's order of Jan 2, 2027; Logs isn't in the demo */
+  const menu = await f.evaluate(() => { const b = [...document.querySelectorAll('#nav > *')]; return b.slice(b.findIndex(e => e.tagName === 'HR') + 1).map(e => e.dataset.v); });
+  expect(menu.filter(v => v !== 'logs').join() === ['roster', 'plan', 'castle', 'insights', 'history', 'sheet', 'settings'].filter(v => menu.includes(v)).join() && menu.length >= 6 && (!menu.includes('logs') || menu.at(-1) === 'logs'), `${size}: the admin menu has another order: ${menu}`);
   for (const v of Object.keys(VIEWS)) {
     await go(f, v);
     await sound(f, `${size}, ${VIEWS[v]}`);
@@ -1922,7 +1925,7 @@ async function troopPage(browser, size) {
   await cell('inf', 't').selectOption('11');
   await cell('inf', 'fc').selectOption('9');
   await cell('inf', 'n').fill('1.2M');
-  is(await f.locator('[data-army="inf"] .unit').innerText().then(t => t.replace(/\s+/g, ' ').trim()), 'T11 Helios', 'the tile of T11');
+  is(await f.locator('[data-army="inf"] .tname').innerText(), 'T11 Helios', 'the name of T11');
   await save();
   is([await bar(), mine(who.nothing).inf, mine(who.nothing).lan], ['Everything is saved.', { fc: 9, t: 11, n: 1200000 }, null], 'the first save');
 

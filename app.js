@@ -532,7 +532,7 @@
   }
 
   /* ---------- The whole page ---------- */
-  /* Everybody's tabs, and those of representatives, planners and admins */
+  /* Everybody's tabs, and those of representatives, planners and admins, in the order that JP chose. Each role sees the ones it may open. */
   function tabs(me) {
     const isSelf = !!(S.data && me === S.data.me);
     const a = isSelf ? (!me.mustChange ? meAccess() : null) : (me.role && !me.mustChange ? C.accessOf(me, S.data && S.data.settings, S.staff && S.staff.members) : null);
@@ -541,11 +541,11 @@
     const adminLabel = a && a.manageAdmins ? T`Admin` : T`Settings`;
     const staffTabs = a ? [
       ...(pages.roster ? [['roster', T`Roster`]] : []),
+      ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
+      ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
       ...(pages.insights ? [['insights', T`Insights`]] : []),
       ...(pages.history ? [['history', T`History`]] : []),
       ...(pages.sheet ? [['sheet', T`State Sheet`]] : []),
-      ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
-      ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
       ...(pages.settings ? [['settings', adminLabel]] : []),
       ...(pages.logs ? [['logs', T`Logs`]] : [])
     ] : [];
@@ -1510,16 +1510,22 @@
   }
   /* A row that still needs something before it can be saved */
   const rowOpen = (k, v, admin) => filled(v) && (v.fc === '' || v.t === '' || (!v.n.trim() && rowsNow(k, admin).rows.length > 1));
-  /* ---- The troops in one picture, as the gear on Chief Profile: a tile for the tier, the game's sign for the level, and the number ----
-     The tiles carry a sign of their own for each type, because there are no pictures of every tier. Their colors follow the camps in the game:
-     purple for T7 and T8, orange for T9 and T10, red from T11. */
+  /* ---- The troops in one picture, as the gear on Chief Profile: the game's portrait of the troop, its sign for the FC level, and the number ----
+     images/troops.webp holds the portraits of the camps: T1 to T12 from left to right, infantry, lancer and marksman downward. A place that is still
+     empty there shows the drawn portrait that lies under it, in the same frame, so a new portrait needs only the picture. */
   const ARMS = {
     inf: 'M20 4C26 8 31 9 35 9V20C35 28 28 34 20 37C12 34 5 28 5 20V9C9 9 14 8 20 4ZM20 11V30M12 18H28',
     lan: 'M6 34L26 14M35 5L31 18L22 9ZM12 22L18 28M9 25L15 31',
     mrk: 'M10 5C32 7 33 30 35 30M10 5C12 25 33 28 35 30M6 34L30 10M30 10H22M30 10V18M6 34V28M6 34H12'
   };
-  const tierBand = t => (t > 10 ? 'red' : t > 8 ? 'orange' : t > 6 ? 'purple' : 'blue');
-  const troopFace = (k, t) => `<span class="gi unit ${t ? tierBand(+t) : 'none'}"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${ARMS[k]}"/></svg>${t ? `<b>T${t}</b>${TIER[t] ? ` <small>${TIER[t]}</small>` : ''}` : '<b>T?</b>'}</span>`;
+  const tierBand = t => (t > 10 ? '#C94A48' : t > 8 ? '#E08A2E' : t > 6 ? '#8556C2' : '#6C92C6');
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const troopFace = (k, t) => {
+    const arms = `<path class="arms" transform="translate(54 64) scale(2.1)" d="${ARMS[k]}"/>`;
+    if (!t) return `<span class="unit none"><svg viewBox="0 0 192 240" aria-hidden="true"><path class="edge" d="M96 16L184 58V182L96 224L8 182V58Z"/>${arms}</svg></span>`;
+    return `<span class="unit" style="--t:${t - 1};--k:${TROOPS.findIndex(([x]) => x === k)}"><svg viewBox="0 0 192 240" aria-hidden="true"><path fill="#9DB0DA" d="M96 24L186 66V194L96 232L6 194V66Z"/><path fill="#EAF0FD" d="M96 15L187 56V182L96 222L5 182V56Z"/><path fill="${tierBand(+t)}" d="M96 30L173 66V174L96 208L19 174V66Z"/>${arms}<path fill="#6F84AE" stroke="#EAF0FD" stroke-width="5" d="M96 173L126 204L96 233L66 204Z"/><text x="96" y="215" text-anchor="middle">${ROMAN[t - 1]}</text></svg></span>`;
+  };
+  const troopLabel = t => (t ? `T${t}${TIER[t] ? ` ${TIER[t]}` : ''}` : '');
   const levelFace = fc => `<span class="lvl">${fcIcon(+fc) || `<svg class="none${fc === '' ? ' gap' : ''}" viewBox="0 0 60 64" aria-hidden="true"><path d="M30 3L56 18V46L30 61L4 46V18Z"/></svg><small>${fc === '' ? 'FC' : T`No FC`}</small>`}</span>`;
   /* The row of the tier that counts, where a type has several */
   function countingRow(k, admin) {
@@ -1542,7 +1548,7 @@
       return `<div class="trow${rowOpen(k, v, admin) ? ' open' : ''}${id === main ? ' main' : ''}" data-row="${k}.${id}">${countsPill()}
         ${pick(`${at}.t`, select(`${at}.t`, tiers, T`Tier`, `${label}: ${T`Tier`}`, '', admin), troopFace(k, v.t))}
         ${pick(`${at}.fc`, select(`${at}.fc`, fcs, T`FC level`, `${label}: ${T`FC level`}`, '', admin), levelFace(v.fc))}
-        ${pick(`${at}.n`, `<input ${admin ? 'data-ebind' : 'data-bind'}="${at}.n" value="${esc(v.n)}" class="${isRead(`${at}.n`, admin) ? 'read' : ''}" data-caps inputmode="text" autocomplete="off" placeholder="${T`How many`}" aria-label="${label}: ${T`How many`}">`, undefined, 'num')}
+        <div class="num"><b class="tname" aria-hidden="true">${troopLabel(v.t)}</b>${pick(`${at}.n`, `<input ${admin ? 'data-ebind' : 'data-bind'}="${at}.n" value="${esc(v.n)}" class="${isRead(`${at}.n`, admin) ? 'read' : ''}" data-caps inputmode="text" autocomplete="off" placeholder="${T`How many`}" aria-label="${label}: ${T`How many`}">`)}</div>
         ${rows.length > 1 || filled(v) ? `<button type="button" class="btn x" data-act="${admin ? 'eDropTroop' : 'dropTroop'}" data-v="${k}.${id}" aria-label="${T`Remove`}: ${label}">✕</button>` : ''}</div>`;
     }).join('')}<span class="counts" data-counts="${k}" role="status">${countsText(k, admin)}</span>`;
   }
@@ -1559,6 +1565,7 @@
       el.classList.toggle('open', rowOpen(k, v, admin));
       el.classList.toggle('main', id === main);
       el.querySelector(`[data-face="troops.${k}.${id}.t"]`).innerHTML = troopFace(k, v.t);
+      el.querySelector('.tname').textContent = troopLabel(v.t);
       el.querySelector(`[data-face="troops.${k}.${id}.fc"]`).innerHTML = levelFace(v.fc);
     });
     const cEl = root.querySelector(`[data-counts="${k}"]`);

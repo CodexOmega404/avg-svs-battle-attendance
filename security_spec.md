@@ -1,10 +1,10 @@
 # Who may do what in Firebase
 
 ## How somebody signs in
-- Members and staff sign in to the tracker with Account ID and PIN, or a long code. The private Google Sheet's script (`backend/Code.gs`) checks it.
+- Members and staff sign in to the tracker with Account ID and a password or PIN, or a long code. The private Google Sheet's script (`backend/Code.gs`) checks it.
 - For staff, the script signs a pass (a Firebase custom token, `firebasePass_`). Firebase takes it as their sign-in: `request.auth.uid` is the Account ID, and the claim `svs` holds `until` (ms), `plan` (`'edit'`, `'view'` or `''`), `logs`, `name` and `tag`.
 - The key behind it belongs to a service account without any role, and is only in the script's own settings.
-- Firestore holds in-game names, alliance tags, heroes, troop ratios and Account IDs. PINs, profiles and roles are in the Sheet alone.
+- Firestore holds in-game names, alliance tags, heroes, troop ratios and Account IDs. Hashes of passwords and PINs, profiles and roles are in the Sheet alone.
 
 ## What the rules hold to
 1. Everything that isn't named is refused. Without a pass that still counts, nothing is allowed.

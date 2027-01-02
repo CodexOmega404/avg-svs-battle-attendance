@@ -43,7 +43,7 @@ This file is public, and so is the address. The Sheet's own link must never go i
 
 ## 6. Become the admin
 
-1. Register on the page like every member. Leave **Registration code** empty, because there is none yet. Save the PIN or long code it shows you.
+1. Register on the page like every member. Leave **Registration code** empty, because there is none yet. Choose a password. If you take a PIN or a long code instead, save what the page shows you.
 2. In the Sheet: **SvS Tracker > 2. Make someone an admin**, and enter your Account ID.
 3. Reload the page. Roster, Insights, History, State Sheet and Settings appear.
 
@@ -102,8 +102,8 @@ Leave **Anonymous** sign-in on in Firebase. It counts for the whole project, so 
 ## Later
 
 - **New version of `Code.gs`:** paste it over the old one and save. Then **Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy**. The address stays the same. A *new* deployment would get a new address. New tabs appear in the Sheet by themselves, and nothing that is there changes. The page works with an older script meanwhile, and says in the Roster, in History or in Settings when it needs the new one.
-- **Back to the version before:** **Deploy > Manage deployments > Edit (pencil) > Version**, choose the earlier number, then **Deploy**. The address stays the same, and so does everything in the Sheet.
-- **Someone lost their PIN:** Roster, open the player, **Reset PIN**. This works for a lost long code too. If you lost your own, another admin can do it, or you: in the Sheet, **SvS Tracker > 3. Reset a sign-in**.
+- **Back to the version before:** **Deploy > Manage deployments > Edit (pencil) > Version**, choose the earlier number, then **Deploy**. The address stays the same, and so does everything in the Sheet. A version from before 34.21.0 doesn't know passwords: whoever has one stays signed in, but needs a reset in the Roster to sign in again.
+- **Someone lost their password or PIN:** Roster, open the player, **Reset password or PIN**. This works for a lost long code too. It gives you a PIN for them, and with it they choose a new password or PIN. Nobody can look a password up, you neither. If you lost your own, another admin can do it, or you: in the Sheet, **SvS Tracker > 3. Reset a sign-in**.
 - **Starting points from an older version of the Sheet** (for My Progress): **File > Version history > See version history**, the three dots beside a version, **Make a copy**. Copy the link of that copy. Then, in the tracker's own Sheet: **SvS Tracker > 4. Add starting points from an older copy**, and paste the link. It only adds earlier versions to the members' lists and changes nothing that is saved now. Delete the copy afterwards, because it holds the members' data too.
 - **Registration code:** Settings, **Turn it on**. The tracker makes the code. Share it in the alliance chats only, and make a new one if it gets out. It is only asked when someone registers, never to sign in.
 - **The battle moves:** Settings, **Next battle**.

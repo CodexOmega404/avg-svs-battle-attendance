@@ -76,6 +76,12 @@ a { color: inherit; font-weight: 700; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 label.f, .f { display: flex; flex-direction: column; gap: 4px; font-size: .84rem; font-weight: 700; min-width: 0; }
 .f small { font-weight: 500; color: var(--muted); }
+/* A box for a password, with the button that shows it at its end */
+.secret { position: relative; display: block; }
+.secret input { padding-inline-end: 50px !important; }
+.secret button { position: absolute; inset-block: 1px; inset-inline-end: 1px; width: 46px; min-height: 42px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.secret button[aria-pressed=true] { color: var(--ink); }
+.secret svg { width: 21px; height: 21px; }
 input:not([type=checkbox]):not([type=file]), select, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; font-size: 16px; font-weight: 500; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); flex: none; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; font-size: .9rem; }

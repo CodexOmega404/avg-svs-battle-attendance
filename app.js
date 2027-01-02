@@ -131,7 +131,7 @@
         const out = JSON.parse(await res.text());
         if (out.code !== 'busy') {
           /* A first try may have been saved although its answer got lost */
-          if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.pin }));
+          if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.password || body.pin }));
           return check(out, q.token, action);
         }
         last = out;
@@ -238,6 +238,7 @@
   }
   function enter(out) {
     if (out.token) keep(out.token);
+    S.passwords = !!out.passwords;
     S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions, castle: out.castle || null, firebase: !!out.firebase };
     S.vers = null; // what was just saved is a new version
     S.date = S.date || out.battle;
@@ -414,6 +415,11 @@
   /* Still what the screenshot said, not changed since */
   const isRead = (path, admin) => ctx(admin).read.has(path) && ctx(admin).read.get(path) === get(path, admin);
   const input = (path, label, more = '', small = '', admin = false) => `<label class="f">${label}<input ${admin ? 'data-ebind' : 'data-bind'}="${path}" value="${esc(get(path, admin))}" class="${isRead(path, admin) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
+  /* A box for a password or PIN, with a button that shows what is typed. Spell-checkers, which may send a text elsewhere, stay out of it. */
+  const secret = (path, label, more = '', small = '') => {
+    const on = !!S.form.show;
+    return `<div class="f"><label for="box-${path}">${label}</label><span class="secret"><input id="box-${path}" type="${on ? 'text' : 'password'}" data-bind="${path}" value="${esc(get(path))}" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" required ${more}><button type="button" data-act="show" data-v="${path}" aria-pressed="${on}" aria-label="${T`Show what I typed`}" title="${T`Show what I typed`}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on ? '' : '<path d="M4 4l16 16"/>'}</svg></button></span>${small ? `<small>${small}</small>` : ''}</div>`;
+  };
   const select = (path, list, none, aria, cls = '', admin = false) => `<select ${admin ? 'data-ebind' : 'data-bind'}="${path}" aria-label="${esc(aria)}" class="${cls} ${isRead(path, admin) ? 'read' : ''}">${options(list, get(path, admin), none)}</select>`;
   /* An open pop-up covers the page, so what there is to say stands in the pop-up then */
   const message = inside => (S.msg && !!S.open === !!inside ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
@@ -1007,7 +1013,7 @@
     const f = S.form;
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
     const fresh = S.door === 'new';
-    /* Real accounts aren't known on the beta page, so it never asks for an Account ID and PIN to sign in. Registering can be tried. */
+    /* Real accounts aren't known on the beta page, so it never asks for a password or PIN to sign in. Registering can be tried. */
     if (window.SVS_BETA && !fresh) {
       return `<div class="card"><h2>Choose a view to test</h2><p><b>Your real account doesn't work here.</b> No sign-in is needed. Tap a made-up player:</p>
         <div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div>
@@ -1017,7 +1023,7 @@
     const long = !fresh && S.long;
     return `${window.SVS_BETA ? '' : demoRow}<div class="card">
       <h2>${fresh ? T`Register for the SvS battle` : T`Sign in`}</h2>
-      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real PIN.</div><div class="row">${btn('door', 'Back to the views', 'data-v="in"', 'link')}</div>`
+      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real password or PIN.</div><div class="row">${btn('door', 'Back to the views', 'data-v="in"', 'link')}</div>`
     : seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
       <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
         ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
@@ -1031,12 +1037,12 @@
           ${input('tag', T`Alliance tag`, 'data-caps maxlength="3" autocomplete="off" autocapitalize="characters" required', T`The 3 letters before your name, such as ABC.`)}
           <label class="f">${T`Alliance rank`}${select('rank', RANKS, T`Choose`, T`Alliance rank`)}</label>` : ''}
           ${fresh && S.needCode ? input('code', T`Registration code`, 'data-caps maxlength="12" autocomplete="off" autocapitalize="characters"', T`You find it in your alliance chat.`) : ''}
-          ${fresh || long ? '' : input('pin', 'PIN', `${pinFields} autocomplete="current-password"`)}
+          ${fresh || long ? '' : secret('pin', T`Password or PIN`, 'autocomplete="current-password"')}
         </div>
-        ${fresh ? how() : ''}
+        ${fresh ? `<div id="how">${how()}</div>` : ''}
         ${message()}${forgetsNote()}
         <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${S.busy ? T`One moment…` : fresh ? T`Register` : T`Sign in`}</button>
-        ${fresh ? '' : `${btn('long', long ? T`Use Account ID and PIN` : T`Use a long code`, `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">${T`Lost it? Your alliance representative can reset it.`}</span>`}</div>
+        ${fresh ? '' : `${btn('long', long ? T`Use my Account ID` : T`Use a long code`, `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">${T`Lost it? Your alliance representative can reset it.`}</span>`}</div>
         ${fresh ? `<p class="muted">${T`What you enter is kept in a private Google Sheet for planning the SvS battle. Your alliance's representatives and the state admins can see it. You can delete it at any time under Account.`}</p>` : ''}
       </form></div>`;
   }
@@ -1046,7 +1052,7 @@
     rGroupAdd: () => table.groupAdd(),
     rGroupRename: () => table.groupRename(),
     rAddGroupPick: () => table.groupPick(),
-    login: () => work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }),
+    login: () => { S.form.show = false; work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }); },
     register: () => {
       const f = S.form;
       withSecret('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, code: f.code }, () => T`You are registered. Now choose when you can fight.`);
@@ -1057,6 +1063,9 @@
       withSecret('changePin', { id: S.data.me.id, old: f.old }, () => T`Changed. Other devices are signed out.`);
     }
   };
+  /* What a script from before passwords answers, so that it stays translated until the new one is in the Sheet */
+  [K`The Account ID or the PIN is wrong.`, K`Too many wrong PINs. Try again in ${0} minutes, or ask your alliance representative to reset your PIN.`, K`Your current PIN or long code is wrong.`, K`Please choose your own PIN first.`,
+    K`This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.`].forEach(text => text);
   const clean = v => String(v || '').replace(/^\s*ID\s*:?/i, '').replace(/\s/g, '');
   /* Inside another site, such as the Google Site, every browser on an iPhone, Safari and Brave drop what we keep when they
      close (webkit.org/tracking-prevention). Others keep the sign-in, unless they are set to block it. */
@@ -1064,12 +1073,33 @@
     try { localStorage.setItem(`${KEY}_test`, '1'); localStorage.removeItem(`${KEY}_test`); } catch (e) { return true; }
     return window.parent !== window && (navigator.vendor === 'Apple Computer, Inc.' || !!navigator.brave);
   })();
-  const forgetsNote = () => (!forgets ? '' : `<p class="note">${T`Here, your browser signs you out when it closes, so keep your PIN or long code at hand.`}${window.parent === window ? '' : ` <a href="${esc(window.location.origin + window.location.pathname)}" target="_blank" rel="noopener">${T`Open the tracker in its own tab to stay signed in longer.`}</a>`}</p>`);
-  /* Three ways to sign in: a random PIN, a PIN of their own, or a long code that works alone */
+  const forgetsNote = () => (!forgets ? '' : `<p class="note">${T`Here, your browser signs you out when it closes, so keep your password, PIN or long code at hand.`}${window.parent === window ? '' : ` <a href="${esc(window.location.origin + window.location.pathname)}" target="_blank" rel="noopener">${T`Open the tracker in its own tab to stay signed in longer.`}</a>`}</p>`);
+  /* Four ways to sign in: a password, a random PIN, a PIN of their own, or a long code that works alone. A script from before passwords doesn't know the
+     first one. Somebody who isn't signed in yet hears from its plain answer whether it does (knowWays), and who is signed in from every answer. */
+  const kindNow = () => { const v = S.form.how || 'password'; return v === 'password' && !S.passwords ? 'random' : v; };
+  let waysJob = null;
+  function knowWays() {
+    if (S.passwords || waysJob) return;
+    if (!LIVE) { S.passwords = true; return; }
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), 9000);
+    waysJob = fetch(window.SVS_BACKEND, { signal: stop.signal }).then(res => res.json()).then(out => { S.passwords = S.passwords || !!out.passwords; }).catch(() => { /* then without */ })
+      .then(() => {
+        clearTimeout(late);
+        waysJob = null;
+        /* Only this part is drawn again: somebody may be typing in the boxes above it */
+        if (!S.data && $('how')) $('how').innerHTML = how();
+      });
+  }
+  /* For password managers: whose password it is */
+  const whose = () => `<input type="text" autocomplete="username" value="${esc(S.data.me.id)}" readonly hidden>`;
+  const newPassword = () => `<div class="fields">${secret('pass', T`New password`, 'autocomplete="new-password"', T`At least 8 characters. Three or four words in a row are easy to remember. Don't use the password of your game or email.`)}${secret('pass2', T`New password again`, 'autocomplete="new-password"')}</div>`;
   function how() {
-    const v = S.form.how || 'random';
-    return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div>${seg('how', v, [['random', T`Random PIN`], ['own', T`My own PIN`], ['long', T`Long code`]], T`How do you want to sign in?`)}
-      ${v === 'own' ? `<div class="fields">${input('pin', T`Choose a PIN`, `${pinFields} autocomplete="new-password"`, T`6 digits that only you know. Don't use a PIN from your bank or phone.`)}${input('pin2', T`The PIN again`, `${pinFields} autocomplete="new-password"`)}</div>`
+    if (waysJob) return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div><p class="muted">${T`One moment…`}</p></div>`;
+    const v = kindNow();
+    return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div>${seg('how', v, [...(S.passwords ? [['password', T`Password`]] : []), ['random', T`Random PIN`], ['own', T`My own PIN`], ['long', T`Long code`]], T`How do you want to sign in?`)}
+      ${v === 'password' ? newPassword()
+    : v === 'own' ? `<div class="fields">${secret('pin', T`Choose a PIN`, `${pinFields} autocomplete="new-password"`, T`6 digits that only you know. Don't use a PIN from your bank or phone.`)}${secret('pin2', T`The PIN again`, `${pinFields} autocomplete="new-password"`)}</div>`
     : `<p class="muted">${v === 'long' ? T`A 16-digit code that signs you in alone, without your Account ID. It is the hardest to guess, but too long to remember. You see it in the next step.` : T`We make a 6-digit PIN for you. You see it in the next step, so that you can save it.`}</p>`}</div>`;
   }
   function randomDigits(n) {
@@ -1080,15 +1110,21 @@
   const easy = p => new Set(p).size < 3 || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
   function withSecret(action, body, said) {
     const f = S.form;
-    const kind = f.how || 'random';
-    if (kind === 'own' && f.pin !== f.pin2) { S.msg = { text: T`The two PINs are not the same.` }; draw(); return; }
+    if (waysJob && !S.data) { waysJob.then(() => withSecret(action, body, said)); return; }
+    const kind = kindNow();
+    const typed = kind === 'own' || kind === 'password';
+    const about = S.data ? 'pin' : '';
+    const wrong = kind === 'own' ? f.pin !== f.pin2 && T`The two PINs are not the same.`
+      : kind === 'password' && ([...String(f.pass || '').trim()].length < 8 ? T`The password needs at least ${8} characters.` : String(f.pass).trim() !== String(f.pass2 || '').trim() && T`The two passwords are not the same.`);
+    f.show = false;
+    if (wrong) { S.msg = { text: wrong }; S.about = about; draw(); show($('msg')); return; }
     /* Made here and kept until it is saved, so that a lost answer from the server never loses the PIN or code with it */
-    if (kind !== 'own' && (!f.made || f.made.kind !== kind)) {
+    if (!typed && (!f.made || f.made.kind !== kind)) {
       let text = '';
       do text = randomDigits(kind === 'long' ? 16 : 6); while (easy(text));
       f.made = { kind, text };
     }
-    const secret = kind === 'long' ? { key: f.made.text } : { pin: kind === 'own' ? f.pin : f.made.text };
+    const secret = kind === 'long' ? { key: f.made.text } : kind === 'password' ? { password: f.pass } : { pin: kind === 'own' ? f.pin : f.made.text };
     work(async () => {
       let out;
       try { out = await ask(action, { ...body, ...secret, again: f.tried }); } catch (e) {
@@ -1097,12 +1133,12 @@
         if (e.code === 'code' && !S.needCode) { S.needCode = true; throw Object.assign(new Error(K`New players need a registration code. You find it in your alliance chat, or ask your alliance representative.`), { code: 'code' }); }
         throw e;
       }
-      const made = kind === 'own' ? null : { ...f.made, said };
+      const made = typed ? null : { ...f.made, said };
       enter(out);
       S.made = made;
       start(action === 'register' ? undefined : S.view);
       return made ? '' : said();
-    });
+    }, '', about);
   }
   /* Shown once, after registering or a change */
   function saveIt() {
@@ -1114,10 +1150,10 @@
       ${message()}<div class="row">${btn('copyMade', S.copied === 'made' ? T`Copied ✓` : T`Copy`)}${btn('savedMade', T`I have saved it`, '', 'main')}</div>
       ${forgetsNote()}<p class="muted">${T`If you lose it, your alliance representative can reset it.`}</p></div>`;
   }
-  const pinFields = `inputmode="numeric" maxlength="6" type="password" required`;
+  const pinFields = 'inputmode="numeric" maxlength="6"';
   function newPin() {
-    return `<form data-form="pin" class="card" novalidate><h2>${T`Choose how you sign in`}</h2><p class="muted">${T`You signed in with a PIN from your representative. Replace it with one that only you know.`}</p>
-      <div class="fields">${input('old', T`The PIN you were given`, pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>`;
+    return `<form data-form="pin" class="card" novalidate><h2>${T`Choose how you sign in`}</h2><p class="muted">${T`You signed in with a PIN from your representative. It works only until you choose your own way to sign in.`}</p>
+      ${whose()}<div class="fields">${secret('old', T`The PIN you were given`, pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>`;
   }
   /* Fresh forms from what is saved */
   function start(view) {
@@ -1162,9 +1198,9 @@
     const f = S.form;
     if (S.wake) return false;
     if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.accessEdit && accessChanged(S.accessEdit)) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
-    if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
+    if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how' && k !== 'show');
     const plain = o => JSON.stringify(o).toUpperCase();
-    return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
+    return !!(f.old || f.pin || f.pin2 || f.pass || f.pass2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
   }
 
   /* Player-side notification when an admin updated their profile, troops, alliance or rank */
@@ -1909,15 +1945,30 @@ ${standing(now)}
       ${head('chief', T`Chief Profile`, c)}${c ? `${chiefView(c)}${left.length ? `<p class="note">${T`Still missing: ${left.join(', ')}.`}</p>` : ''}` : none('chief', T`Add my Chief Profile`)}
       <hr>${head('troops', T`Troops`, me.troops)}${me.troops ? army(me) : none('troops', T`Add my troops`)}</section>`;
   }
+  /* How they sign in, and where they change it. The boxes come only when asked for: password managers open on any page that has one. */
+  function signInCard() {
+    const { me } = S.data;
+    const way = me.way || (me.long ? 'long' : 'pin');
+    const word = S.setup === 'word'; // only the password, without the other ways
+    const said = S.about === 'pin' ? message() : '';
+    const change = way === 'password' ? T`Change my password` : T`Use a password instead`;
+    if (!word && S.setup !== 'pin') {
+      return `<div class="card" id="sign-in"><h3>${S.passwords ? T`Password and sign-in` : T`Change how I sign in`}</h3>${S.passwords ? `<p class="muted">${{ password: T`You sign in with your Account ID and a password.`, pin: T`You sign in with your Account ID and a PIN.`, long: T`You sign in with a long code alone.` }[way]}</p>` : ''}${said}
+        <div class="row">${S.passwords ? btn('setup', change, 'data-v="word"', 'main') : ''}${btn('setup', S.passwords ? T`Other ways to sign in` : T`Change how I sign in`, 'data-v="pin"', S.passwords ? 'link' : '')}</div></div>`;
+    }
+    const old = way === 'long' ? input('old', T`Current long code`, 'inputmode="numeric" autocomplete="off" maxlength="24" required')
+      : secret('old', way === 'password' ? T`Current password` : T`Current PIN`, `${way === 'pin' ? pinFields : ''} autocomplete="current-password"`);
+    return `<form data-form="pin" class="card" id="sign-in" novalidate><h3>${word ? change : T`Change how I sign in`}</h3>${whose()}<div class="fields">${old}</div>${word ? newPassword() : how()}
+      <p class="muted">${T`Your other devices are signed out then.`}</p>${said}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('setup', T`Cancel`, 'data-v=""')}</div></form>`;
+  }
   function account() {
-    /* The boxes for a PIN come only when asked for: password managers open on any page that has one */
     const { me } = S.data;
     const role = me.role ? T`Your role: ${roleText(me)}.` : '';
     return `${adminEditNotice('account')}<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
       <div class="fields">${input('name', T`In-game chief name`, 'dir="auto" maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
-      ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
+      ${S.about === 'pin' ? '' : message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
       ${profile()}
-      ${S.setup === 'pin' ? `<form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>` : `<div class="card"><h3>${T`Change how I sign in`}</h3><div class="row">${btn('setup', T`Change how I sign in`, 'data-v="pin"')}</div></div>`}
+      ${signInCard()}
       <div class="card"><h3>${T`Delete my record`}</h3><p class="muted">${T`Removes your details and all your battle times from the tracker for good.`}</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', T`Yes, delete everything`, '', 'danger') + btn('setup', T`Keep it`, 'data-v=""') : btn('setup', T`Delete my record`, 'data-v="delete"', 'danger')}</div></div>`;
   }
 
@@ -2056,12 +2107,12 @@ ${standing(now)}
     return `<div class="detail">${again ? `${id}${again.top}${verdict}${pendingEdit}` : `${id}${first}${hours}<hr>${what}${verdict}${pendingEdit}`}
       ${message(true)}${!mine ? `<p class="muted">${T`View-only: this player belongs to another alliance.`}</p>` : !hasActions ? `<p class="muted">${T`Your role has view-only access to member details.`}</p>` : `
       ${f.kind === 'fix' && canVerify ? `<label class="f">${T`What should they fix?`}<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', T`Send`, `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : f.kind === 'pin' && canManage ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old PIN stops working.`}</div><div class="row">${btn('resetPin', T`Reset the PIN`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
+        : f.kind === 'pin' && canManage ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. When they sign in with it, they choose their own password or PIN. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old password, PIN or long code stops working, and you get a new PIN for them.`}</div><div class="row">${btn('resetPin', T`Reset the sign-in`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
         : f.kind === 'name' && canFix ? (S.staff.names ? `<form data-form="fixName" class="stack" novalidate>${newName(f.name)}<p class="muted">${registered(m)} ${T`Their own profile keeps it, and they can change it there.`}</p>
           <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${m.own === undefined ? '' : btn('nameBack', T`Use the registered name again`, `data-id="${m.id}"`)}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div></form>` : `${noNames()}<div class="row">${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
         : f.kind === 'remove' && canManage ? `<div class="note bad">${T`This deletes the details of ${`<b><bdi>${esc(m.name)}</bdi></b>`} and all their battle times for good.`}</div><div class="row">${btn('remove', T`Remove this player`, `data-id="${m.id}"`, 'danger')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
         : f.kind === 'role' && canRole && f.accessEdit ? accessFormHtml(f.accessEdit, true)
-        : `<div class="row">${canVerify && (m.chief || m.troops) ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || isMasterAdmin() ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${canEdit ? btn('staffAct', T`Update profile & troops`, `data-id="${m.id}" data-v="edit"`) : ''}${canVerify && !self ? btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`) : ''}${canManage ? btn('staffAct', T`Reset PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger') : ''}${canRole ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${canFix ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
+        : `<div class="row">${canVerify && (m.chief || m.troops) ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || isMasterAdmin() ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${canEdit ? btn('staffAct', T`Update profile & troops`, `data-id="${m.id}" data-v="edit"`) : ''}${canVerify && !self ? btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`) : ''}${canManage ? btn('staffAct', T`Reset password or PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger') : ''}${canRole ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${canFix ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
   }
 
   /* The Roster itself is in roster.js */
@@ -3082,7 +3133,7 @@ ${standing(now)}
     const funcLabels = [
       ['verify', T`Verify & ask to fix`],
       ['editProfile', T`Add & edit player accounts (profile & troops)`],
-      ['manageMembers', T`Reset PIN & remove members`],
+      ['manageMembers', T`Reset passwords and PINs, remove members`],
       ['fixNames', T`Correct chief names`],
       ['markAttendance', T`Mark battle attendance`],
       ...(master ? [['manageSettings', T`Manage site settings & registration code`]] : []),
@@ -3275,11 +3326,13 @@ ${standing(now)}
     redraw();
     if (!wasDirty) pingPlan({ force: true });
   };
+  const noSecrets = () => { const f = S.form; f.old = f.pin = f.pin2 = f.pass = f.pass2 = f.how = ''; f.show = false; };
   const acts = {
     ...table.acts,
     ...came.acts,
     ...logs.acts,
-    door: v => { S.door = v; S.pasting = false; S.msg = null; draw(); },
+    door: v => { S.door = v; S.pasting = false; S.msg = null; S.form.show = false; if (v === 'new') knowWays(); draw(); },
+    show: () => { S.form.show = !S.form.show; draw(); },
     how: v => { S.form.how = v; S.msg = null; draw(); },
     long: v => { S.long = !!v; S.msg = null; draw(); },
     copyMade: () => {
@@ -3314,7 +3367,7 @@ ${standing(now)}
       if (leaving === 'plan' && v !== 'plan') S.planDemo = null;
       S.versOpen = '';
       S.wiped = null;
-      if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
+      if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; noSecrets(); }
       draw();
       window.scrollTo(0, 0);
       if (v === 'plan') ensurePlanAssets();
@@ -3460,7 +3513,7 @@ ${standing(now)}
     dropTroop: v => { const [k, id] = v.split('.'); dropRow(k, id); const box = document.querySelector(`#main [data-army="${k}"]`); box.innerHTML = troopRows(k); troopNotes(k); box.querySelector('[data-act="addTroop"]').focus({ preventScroll: true }); },
     eAddTroop: k => { const id = newRow(k, true); const box = document.querySelector(`#popup [data-army="${k}"]`); box.innerHTML = troopRows(k, true); troopNotes(k, true); box.querySelector(`[data-row="${k}.${id}"] select`).focus(); },
     eDropTroop: v => { const [k, id] = v.split('.'); dropRow(k, id, true); const box = document.querySelector(`#popup [data-army="${k}"]`); box.innerHTML = troopRows(k, true); troopNotes(k, true); box.querySelector('[data-act="eAddTroop"]').focus({ preventScroll: true }); },
-    setup: v => { S.setup = v; draw(); },
+    setup: v => { S.setup = v; if (S.view === 'account') { noSecrets(); S.msg = null; if (v === 'pin' && S.passwords) S.form.how = 'random'; } draw(); if ((v === 'word' || v === 'pin') && $('box-old')) $('box-old').focus(); },
     deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, T`Your record is deleted.`),
     reload: () => {
       if (S.view === 'plan' && S.plan && S.plan.dirty) {

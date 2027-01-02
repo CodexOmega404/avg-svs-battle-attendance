@@ -42,13 +42,13 @@
 .bl-hold .row { margin-top: 4px; }
 .bl-hold .btn { flex: 1 1 0; }
 /* The call */
-.bl-call { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding: 14px; border-radius: 12px; background: #24313F; color: #fff; }
+.bl-call { display: flex; max-width: none; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding: 14px; border-radius: 12px; background: #24313F; color: #fff; }
 .bl-call > div:first-child { flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; }
 .bl-call.ask, .bl-call.recall { background: #9F1239; }
 .bl-call.go { background: #166534; }
 .bl-call.wait { background: #1E3A8A; }
 .bl-call.warn { background: #92400E; }
-.bl-call.fill { background: #1F4875; }
+.bl-call.fill { max-width: none; background: #1F4875; }
 .bl-call h3 { font-size: 1.35rem; }
 .bl-call small { font-size: .88rem; }
 .bl-call p, .bl-call .row { flex: 1 1 100%; }
@@ -121,7 +121,8 @@
 .bl-is.moved b { background: var(--red-soft); color: var(--red); }
 .bl-nums { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .bl-nums label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: .84rem; }
-.bl-nums input { width: 4em; text-align: center; }
+.bl .bl-nums label input[data-i] { width: 3.7em; padding: 6px 2px; text-align: center; }
+.bl .bl-nums label { white-space: nowrap; }
 .bl-late { display: inline-flex; gap: 6px; align-items: center; }
 .bl-late .btn { min-width: 44px; }
 .bl-more { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }

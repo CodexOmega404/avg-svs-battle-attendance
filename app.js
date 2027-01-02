@@ -101,7 +101,7 @@
   /* Where the board is saved: Firebase, or the made-up one of the demo. Null while there is no live connection. */
   function boardStore() {
     if (!LIVE) {
-      if (!boardDemo && window.Demo && window.Demo.board && S.staff) boardDemo = window.Demo.board({ battle: S.data.battle, me: S.data.me, members: S.staff.members, client: async q => (await getDemo())({ ...q, token: S.token, date: S.data.battle }) });
+      if (!boardDemo && window.Demo && window.Demo.board && (S.staff || !canPage('plan'))) boardDemo = window.Demo.board({ battle: S.data.battle, me: S.data.me, members: S.staff ? S.staff.members : [], client: async q => (await getDemo())({ ...q, token: S.token, date: S.data.battle }) });
       return boardDemo;
     }
     const F = window.FirebasePlan;
@@ -116,7 +116,7 @@
       .then(() => window.BattlePage || loadLazyScript('battle-page.js'))
       .then(() => {
         battle = window.BattlePage.create({
-          S, C, esc, ask, copy, shortDate, pixels, members: visibleMembers, sees: canPage, edits: () => can('editPlan'), art: n => `images/${n}.webp`, store: boardStore,
+          S, C, esc, ask, copy, shortDate, pixels, members: visibleMembers, sees: canPage, edits: () => can('editPlan'), trial: () => !LIVE, art: n => `images/${n}.webp`, store: boardStore,
           why: () => (LIVE && (S.fb.failed || (S.fb.ready && !S.fb.available)) ? T`The live board can't be reached. Check your connection.` : T`Connecting…`),
           reader: async () => { await loadReader(); return plainReader; }
         });
@@ -467,7 +467,8 @@
   const can = perm => !!(meAccess() && meAccess()[perm]);
   const canPage = page => !!(meAccess() && meAccess().pages && meAccess().pages[page]);
   /* A staff page, or the castle map while it is shown to players. An older Code.gs has no castle map, and then it stays away. */
-  const mayOpen = page => (page === 'battle' ? canPage('plan') : page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
+  /* Live Battle has a view for players too, to look at on the beta page. The live tracker shows the board only to who sees the Rally Plan. */
+  const mayOpen = page => (page === 'battle' ? canPage('plan') || !LIVE : page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
   const isMasterAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'all');
   const isScriptOwner = () => !S.assume && !!(S.data && S.data.me && C.isScriptOwner(S.data.me));
   const isAllianceAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'own');
@@ -582,7 +583,7 @@
       ...(pages.settings ? [['settings', adminLabel]] : []),
       ...(pages.logs ? [['logs', T`Logs`]] : [])
     ] : [];
-    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ...((isSelf ? S.data : me).versions ? [['progress', T`My Progress`]] : []), ...(map && map.open && !pages.castle && !me.mustChange ? [['castle', T`Castle Map`]] : []), ['account', T`Account`]], staffTabs];
+    return [[['time', T`Battle Time`], ['chief', T`Chief Profile`], ['troops', T`Troops`], ...(RALLY_PAGE ? [['rally', T`Rally`]] : []), ...((isSelf ? S.data : me).versions ? [['progress', T`My Progress`]] : []), ...(map && map.open && !pages.castle && !me.mustChange ? [['castle', T`Castle Map`]] : []), ...(!LIVE && !pages.plan && !me.mustChange ? [['battle', T`Live Battle`]] : []), ['account', T`Account`]], staffTabs];
   }
   /* The signed-in player in the header: Furnace sign (or a figure), alliance and name. It opens My Account, but not while a new PIN has to be
      chosen or saved first. Its own act, "me", keeps the keyboard's place apart from the Account tab's. */
@@ -3122,7 +3123,7 @@ ${standing(now)}
 
   /* ---------- Live Battle: battle-page.js ---------- */
   function liveBattle() {
-    if (!S.staff) return needStaff(() => '')();
+    if (canPage('plan') && !S.staff) return needStaff(() => '')();
     if (!battle && !battleFail) ensureBattle();
     return battle ? battle.html() : `<div class="card"><h2>${T`Live Battle`}</h2>${battleFail ? `<p>${T`This page could not be loaded. Check your connection.`}</p><div class="row">${btn('battleAgain', T`Try again`)}</div>` : `<p class="muted">${T`Loading…`}</p>`}</div>`;
   }

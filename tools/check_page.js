@@ -83,6 +83,16 @@ async function sound(f, where) {
     const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
     const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []).filter(x => !/(Helios|Exalted).*\(T1[12]\+\)/.test(x));
     if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
+    /* The open list of a dropdown has its own light ground, also where the box lies unseen over a dark picture: its words need dark letters there */
+    const rgb = c => { const n = (c.match(/[\d.]+/g) || []).map(Number); return n.length > 3 && !n[3] ? null : n.slice(0, 3); };
+    const light = c => c.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const pale = new Set();
+    document.querySelectorAll('select').forEach(el => [el, ...el.querySelectorAll('option:not(:disabled), optgroup')].forEach(o => {
+      const ground = rgb(getComputedStyle(o).backgroundColor) || rgb(getComputedStyle(el).backgroundColor) || [255, 255, 255];
+      const [a, b] = [light(ground), light(rgb(getComputedStyle(o).color) || ground)].sort((x, y) => y - x);
+      if ((a + 0.05) / (b + 0.05) < 4.5) pale.add(el.getAttribute('aria-label') || el.outerHTML.slice(0, 80));
+    }));
+    if (pale.size) out.push(`the choices of ${pale.size} dropdowns can't be read: ${[...pale].slice(0, 4).join(', ')}`);
     if (/undefined|NaN|\[object|\bnull\b|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|\bnull\b|=>).{0,30}/)[0]}`);
     return out;
   });
@@ -1926,6 +1936,7 @@ async function troopPage(browser, size) {
   await cell('inf', 'fc').selectOption('9');
   await cell('inf', 'n').fill('1.2M');
   is(await f.locator('[data-army="inf"] .tname').innerText(), 'T11 Helios', 'the name of T11');
+  is(await cell('inf', 't').evaluate(el => [getComputedStyle(el.options[2]).textTransform, el.options[2].text]), ['none', 'T11 (Helios)'], 'the list of tiers');
   await save();
   is([await bar(), mine(who.nothing).inf, mine(who.nothing).lan], ['Everything is saved.', { fc: 9, t: 11, n: 1200000 }, null], 'the first save');
 
@@ -1979,6 +1990,7 @@ async function troopPage(browser, size) {
   await edit('lan', 't', 2).selectOption('1');
   await f.click('#popup [data-act="eDropTroop"][data-v^="lan."] >> nth=2');
   await fits('editor');
+  expect(await f.locator('#popup .pick > select').evaluateAll(l => l.length > 30 && l.every(el => getComputedStyle(el.options[1]).textTransform === 'none')), `troops, ${size}: the lists in the editor are in capitals`);
   await f.click('#popup [data-act="adminSave"]');
   await f.waitForFunction(() => /The player will be notified of your update/.test(document.body.innerText));
   is([mine(who.many).inf.t, mine(who.many).more.find(v => v.k === 'inf' && v.t === 11).n, mine(who.many).more.filter(v => v.k === 'lan').length], [10, 99999, 1], 'what the admin saved');

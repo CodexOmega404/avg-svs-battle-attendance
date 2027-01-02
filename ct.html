@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta name="viewport" content="width=device-width"><title>Copy test</title><p id="o">none</p>
+<button id="a">as tracker</button><button id="b">tracker without readonly</button><button id="c">tracker on screen</button><button id="d">as hero guide</button><button id="e">no range</button>
+<script>
+function go(ro,css,range){const a=document.createElement('textarea');a.value='https://x.gd/2931_svs';if(ro)a.setAttribute('readonly','');a.style.cssText=css;document.body.appendChild(a);let ev=0;const l=()=>{ev++};document.addEventListener('copy',l,true);a.select();if(range)a.setSelectionRange(0,a.value.length);let ok;try{ok=document.execCommand('copy')}catch(e){ok=String(e)}const f=document.activeElement===a;const s=a.selectionEnd-a.selectionStart;a.remove();document.removeEventListener('copy',l,true);return ['exec',ok,'events',ev,'focused',f,'selected',s].join(' ')}
+const off='position:fixed;top:0;left:-9999px',on='position:fixed;opacity:0;font-size:16px';
+const V={a:[1,off,1],b:[0,off,1],c:[1,on,1],d:[0,on,0],e:[1,off,0]};
+for(const k in V)document.getElementById(k).onclick=()=>{document.getElementById('o').textContent=k+': '+go(...V[k])+' | '+navigator.userAgent};
+</script>

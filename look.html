@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Look only</title><style>body{margin:0;font:14px sans-serif;background:#ddd}#row{display:flex;gap:12px;align-items:flex-start;padding:8px}iframe{border:0;background:#fff}pre{white-space:pre-wrap;padding:8px}</style></head><body><div id="row"></div><pre id="out">running</pre>
+<script>
+const q = new URLSearchParams(location.search);
+const LANG = 'wos_resource_event_stacker_lang_v1';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, what) => { for (let i = 0; i < 300; i++) { let v; try { v = f(); } catch (e) {} if (v) return v; await wait(30); } throw new Error('waited for ' + what); };
+const P = 'maple Kettle 7 river';
+async function frame(width, height) { const f = document.createElement('iframe'); f.width = width; f.height = height; document.getElementById('row').append(f); f.src = '/'; await until(() => f.contentDocument.querySelector('#main .card'), 'page'); return f; }
+function tools(f) { const d = () => f.contentDocument; const $ = s => d().querySelector(s);
+  return { $, click: s => { const e = $(s); if (!e) throw new Error('no ' + s); e.click(); }, fill: (k, v) => { const e = $(`[data-bind="${k}"]`); e.value = v; e.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true })); e.dispatchEvent(new f.contentWindow.Event('change', { bubbles: true })); } }; }
+const STEPS = {
+  signin: async t => { t.fill('id', '123456789'); t.fill('pin', P); },
+  shown: async t => { t.fill('id', '123456789'); t.fill('pin', P + ' and a long one'); t.click('[data-act="show"]'); },
+  register: async t => { t.click('[data-act="door"][data-v="new"]'); await until(() => t.$('[data-bind="pass"]'), 'pass'); },
+  mismatch: async t => { await STEPS.register(t); t.fill('pass', P); t.fill('pass2', 'x'); t.$('[data-form="register"] .btn.main').click(); await wait(100); },
+  account: async t => { t.click('[data-act="demo"][data-v="900000004"]'); await until(() => t.$('#nav [data-v="account"]'), 'nav'); t.click('#nav [data-v="account"]'); await until(() => t.$('#sign-in'), 'card'); },
+  change: async t => { await STEPS.account(t); t.click('#sign-in [data-v="word"]'); },
+  other: async t => { await STEPS.account(t); t.click('#sign-in [data-v="pin"]'); },
+  own: async t => { await STEPS.other(t); t.click('[data-act="how"][data-v="own"]'); }
+};
+const part = { account: '#sign-in', change: '#sign-in', other: '#sign-in', own: '#sign-in', register: '#how', mismatch: '#how' };
+function sound(f) { const d = f.contentDocument, out = [], w = d.documentElement.clientWidth;
+  if (d.documentElement.scrollWidth > w) out.push(`page ${d.documentElement.scrollWidth - w}px too wide`);
+  d.querySelectorAll('#main button, .pill, .seg').forEach(b => { if (b.scrollWidth > b.clientWidth + 1) out.push(`"${b.textContent.trim().slice(0, 40)}" cut off`); });
+  d.querySelectorAll('#main input:not([hidden]), #main select').forEach(i => { if (!i.labels.length && !i.getAttribute('aria-label')) out.push('no label ' + i.outerHTML.slice(0, 80)); });
+  d.querySelectorAll('#main button').forEach(b => { if (b.offsetHeight && b.offsetHeight < 40) out.push(`"${b.textContent.trim() || b.getAttribute('aria-label')}" only ${b.offsetHeight}px high`); });
+  d.querySelectorAll('.secret').forEach(s => { const i = s.querySelector('input').getBoundingClientRect(), b = s.querySelector('button').getBoundingClientRect(); if (b.left < i.left - 1 || b.right > i.right + 1 || b.top < i.top - 1 || b.bottom > i.bottom + 1) out.push('eye outside its box'); });
+  return out; }
+(async () => { const out = document.getElementById('out');
+  try {
+    if (q.get('all')) { let n = 0; const bad = []; const langs = q.get('all').split(',');
+      for (const lang of langs) { localStorage.setItem(LANG, lang); for (const width of [320, 390, 1000]) for (const step of Object.keys(STEPS)) { document.getElementById('row').innerHTML = ''; const f = await frame(width, 700); await until(() => f.contentDocument.getElementById('main').lang === lang, 'lang ' + lang); await STEPS[step](tools(f)); await wait(30); sound(f).forEach(b => bad.push(`${lang} ${width} ${step}: ${b}`)); n++; out.textContent = `running ${n} ${bad.join('\n')}`; } }
+      document.getElementById('row').innerHTML = ''; out.textContent = `finished: ${n} views, ${bad.length} problems\n${bad.join('\n')}`; return; }
+    const lang = q.get('lang') || 'en'; localStorage.setItem(LANG, lang);
+    for (const step of q.get('step').split(',')) { const f = await frame(+(q.get('w') || 390), +(q.get('h') || 880)); await until(() => f.contentDocument.getElementById('main').lang === lang, 'lang'); await STEPS[step](tools(f)); await wait(300); const el = part[step] && f.contentDocument.querySelector(part[step]); if (el) f.contentWindow.scrollTo(0, el.getBoundingClientRect().top + f.contentWindow.scrollY - 60); }
+    out.textContent = 'finished';
+  } catch (e) { out.textContent += '\nfailed: ' + e.message; } })();
+</script></body></html>

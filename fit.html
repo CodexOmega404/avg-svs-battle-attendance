@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>fit test</title>
-<body style="margin:0;font:13px monospace"><pre id="o" style="white-space:pre-wrap">running</pre><div id="f"></div>
+<body style="margin:0;font:13px monospace"><pre id="o" style="white-space:pre-wrap">running</pre><div id="f" aria-hidden="true"></div>
 <script>
 const Q=new URLSearchParams(location.search),H=location.hostname,IDS='ahmose,aiden,aisha,aisling,alonso,aurora,balor,bertha,blanchette,bradley,cara,dominic,edith,eleanor,eleonora,elif,estrella,flint,flora,fred,freya,gatot,gisela,gordon,greg,gregory,gwen,hank,hector,hendrik,hervor,jeronimo,jordan,karol,ligeia,lloyd,logan,luca,lynn,magnus,mia,molly,natalia,nikola,norah,philly,reina,renee,rufus,seigel,sonya,ursar,viveca,vulcanus,wayne,wu-ming,xura,zinman'.split(',').filter(Boolean);
 const LANGS=(Q.get('l')||'en,de,ru,fr,es,pt,it,tr,id,ar,ja,ko,zh').split(',');
@@ -20,7 +20,7 @@ function measure(w){
       const over=Math.max(b.right-q.right,q.left-b.left);
       if(cs(e).display!=='inline'){
       if(/auto|scroll/.test(s.ox)){if(over>1&&e.scrollWidth>e.clientWidth+1){out.push(['SCROLL',sig(e),'',e.scrollWidth-e.clientWidth]);scrolled=true;}break}
-      if(/hidden|clip/.test(s.ox)&&over>1){out.push([s.to==='ellipsis'?'DOTS':'CUT',sig(p),t,over]);scrolled=true;break}
+      const pr=s.to==='ellipsis'&&e===p?parseFloat(cs(e).paddingRight)+parseFloat(cs(e).borderRightWidth):0;if(/hidden|clip/.test(s.ox)&&over+pr>1&&(over>1||e.scrollWidth>e.clientWidth)){out.push([s.to==='ellipsis'?'DOTS':'CUT',sig(p),t,over]);scrolled=true;break}
       if(!boxed&&s.box&&lvl<4){boxed=true;if(over>1.5)out.push(['SPILL',sig(e),t,over])}
       if(/hidden|clip/.test(s.oy)&&b.bottom-q.bottom>3){out.push([s.clamp!=='none'?'CLAMP':'CUTLOW',sig(p),t,b.bottom-q.bottom]);break}
       lvl++}
@@ -38,11 +38,11 @@ const CF={
    for(const v of ['time','chief','troops','progress','account','roster','insights','history','sheet','castle','plan','settings']){if(await c(`#nav [data-v="${v}"]`,500)||v==='time')await go(v)}
    await c('#nav [data-v="chief"]',300);await c('[data-act="mode"][data-v="manual"],[data-v="manual"]',400);await go('chief by hand');
    await c('#nav [data-v="troops"]',300);await c('[data-v="manual"]',400);await c('[data-act="addTroop"]',200);await go('troops by hand');
-   await c('#nav [data-v="roster"]',500);await c('.person',400);await go('player pop-up');await c('#popup .modal-close');
+   await c('#nav [data-v="roster"]',500);w.__tt=([...d.querySelectorAll('.troop')].find(x=>/Helios/.test(x.textContent))||{}).outerHTML;await c('.person',400);await go('player pop-up');await c('#popup .modal-close');const P=[...d.querySelectorAll('.person')].filter(vis)[1];if(P){P.click();await wait(400);await go('2nd player pop-up');await c('#popup .modal-close')}
    await c('#nav [data-v="plan"]',600);await c('[data-act="togglePlanDemo"]',900);d.querySelectorAll('details').forEach(x=>x.open=true);
    const de=d.documentElement.lang==='de';await go('plan demo');
    d.querySelectorAll('.rp-slot .h-tag').forEach(e=>{const k=e.textContent.split(' · ');e.textContent='Gen 19 · '+(w.__mk||'Marksman')});await wait(50);await go('plan, Gen 19 in every card');
-   await c('[data-act="openHeroPick"]',500);await go('hero list');await c('[data-act="heroInfo"],[data-act="heroLook"]',300);await go('hero detail')}},
+   await c('[data-act="openHeroPick"]',500);await go('hero list');await c('[data-act="heroInfo"],[data-act="heroLook"]',300);await go('hero detail');await c('#popup .modal-close');await c('#nav [data-v="account"]',300);await c('[data-act="leave"]',300);await c('[data-act="leave"]',300);if(await c('[data-act="demo"][data-v="900000002"]',900))for(const v of ['account','troops','progress'])if(await c(`#nav [data-v="${v}"]`,500)){await go('rep '+v);if(v==='troops'&&w.__tt){const T=w.__tt.replace(/<small[^>]*>\+.*?<\/small>/,''),n=[...d.querySelectorAll('section.army h4')].map(x=>x.textContent),z={de:['Jetzt','Diese Version','Was'],ru:['Сейчас','Эта версия','Что']}[d.documentElement.lang]||['Now','This version','What'];const q=d.createElement('div');q.innerHTML=`<ul class="versions"><li class="version"><div>Jan 2, 2027</div><div class="facts">${n.map(x=>`<span>${x}: ${T}</span>`).join('')}</div><details open><summary>x</summary><div class="scroll"><table class="diff"><thead><tr><th>${z[2]}</th><th>${z[0]}</th><th>${z[1]}</th></tr></thead><tbody>${n.map(x=>`<tr><th scope="row">${x}</th><td>${T}</td><td class="new">${T}</td></tr>`).join('')}</tbody></table></div></details></li></ul>`;[...d.querySelectorAll('main .card')].pop().append(q.firstChild);await wait(60);await go('versions')}}}},
  heroes:{seed:()=>{const r={};IDS.forEach((i,k)=>r[i]={star:k%5,widget:k%11});const s=JSON.stringify({profile:{currentGen:10,spenderTier:'small',focusPriority:['svs','bear','arena']},roster:r,customPlan:IDS.slice(-6).map(h=>({heroId:h,targetStar:5,targetWidget:10,ownedShards:12,ownedWidgetChests:3,priority:'high',note:''})),step1Completed:true,auditMode:'full',selectedHeroIds:[]});['avg_hero_invest_state_v1','avg_hero_invest_state_backup_v1'].forEach(k=>localStorage.setItem(k,s))},
    steps:async(w,go)=>{const d=w.document,N=()=>[...d.querySelectorAll('nav')].map(n=>[...n.querySelectorAll('button')]).filter(b=>b.length>=5&&vis(b[0]))[0]||[];
    for(let i=0;i<5;i++){const b=N()[i];if(!b)continue;b.click();await wait(500);if(i===0)for(const j of [0,1,2,3]){const s=[...d.querySelectorAll('main ol button, main [aria-label*="tep"] button')].filter(vis)[j];if(s){s.click();await wait(300)}await go('tab1 step'+(j+1))}else await go('tab'+(i+1));d.querySelectorAll('details:not([open])').forEach(x=>x.open=true)}

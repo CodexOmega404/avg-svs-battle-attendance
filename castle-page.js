@@ -38,9 +38,21 @@
       const all = whole();
       if (all) S.plan.groups.forEach(g => { (g.leads || []).forEach(l => { if (!own[l.id] || !own[l.id][1]) own[l.id] = [g.name, true]; }); (g.joiners || []).forEach(j => { own[j.id] = own[j.id] || [g.name, false]; }); });
       const group = id => (all ? own[id] : M.people[id] && [M.people[id].group, M.people[id].lead]) || ['', false];
-      const players = (all ? o.members() : []).map(m => ({ id: m.id, name: m.name, tag: m.tag, fc: (m.chief && m.chief.fc) || 0, lv: (m.chief && m.chief.level) || 0, nofc: !(m.chief && (m.chief.fc || m.chief.level)) }));
+      const att = all && S.staff && Array.isArray(S.staff.attendance)
+        ? new Map(S.staff.attendance.filter(a => a.date === S.data.battle).map(a => [a.id, a]))
+        : new Map();
+      const fullWord = (S.staff && S.staff.words && S.staff.words.full && S.staff.words.full.w) || 'Full time';
+      const players = (all ? o.members() : []).map(m => {
+        const a = att.get(m.id);
+        return {
+          id: m.id, name: m.name, tag: m.tag,
+          fc: (m.chief && m.chief.fc) || 0, lv: (m.chief && m.chief.level) || 0,
+          nofc: !(m.chief && (m.chief.fc || m.chief.level)),
+          shift: a ? C.shift(a) : 'none', avail: a ? C.word(a, fullWord) : ''
+        };
+      });
       const known = new Set(players.map(p => p.id));
-      Object.entries(M.people).forEach(([id, p]) => { if (!known.has(id)) players.push({ id, name: p.name, tag: p.tag, fc: p.fc }); });
+      Object.entries(M.people).forEach(([id, p]) => { if (!known.has(id)) players.push({ id, name: p.name, tag: p.tag, fc: p.fc, shift: 'none', avail: '' }); });
       players.forEach(p => { [p.group, p.lead] = group(p.id); });
       const names = all ? S.plan.groups.map(g => g.name) : byGroup([...new Set(players.map(p => p.group).filter(Boolean))]);
       const tags = [...new Set(players.map(p => String(p.tag).toUpperCase()))];
@@ -50,7 +62,7 @@
       const tints = {};
       groups.forEach(g => { if (g.alliance && !tints[g.alliance]) tints[g.alliance] = g.alliance === 'ASH' ? COLORS[2] : g.color; });
       Object.keys(SIDES).forEach(a => { tints[a] = tints[a] || SIDES[a]; });
-      return { state: now(), players, groups, tints, waits: all && !o.planKnown() };
+      return { state: now(), players, groups, tints, waits: all && !o.planKnown(), battle: S.data ? o.shortDate(S.data.battle) : '', meId: (S.data && S.data.me && S.data.me.id) || '' };
     }
     const edits = () => o.edits() && whole() && !S.assume;
 
@@ -66,7 +78,7 @@
         const box = document.createElement('div'); // a new one each time, so that the listeners of the old map go with it
         field.append(box);
         M.app = root.Castle.mount(box, {
-          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, signs: SIGNS, sides: Object.keys(SIDES), old: M.old ? T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".` : '', edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
+          ...c.state, players: c.players, groups: c.groups, tints: c.tints, waits: c.waits, battle: c.battle, meId: c.meId, signs: SIGNS, sides: Object.keys(SIDES), old: M.old ? T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".` : '', edit: edits(), whole: whole(), art: n => `images/${n}.webp`,
           changed: set => { if (!current(m)) return; m.queue.push(set); m.fail = ''; send(); }
         });
       }

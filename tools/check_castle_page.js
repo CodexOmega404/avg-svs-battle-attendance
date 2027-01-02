@@ -78,7 +78,21 @@ const server = http.createServer((req, res) => {
   const step = async (name, run) => { await run(); console.log(`ok  ${name}`); };
   /* A tap on the map at a spot, by its game coordinates */
   const tap = async (page, x, y) => {
-    const at = await page.evaluate(([gx, gy]) => { const s = document.querySelector('.cp-svg'); s.scrollIntoView({ block: 'center', behavior: 'instant' }); const p = new DOMPoint((gx - gy) * 10, (1200 - gx - gy - 2) * 10).matrixTransform(s.getScreenCTM()); return [p.x, p.y]; }, [x, y]);
+    const out = await page.evaluate(([gx, gy]) => {
+      const s = document.querySelector('.cp-svg');
+      const ys = document.querySelector('.cp-stage.cp-tactical') ? 0.62 : 1;
+      const p = new DOMPoint((gx - gy) * 10, (1200 - gx - gy - 2) * 10 * ys).matrixTransform(s.getScreenCTM());
+      const r = s.getBoundingClientRect();
+      return p.x < r.left + 8 || p.x > r.right - 8 || p.y < r.top + 8 || p.y > r.bottom - 8;
+    }, [x, y]);
+    if (out) await page.locator('[data-cp="frame"][data-v="whole"]').click();
+    const at = await page.evaluate(([gx, gy]) => {
+      const s = document.querySelector('.cp-svg');
+      const ys = document.querySelector('.cp-stage.cp-tactical') ? 0.62 : 1;
+      s.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const p = new DOMPoint((gx - gy) * 10, (1200 - gx - gy - 2) * 10 * ys).matrixTransform(s.getScreenCTM());
+      return [p.x, p.y];
+    }, [x, y]);
     await page.mouse.click(...at);
   };
   const give = async (page, x, y, name) => { await tap(page, x, y); await page.locator('.cp-choice [data-cp="give"]', { hasText: name }).click(); };

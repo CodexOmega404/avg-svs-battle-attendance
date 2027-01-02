@@ -36,7 +36,7 @@ const server = http.createServer((req, res) => {
   res.end(path.basename(file) === 'config.js' ? `window.SVS_BACKEND = '${live ? backendUrl : ''}';` : fs.readFileSync(file));
 });
 
-const CALENDAR = 'https://guide.oxpro.stream/data/calendar.json'; // the turtle's dates
+const CALENDAR = 'https://wos-events-2931.pages.dev/data/calendar.json'; // the turtle's dates
 async function open(browser, size, live, lang = 'en', first = false, at = 0) {
   const context = await browser.newContext({ ...SIZES[size], timezoneId: 'Asia/Manila', locale: first ? lang : 'en-US' });
   await context.route(url => !['localhost', '127.0.0.1'].includes(url.hostname) && !/^fonts\./.test(url.hostname), route => { problems.push(`${size}: the page asked for ${route.request().url()}`); return route.abort(); });

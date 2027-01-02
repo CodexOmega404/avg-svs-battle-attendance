@@ -5,6 +5,15 @@
 .bl-clock small { margin-inline-start: 4px; color: var(--muted); }
 .bl-off { font-size: .86rem; color: var(--gold); font-weight: 700; }
 .bl-now, .bl-time { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+/* On a phone in one column: the counter, the call, then the pictures, and the map after them */
+@media (max-width: 999px) {
+  .bl-now { display: flex; flex-direction: column; align-items: stretch; }
+  .bl-now[hidden] { display: none; }
+  .bl-now > .stack { display: contents; }
+  .bl-stage, .bl [data-part="spot"] { order: 1; }
+  .bl-now h3, .bl-lands, .bl-log, .bl [data-part="wipe"] { order: 2; }
+  .bl-now .card h3, .bl-call h3 { order: 0; }
+}
 @media (min-width: 1000px) { .bl-now { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } .bl-time { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); } }
 .bl h3 { font-size: 1.1rem; }
 .bl .btn { padding: 8px 13px; }

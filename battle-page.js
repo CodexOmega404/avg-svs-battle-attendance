@@ -284,7 +284,7 @@
         g.push(`<polygon points="${box(x + 0.1, y + 0.1, 1.8)}" fill="${c[0]}" fill-opacity=".75" stroke="${c[1]}" stroke-opacity=".3"/>`);
       }
       const tower = [['n', 604, 604], ['e', 604, 594], ['w', 594, 604], ['s', 594, 594]].map(([d, x, y]) => `<image href="${o.art(`castle/turret-${d}`)}" x="${sx(x + 1, y + 1) - 13}" y="${sy(x + 1, y + 1) - 22}" width="26" height="31"/>`).join('');
-      const signs = X.map && X.map.quads ? [['NW', -160, -124], ['NE', 160, -124], ['SW', -160, 112], ['SE', 160, 112]].map(([k, x, y]) => { const v = X.map.quads[k]; const t = v === '*' ? X.map.enemy || T`Enemy` : v; return t ? `<text x="${x}" y="${y}" font-size="12" fill="${v === '*' ? '#FCA5A5' : '#BFDBFE'}">${esc(t)}</text>` : ''; }).join('') : '';
+      const signs = X.map && X.map.quads ? [['NW', -192, -124], ['NE', 192, -124], ['SW', -192, 112], ['SE', 192, 112]].map(([k, x, y]) => { const v = X.map.quads[k]; const t = v === '*' ? X.map.enemy || T`Enemy` : v; return t ? `<text x="${x}" y="${y}" font-size="12" style="text-anchor:${x < 0 ? 'start' : 'end'}" fill="${v === '*' ? '#FCA5A5' : '#BFDBFE'}">${esc(t)}</text>` : ''; }).join('') : '';
       const mine = S.data && S.data.me.id;
       const dots = X.map && X.map.spots ? Object.entries(X.map.spots).map(([id, [x, y]]) => `<g data-b="dot" data-v="${esc(id)}" class="bl-dot"><polygon points="${box(x, y, 2)}" fill="${id === mine ? '#FACC15' : '#7FA6D9'}" fill-opacity="${id === mine ? 0.55 : 0.34}"/><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1)}" r="2.8" fill="#fff" fill-opacity=".75"/></g>`).join('') : '';
       return `<rect x="-400" y="-300" width="800" height="600" fill="#111C27"/>${g.join('')}<polygon points="${box(594, 594, 12)}" fill="#3B1A22" stroke="#EF4444" stroke-width="1.8"/>${dots}<ellipse rx="50" ry="30" fill="#F59E0B" fill-opacity=".3"/><ellipse rx="50" ry="30" fill="none" stroke="#FDE047" stroke-width="2"/>${tower}<image href="${o.art('castle/castle')}" x="-34" y="-32" width="68" height="55"/>${signs}`;
@@ -294,10 +294,11 @@
       const at = !r.foe && r.pid && X.map && X.map.spots && X.map.spots[r.pid];
       if (at) return [sx(at[0] + 1, at[1] + 1), sy(at[0] + 1, at[1] + 1), false];
       const n = guess[r.foe ? 'foe' : 'us']++;
-      const turn = [0, -1, 1, -2, 2, -3, 3][n % 7] * 0.42 * (n % 14 > 6 ? 0.55 : 1);
-      const low = X.map && X.map.quads && ['NW', 'NE'].some(k => X.map.quads[k] === '*') && !['SW', 'SE'].some(k => X.map.quads[k] === '*');
-      const down = (r.foe ? 1 : -1) * (low ? -1 : 1);
-      return [Math.sin(turn) * 165, Math.cos(turn) * 88 * down, true];
+      const turn = [0, -1, 1, -2, 2, -3, 3][n % 7] * 0.5 * (n % 14 > 6 ? 0.55 : 1);
+      const q = (X.map && X.map.quads) || {};
+      const side = ['NW', 'NE', 'SW', 'SE'].filter(k => q[k] === '*').reduce((v, k) => [v[0] + (k[1] === 'E' ? 1 : -1), v[1] + (k[0] === 'S' ? 1 : -1)], [0, 0]);
+      const at0 = (side[0] || side[1] ? Math.atan2(side[1], side[0]) : Math.PI / 2) + (r.foe ? 0 : Math.PI) + turn;
+      return [Math.cos(at0) * 150, Math.sin(at0) * 86, true];
     }
     function live(b) {
       const lines = [];

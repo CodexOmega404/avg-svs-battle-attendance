@@ -150,7 +150,7 @@
     const at = march => start + (LEN + march + (l.late || 0)) * 1000;
     return l.pet && marchAt(l, at(l.pet)) === l.pet ? at(l.pet) : at(l.off);
   }
-  /* A time as somebody types it, "16:10:00", "16:10" or "4:10:00 PM", as the nearest such moment in UTC. NaN for anything else */
+  /* A time as somebody types it, "16:10:00", "16:10" or "4:10:00 PM", as the next such moment in UTC. One that passed in the last two hours counts as missed and stays in the past. NaN for anything else */
   function utc(text, now) {
     const m = /^\s*(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([ap]m)?\s*$/i.exec(String(text));
     if (!m) return NaN;
@@ -158,7 +158,7 @@
     if (+m[2] > 59 || +(m[3] || 0) > 59 || (half ? +m[1] < 1 || +m[1] > 12 : +m[1] > 23)) return NaN;
     const h = half ? (+m[1] % 12) + (half === 'pm' ? 12 : 0) : +m[1];
     const t = Math.floor(now / 864e5) * 864e5 + ((h * 60 + +m[2]) * 60 + +(m[3] || 0)) * 1000;
-    return [t - 864e5, t, t + 864e5].sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+    return [t - 864e5, t, t + 864e5].find(x => x > now - 72e5);
   }
   /* Everybody lands together, or `step` seconds apart in the order of the list, or `at(i)` seconds after the first, and nobody has to start before `from`.
      o.land: the first landing is fixed, because a planner has set when the main leader starts. Then a start may lie in the past. */

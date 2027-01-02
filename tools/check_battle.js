@@ -113,6 +113,8 @@ same([B.postBoth('RETAKE', [{ tag: 'DAZ', out: nine }]), B.postBoth('RETAKE', [{
 /* A planner types when the main leader starts, and all others follow (JP, 2 January 2027): 16:10:00 */
 const typedAt = B.utc('16:10:00', t(15, 40));
 same([typedAt, B.utc('4:10:00 PM', t(15, 40)), B.utc('16:10', t(15, 40)), B.utc('0:00:10', t(23, 59, 50))], [t(16, 10), t(16, 10), t(16, 10), t(24, 0, 10)]);
+/* Practice in the morning: the time of tonight's battle, and not yesterday's. Just missed stays missed, also over midnight. */
+same([B.utc('16:10:00', t(1, 5)), B.utc('16:10:00', t(18, 9)), B.utc('16:10:00', t(18, 11)), B.utc('23:59:00', t(24, 1))], [t(16, 10), t(16, 10), t(40, 10), t(23, 59)]);
 same(['', 'x', '24:00:00', '13:00 PM', '16:61:00', '16'].map(x => Number.isNaN(B.utc(x, t(15)))), Array(6).fill(true));
 const main30 = lead('Anvil', 30);
 const at10 = B.recapture([main30, lead('Cobalt', 41)], [lead('Otter', 30), lead('Heron', 36), lead('Ember', 15)], { from: t(15, 41), land: B.landFrom(main30, typedAt), delay: 2, gap: 2 });

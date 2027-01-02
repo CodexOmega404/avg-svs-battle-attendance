@@ -87,7 +87,7 @@ This file is a secret. Never send it to anyone, and never put it on GitHub or in
 1. Open [the rules in Firebase](https://console.firebase.google.com/project/gen-lang-client-0620717123/firestore/databases/ai-studio-avgsvsbattleatte-3b2b7445-8010-47d7-9270-fe9cd88bbbfe/rules). Copy what is there into a text file, in case you want to go back.
 2. Replace everything with [firestore.rules](../firestore.rules), then **Publish**. It can take a minute to count.
 3. In the tracker: **Settings > Check the protection**. It has to say **Protected**. Then save a note in the Rally Plan once more. If that is refused, go back (below).
-4. Look through the Edit log once for names or changes that you don't know. Until now, outsiders could write there.
+4. Look through the Edit log once for names or changes that you don't know.
 
 Leave **Anonymous** sign-in on in Firebase. It counts for the whole project, so your other app may need it, and with these rules it gives nobody anything here. With it off, **Check the protection** can't really try.
 

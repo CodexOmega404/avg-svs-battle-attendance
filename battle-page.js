@@ -441,7 +441,7 @@
         <div class="fields">${field('name', T`Leader`, a.name, `list="bl-names" maxlength="40" dir="auto"`, a.foe ? T`Can stay empty for now.` : '')}${field('tag', T`Alliance`, a.tag || (a.foe ? b.foe : 'DAZ'), 'maxlength="5" autocapitalize="characters"')}</div><datalist id="bl-names">${[...new Set(list)].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
         ${a.solo ? '' : seg('a-gone', a.gone ? 1 : 0, [[0, T`Still rallying`], [1, T`On the march`]], T`Where it is`)}
         <div class="bl-pick"><b>${a.gone || a.solo ? T`Seconds until it lands` : T`Countdown`}</b><p class="muted">${T`Pick the next round number, then press Add in the second the game shows it. That is more exact than typing.`}</p><div class="row">${quick.map(s => btn('a-left', B.dur(s), B.dur(s), '', `aria-pressed="${left === s}"`)).join('')}</div></div>
-        <div class="fields">${field('left', T`Or type it`, a.left, num)}${field('march', T`March time, seconds`, m, num, a.foe ? (marchFor({ ...a, tag: a.tag || b.foe }) === 40 && !a.march ? T`40 is assumed. Correct it after their first landing.` : '') : '')}</div>
+        <div class="fields">${field('left', T`Or type it`, a.left, num)}${field('march', T`March time, seconds`, m, num, a.foe ? (marchFor({ ...a, tag: a.tag || b.foe }) === B.MAIN && !a.march ? T`${B.MAIN} is assumed. Correct it after their first landing.` : '') : '')}</div>
         ${btn('add', Number.isNaN(left) ? T`Type a time like 2:05` : T`Add: the game shows ${B.dur(left)} now`, '', 'main wide', Number.isNaN(left) ? 'disabled' : '')}`;
     }
     function addRally(x) {

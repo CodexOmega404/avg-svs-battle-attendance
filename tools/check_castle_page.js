@@ -283,7 +283,8 @@ const server = http.createServer((req, res) => {
     });
     await step('a script from before the alliances\' march speed: the page says so, and everything else still saves', async () => {
       const page = await enter(BOSS);
-      await page.route(u => String(u) === backendUrl, async r => { const res = await r.fetch(); const out = await res.json(); if (out.map) delete out.map.allySpeeds; await r.fulfill({ response: res, json: out }); });
+      let older = true;
+      await page.route(u => String(u) === backendUrl, async r => { const res = await r.fetch(); const out = await res.json(); if (older && out.map) delete out.map.allySpeeds; await r.fulfill({ response: res, json: out }); });
       await open(page);
       assert.match(await page.textContent('.cp-ally'), /Paste the new Code\.gs/);
       assert.strictEqual(await page.locator('[data-ally]').count(), 0);
@@ -294,6 +295,9 @@ const server = http.createServer((req, res) => {
       await page.fill('[data-base="bonus"]', '0');
       await page.press('[data-base="bonus"]', 'Tab');
       await saved(page);
+      older = false; // the new script is deployed while the page is open
+      await other(page, () => page.waitForSelector('[data-ally="DAZ"]'));
+      assert.strictEqual(await page.locator('.cp-ally .note').count(), 0);
       await page.context().close();
     });
     await step('the name of a quadrant stays clear of every city, also with three alliances, and the map can be saved as a picture', async () => {

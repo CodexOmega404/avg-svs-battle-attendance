@@ -160,7 +160,7 @@
       const turn = m.turn;
       m.asking = true;
       try {
-        const out = await o.ask('castle', { date: m.battle, rev: m.rev || undefined });
+        const out = await o.ask('castle', { date: m.battle, rev: (m.old || m.oldSpeeds ? '' : m.rev) || undefined }); // after an older script the whole map, so that an open page notices the new one
         if (!current(m)) return;
         m.asking = false;
         if (m.turn !== turn) return; // saved something meanwhile: that answer is newer

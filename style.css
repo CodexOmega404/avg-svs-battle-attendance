@@ -600,12 +600,12 @@ select[data-word] { margin-inline-end: 6px; }
 .rp-slot.empty b { font-size: .84rem; color: var(--ink); }
 .rp-slot.empty small { font-size: .76rem; }
 .rp-slot.filled { display: flex; align-items: stretch; background: #fff; border-color: var(--teal-border); overflow: hidden; }
-.rp-slot-main { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px; border: 0; background: none; text-align: start; }
+.rp-slot-main { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px; border: 0; background: none; text-align: start; }
 .rp-slot-main:hover { background: var(--teal-soft); }
 .rp-slot-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rp-slot-num { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); overflow-wrap: anywhere; }
 .rp-slot-num bdi { text-transform: none; letter-spacing: 0; font-size: .74rem; }
-.rp-slot .h-tag { display: block; max-width: 100%; padding: 1px 5px; font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-slot .h-tag { display: block; max-width: 100%; padding: 1px 4px; font-size: .7rem; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 290px) { .rp-slot .h-tag { white-space: normal; } } /* the smallest phones, one card in a row */
 .rp-slot-body b { font-size: .92rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-extra { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; font-size: .74rem; color: var(--muted); min-width: 0; }

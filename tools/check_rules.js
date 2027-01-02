@@ -295,6 +295,8 @@ async function refusals(admin) {
       a.plan.followDesks(BATTLE, l => { desks = l; });
       await b.plan.saveDesk(BATTLE, { page: 'castle', on: '', sets: '[[]]', n: 3 });
       await until(() => desks.length === 1 && desks[0].name === 'Admin 2' && desks[0].n === 3, 'what the other admin does');
+      await b.plan.clearDesk(BATTLE);
+      await until(() => !desks.length, 'somebody who has left is still there');
     }
 
     /* The largest plan that fits still saves */

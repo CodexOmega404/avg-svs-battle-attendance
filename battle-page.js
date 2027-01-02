@@ -161,8 +161,8 @@
     function desk(force) {
       if (!X.store || !X.ready || !edits()) return;
       const on = X.panel === 'fix' ? `fix:${X.fix}` : X.panel || (X.tab === 'time' ? 'time' : '');
-      if (!force && on === X.deskOn && Date.now() - X.deskAt < 60000) return;
-      X.deskOn = on; X.deskAt = Date.now();
+      if (!force && on === X.deskOn && Date.now() - X.deskAt < 180000) return; // every line is read by everybody here, and the free plan of Firebase has a daily limit
+      X.deskOn = on; X.deskAt = Date.now(); X.store.at = 'battle';
       Promise.resolve(X.store.desk(X.battle, { page: 'battle', on })).catch(() => {});
     }
 
@@ -190,7 +190,7 @@
       $('p-now').hidden = X.tab !== 'now';
       $('p-time').hidden = X.tab !== 'time';
       put('tabs', seg('tab', X.tab, [['now', T`Battle`], ['time', T`Start times`]], T`Live Battle`));
-      const alive = X.desks.filter(d => Date.now() - d.beat < 150000 && d.page === 'battle');
+      const alive = X.desks.filter(d => Date.now() - d.beat < 400000 && d.page === 'battle');
       const busy = d => { const r = d.on.startsWith('fix:') && item(d.on.slice(4)); return r ? T`corrects ${name(r)}` : { add: T`adds a rally`, nums: T`types the totals`, pic: T`reads screenshots`, time: T`makes start times` }[d.on] || ''; };
       put('who', X.ready ? `<span class="muted">${T`On this page now:`}</span>${[...(edits() ? [{ name: T`You`, on: '', you: 1 }] : []), ...alive].map((d, i) => `<span class="bl-chip"><i style="background:${d.you ? 'var(--ink)' : COLORS[i % COLORS.length]}">${esc([...d.name][0] || '?')}</i><bdi>${esc(d.name)}</bdi>${busy(d) ? ` <em>${busy(d)}</em>` : ''}</span>`).join('')}` : '');
       if (X.tab === 'now') {
@@ -307,11 +307,17 @@
       const mine = S.data && S.data.me.id;
       const own = X.map && X.map.spots && X.map.spots[mine];
       const shown = [...b.open.filter(r => b.now - r.land < 15000)].sort((x, y) => (x.start - y.start) || (x.id < y.id ? -1 : 1));
+      const taken = []; // no name covers another one
       const label = (x, y, text, sub, c, me) => {
         const t = [...text].length > 14 ? `${[...text].slice(0, 13).join('')}…` : text;
         const w = Math.max([...t].length * 7.4, sub ? 38 : 0) + 8;
         const tx = Math.max(w / 2 - 197, Math.min(197 - w / 2, x));
-        const ty = Math.max(-124, Math.min(103, y));
+        const h = sub ? 32 : 19;
+        const fits = v => v >= -124 && v <= 103 && !taken.some(r => Math.abs(r.x - tx) < (r.w + w) / 2 + 2 && v - 16 < r.y + r.h && r.y < v - 16 + h);
+        const y0 = Math.max(-124, Math.min(103, y));
+        const shift = [0, -12, 12, -22, 22, -33, 33, -44, 44, -66, 66, -88, 88].find(s => fits(y0 + s));
+        const ty = y0 + (shift || 0);
+        taken.push({ x: tx, y: ty - 16, w, h });
         return `<g pointer-events="none"><rect x="${tx - w / 2}" y="${ty - 15}" width="${w}" height="${sub ? 30 : 17}" rx="4" fill="#09111A" fill-opacity=".76"/><text x="${tx}" y="${ty - 2}" font-size="12.5" fill="${me ? '#FDE047' : '#fff'}">${esc(t)}</text>${sub ? `<text x="${tx}" y="${ty + 11}" font-size="12" fill="${c}"><tspan data-at="${sub}"></tspan></text>` : ''}</g>`;
       };
       const named = new Set();
@@ -791,7 +797,8 @@
     }
     let last = 0;
     setInterval(() => {
-      if (!here()) return;
+      if (!here()) { if (X.deskAt && X.store) { X.deskAt = 0; X.deskOn = ''; if (X.store.at === 'battle') Promise.resolve(X.store.leave(X.battle)).catch(() => {}); } return; }
+      if (!X.deskAt && X.ready) desk(true);
       beat(); run();
       if (Date.now() - last < 490) return;
       last = Date.now();

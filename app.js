@@ -106,7 +106,7 @@
     }
     const F = window.FirebasePlan;
     if (!fbLive() || !F || !F.followBoard) return null;
-    if (!board) board = { follow: (b, on) => F.followBoard(b, on), save: (b, list) => F.saveBoard(b, list), desks: (b, fn) => F.followDesks(b, fn), desk: (b, d) => F.saveDesk(b, d) };
+    if (!board) board = { follow: (b, on) => F.followBoard(b, on), save: (b, list) => F.saveBoard(b, list), desks: (b, fn) => F.followDesks(b, fn), desk: (b, d) => F.saveDesk(b, d), leave: b => F.clearDesk(b) };
     return board;
   }
   function ensureBattle() {

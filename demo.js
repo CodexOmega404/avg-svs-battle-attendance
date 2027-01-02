@@ -488,6 +488,7 @@
       air.onmessage = ({ data: d }) => {
         if (d.list) put(d.list, d.by);
         if (d.desk) { desks.set(d.desk.uid, { ...d.desk, beat: Date.now() }); tellDesks(); if (d.desk.page === 'castle' && d.desk.sets && d.desk.sets !== '[]') client({ action: 'saveCastle', sets: JSON.parse(d.desk.sets) }); } // each tab has a made-up Sheet of its own
+        if (d.gone) { desks.delete(d.gone); tellDesks(); }
         if (d.hello && full) air.postMessage({ all: [...items.values()], desks: [...desks.values()] });
         if (d.all && !full) { full = true; d.all.forEach(x => items.set(x.id, x)); d.desks.forEach(x => desks.set(x.uid, x)); tell(); tellDesks(); }
       };
@@ -524,6 +525,7 @@
       follow(b, f) { on.add(f); if (full) tell(); return () => on.delete(f); },
       save: async (b, list) => save(list, you),
       desks(b, f) { onDesks.add(f); tellDesks(); return () => onDesks.delete(f); },
+      leave: async () => { if (air) air.postMessage({ gone: me.uid }); },
       desk: async (b, d) => {
         /* Somebody else is on the Castle Map too, and moves a city while you look */
         if (d.page === 'castle' && !moved && members[9]) {

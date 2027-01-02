@@ -69,7 +69,16 @@ async function one(src,lang,W){
   await cf.steps(w,async v=>{await d.fonts.ready;views++;for(const [k,g,t,px] of measure(w)){const key=k+' | '+v+' | '+g;let x=R.get(key);if(!x)R.set(key,x={new:{},old:{},t:''});const at=lang+W;x[src][at]=Math.max(x[src][at]||0,Math.round(px));if(src==='new'&&px>=Math.max(...Object.values(x.new)))x.t=t.slice(0,40)}});
 }
 const fmt=o=>{const k=Object.keys(o);return k.slice(0,9).map(x=>x+':'+o[x]).join(' ')+(k.length>9?` +${k.length-9}`:'')};
-(async()=>{const all=[];for(const l of LANGS)for(const W of WS)for(const s of SRC)all.push([s,l,W]);let i=0;
+async function sweep(src,lang){
+  localStorage.setItem('wos_resource_event_stacker_lang_v1',lang);const fr=document.createElement('iframe');fr.style.cssText='width:1280px;height:900px;border:0';document.getElementById('f').replaceChildren(fr);
+  fr.src=src==='old'?'old/index.html':'./?fit='+Date.now();await new Promise(r=>fr.onload=r);const w=fr.contentWindow,d=w.document;await wait(700);
+  const c=async(q,ms)=>{const e=[...d.querySelectorAll(q)].find(vis);if(e){e.click();await wait(ms)}};
+  await c('[data-act="demo"][data-v="900000001"]',900);await c('#nav [data-v="plan"]',700);await c('[data-act="togglePlanDemo"]',1000);d.querySelectorAll('details').forEach(x=>x.open=true);
+  const T=[...d.querySelectorAll('.rp-slot .h-tag')];T.forEach(e=>{e.textContent=({en:'Gen 19 · ',de:'Gen 19 · ',ru:'Пок. 19 · '})[lang]+MK[lang]});await d.fonts.ready;
+  const out=[];for(let W=300;W<=1500;W+=5){fr.style.width=W+'px';void d.body.offsetWidth;await new Promise(r=>requestAnimationFrame(r));let m=0,lines=0;T.forEach(e=>{m=Math.max(m,e.scrollWidth-e.clientWidth);if(e.offsetHeight>26)lines++});if(m>0||lines)out.push(W+':'+m+(lines?'L'+lines:''))}
+  return `${src} ${lang} cards ${T.length}: ${out.join(' ')}`}
+(async()=>{if(Q.get('sweep')){let o='';for(const l of Q.get('sweep').split(','))for(const s of SRC){document.getElementById('o').textContent='at '+s+l;o+=await sweep(s,l)+'\n'}document.getElementById('f').replaceChildren();document.getElementById('o').textContent=o+'ZZEND';document.title='ZZEND';return}
+const all=[];for(const l of LANGS)for(const W of WS)for(const s of SRC)all.push([s,l,W]);let i=0;
 for(const a of all){document.getElementById('o').textContent='at '+(++i)+' of '+all.length;try{await one(...a)}catch(e){errs.push(a+' '+e)}}
 document.getElementById('f').replaceChildren();
 const A=[],B=[];for(const [k,x] of R){const nw={},both={};for(const [at,p] of Object.entries(x.new)){if(p>(x.old[at]||0)+1)nw[at]=p+(x.old[at]?'('+x.old[at]+')':'');else both[at]=p}

@@ -12,7 +12,7 @@ const STEPS = {
   signin: async t => { t.fill('id', '123456789'); t.fill('pin', P); },
   shown: async t => { t.fill('id', '123456789'); t.fill('pin', P + ' and a long one'); t.click('[data-act="show"]'); },
   register: async t => { t.click('[data-act="door"][data-v="new"]'); await until(() => t.$('[data-bind="pass"]'), 'pass'); },
-  mismatch: async t => { await STEPS.register(t); t.fill('pass', P); t.fill('pass2', 'x'); t.$('[data-form="register"] .btn.main').click(); await wait(100); },
+  mismatch: async t => { await STEPS.register(t); t.fill('pass', P); t.fill('pass2', 'x'); t.$('[data-form="register"] button.btn.main').click(); await wait(100); },
   account: async t => { t.click('[data-act="demo"][data-v="900000004"]'); await until(() => t.$('#nav [data-v="account"]'), 'nav'); t.click('#nav [data-v="account"]'); await until(() => t.$('#sign-in'), 'card'); },
   change: async t => { await STEPS.account(t); t.click('#sign-in [data-v="word"]'); },
   other: async t => { await STEPS.account(t); t.click('#sign-in [data-v="pin"]'); },
@@ -29,7 +29,7 @@ function sound(f) { const d = f.contentDocument, out = [], w = d.documentElement
 (async () => { const out = document.getElementById('out');
   try {
     if (q.get('all')) { let n = 0; const bad = []; const langs = q.get('all').split(',');
-      for (const lang of langs) { localStorage.setItem(LANG, lang); for (const width of [320, 390, 1000]) for (const step of Object.keys(STEPS)) { document.getElementById('row').innerHTML = ''; const f = await frame(width, 700); await until(() => f.contentDocument.getElementById('main').lang === lang, 'lang ' + lang); await STEPS[step](tools(f)); await wait(30); sound(f).forEach(b => bad.push(`${lang} ${width} ${step}: ${b}`)); n++; out.textContent = `running ${n} ${bad.join('\n')}`; } }
+      for (const lang of langs) { localStorage.setItem(LANG, lang); for (const width of (q.get('w') || '320,390,1000').split(',')) for (const step of (q.get('step') || Object.keys(STEPS).join()).split(',')) { document.getElementById('row').innerHTML = ''; const f = await frame(width, 700); await until(() => f.contentDocument.getElementById('main').lang === lang, 'lang ' + lang); await STEPS[step](tools(f)); await wait(30); sound(f).forEach(b => bad.push(`${lang} ${width} ${step}: ${b}`)); n++; out.textContent = `running ${n} ${bad.join('\n')}`; } }
       document.getElementById('row').innerHTML = ''; out.textContent = `finished: ${n} views, ${bad.length} problems\n${bad.join('\n')}`; return; }
     const lang = q.get('lang') || 'en'; localStorage.setItem(LANG, lang);
     for (const step of q.get('step').split(',')) { const f = await frame(+(q.get('w') || 390), +(q.get('h') || 880)); await until(() => f.contentDocument.getElementById('main').lang === lang, 'lang'); await STEPS[step](tools(f)); await wait(300); const el = part[step] && f.contentDocument.querySelector(part[step]); if (el) f.contentWindow.scrollTo(0, el.getBoundingClientRect().top + f.contentWindow.scrollY - 60); }

@@ -893,6 +893,32 @@ async function guests(browser) {
   await g.waitForSelector('#main .card');
   expect(!await g.locator('#lang-modal:not(.hidden)').count(), 'the language window opens again');
   await context.close();
+  /* The short link: a tap copies it and says so, and a browser that refuses never gets the sign for "copied". On a phone it moves to the end of the page after signing in. */
+  for (const size of ['phone', 'computer']) {
+    const o = await open(browser, size);
+    const state = () => o.f.evaluate(() => ({ said: document.getElementById('toast').textContent, done: document.getElementById('btn-short-link').classList.contains('copied'), focus: document.activeElement.id, place: document.querySelector('.short-link').parentElement.className || document.querySelector('.short-link').parentElement.tagName }));
+    expect((await o.f.locator('#btn-short-link').innerText()).trim() === 'x.gd/2931_svs', `${size}: the short link is written differently`);
+    await o.f.evaluate(() => { document.addEventListener('copy', () => { window.copied = document.activeElement.value; }, true); });
+    await o.f.focus('#btn-short-link');
+    await o.page.keyboard.press('Enter');
+    await o.f.waitForFunction(() => document.querySelector('#toast.show'));
+    let now = await state();
+    expect(now.done && /^Copied short link: x\.gd\/2931_svs$/.test(now.said) && now.focus === 'btn-short-link' && now.place === 'time-start', `${size}: the short link was not copied as it should: ${JSON.stringify(now)}`);
+    expect(await o.f.evaluate(() => window.copied) === 'https://x.gd/2931_svs', `${size}: something else than the short link was copied`);
+    await o.f.evaluate(() => { document.execCommand = () => false; Object.defineProperty(navigator, 'clipboard', { value: undefined }); });
+    await o.f.click('#btn-short-link');
+    await o.f.waitForFunction(() => /did not allow/.test(document.getElementById('toast').textContent));
+    now = await state();
+    expect(!now.done, `${size}: the short link says "copied" though the browser refused`);
+    await o.f.click('[data-act="door"][data-v="new"]');
+    await o.f.click('[data-act="demo"][data-v="900000004"]');
+    await o.f.waitForSelector('.slot');
+    now = await state();
+    expect(now.place === (size === 'phone' ? 'FOOTER' : 'time-start'), `${size}: the short link is in the wrong place after signing in: ${now.place}`);
+    await sound(o.f, `${size}, the short link`);
+    await picture(o.page, o.f, `short-link-${size}`);
+    await o.context.close();
+  }
   /* A newer live page is offered, but not while something is unsaved */
   {
     const o = await open(browser, 'phone');

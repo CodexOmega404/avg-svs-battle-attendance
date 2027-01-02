@@ -275,6 +275,10 @@ The answers say who meant to come. Who was there, a State Admin marks by hand: *
 - **History** shows four numbers for each battle: said they'd come and seen, said they'd come but not seen, came without saying so, said they'd come but not marked. A battle without marks shows only what players said, and says so. **Always there** needs two battles with marks, and means seen in every one of them.
 - Marks are kept in the tab `Who came`, with who marked and when. A removed player's marks go too. The marks of a row added by hand move to the player when they register, unless they have a mark of their own.
 
+## The short link
+
+`x.gd/2931_svs` stands in the header with a button that copies it, as in the Hero Guide. x.gd sends it on to this page; where it leads is set there, not here. The address is in `index.html` and in `guests.js` (`SHORT_LINK`). On a phone, players who are signed in find it at the end of the page, so their pages don't start lower.
+
 ## The beta page
 
 https://beta.wos-svs-2931.pages.dev shows the branch `beta`, so a change can be tried before members get it. Cloudflare builds it by itself after every push. The live page shows `gemini`.

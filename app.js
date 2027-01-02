@@ -4519,7 +4519,7 @@ ${standing(now)}
     try { localStorage.setItem(ZONE_KEY, on ? 'local' : 'utc'); } catch (e) { /* the browser blocks it */ }
     draw();
   }
-  window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
+  window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, copy, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
   window.addEventListener('firebase-plan-ready', bootFirebase);
   if (window.FirebasePlan) bootFirebase();
   S.token = saved;

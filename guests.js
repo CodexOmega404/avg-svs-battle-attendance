@@ -50,6 +50,28 @@ function renderTimeBar() {
   });
 }
 
+/* The short link in the header. The sign for "copied" shows only when it really was: some browsers refuse it inside Google Sites. */
+const SHORT_LINK = 'x.gd/2931_svs';
+function copyShortLink() {
+  const { T } = window.I18N;
+  const button = document.getElementById('btn-short-link');
+  const show = done => {
+    button.classList.toggle('copied', done);
+    clearTimeout(copyShortLink.timer);
+    if (done) copyShortLink.timer = setTimeout(() => button.classList.remove('copied'), 2200);
+    showToast(done ? T`Copied short link: ${SHORT_LINK}` : T`Your browser did not allow copying.`);
+  };
+  window.Tracker.copy(`https://${SHORT_LINK}`).then(() => show(true), () => show(false));
+  button.focus({ preventScroll: true }); // copying takes the focus away for a moment
+}
+
+/* On a phone, players who are signed in find it at the end of the page, so that it doesn't push their pages down every time */
+function placeShortLink() {
+  const link = document.querySelector('.short-link');
+  const place = document.querySelector(window.innerWidth < 720 && document.getElementById('who').firstElementChild ? 'footer' : '.time-start');
+  if (link.parentElement !== place) place.append(link);
+}
+
 async function applyLanguage(code, notify) {
   currentLang = TEXT[code] ? code : 'en';
   const lang = currentLang;
@@ -64,6 +86,8 @@ async function applyLanguage(code, notify) {
   put('foot', T`Made for State 2931 in Whiteout Survival. Times are saved in UTC, the game's time.`);
   document.getElementById('btn-lang-picker').setAttribute('aria-label', t('langPick'));
   document.getElementById('lang-close-btn').setAttribute('aria-label', t('langClose'));
+  put('short-link-label', T`Short link to type or bookmark:`);
+  document.getElementById('btn-short-link').setAttribute('aria-label', T`Copy short link ${SHORT_LINK}`);
   put('lang-btn-label', LANGUAGES.find(l => l.code === lang).native);
   window.Tracker.redraw();
   renderTimeBar();
@@ -77,7 +101,7 @@ function detectBrowserLang() {
 }
 
 /* This is a form, so the mascots keep further away from everything in it than they do in the guide */
-const KEEP_CLEAR = '#main img, #main .pastebox, #main .stage, #main .savebar, #main .stats, #main .fields, #main .slots, #main .chips, #main table, #main .shot, #nav';
+const KEEP_CLEAR = '#main img, #main .pastebox, #main .stage, #main .savebar, #main .stats, #main .fields, #main .slots, #main .chips, #main table, #main .shot, #nav, .time-start .short-link';
 const guideSpots = mascotSpots;
 mascotSpots = () => {
   const things = [...document.querySelectorAll(KEEP_CLEAR)].map(e => e.getBoundingClientRect());
@@ -129,6 +153,7 @@ function offerUpdate() {
 window.Guests = {
   offerUpdate,
   redrawn(before, after) {
+    placeShortLink();
     pets.forEach(pet => [pet.spot, pet.next].forEach(spot => {
       const at = spot ? before.indexOf(spot.ledge) : -1;
       if (at >= 0 && after[at]) spot.ledge = after[at];
@@ -146,11 +171,13 @@ window.Guests = {
   window.addEventListener('resize', () => {
     if (window.innerWidth === width) return;
     width = window.innerWidth;
+    placeShortLink();
     renderTurtle();
   });
   get('turtle-bye').addEventListener('click', sendTurtleAway);
   get('turtle-walker').addEventListener('animationend', e => { if (e.target.id === 'turtle-walker') turtleGone(); });
   document.querySelectorAll('[data-time-mode]').forEach(b => b.addEventListener('click', () => { window.Tracker.useLocalTime(b.dataset.timeMode === 'local'); renderTimeBar(); }));
+  get('btn-short-link').addEventListener('click', copyShortLink);
   get('btn-lang-picker').addEventListener('click', openLangModal);
   ['lang-close-btn', 'lang-footer-close-btn'].forEach(id => get(id).addEventListener('click', closeLangModal));
   get('lang-modal').addEventListener('click', e => { if (e.target.id === 'lang-modal') closeLangModal(); });

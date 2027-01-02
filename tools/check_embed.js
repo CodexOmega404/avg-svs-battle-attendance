@@ -70,7 +70,7 @@ async function visit(browser, name, options) {
   })) problems.push(`${name}: the language window is not reachable`);
   await click('#lang-close-btn');
   await click('[data-act="door"][data-v="new"]');
-  for (const how of ['own', 'long', 'random']) await click(`[data-act="how"][data-v="${how}"]`);
+  for (const how of ['own', 'long', 'random', 'password']) await click(`[data-act="how"][data-v="${how}"]`);
   await reach('register');
   for (const [k, v] of Object.entries({ id: '555555555', name: 'Pip', tag: 'BBB', rank: 'R1' })) await tracker.evaluate(([key, value]) => { const el = document.querySelector(`[data-bind="${key}"]`); el.focus({ preventScroll: true }); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, [k, v]);
   await click('main form button.main');

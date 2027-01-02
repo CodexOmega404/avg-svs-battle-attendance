@@ -48,7 +48,8 @@ function create(script = path.join(__dirname, '../backend/Code.gs')) {
   const said = [];
   const ui = { alert: (...a) => { said.push(a.join(' ')); return 'YES'; }, prompt: () => ({ getSelectedButton: () => 'OK', getResponseText: () => answers.shift() }), ButtonSet: {}, Button: { OK: 'OK', YES: 'YES' }, createMenu: () => ({ addItem() { return this; }, addToUi() {} }) };
   const signed = buf => [...buf].map(b => (b > 127 ? b - 256 : b));
-  const bytes = v => (typeof v === 'string' ? v : Buffer.from(v.map(b => b & 255)));
+  /* Without a charset Google takes text as plain English signs, and turns any other sign into a question mark */
+  const bytes = (v, charset) => (typeof v === 'string' ? Buffer.from(charset ? v : v.replace(/[^\x00-\x7f]/g, '?')) : Buffer.from(v.map(b => b & 255)));
   const clock = { now: null };
   class Clock extends Date {
     constructor(...a) { if (a.length) super(...a); else super(Clock.now()); }
@@ -63,9 +64,11 @@ function create(script = path.join(__dirname, '../backend/Code.gs')) {
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' }, getUuid: () => crypto.randomUUID(),
       computeDigest: (a, v) => signed(crypto.createHash('sha256').update(bytes(v)).digest()),
-      computeHmacSha256Signature: (v, k) => signed(crypto.createHmac('sha256', k).update(v).digest()),
-      base64Encode: v => Buffer.from(bytes(v)).toString('base64'),
-      base64EncodeWebSafe: v => Buffer.from(bytes(v)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_')
+      computeHmacSha256Signature: (v, k) => signed(crypto.createHmac('sha256', bytes(k)).update(bytes(v)).digest()),
+      base64Encode: v => bytes(v).toString('base64'),
+      Charset: { UTF_8: 'utf8' },
+      computeRsaSha256Signature: (v, k) => signed(crypto.sign('sha256', Buffer.from(v), k)),
+      base64EncodeWebSafe: (v, charset) => bytes(v, charset).toString('base64').replace(/\+/g, '-').replace(/\//g, '_')
     }
   };
   vm.createContext(box);

@@ -1,67 +1,41 @@
 #!/usr/bin/env node
-/* The Rally Plan can't be lost unnoticed: two admins in two browsers, with the page as it is, our firestore.rules in Google's own Firestore emulator, and
-   backend/Code.gs with stand-ins for Google's services. Only the Firebase sign-in is a stand-in. Nothing reaches the real Firebase or Sheet.
-   Needs Playwright, and the folder that tools/check_rules.js describes. Usage: node tools/check_copies.js <folder> [folder for screenshots] */
-const http = require('http');
+/* The Rally Plan can't be lost unnoticed: two admins in two browsers, with the page as it is, our firestore.rules in Google's own emulators, and
+   backend/Code.gs with stand-ins for Google's services. Nothing reaches the real Firebase or Sheet.
+   Needs Playwright, and the folder that tools/firebase_stage.js describes. Usage: node tools/check_copies.js <folder> [folder for screenshots] */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const { spawn } = require('child_process');
 const { chromium } = require('playwright');
 const fake = require('./fake_backend.js');
+const { start, keyFile, ROOT } = require('./firebase_stage.js');
 
-const ROOT = path.resolve(__dirname, '..');
 const folder = path.resolve(process.argv[2] || '.');
 const shots = process.argv[3];
-const PORT = 8124;
-const PROJECT = 'demo-pages';
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp' };
 const PEOPLE = [['100000001', 'Frostbite', 'AAA'], ['100000002', 'Glacier', 'BBB'], ['100000003', 'Ember', 'AAA'], ['100000004', 'Pebble', 'AAA'], ['100000005', 'Hazel', 'BBB']];
-const auth = `let u = null; const on = [];
-  export const getAuth = () => ({ get currentUser() { return u; } });
-  export const onAuthStateChanged = (a, f) => { on.push(f); setTimeout(() => f(u)); };
-  export const signInAnonymously = async () => { u = { uid: window.UID, isAnonymous: true }; on.forEach(f => f(u)); return { user: u }; };`;
-let backendUrl = '';
-let down = false; // Firebase can't be reached
-const server = http.createServer((req, res) => {
-  const file = path.join(ROOT, path.normalize(decodeURIComponent(req.url.split('?')[0])).replace(/\/$/, '/index.html'));
-  const name = path.basename(file);
-  if (!file.startsWith(ROOT) || !fs.existsSync(file) || (down && name === 'firebase-applet-config.json')) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-  if (name === 'config.js') res.end(`window.SVS_BACKEND = '${backendUrl}';`);
-  else if (name === 'firebase-applet-config.json') res.end(JSON.stringify({ apiKey: 'x', projectId: PROJECT, firestoreDatabaseId: '(default)' }));
-  else if (name === 'firebase-plan.js') res.end(fs.readFileSync(file, 'utf8').replace('  getFirestore,', '  getFirestore,\n  connectFirestoreEmulator,').replace(/db = getFirestore\(.*\);/, all => `${all} connectFirestoreEmulator(db, '127.0.0.1', ${PORT}, { mockUserToken: { sub: window.UID } });`));
-  else res.end(fs.readFileSync(file));
-});
 
 (async () => {
-  const java = spawn('java', ['-jar', path.join(folder, 'firestore.jar'), '--host', '127.0.0.1', '--port', String(PORT)], { stdio: 'ignore' });
+  const stage = await start(folder, { project: 'demo-copies', port: 8130 });
   const browser = await chromium.launch();
   try {
-    for (let i = 0; i < 60; i += 1) { try { await fetch(`http://127.0.0.1:${PORT}/`); break; } catch (e) { await new Promise(r => setTimeout(r, 500)); } }
-    const put = await fetch(`http://127.0.0.1:${PORT}/emulator/v1/projects/${PROJECT}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8') }] } }) });
-    assert(put.ok);
+    await stage.rules(fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8'));
     const backend = fake.create();
     const api = await fake.serve(backend, 0);
-    backendUrl = `http://127.0.0.1:${api.address().port}/`;
-    await new Promise(done => server.listen(0, done));
+    stage.backendUrl = `http://127.0.0.1:${api.address().port}/`;
+    backend.answers.push(keyFile(backend.box.FIREBASE_PROJECT).text);
+    backend.box.connectFirebase();
     PEOPLE.forEach(([id, name, tag]) => assert(backend.call({ action: 'register', id, pin: '482913', tag, rank: 'R4', name }).ok));
     backend.admin(PEOPLE[0][0]);
     backend.admin(PEOPLE[1][0]);
     const problems = [];
-    const enter = async (id, width, change) => {
+    const enter = async (id, width, change, slow = 0) => {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
-      await context.route(u => !['localhost', '127.0.0.1'].includes(u.hostname), r => {
-        const m = r.request().url().match(/^https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/(firebase-(app|auth|firestore)\.js)$/);
-        if (!m) return r.abort();
-        return r.fulfill({ contentType: 'text/javascript', body: m[2] === 'auth' ? auth : fs.readFileSync(path.join(folder, 'node_modules/firebase', m[1])) });
-      });
+      await stage.route(context);
+      if (slow) await context.route(u => u.href.startsWith(stage.backendUrl), async r => { if (/firebasePass/.test(r.request().postData() || '')) await new Promise(done => setTimeout(done, slow)); await r.continue(); });
       if (change) await context.route('**/firebase-plan.js*', async r => { const res = await r.fetch(); await r.fulfill({ response: res, body: change(await res.text()) }); });
       const page = await context.newPage();
-      await page.addInitScript(uid => { window.UID = uid; }, `uid${id}`);
       page.setDefaultTimeout(10000);
       page.on('pageerror', e => problems.push(e.message));
-      await page.goto(`http://127.0.0.1:${server.address().port}/`);
+      await page.goto(stage.url());
       await page.waitForSelector('#main .card');
       if (await page.locator('#lang-modal:not(.hidden)').count()) await page.click('#lang-footer-close-btn');
       await page.locator('[data-bind="id"]').fill(id);
@@ -204,7 +178,7 @@ const server = http.createServer((req, res) => {
       await photo(e, 'no-copy-computer', '[data-planlog]');
     });
     await step('without Firebase the page says that the plan goes to the Sheet', async () => {
-      down = true;
+      stage.down = true;
       const c = await enter(PEOPLE[0][0], 390);
       await says(c, "The live plan can't be reached right now.");
       await photo(c, 'no-live-plan-phone');
@@ -217,7 +191,104 @@ const server = http.createServer((req, res) => {
       await save(c);
       assert.match(await text(c, '#plan-dirty'), /No longer in any group: Ember/);
     });
+    /* Until Firebase answers, the page shows the Sheet's plan. Its version number counts the Sheet's saves, so the same number in Firebase means nothing. */
+    const stored = async (battle = backendBattle) => {
+      const d = await stage.look(`rally_plans/${battle}`);
+      return d.fields ? { rev: +d.fields.rev.integerValue, text: JSON.stringify(d.fields.groups), note: d.fields.groups.arrayValue.values[0].mapValue.fields.note.stringValue } : { rev: 0 };
+    };
+    const token = backend.call({ action: 'login', id: PEOPLE[1][0], pin: '482913' }).token;
+    const backendBattle = backend.call({ action: 'list', token }).battle;
+    const sheet = () => backend.call({ action: 'list', token }).plan;
+    const sameNumber = async () => { // the Sheet's old plan gets the version number of the live one
+      const { rev } = await stored();
+      for (let plan = sheet(); plan.rev < rev; plan = sheet()) assert(backend.call({ action: 'savePlan', token, date: backendBattle, rev: plan.rev, groups: [{ ...plan.groups[0], note: 'Old plan in the Sheet', leads: [], joiners: [] }, ...plan.groups.slice(1)] }).ok);
+      assert.strictEqual(sheet().rev, rev);
+      return stored();
+    };
+    const live = page => page.waitForFunction(() => window.FirebasePlan && window.FirebasePlan.state().connected);
+    const SLOW = 5000;
+    const early = async () => {
+      const page = await enter(PEOPLE[0][0], 1180, null, SLOW);
+      assert.strictEqual(await page.locator(note).inputValue(), 'Old plan in the Sheet');
+      return page;
+    };
+    const kept = async (page, was) => {
+      await says(page, 'saved a newer plan while you were editing');
+      assert.deepStrictEqual(await stored(), was);
+      await page.locator('[data-act="reloadPlan"]').click();
+      await page.waitForFunction(([s, v]) => document.querySelector(s).value === v, [note, was.note]);
+      await page.context().close();
+    };
+    await b.context().close();
+    await step('typed before the live plan arrived, and saved right away: the live plan stays', async () => {
+      stage.down = false;
+      const was = await sameNumber();
+      const p = await early();
+      await p.locator(note).fill('Typed early');
+      await save(p);
+      await kept(p, was);
+    });
+    await step('typed before the live plan arrived, and saved later: the live plan stays', async () => {
+      const was = await sameNumber();
+      const p = await early();
+      await p.locator(note).fill('Typed early');
+      await live(p);
+      await p.waitForTimeout(1500);
+      if (await p.locator('[data-act="savePlan"]').count()) await save(p);
+      await kept(p, was);
+    });
+    await step("saved before Firebase's settings arrived: not put into the Sheet instead", async () => {
+      const was = await sameNumber();
+      stage.late = SLOW;
+      const p = await early();
+      await p.locator(note).fill('Typed early');
+      await save(p);
+      await kept(p, was);
+      stage.late = 0;
+      assert.strictEqual(sheet().rev, was.rev);
+    });
+    await step('an Assignment before the live plan arrived lands in the live plan, and only it', async () => {
+      const was = await sameNumber();
+      const p = await early();
+      await p.click('#nav [data-v="roster"]');
+      await p.locator('#grid tr[data-id]', { hasText: 'Frostbite' }).locator('.asg').click();
+      await p.locator('#rlist >> text=DAZ primary').first().click();
+      await p.waitForFunction(() => /Saved ✓/.test(document.body.innerText));
+      const now = await stored();
+      assert.deepStrictEqual([now.rev, now.note, now.text.includes(PEOPLE[0][0]), sheet().rev], [was.rev + 1, was.note, true, was.rev]);
+      await p.context().close();
+    });
+    await step('a group added in the Roster before the live plan arrived does not replace the live plan', async () => {
+      const was = await sameNumber();
+      const p = await early();
+      await p.click('#nav [data-v="roster"]');
+      await p.locator('[data-act="rGroups"]').first().click();
+      await p.locator('[data-rgrp="add"]').fill('Too early');
+      await p.locator('[data-form="rGroupAdd"] button').click();
+      await live(p);
+      await p.waitForTimeout(2500);
+      assert.deepStrictEqual([await stored(), sheet().rev], [was, was.rev]);
+      await p.locator('[data-rgrp="add"]').fill('In time');
+      await p.locator('[data-form="rGroupAdd"] button').click();
+      await p.waitForFunction(() => /Group added/.test(document.body.innerText) || [...document.querySelectorAll('.rgrp-name')].some(x => /In time/i.test(x.textContent)));
+      assert.strictEqual((await stored()).note, was.note);
+      await p.context().close();
+    });
+    await step('nothing live yet: what was typed early is saved as the first live plan', async () => {
+      await sameNumber();
+      await stage.drop(`rally_plans/${backendBattle}`);
+      const p = await early();
+      await p.locator(note).fill('The first one');
+      await save(p);
+      await p.waitForSelector('#plan-saved');
+      assert.deepStrictEqual([(await stored()).rev, (await stored()).note], [1, 'The first one']);
+      await p.locator(note).fill('The second one');
+      await save(p);
+      await p.waitForFunction(() => document.querySelector('#plan-saved'));
+      assert.deepStrictEqual([(await stored()).rev, (await stored()).note], [2, 'The second one']);
+      await p.context().close();
+    });
     assert.deepStrictEqual(problems, []);
     console.log('Passed.');
-  } finally { java.kill(); await browser.close(); }
+  } finally { stage.stop(); await browser.close(); }
 })().then(() => process.exit(0), e => { console.error(e); process.exit(1); });

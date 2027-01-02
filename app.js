@@ -14,7 +14,7 @@
   /* Members give nothing for rallies: the State Admins choose leads and joiners (27 December 2026). The old Rally page, its form and what was
      saved with it stay, out of sight, for a possible form for lead candidates. */
   const RALLY_PAGE = false;
-  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '' }, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, lossShown: '', form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
+  const S = { token: '', data: null, view: 'time', door: 'in', busy: false, msg: null, staff: null, open: '', find: '', tag: '', show: 'all', date: '', okOnly: false, shots: [], mode: { chief: 'auto', troops: 'auto', rally: 'auto' }, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fb: { ready: false, available: false, connected: false, needsAnon: false, failed: false, uid: '', pass: '' }, lock: '', fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, lossShown: '', form: {}, read: new Map(), setup: '', wake: null, notes: {}, edit: null, accessEdit: null, assume: null, assumePick: { preset: 'rep_editor', tag: '', viewAll: false } };
   /* The groups as they were last loaded or saved, for everyone's S.plan: what is missing later was taken out here, on this page */
   let savedGroups = [];
   let planNow = null;
@@ -87,13 +87,45 @@
       .then(() => window.CastlePage || loadLazyScript('castle-page.js'))
       .then(() => {
         castle = window.CastlePage.create({
-          S, C, ask, esc, serverSays, shortDate, members: visibleMembers, sees: canPage, edits: () => can('editCastle'), master: isMasterAdmin,
+          S, C, ask, esc, serverSays, shortDate, members: visibleMembers, sees: canPage, edits: () => can('editCastle'), master: isMasterAdmin, live: () => (canPage('plan') ? boardStore() : null),
           /* Who leads and joins may be told to players only from the plan that counts: Firebase's, or the Sheet's when Firebase is not to be had */
           planKnown: () => !LIVE || (fbLive() ? S.fbKnown === S.data.battle : !!S.fb.failed)
         });
       })
       .catch(e => { console.error(e); castleFail = true; })
       .then(() => { castleJob = null; if (S.view === 'castle') draw(); });
+  }
+  /* Live Battle: battle.js has the rules, battle-page.js the page. Its map is the Castle Map's, so castle.js comes along. */
+  let battle = null;
+  let battleJob = null;
+  let battleFail = false;
+  let boardDemo = null;
+  let board = null;
+  /* Where the board is saved: Firebase, or the made-up one of the demo. Null while there is no live connection. */
+  function boardStore() {
+    if (!LIVE) {
+      if (!boardDemo && window.Demo && window.Demo.board && S.staff) boardDemo = window.Demo.board({ battle: S.data.battle, me: S.data.me, members: S.staff.members, client: async q => (await getDemo())({ ...q, token: S.token, date: S.data.battle }) });
+      return boardDemo;
+    }
+    const F = window.FirebasePlan;
+    if (!fbLive() || !F || !F.followBoard) return null;
+    if (!board) board = { follow: (b, on) => F.followBoard(b, on), save: (b, list) => F.saveBoard(b, list), desks: (b, fn) => F.followDesks(b, fn), desk: (b, d) => F.saveDesk(b, d) };
+    return board;
+  }
+  function ensureBattle() {
+    if (battle || battleJob) return;
+    battleFail = false;
+    battleJob = Promise.all([window.Castle ? null : loadLazyScript('castle.js'), window.ChatFormat ? null : loadLazyScript('chat-format.js'), window.Battle ? null : loadLazyScript('battle.js')])
+      .then(() => window.BattlePage || loadLazyScript('battle-page.js'))
+      .then(() => {
+        battle = window.BattlePage.create({
+          S, C, esc, ask, copy, shortDate, pixels, members: visibleMembers, sees: canPage, edits: () => can('editPlan'), art: n => `images/${n}.webp`, store: boardStore,
+          why: () => (LIVE && (S.fb.failed || (S.fb.ready && !S.fb.available)) ? T`The live board can't be reached. Check your connection.` : T`Connecting…`),
+          reader: async () => { await loadReader(); return plainReader; }
+        });
+      })
+      .catch(e => { console.error(e); battleFail = true; })
+      .then(() => { battleJob = null; if (S.view === 'battle') draw(); });
   }
   let fbModuleJob = null;
   function ensureFirebasePlan() {
@@ -116,7 +148,7 @@
   /* ---------- Talking to the Sheet ---------- */
   const wait = ms => new Promise(done => setTimeout(done, ms));
   async function ask(action, body) {
-    if (S.assume && !['list', 'me', 'castle', 'logs'].includes(action)) {
+    if (S.assume && !['list', 'me', 'castle', 'logs', 'firebasePass'].includes(action)) {
       throw Object.assign(new Error(T`Preview mode is active. Exit preview to save real changes.`), { code: 'preview' });
     }
     const q = { ...body, action, token: S.token };
@@ -134,8 +166,8 @@
         const out = JSON.parse(await res.text());
         if (out.code !== 'busy') {
           /* A first try may have been saved although its answer got lost */
-          if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.pin }));
-          return check(out, q.token);
+          if ((n || body.again) && ((action === 'register' && out.code === 'taken') || (action === 'changePin' && out.code === 'signin'))) return await (body.key ? ask('loginKey', { key: body.key }) : ask('login', { id: body.id, pin: body.password || body.pin }));
+          return check(out, q.token, action);
         }
         last = out;
       } catch (e) {
@@ -143,11 +175,12 @@
         last = { code: 'offline', error: K`The tracker could not be reached. Check your connection and try again. Nothing on this page is lost.` };
       }
     }
-    return check(last, q.token);
+    return check(last, q.token, action);
   }
-  function check(out, token) {
+  function check(out, token, action) {
     if (out.ok) return out;
-    if (out.code === 'signin' && S.token && (!LIVE || token === S.token)) leave(); // a late answer about an older sign-in must not end this one
+    /* A late answer about an older sign-in must not end this one. Nor does a pass, which the page asks for by itself: somebody may be writing. */
+    if (out.code === 'signin' && S.token && (!LIVE || token === S.token) && action !== 'firebasePass') leave();
     throw Object.assign(new Error((out.error || K`Something went wrong.`).replace('such as AVG', 'such as ABC')), { code: out.code });
   }
   function keep(token) {
@@ -161,51 +194,33 @@
     const { versions, castle: map } = S.data;
     try { localStorage.setItem(SEEN, JSON.stringify({ tag, name, role, roleTag, access, mustChange, versions, castle: map, fc: chief ? chief.fc : null })); sessionStorage.setItem(SEEN, S.view); } catch (e) { /* private browsing */ }
   }
+  /* An older Code.gs keeps a person's role alone, and their switches are in Firebase */
   let fbMySyncKey = '';
-  async function syncMyFirebaseExtras() {
-    if (!LIVE || !S.data || !S.data.me) return;
-    const { me, battle, battles } = S.data;
-    const key = `${me.id}:${battle}`;
-    if (fbMySyncKey === key) return;
-    fbMySyncKey = key;
+  async function syncMyFirebaseAccess() {
+    if (!LIVE || !S.data || !S.data.me || !S.data.me.role || S.data.me.access) return;
+    const { me } = S.data;
+    if (fbMySyncKey === me.id) return;
+    fbMySyncKey = me.id;
     const fp = await ensureFirebasePlan();
-    if (!fp || !S.data || !S.data.me || S.data.me.id !== me.id || S.data.battle !== battle) return;
-    const prev = battles.filter(b => b.date < battle && b.answer === 'yes').sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    const [curEx, prevEx, staffEx] = await Promise.all([
-      fp.getBattleExtra(battle, me.id),
-      prev ? fp.getBattleExtra(prev.date, me.id) : Promise.resolve(null),
-      me.role && !me.access ? fp.getStaffAccess(me.id) : Promise.resolve(null)
-    ]);
-    if (!S.data || !S.data.me || S.data.me.id !== me.id || S.data.battle !== battle) return;
-    let dirty = false;
-    if (curEx && curEx.autoHelp) {
-      const a = answerFor(battle);
-      if (a && !a.autoHelp) {
-        a.autoHelp = curEx.autoHelp;
-        if (!S.form.autoHelp) S.form.autoHelp = curEx.autoHelp;
-        dirty = true;
-      }
-    }
-    if (prev && prevEx && prevEx.autoHelp && !prev.autoHelp) {
-      prev.autoHelp = prevEx.autoHelp;
-      dirty = true;
-    }
-    if (staffEx && staffEx.access && !S.data.me.access) {
-      S.data.me.access = staffEx.access;
-      if (staffEx.roleTag) S.data.me.roleTag = staffEx.roleTag;
-      remember();
-      dirty = true;
-      if (S.staff && canPage('plan')) { ensurePlanAssets(); syncFirebasePlan(); }
-    }
-    if (dirty) draw();
+    const kept = fp && await fp.getStaffAccess(me.id);
+    if (!kept || !kept.access || !S.data || !S.data.me || S.data.me.id !== me.id || S.data.me.access) return;
+    S.data.me.access = kept.access;
+    if (kept.roleTag) S.data.me.roleTag = kept.roleTag;
+    remember();
+    if (S.staff && canPage('plan')) { ensurePlanAssets(); syncFirebasePlan(); }
+    draw();
   }
+  /* The Sheet keeps the Auto-Help answers. Those from the days before it did are in Firebase, for battles until this one. */
+  const LAST_EXTRAS = '2027-01-02';
   async function syncStaffFirebaseExtras(date) {
     if (!LIVE || !S.staff || !S.data) return;
     const targetDate = date || S.date || S.data.battle;
+    const open = targetDate <= LAST_EXTRAS && S.staff.attendance.some(a => a.date === targetDate && a.answer !== 'no' && !a.autoHelp);
+    if (!open && S.staff.rbac) return;
     const fp = await ensureFirebasePlan();
     if (!fp || !S.staff || !S.data) return;
     const [extras, staffMap] = await Promise.all([
-      fp.loadBattleExtras(targetDate),
+      open ? fp.loadBattleExtras(targetDate) : Promise.resolve(null),
       !S.staff.rbac ? fp.loadAllStaffAccess() : Promise.resolve(null)
     ]);
     if (!S.staff || !S.data) return;
@@ -253,14 +268,16 @@
     logs.forget();
     if (castle) castle.forget();
     try { localStorage.removeItem(SEEN); sessionStorage.removeItem(SEEN); } catch (e) { /* private browsing */ }
-    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    Object.assign(S, { vers: null, versFail: '', versOpen: '', wiped: null, wake: null, data: null, staff: null, plan: null, planDemo: null, heroPick: null, playerPick: null, chatExport: null, customRatio: null, editors: [], planConflict: null, planLogOpen: false, briefOpen: false, lock: '', fbRemote: null, fbKnown: '', fbBaseGroups: null, fbBaseBrief: null, fbLogs: [], fbOlder: [], fbOldest: false, planCopy: null, view: 'time', door: 'in', form: {}, shots: [], open: '', act: null, fix: null, edit: null, accessEdit: null, assume: null, notes: {}, read: new Map() });
+    if (LIVE && window.FirebasePlan && window.FirebasePlan.forget) window.FirebasePlan.forget();
   }
   function enter(out) {
     if (out.token) keep(out.token);
-    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions, castle: out.castle || null };
+    S.passwords = !!out.passwords;
+    S.data = { me: out.me, battle: out.battle, battles: out.battles, settings: out.settings, versions: !!out.versions, castle: out.castle || null, firebase: !!out.firebase };
     S.vers = null; // what was just saved is a new version
     S.date = S.date || out.battle;
-    if (LIVE) syncMyFirebaseExtras();
+    syncMyFirebaseAccess();
   }
   /* Runs something that talks to the Sheet, with the buttons off meanwhile and the outcome as a message */
   async function work(job, good, about = '') {
@@ -395,7 +412,7 @@
   const stage = (middle, piece, cls = '') => `<div class="stage ${cls}">${middle}<ul class="kits">${PLACES.map(p => `<li class="at-${p}">${piece(p)}</li>`).join('')}</ul></div>`;
   /* After a change in the form: the pictures, words and numbers follow the boxes that lie over them */
   function paintStage(root, f) {
-    const at = root && root.querySelector('.stage.edit');
+    const at = root && root.querySelector('.stage.edit:not(.camps)');
     if (!at) return;
     C.PIECES.forEach(p => {
       at.querySelector(`[data-face="gear.${p}"]`).innerHTML = pieceFace(p, f.gear[p]);
@@ -433,6 +450,11 @@
   /* Still what the screenshot said, not changed since */
   const isRead = (path, admin) => ctx(admin).read.has(path) && ctx(admin).read.get(path) === get(path, admin);
   const input = (path, label, more = '', small = '', admin = false) => `<label class="f">${label}<input ${admin ? 'data-ebind' : 'data-bind'}="${path}" value="${esc(get(path, admin))}" class="${isRead(path, admin) ? 'read' : ''}" ${more}>${small ? `<small>${small}</small>` : ''}</label>`;
+  /* A box for a password or PIN, with a button that shows what is typed. Spell-checkers, which may send a text elsewhere, stay out of it. */
+  const secret = (path, label, more = '', small = '') => {
+    const on = !!S.form.show;
+    return `<div class="f"><label for="box-${path}">${label}</label><span class="secret"><input id="box-${path}" type="${on ? 'text' : 'password'}" data-bind="${path}" value="${esc(get(path))}" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" required ${more}><button type="button" data-act="show" data-v="${path}" aria-pressed="${on}" aria-label="${T`Show what I typed`}" title="${T`Show what I typed`}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on ? '' : '<path d="M4 4l16 16"/>'}</svg></button></span>${small ? `<small>${small}</small>` : ''}</div>`;
+  };
   const select = (path, list, none, aria, cls = '', admin = false) => `<select ${admin ? 'data-ebind' : 'data-bind'}="${path}" aria-label="${esc(aria)}" class="${cls} ${isRead(path, admin) ? 'read' : ''}">${options(list, get(path, admin), none)}</select>`;
   /* An open pop-up covers the page, so what there is to say stands in the pop-up then */
   const message = inside => (S.msg && !!S.open === !!inside ? `<div id="msg" class="note ${S.msg.good ? 'good' : 'bad'}" role="${S.msg.good ? 'status' : 'alert'}">${esc(S.msg.text)}</div>` : '');
@@ -448,7 +470,7 @@
   const can = perm => !!(meAccess() && meAccess()[perm]);
   const canPage = page => !!(meAccess() && meAccess().pages && meAccess().pages[page]);
   /* A staff page, or the castle map while it is shown to players. An older Code.gs has no castle map, and then it stays away. */
-  const mayOpen = page => (page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
+  const mayOpen = page => (page === 'battle' ? canPage('plan') : page === 'castle' ? !!(S.data && S.data.castle) && (canPage('castle') || S.data.castle.open) : canPage(page));
   const isMasterAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'all');
   const isScriptOwner = () => !S.assume && !!(S.data && S.data.me && C.isScriptOwner(S.data.me));
   const isAllianceAdmin = () => !!(meAccess() && meAccess().manageAdmins && meAccess().scope === 'own');
@@ -494,7 +516,7 @@
     S.msg = null;
     if (next) {
       if (!next.access) S.view = 'time';
-      else if (C.ACCESS_PAGES.includes(S.view) && !mayOpen(S.view)) {
+      else if ([...C.ACCESS_PAGES, 'battle'].includes(S.view) && !mayOpen(S.view)) {
         S.view = C.ACCESS_PAGES.find(p => next.access.pages[p]) || 'time';
       }
     }
@@ -545,7 +567,7 @@
   }
 
   /* ---------- The whole page ---------- */
-  /* Everybody's tabs, and those of representatives, planners and admins */
+  /* Everybody's tabs, and those of representatives, planners and admins, in the order that JP chose. Each role sees the ones it may open. */
   function tabs(me) {
     const isSelf = !!(S.data && me === S.data.me);
     const a = isSelf ? (!me.mustChange ? meAccess() : null) : (me.role && !me.mustChange ? C.accessOf(me, S.data && S.data.settings, S.staff && S.staff.members) : null);
@@ -554,11 +576,12 @@
     const adminLabel = a && a.manageAdmins ? T`Admin` : T`Settings`;
     const staffTabs = a ? [
       ...(pages.roster ? [['roster', T`Roster`]] : []),
+      ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
+      ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
+      ...(pages.plan ? [['battle', T`Live Battle`]] : []),
       ...(pages.insights ? [['insights', T`Insights`]] : []),
       ...(pages.history ? [['history', T`History`]] : []),
       ...(pages.sheet ? [['sheet', T`State Sheet`]] : []),
-      ...(pages.plan ? [['plan', T`Rally Plan`]] : []),
-      ...(pages.castle && map ? [['castle', T`Castle Map`]] : []),
       ...(pages.settings ? [['settings', adminLabel]] : []),
       ...(pages.logs ? [['logs', T`Logs`]] : [])
     ] : [];
@@ -575,18 +598,18 @@
   function draw() {
     const d = S.data;
     const me = d ? d.me : S.wake && S.wake.me;
-    if (d && !d.me.mustChange && !S.made && C.ACCESS_PAGES.includes(S.view) && !mayOpen(S.view)) {
+    if (d && !d.me.mustChange && !S.made && [...C.ACCESS_PAGES, 'battle'].includes(S.view) && !mayOpen(S.view)) {
       S.view = 'time';
     }
     const spot = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
     $('who').innerHTML = me ? meChip(me) : '';
     const tab = ([v, t]) => `<button type="button" data-act="view" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${t}</button>`;
     $('nav').innerHTML = me && !me.mustChange && !S.made ? tabs(me).map(list => list.map(tab).join('')).filter(Boolean).join('<hr>') : '';
-    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, settings, logs: logsPage }[S.view];
+    const page = S.wake ? waking : !d ? door : S.made ? saveIt : d.me.mustChange ? newPin : { time, chief, troops, rally, progress, account, roster, insights, history, sheet, plan, castle: castleMap, battle: liveBattle, settings, logs: logsPage }[S.view];
     if (d) remember();
     $('main').lang = document.documentElement.lang;
     $('main').dir = document.documentElement.dir || 'ltr';
-    document.body.classList.toggle('roomy', S.view === 'roster' && !!S.staff && !!d);
+    document.body.classList.toggle('roomy', (S.view === 'roster' && !!S.staff || S.view === 'castle' || S.view === 'battle') && !!d);
     const old = $('grid');
     const place = old && [old.scrollTop, old.scrollLeft];
     const cards = [...$('main').querySelectorAll('.card')];
@@ -594,6 +617,7 @@
     if (place && $('grid')) { [$('grid').scrollTop, $('grid').scrollLeft] = place; }
     if ($('grid')) table.drawn();
     if (castle && S.view === 'castle') castle.placed();
+    if (battle && S.view === 'battle') battle.placed();
     if (window.Guests) window.Guests.redrawn(cards, [...$('main').querySelectorAll('.card')]);
     /* Redrawing must not take the keyboard's place on the page */
     const same = spot.bind ? `[data-bind="${CSS.escape(spot.bind)}"]` : spot.ebind ? `[data-ebind="${CSS.escape(spot.ebind)}"]` : spot.act ? `[data-act="${CSS.escape(spot.act)}"]${spot.v !== undefined ? `[data-v="${CSS.escape(spot.v)}"]` : ''}${spot.id !== undefined ? `[data-id="${CSS.escape(spot.id)}"]` : ''}` : '';
@@ -1026,7 +1050,7 @@
     const f = S.form;
     const demoRow = LIVE ? '' : `<div class="card"><h2>Look around</h2><p class="muted">Pick whose view to see.</p><div class="row">${btn('demo', 'Member', 'data-v="900000004"')}${btn('demo', 'Alliance representative', 'data-v="900000002"')}${btn('demo', 'Admin', 'data-v="900000001"', 'main')}</div></div>`;
     const fresh = S.door === 'new';
-    /* Real accounts aren't known on the beta page, so it never asks for an Account ID and PIN to sign in. Registering can be tried. */
+    /* Real accounts aren't known on the beta page, so it never asks for an Account ID and a password or PIN to sign in. Registering can be tried. */
     if (betaView && !fresh) {
       return `<div class="card"><h2>Test the tracker</h2><p>Your beta login is for this view:</p><div class="row">${btn('demo', betaView[1], `data-v="${betaView[0]}"`, 'main')}</div>
         ${message()}<div class="row">${btn('door', 'Try the registration form', 'data-v="new"', 'link')}</div></div>`;
@@ -1040,7 +1064,7 @@
     const long = !fresh && S.long;
     return `${window.SVS_BETA ? '' : demoRow}<div class="card">
       <h2>${fresh ? T`Register for the SvS battle` : T`Sign in`}</h2>
-      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real PIN.</div><div class="row">${btn('door', 'Back', 'data-v="in"', 'link')}</div>`
+      ${window.SVS_BETA ? `<div class="note"><b>Practice only.</b> Nothing you enter here leaves your device. Don't use your real password or PIN.</div><div class="row">${btn('door', 'Back', 'data-v="in"', 'link')}</div>`
     : seg('door', S.door, [['in', T`I am registered`], ['new', T`First time here`]], T`Sign in or register`)}
       <form data-form="${fresh ? 'register' : 'login'}" class="stack" novalidate>
         ${fresh ? `<p class="muted">${T`Takes about a minute.`}</p>
@@ -1054,12 +1078,12 @@
           ${input('tag', T`Alliance tag`, 'data-caps maxlength="3" autocomplete="off" autocapitalize="characters" required', T`The 3 letters before your name, such as ABC.`)}
           <label class="f">${T`Alliance rank`}${select('rank', RANKS, T`Choose`, T`Alliance rank`)}</label>` : ''}
           ${fresh && S.needCode ? input('code', T`Registration code`, 'data-caps maxlength="12" autocomplete="off" autocapitalize="characters"', T`You find it in your alliance chat.`) : ''}
-          ${fresh || long ? '' : input('pin', 'PIN', `${pinFields} autocomplete="current-password"`)}
+          ${fresh || long ? '' : secret('pin', T`Password or PIN`, 'autocomplete="current-password"')}
         </div>
-        ${fresh ? how() : ''}
+        ${fresh ? `<div id="how">${how()}</div>` : ''}
         ${message()}${forgetsNote()}
         <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${S.busy ? T`One moment…` : fresh ? T`Register` : T`Sign in`}</button>
-        ${fresh ? '' : `${btn('long', long ? T`Use Account ID and PIN` : T`Use a long code`, `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">${T`Lost it? Your alliance representative can reset it.`}</span>`}</div>
+        ${fresh ? '' : `${btn('long', long ? T`Use my Account ID` : T`Use a long code`, `data-v="${long ? '' : '1'}"`, 'link')}<span class="muted">${T`Lost it? Your alliance representative can reset it.`}</span>`}</div>
         ${fresh ? `<p class="muted">${T`What you enter is kept in a private Google Sheet for planning the SvS battle. Your alliance's representatives and the state admins can see it. You can delete it at any time under Account.`}</p>` : ''}
       </form></div>`;
   }
@@ -1069,7 +1093,7 @@
     rGroupAdd: () => table.groupAdd(),
     rGroupRename: () => table.groupRename(),
     rAddGroupPick: () => table.groupPick(),
-    login: () => work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }),
+    login: () => { S.form.show = false; work(async () => { enter(await (S.long ? ask('loginKey', { key: S.form.key }) : ask('login', { id: clean(S.form.id), pin: S.form.pin }))); start(); }); },
     register: () => {
       const f = S.form;
       withSecret('register', { id: clean(f.id), name: f.name, tag: String(f.tag || '').trim(), rank: f.rank, code: f.code }, () => T`You are registered. Now choose when you can fight.`);
@@ -1080,6 +1104,9 @@
       withSecret('changePin', { id: S.data.me.id, old: f.old }, () => T`Changed. Other devices are signed out.`);
     }
   };
+  /* What a script from before passwords answers, so that it stays translated until the new one is in the Sheet */
+  [K`The Account ID or the PIN is wrong.`, K`Too many wrong PINs. Try again in ${0} minutes, or ask your alliance representative to reset your PIN.`, K`Your current PIN or long code is wrong.`, K`Please choose your own PIN first.`,
+    K`This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.`].forEach(text => text);
   const clean = v => String(v || '').replace(/^\s*ID\s*:?/i, '').replace(/\s/g, '');
   /* Inside another site, such as the Google Site, every browser on an iPhone, Safari and Brave drop what we keep when they
      close (webkit.org/tracking-prevention). Others keep the sign-in, unless they are set to block it. */
@@ -1087,12 +1114,33 @@
     try { localStorage.setItem(`${KEY}_test`, '1'); localStorage.removeItem(`${KEY}_test`); } catch (e) { return true; }
     return window.parent !== window && (navigator.vendor === 'Apple Computer, Inc.' || !!navigator.brave);
   })();
-  const forgetsNote = () => (!forgets ? '' : `<p class="note">${T`Here, your browser signs you out when it closes, so keep your PIN or long code at hand.`}${window.parent === window ? '' : ` <a href="${esc(window.location.origin + window.location.pathname)}" target="_blank" rel="noopener">${T`Open the tracker in its own tab to stay signed in longer.`}</a>`}</p>`);
-  /* Three ways to sign in: a random PIN, a PIN of their own, or a long code that works alone */
+  const forgetsNote = () => (!forgets ? '' : `<p class="note">${T`Here, your browser signs you out when it closes, so keep your password, PIN or long code at hand.`}${window.parent === window ? '' : ` <a href="${esc(window.location.origin + window.location.pathname)}" target="_blank" rel="noopener">${T`Open the tracker in its own tab to stay signed in longer.`}</a>`}</p>`);
+  /* Four ways to sign in: a password, a random PIN, a PIN of their own, or a long code that works alone. A script from before passwords doesn't know the
+     first one. Somebody who isn't signed in yet hears from its plain answer whether it does (knowWays), and who is signed in from every answer. */
+  const kindNow = () => { const v = S.form.how || 'password'; return v === 'password' && !S.passwords ? 'random' : v; };
+  let waysJob = null;
+  function knowWays() {
+    if (S.passwords || waysJob) return;
+    if (!LIVE) { S.passwords = true; return; }
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), 9000);
+    waysJob = fetch(window.SVS_BACKEND, { signal: stop.signal }).then(res => res.json()).then(out => { S.passwords = S.passwords || !!out.passwords; }).catch(() => { /* then without */ })
+      .then(() => {
+        clearTimeout(late);
+        waysJob = null;
+        /* Only this part is drawn again: somebody may be typing in the boxes above it */
+        if (!S.data && $('how')) $('how').innerHTML = how();
+      });
+  }
+  /* For password managers: whose password it is */
+  const whose = () => `<input type="text" autocomplete="username" value="${esc(S.data.me.id)}" readonly hidden>`;
+  const newPassword = () => `<div class="fields">${secret('pass', T`New password`, 'autocomplete="new-password"', T`At least 8 characters. Three or four words in a row are easy to remember. Don't use the password of your game or email.`)}${secret('pass2', T`New password again`, 'autocomplete="new-password"')}</div>`;
   function how() {
-    const v = S.form.how || 'random';
-    return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div>${seg('how', v, [['random', T`Random PIN`], ['own', T`My own PIN`], ['long', T`Long code`]], T`How do you want to sign in?`)}
-      ${v === 'own' ? `<div class="fields">${input('pin', T`Choose a PIN`, `${pinFields} autocomplete="new-password"`, T`6 digits that only you know. Don't use a PIN from your bank or phone.`)}${input('pin2', T`The PIN again`, `${pinFields} autocomplete="new-password"`)}</div>`
+    if (waysJob) return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div><p class="muted">${T`One moment…`}</p></div>`;
+    const v = kindNow();
+    return `<div class="stack"><div class="f">${T`How do you want to sign in?`}</div>${seg('how', v, [...(S.passwords ? [['password', T`Password`]] : []), ['random', T`Random PIN`], ['own', T`My own PIN`], ['long', T`Long code`]], T`How do you want to sign in?`)}
+      ${v === 'password' ? newPassword()
+    : v === 'own' ? `<div class="fields">${secret('pin', T`Choose a PIN`, `${pinFields} autocomplete="new-password"`, T`6 digits that only you know. Don't use a PIN from your bank or phone.`)}${secret('pin2', T`The PIN again`, `${pinFields} autocomplete="new-password"`)}</div>`
     : `<p class="muted">${v === 'long' ? T`A 16-digit code that signs you in alone, without your Account ID. It is the hardest to guess, but too long to remember. You see it in the next step.` : T`We make a 6-digit PIN for you. You see it in the next step, so that you can save it.`}</p>`}</div>`;
   }
   function randomDigits(n) {
@@ -1103,15 +1151,21 @@
   const easy = p => new Set(p).size < 3 || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
   function withSecret(action, body, said) {
     const f = S.form;
-    const kind = f.how || 'random';
-    if (kind === 'own' && f.pin !== f.pin2) { S.msg = { text: T`The two PINs are not the same.` }; draw(); return; }
+    if (waysJob && !S.data) { waysJob.then(() => withSecret(action, body, said)); return; }
+    const kind = kindNow();
+    const typed = kind === 'own' || kind === 'password';
+    const about = S.data ? 'pin' : '';
+    const wrong = kind === 'own' ? f.pin !== f.pin2 && T`The two PINs are not the same.`
+      : kind === 'password' && ([...String(f.pass || '').trim()].length < 8 ? T`The password needs at least ${8} characters.` : String(f.pass).trim() !== String(f.pass2 || '').trim() && T`The two passwords are not the same.`);
+    f.show = false;
+    if (wrong) { S.msg = { text: wrong }; S.about = about; draw(); show($('msg')); return; }
     /* Made here and kept until it is saved, so that a lost answer from the server never loses the PIN or code with it */
-    if (kind !== 'own' && (!f.made || f.made.kind !== kind)) {
+    if (!typed && (!f.made || f.made.kind !== kind)) {
       let text = '';
       do text = randomDigits(kind === 'long' ? 16 : 6); while (easy(text));
       f.made = { kind, text };
     }
-    const secret = kind === 'long' ? { key: f.made.text } : { pin: kind === 'own' ? f.pin : f.made.text };
+    const secret = kind === 'long' ? { key: f.made.text } : kind === 'password' ? { password: f.pass } : { pin: kind === 'own' ? f.pin : f.made.text };
     work(async () => {
       let out;
       try { out = await ask(action, { ...body, ...secret, again: f.tried }); } catch (e) {
@@ -1120,12 +1174,12 @@
         if (e.code === 'code' && !S.needCode) { S.needCode = true; throw Object.assign(new Error(K`New players need a registration code. You find it in your alliance chat, or ask your alliance representative.`), { code: 'code' }); }
         throw e;
       }
-      const made = kind === 'own' ? null : { ...f.made, said };
+      const made = typed ? null : { ...f.made, said };
       enter(out);
       S.made = made;
       start(action === 'register' ? undefined : S.view);
       return made ? '' : said();
-    });
+    }, '', about);
   }
   /* Shown once, after registering or a change */
   function saveIt() {
@@ -1137,10 +1191,10 @@
       ${message()}<div class="row">${btn('copyMade', S.copied === 'made' ? T`Copied ✓` : T`Copy`)}${btn('savedMade', T`I have saved it`, '', 'main')}</div>
       ${forgetsNote()}<p class="muted">${T`If you lose it, your alliance representative can reset it.`}</p></div>`;
   }
-  const pinFields = `inputmode="numeric" maxlength="6" type="password" required`;
+  const pinFields = 'inputmode="numeric" maxlength="6"';
   function newPin() {
-    return `<form data-form="pin" class="card" novalidate><h2>${T`Choose how you sign in`}</h2><p class="muted">${T`You signed in with a PIN from your representative. Replace it with one that only you know.`}</p>
-      <div class="fields">${input('old', T`The PIN you were given`, pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>`;
+    return `<form data-form="pin" class="card" novalidate><h2>${T`Choose how you sign in`}</h2><p class="muted">${T`You signed in with a PIN from your representative. It works only until you choose your own way to sign in.`}</p>
+      ${whose()}<div class="fields">${secret('old', T`The PIN you were given`, pinFields)}</div>${how()}${message()}<div class="row"><button class="btn main">${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>`;
   }
   /* Fresh forms from what is saved */
   function start(view) {
@@ -1185,9 +1239,9 @@
     const f = S.form;
     if (S.wake) return false;
     if (S.busy || table.busy() || came.busy() || (castle && castle.busy()) || S.made || S.shots.length || (S.plan && S.plan.dirty) || (S.act && S.act.pin) || (S.accessEdit && accessChanged(S.accessEdit)) || (S.edit && S.act && S.act.kind === 'edit' && (S.edit.shots.length || JSON.stringify(S.edit.form) !== JSON.stringify(editFormOf(member(S.edit.id))))) || [S.act].some(x => x && x.name !== undefined && S.staff && member(x.id) && x.name !== member(x.id).name) || Object.values(S.notes).some(Boolean)) return true;
-    if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how');
+    if (!S.data) return Object.entries(f).some(([k, v]) => v && k !== 'how' && k !== 'show');
     const plain = o => JSON.stringify(o).toUpperCase();
-    return !!(f.old || f.pin || f.pin2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
+    return !!(f.old || f.pin || f.pin2 || f.pass || f.pass2) || Object.entries(savedForm()).some(([k, v]) => plain(v) !== plain(f[k]));
   }
 
   /* Player-side notification when an admin updated their profile, troops, alliance or rank */
@@ -1242,6 +1296,7 @@
   const modes = kind => seg('mode', S.mode[kind], [['auto', T`Auto Mode`], ['manual', T`Manual Mode`]], T`How to fill this in`);
   /* For browsers and frames that don't let a button look at what was copied */
   const englishOnly = () => (document.documentElement.lang === 'en' ? '' : `<p class="note">${T`Auto Mode reads screenshots of the game in English only. If your game is in another language, use Manual Mode.`}</p>`);
+  const typeInstead = () => (document.documentElement.lang === 'en' ? '' : `<p class="note">${T`Screenshots are read in English only. If your game is in another language, fill in the picture by hand.`}</p>`);
   const pasteSpot = () => (S.pasting ? `<div class="pastebox"><div id="pastespot" contenteditable="true" role="textbox" aria-label="${T`Paste your screenshot here`}"></div><p class="muted">${window.matchMedia('(pointer: coarse)').matches ? T`Tap and hold in the box, then choose <b>Paste</b>.` : T`Press <b>Ctrl+V</b>, or <b>⌘V</b> on a Mac.`} ${T`If that doesn't work here, choose the screenshot file instead.`}</p></div>` : '');
   const HOW = {
     chief: [['sample-profile.webp', K`1. Your Chief Profile`, K`Tap your avatar at the top left. Gives your power, Furnace level and Mythic gear.`], ['sample-gear.webp', K`2. Each piece of gear`, K`On your Chief Profile, tap a piece. Take one screenshot for each of the 6 pieces to add its charms.`]],
@@ -1304,7 +1359,7 @@
     if ($('pieces')) $('pieces').outerHTML = pieces();
     paintStage($('main'), S.form);
     showFill($('main'), S.form);
-    showSave();
+    showSave('chief');
   }
   function showEditGaps() {
     if (!S.edit) return;
@@ -1349,35 +1404,63 @@
     });
     return out;
   }
-  const changeText = n => (n ? P(n)`Not saved yet: {0} change|Not saved yet: {0} changes` : S.data.me.chief ? T`Everything is saved.` : T`Not saved yet.`);
+  /* The same for the troops. A tier that was taken out is one change, and a row with the saved values again is none. */
+  function troopChanges() {
+    const out = new Set();
+    if (!S.data.me.troops) return out;
+    const was = savedForm().troops;
+    const count = v => { const n = C.countFrom(v.n); return n === null ? v.n.trim() : n; };
+    const key = v => [v.fc, v.t, count(v)].join(' ');
+    TROOPS.forEach(([k]) => {
+      const left = new Map(Object.entries(was[k]).filter(([, v]) => filled(v)));
+      const rows = rowsOf(k).filter(([, v]) => filled(v)).filter(([, v]) => {
+        const hit = [...left].find(([, old]) => key(old) === key(v));
+        return !hit || !left.delete(hit[0]);
+      });
+      rows.forEach(([id, v]) => {
+        const old = left.get(id) || BLANK();
+        left.delete(id);
+        ['fc', 't', 'n'].forEach(f => { if (f === 'n' ? count(v) !== count(old) : v[f] !== old[f]) out.add(`troops.${k}.${id}.${f}`); });
+      });
+      left.forEach((v, id) => out.add(`troops.${k}.${id}`));
+    });
+    return out;
+  }
+  const changesIn = part => (part === 'chief' ? chiefChanges() : troopChanges());
+  const changeText = (n, part) => (n ? P(n)`Not saved yet: {0} change|Not saved yet: {0} changes` : S.data.me[part] ? T`Everything is saved.` : T`Not saved yet.`);
   /* Only its words and states change while somebody fills in the form: a new button under a finger would lose the tap */
-  function showSave() {
+  function showSave(part) {
     const bar = $('savebar');
     if (!bar) return;
-    const n = chiefChanges().size;
+    const n = changesIn(part).size;
     bar.classList.toggle('on', n > 0);
-    $('savetext').textContent = changeText(n);
-    bar.querySelector('[data-act="saveChief"]').disabled = S.busy || (!!S.data.me.chief && !n);
-    bar.querySelector('[data-act="undoChief"]').hidden = !n;
+    $('savetext').textContent = changeText(n, part);
+    bar.querySelector(`[data-act="${PART[part].action}"]`).disabled = S.busy || (!!S.data.me[part] && !n);
+    bar.querySelector(`[data-act="${PART[part].undo}"]`).hidden = !n;
   }
-  function saveBar() {
-    const n = chiefChanges().size;
-    return `<div id="savebar" class="savebar${n ? ' on' : ''}">${message()}<div class="row">${btn('saveChief', S.busy ? T`Saving…` : T`Save my Chief Profile`, S.data.me.chief && !n && !S.busy ? 'disabled' : '', 'main')}${btn('undoChief', T`Undo changes`, n ? '' : 'hidden', 'link')}<span id="savetext" class="muted" role="status">${changeText(n)}</span></div></div>`;
+  function saveBar(part) {
+    const n = changesIn(part).size;
+    return `<div id="savebar" class="savebar${n ? ' on' : ''}">${message()}<div class="row">${btn(PART[part].action, S.busy ? T`Saving…` : T(PART[part].save), S.data.me[part] && !n && !S.busy ? 'disabled' : '', 'main')}${btn(PART[part].undo, T`Undo changes`, n ? '' : 'hidden', 'link')}<span id="savetext" class="muted" role="status">${changeText(n, part)}</span></div></div>`;
+  }
+  /* The top of both pages once something is saved */
+  function savedHead(part, title) {
+    const { [part]: saved, check } = S.data.me;
+    return `<div><h2>${title}</h2><p class="muted">${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}</p></div>
+      ${check && check.result === 'fix' ? `<div class="note bad"><b>${T`${`<bdi>${esc(check.by)}</bdi>`} asks you to fix something:`}</b> ${esc(check.note)}</div>` : ''}`;
   }
   /* Somebody new is led through it: how to fill it in, the screenshots, then the picture to check.
      Who comes back finds the saved profile first, ready to be tapped, with the screenshots beside it. */
   function chief() {
-    const { chief: saved, check } = S.data.me;
+    const saved = S.data.me.chief;
     const gaps = chiefGaps();
     const green = S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : '';
-    const body = side => `<div class="chief"><div class="stack">${green}${chiefFields(false)}<p id="gaps" class="note" role="status"${gaps ? '' : ' hidden'}>${esc(gaps)}</p></div>${saveBar()}<div class="stack">${side}${ownVersions('chief')}</div></div>`;
+    const body = side => `<div class="chief"><div class="stack">${green}${chiefFields(false)}<p id="gaps" class="note" role="status"${gaps ? '' : ' hidden'}>${esc(gaps)}</p></div>${saveBar('chief')}<div class="stack">${side}${ownVersions('chief')}</div></div>`;
     if (!saved) {
       return `${adminEditNotice('chief')}<div class="card"><h2>${T`Chief Profile`}</h2><p class="muted">${T`Optional. Your power, Furnace, Chief Gear and charms. Leave anything empty that you don't know.`}</p>${modes('chief')}</div>
       ${S.mode.chief === 'auto' ? uploads('chief') : ''}
       <div class="card${gaps ? ' gaps' : ''}"><h3>${S.mode.chief === 'auto' ? T`Check and correct` : T`Enter your details`}</h3>${body('')}</div>`;
     }
-    return `${adminEditNotice('chief')}<div class="card${gaps ? ' gaps' : ''}"><div><h2>${T`Chief Profile`}</h2><p class="muted">${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}</p></div>
-      ${check && check.result === 'fix' ? `<div class="note bad"><b>${T`${`<bdi>${esc(check.by)}</bdi>`} asks you to fix something:`}</b> ${esc(check.note)}</div>` : ''}
+    return `${adminEditNotice('chief')}<div class="card${gaps ? ' gaps' : ''}">${savedHead('chief', T`Chief Profile`)}
       ${body(`${dropBox('chief', '', T`Upgraded something?`, T`Add new screenshots, or tap what changed in the picture.`, S.reading, T`Choose screenshots`)}
         ${shotsHtml(S.shots, false)}${gaps ? pieces() : ''}
         <details class="find"><summary>${T`How to take the screenshots`}</summary>${englishOnly()}${howTo('chief')}</details>`)}</div>`;
@@ -1468,46 +1551,92 @@
   }
   /* A row that still needs something before it can be saved */
   const rowOpen = (k, v, admin) => filled(v) && (v.fc === '' || v.t === '' || (!v.n.trim() && rowsNow(k, admin).rows.length > 1));
+  /* ---- The troops in one picture, as the gear on Chief Profile: the game's portrait of the troop, its sign for the FC level, and the number ----
+     images/troops.webp holds the portraits of the camps: T1 to T12 from left to right, infantry, lancer and marksman downward. A place that is still
+     empty there shows the drawn portrait that lies under it, in the same frame, so a new portrait needs only the picture. */
+  const ARMS = {
+    inf: 'M20 4C26 8 31 9 35 9V20C35 28 28 34 20 37C12 34 5 28 5 20V9C9 9 14 8 20 4ZM20 11V30M12 18H28',
+    lan: 'M6 34L26 14M35 5L31 18L22 9ZM12 22L18 28M9 25L15 31',
+    mrk: 'M10 5C32 7 33 30 35 30M10 5C12 25 33 28 35 30M6 34L30 10M30 10H22M30 10V18M6 34V28M6 34H12'
+  };
+  const tierBand = t => (t > 10 ? '#C94A48' : t > 8 ? '#E08A2E' : t > 6 ? '#8556C2' : '#6C92C6');
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const troopFace = (k, t) => {
+    const arms = `<path class="arms" transform="translate(54 64) scale(2.1)" d="${ARMS[k]}"/>`;
+    if (!t) return `<span class="unit none"><svg viewBox="0 0 192 240" aria-hidden="true"><path class="edge" d="M96 16L184 58V182L96 224L8 182V58Z"/>${arms}</svg></span>`;
+    return `<span class="unit" style="--t:${t - 1};--k:${TROOPS.findIndex(([x]) => x === k)}"><svg viewBox="0 0 192 240" aria-hidden="true"><path fill="#9DB0DA" d="M96 24L186 66V194L96 232L6 194V66Z"/><path fill="#EAF0FD" d="M96 15L187 56V182L96 222L5 182V56Z"/><path fill="${tierBand(+t)}" d="M96 30L173 66V174L96 208L19 174V66Z"/>${arms}<path fill="#6F84AE" stroke="#EAF0FD" stroke-width="5" d="M96 173L126 204L96 233L66 204Z"/><text x="96" y="215" text-anchor="middle">${ROMAN[t - 1]}</text></svg></span>`;
+  };
+  const troopLabel = t => (t ? `T${t}${TIER[t] ? ` ${TIER[t]}` : ''}` : '');
+  const levelFace = fc => `<span class="lvl">${fcIcon(+fc) || `<svg class="none${fc === '' ? ' gap' : ''}" viewBox="0 0 60 64" aria-hidden="true"><path d="M30 3L56 18V46L30 61L4 46V18Z"/></svg><small>${fc === '' ? 'FC' : T`No FC`}</small>`}</span>`;
+  /* The row of the tier that counts, where a type has several */
+  function countingRow(k, admin) {
+    const { rows, list } = rowsNow(k, admin);
+    if (rows.length < 2 || !list || !C.counted(list)) return '';
+    const main = C.mainTroop({ troops: C.packTroops({ [k]: list }, []) }, k);
+    return (rowsOf(k, admin).find(([, v]) => v.t === String(main.t) && v.fc === String(main.fc)) || [''])[0];
+  }
   function troopRows(k, admin) {
     const fcs = Array.from({ length: 11 }, (_, i) => [String(10 - i), i === 10 ? T`No FC` : `FC${10 - i}`]);
     const tiers = Array.from({ length: 12 }, (_, i) => [String(12 - i), tier(12 - i)]);
     const name = T(typeName(k));
     const rows = rowsOf(k, admin);
-    const addAct = admin ? 'eAddTroop' : 'addTroop';
-    const dropAct = admin ? 'eDropTroop' : 'dropTroop';
-    return `${rows.map(([id, v], i) => {
+    const main = countingRow(k, admin);
+    const fresh = admin ? new Set() : troopChanges();
+    const pick = (path, box, face, cls = '') => `<div class="pick ${cls}${fresh.has(path) ? ' chg' : ''}" data-pick="${path}">${box}${face === undefined ? '' : `<div class="face" data-face="${path}" aria-hidden="true">${face}</div>`}</div>`;
+    return `<div class="camp-top"><h3>${name}</h3>${btn(admin ? 'eAddTroop' : 'addTroop', `+ ${T`Add another tier`}`, `data-v="${k}"`, 'link')}</div>${rows.map(([id, v], i) => {
       const at = `troops.${k}.${id}`;
       const label = `${name}${rows.length > 1 ? ` ${i + 1}` : ''}`;
-      return `<div class="trow${rowOpen(k, v, admin) ? ' open' : ''}" data-row="${k}.${id}"><span class="sign" data-fc>${fcIcon(+v.fc)}</span>${select(`${at}.fc`, fcs, T`FC level`, `${label}: ${T`FC level`}`, '', admin)}${select(`${at}.t`, tiers, T`Tier`, `${label}: ${T`Tier`}`, '', admin)}<input ${admin ? 'data-ebind' : 'data-bind'}="${at}.n" value="${esc(v.n)}" class="${isRead(`${at}.n`, admin) ? 'read' : ''}" data-caps inputmode="text" autocomplete="off" placeholder="${T`How many`}" aria-label="${label}: ${T`How many`}">${rows.length > 1 || filled(v) ? `<button type="button" class="btn x" data-act="${dropAct}" data-v="${k}.${id}" aria-label="${T`Remove`}: ${label}">✕</button>` : ''}</div>`;
-    }).join('')}<div class="row">${btn(addAct, `+ ${T`Add another tier`}`, `data-v="${k}"`, 'link')}<span class="counts" data-counts="${k}" role="status">${countsText(k, admin)}</span></div>`;
+      return `<div class="trow${rowOpen(k, v, admin) ? ' open' : ''}${id === main ? ' main' : ''}" data-row="${k}.${id}">${countsPill()}
+        ${pick(`${at}.t`, select(`${at}.t`, tiers, T`Tier`, `${label}: ${T`Tier`}`, '', admin), troopFace(k, v.t))}
+        ${pick(`${at}.fc`, select(`${at}.fc`, fcs, T`FC level`, `${label}: ${T`FC level`}`, '', admin), levelFace(v.fc))}
+        <div class="num"><b class="tname" aria-hidden="true">${troopLabel(v.t)}</b>${pick(`${at}.n`, `<input ${admin ? 'data-ebind' : 'data-bind'}="${at}.n" value="${esc(v.n)}" class="${isRead(`${at}.n`, admin) ? 'read' : ''}" data-caps inputmode="text" autocomplete="off" placeholder="${T`How many`}" aria-label="${label}: ${T`How many`}">`)}</div>
+        ${rows.length > 1 || filled(v) ? `<button type="button" class="btn x" data-act="${admin ? 'eDropTroop' : 'dropTroop'}" data-v="${k}.${id}" aria-label="${T`Remove`}: ${label}">✕</button>` : ''}</div>`;
+    }).join('')}<span class="counts" data-counts="${k}" role="status">${countsText(k, admin)}</span>`;
   }
-  /* After a change in the form, without drawing its boxes anew */
+  const troopStage = admin => `<div class="stage edit camps">${TROOPS.map(([k]) => `<section class="camp" data-army="${k}">${troopRows(k, admin)}</section>`).join('')}</div>
+      <p class="note" data-sum role="status"${sumText(admin) ? '' : ' hidden'}>${sumText(admin)}</p>`;
+  /* After a change in the form, without drawing its boxes anew: the pictures, the tier that counts, and what is not saved yet */
   function troopNotes(k, admin) {
     const root = admin ? $('popup') : $('main');
     if (!root) return;
-    rowsOf(k, admin).forEach(([id, v]) => { const el = root.querySelector(`[data-row="${k}.${id}"]`); if (el) el.classList.toggle('open', rowOpen(k, v, admin)); });
+    const main = countingRow(k, admin);
+    rowsOf(k, admin).forEach(([id, v]) => {
+      const el = root.querySelector(`[data-row="${k}.${id}"]`);
+      if (!el) return;
+      el.classList.toggle('open', rowOpen(k, v, admin));
+      el.classList.toggle('main', id === main);
+      el.querySelector(`[data-face="troops.${k}.${id}.t"]`).innerHTML = troopFace(k, v.t);
+      el.querySelector('.tname').textContent = troopLabel(v.t);
+      el.querySelector(`[data-face="troops.${k}.${id}.fc"]`).innerHTML = levelFace(v.fc);
+    });
     const cEl = root.querySelector(`[data-counts="${k}"]`);
     if (cEl) cEl.textContent = countsText(k, admin);
     const el = root.querySelector('[data-sum]');
     if (el) { el.textContent = sumText(admin); el.hidden = !el.textContent; }
+    if (admin || S.view !== 'troops') return;
+    const fresh = troopChanges();
+    root.querySelectorAll('[data-pick]').forEach(p => p.classList.toggle('chg', fresh.has(p.dataset.pick)));
+    showSave('troops');
   }
+  /* Laid out as Chief Profile (asked by JP, 2 January 2027): the picture, saving, then the screenshots, with the way to them folded away.
+     Somebody new gets the same card. On a phone the screenshots come first then, because the picture is still empty. */
   function troops() {
     const saved = S.data.me.troops;
-    return `${adminEditNotice('troops')}<div class="card"><h2>${T`Troops`}</h2><p class="muted">${T`Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, your highest tier with at least 100,000 troops counts.`}</p>${modes('troops')}</div>
-      ${S.mode.troops === 'auto' ? uploads('troops') : ''}
-      <div class="card"><h3>${S.mode.troops === 'auto' ? T`Check and correct` : T`Enter your troops`}</h3>
-      ${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
-      ${TROOPS.map(([k, t]) => `<section class="army"><h4>${T(t)}</h4><div data-army="${k}">${troopRows(k)}</div></section>`).join('')}
-      <p class="note" data-sum role="status"${sumText() ? '' : ' hidden'}>${sumText()}</p>
-      <p class="muted">🔒 ${T`How many you have is optional. Only you, your representative and the State Admins can see it.`}</p>
-      ${message()}<div class="row">${btn('saveTroops', S.busy ? T`Saving…` : T`Save my troops`, '', 'main')}<span class="muted">${saved ? `${T`Saved on ${esc(shortDate(saved.at.slice(0, 10)))}.`} ${checkText()}` : T`Not saved yet.`}</span></div>${ownVersions('troops')}</div>`;
+    const screenshots = `<details class="find"><summary>${T`How to take the screenshots`}</summary>${saved ? typeInstead() : ''}${howTo('troops')}</details>`;
+    return `${adminEditNotice('troops')}<div class="card">${saved ? savedHead('troops', T`Troops`) : `<div><h2>${T`Troops`}</h2><p class="muted">${T`Optional. All your troops with their numbers, such as FC10 T11 (Helios). For each type, your highest tier with at least 100,000 troops counts.`}</p></div>`}
+      <div class="chief four${saved ? '' : ' new'}"><div class="stack">${S.read.size ? `<p class="muted">${T`Green boxes were read from your screenshots. Please compare them with the game.`}</p>` : ''}
+        <p class="muted">${T`Tap a picture to change it, and type how many you have beside it.`}</p>${troopStage(false)}
+        <p class="muted">🔒 ${T`How many you have is optional. Only you, your representative and the State Admins can see it.`}</p></div>${saveBar('troops')}<div class="stack">
+        ${saved ? dropBox('troops', '', T`Did your troops change?`, T`Add new screenshots, or tap what changed in the picture.`, S.reading, T`Choose screenshots`)
+    : `${typeInstead()}${dropBox('troops', '', T`Upload your screenshots`, T`In the game, tap your avatar, then Troops, and take one screenshot of the list. It fills in the picture for you to check.`, S.reading, T`Choose screenshots`)}`}
+        ${shotsHtml(S.shots, false)}${screenshots}</div><div class="stack">${ownVersions('troops')}</div></div></div>`;
   }
 
   /* ---------- Clear, earlier versions and My Progress ----------
      Only with a backend that keeps earlier versions (`versions` in its answer), so that nobody can clear what can't come back. */
   const PART = {
-    chief: { action: 'saveChief', fields: ['power', 'furnace', 'gear', 'charms'], clear: K`Clear my Chief Profile`, sure: K`Clear your saved Chief Profile?`, done: K`Your Chief Profile is cleared.` },
-    troops: { action: 'saveTroops', fields: ['troops'], clear: K`Clear my troops`, sure: K`Clear your saved troops?`, done: K`Your troops are cleared.` }
+    chief: { action: 'saveChief', undo: 'undoChief', save: K`Save my Chief Profile`, fields: ['power', 'furnace', 'gear', 'charms'], clear: K`Clear my Chief Profile`, sure: K`Clear your saved Chief Profile?`, done: K`Your Chief Profile is cleared.` },
+    troops: { action: 'saveTroops', undo: 'undoTroops', save: K`Save my troops`, fields: ['troops'], clear: K`Clear my troops`, sure: K`Clear your saved troops?`, done: K`Your troops are cleared.` }
   };
   /* The boxes of one part as they are saved. Those of the other pages keep what stands in them. */
   function resetPart(part) {
@@ -1687,6 +1816,7 @@ ${standing(now)}
 
   /* ---------- Reading screenshots ---------- */
   let reader = null;
+  let plainReader = null; // the text reader alone, for the pictures of Live Battle
   const script = src => new Promise((done, bad) => { const s = document.createElement('script'); s.src = src; s.onload = done; s.onerror = () => bad(new Error('load')); document.head.appendChild(s); });
   function loadReader() {
     if (!reader) {
@@ -1707,6 +1837,7 @@ ${standing(now)}
           const part = o => ({ text: o.text.trim(), sure: o.confidence, ...o.bbox });
           return { text: r.data.text.trim(), lines: lines.map(part), words: lines.flatMap(l => l.words.map(part)) };
         };
+        plainReader = ocr;
         return img => window.Screens.read(img, ocr, ref);
       })();
       reader.catch(() => { reader = null; });
@@ -1892,9 +2023,10 @@ ${standing(now)}
       if (r.t) put(`${at}.t`, String(r.t), admin);
       sortRows(k, admin);
       const got = [r.fc && fcIcon(r.fc), r.t && tier(r.t)].filter(Boolean).join(' ') + (r.n ? ` · ${C.countText(r.n)}` : '');
-      return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, !r.t && T`Please choose the tier yourself.`, T`A camp shows one tier only. If you have others, add them below, or use the list of all troops.`, !admin && S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
+      return { html: sentences(`<b>${name}.</b>`, got ? T`Read: ${got}.` : T`Nothing could be read clearly.`, !r.t && T`Please choose the tier yourself.`, T`A camp shows one tier only. If you have others, add them too, or use the list of all troops.`, !admin && S.view !== 'troops' && T`You find it under ${T`Troops`}, where you can save it.`) };
     }
     if (r.kind === 'lost') return { html: T`<b>The game was not found in this picture.</b> Please take a screenshot of the game alone, or cut the picture to the game.` };
+    if (!admin && S.view === 'troops') return { html: T`<b>Not recognized.</b> Please compare it with the samples, or fill in the picture by hand. The reader knows the game in English only.` };
     return { html: T`<b>Not recognized.</b> Please compare it with the samples, or use Manual Mode. The reader knows the game in English only.` };
   }
   function useGear(r, p, admin = false) {
@@ -1932,15 +2064,30 @@ ${standing(now)}
       ${head('chief', T`Chief Profile`, c)}${c ? `${chiefView(c)}${left.length ? `<p class="note">${T`Still missing: ${left.join(', ')}.`}</p>` : ''}` : none('chief', T`Add my Chief Profile`)}
       <hr>${head('troops', T`Troops`, me.troops)}${me.troops ? army(me) : none('troops', T`Add my troops`)}</section>`;
   }
+  /* How they sign in, and where they change it. The boxes come only when asked for: password managers open on any page that has one. */
+  function signInCard() {
+    const { me } = S.data;
+    const way = me.way || (me.long ? 'long' : 'pin');
+    const word = S.setup === 'word'; // only the password, without the other ways
+    const said = S.about === 'pin' ? message() : '';
+    const change = way === 'password' ? T`Change my password` : T`Use a password instead`;
+    if (!word && S.setup !== 'pin') {
+      return `<div class="card" id="sign-in"><h3>${S.passwords ? T`Password and sign-in` : T`Change how I sign in`}</h3>${S.passwords ? `<p class="muted">${{ password: T`You sign in with your Account ID and a password.`, pin: T`You sign in with your Account ID and a PIN.`, long: T`You sign in with a long code alone.` }[way]}</p>` : ''}${said}
+        <div class="row">${S.passwords ? btn('setup', change, 'data-v="word"', 'main') : ''}${btn('setup', S.passwords ? T`Other ways to sign in` : T`Change how I sign in`, 'data-v="pin"', S.passwords ? 'link' : '')}</div></div>`;
+    }
+    const old = way === 'long' ? input('old', T`Current long code`, 'inputmode="numeric" autocomplete="off" maxlength="24" required')
+      : secret('old', way === 'password' ? T`Current password` : T`Current PIN`, `${way === 'pin' ? pinFields : ''} autocomplete="current-password"`);
+    return `<form data-form="pin" class="card" id="sign-in" novalidate><h3>${word ? change : T`Change how I sign in`}</h3>${whose()}<div class="fields">${old}</div>${word ? newPassword() : how()}
+      <p class="muted">${T`Your other devices are signed out then.`}</p>${said}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('setup', T`Cancel`, 'data-v=""')}</div></form>`;
+  }
   function account() {
-    /* The boxes for a PIN come only when asked for: password managers open on any page that has one */
     const { me } = S.data;
     const role = me.role ? T`Your role: ${roleText(me)}.` : '';
     return `${adminEditNotice('account')}<form data-form="account" class="card" novalidate><h2>${T`My Account`}</h2><p class="muted">${T`Account ID`} ${esc(me.id)}. ${role}</p>
       <div class="fields">${input('name', T`In-game chief name`, 'dir="auto" maxlength="60" required')}${input('tag', T`Alliance tag`, 'data-caps maxlength="3" required')}<label class="f">${T`Alliance rank`}${select('rank', RANKS, undefined, T`Alliance rank`)}</label></div>
-      ${message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
+      ${S.about === 'pin' ? '' : message()}<div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${btn('leave', T`Sign out`)}</div></form>
       ${profile()}
-      ${S.setup === 'pin' ? `<form data-form="pin" class="card" novalidate><h3>${T`Change how I sign in`}</h3><div class="fields">${input('old', me.long ? T`Current long code` : T`Current PIN`, me.long ? 'inputmode="numeric" autocomplete="off" maxlength="24" required' : pinFields)}</div>${how()}<div class="row"><button class="btn" ${S.busy ? 'disabled' : ''}>${T`Save`}</button></div></form>` : `<div class="card"><h3>${T`Change how I sign in`}</h3><div class="row">${btn('setup', T`Change how I sign in`, 'data-v="pin"')}</div></div>`}
+      ${signInCard()}
       <div class="card"><h3>${T`Delete my record`}</h3><p class="muted">${T`Removes your details and all your battle times from the tracker for good.`}</p><div class="row">${S.setup === 'delete' ? btn('deleteMe', T`Yes, delete everything`, '', 'danger') + btn('setup', T`Keep it`, 'data-v=""') : btn('setup', T`Delete my record`, 'data-v="delete"', 'danger')}</div></div>`;
   }
 
@@ -2039,8 +2186,7 @@ ${standing(now)}
       ${chiefFields(true)}
       <hr>
       <h4>${T`Troops`}</h4>
-      ${TROOPS.map(([k, t]) => `<section class="army"><h4>${T(t)}</h4><div data-army="${k}">${troopRows(k, true)}</div></section>`).join('')}
-      <p class="note" data-sum role="status"${sumText(true) ? '' : ' hidden'}>${sumText(true)}</p>
+      ${troopStage(true)}
       <p class="muted">${T`The player will be notified what you updated and can confirm it or update their stats themselves.`}</p>
       ${message(true)}
       <div class="row">${btn('adminSave', S.busy ? T`Saving…` : T`Save update`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>
@@ -2079,12 +2225,12 @@ ${standing(now)}
     return `<div class="detail">${again ? `${id}${again.top}${verdict}${pendingEdit}` : `${id}${first}${hours}<hr>${what}${verdict}${pendingEdit}`}
       ${message(true)}${!mine ? `<p class="muted">${T`View-only: this player belongs to another alliance.`}</p>` : !hasActions ? `<p class="muted">${T`Your role has view-only access to member details.`}</p>` : `
       ${f.kind === 'fix' && canVerify ? `<label class="f">${T`What should they fix?`}<textarea data-note maxlength="200" rows="2">${esc(f.note || '')}</textarea></label><div class="row">${btn('check', T`Send`, `data-id="${m.id}" data-v="fix"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
-        : f.kind === 'pin' && canManage ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. They choose their own PIN when they sign in. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old PIN stops working.`}</div><div class="row">${btn('resetPin', T`Reset the PIN`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
+        : f.kind === 'pin' && canManage ? (f.pin ? `<div class="note good">${T`New PIN for ${`<bdi>${esc(m.name)}</bdi>`}:`} <div class="pin">${esc(f.pin)}</div>${T`Send it to them privately in the game. When they sign in with it, they choose their own password or PIN. It is shown only once.`}</div>` : `<div class="note"><b>${T`Check first that you are talking to the real player.`}</b> ${T`Ask them in the game, not outside it. Their old password, PIN or long code stops working, and you get a new PIN for them.`}</div><div class="row">${btn('resetPin', T`Reset the sign-in`, `data-id="${m.id}"`, 'main')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
         : f.kind === 'name' && canFix ? (S.staff.names ? `<form data-form="fixName" class="stack" novalidate>${newName(f.name)}<p class="muted">${registered(m)} ${T`Their own profile keeps it, and they can change it there.`}</p>
           <div class="row"><button class="btn main" ${S.busy ? 'disabled' : ''}>${T`Save`}</button>${m.own === undefined ? '' : btn('nameBack', T`Use the registered name again`, `data-id="${m.id}"`)}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div></form>` : `${noNames()}<div class="row">${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`)
         : f.kind === 'remove' && canManage ? `<div class="note bad">${T`This deletes the details of ${`<b><bdi>${esc(m.name)}</bdi></b>`} and all their battle times for good.`}</div><div class="row">${btn('remove', T`Remove this player`, `data-id="${m.id}"`, 'danger')}${btn('staffAct', T`Cancel`, `data-id="${m.id}" data-v=""`)}</div>`
         : f.kind === 'role' && canRole && f.accessEdit ? accessFormHtml(f.accessEdit, true)
-        : `<div class="row">${canVerify && (m.chief || m.troops) ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || isMasterAdmin() ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${canEdit ? btn('staffAct', T`Update profile & troops`, `data-id="${m.id}" data-v="edit"`) : ''}${canVerify && !self ? btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`) : ''}${canManage ? btn('staffAct', T`Reset PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger') : ''}${canRole ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${canFix ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
+        : `<div class="row">${canVerify && (m.chief || m.troops) ? (m.check && m.check.result === 'ok' ? btn('check', T`Take back`, `data-id="${m.id}" data-v="clear"`) : !self || isMasterAdmin() ? btn('check', state === 'again' ? T`✓ Verify the changes` : T`✓ Verify`, `data-id="${m.id}" data-v="ok"`, 'main') : '') : ''}${canEdit ? btn('staffAct', T`Update profile & troops`, `data-id="${m.id}" data-v="edit"`) : ''}${canVerify && !self ? btn('staffAct', T`Ask to fix`, `data-id="${m.id}" data-v="fix"`) : ''}${canManage ? btn('staffAct', T`Reset password or PIN`, `data-id="${m.id}" data-v="pin"`) + btn('staffAct', T`Remove`, `data-id="${m.id}" data-v="remove"`, 'danger') : ''}${canRole ? btn('staffAct', T`Change role`, `data-id="${m.id}" data-v="role"`) : ''}${canFix ? btn('staffAct', T`Correct the name`, `data-id="${m.id}" data-v="name"`) : ''}</div>`}`}${again ? `${again.rest}<hr>${hours}` : ''}</div>`;
   }
 
   /* The Roster itself is in roster.js */
@@ -2100,7 +2246,7 @@ ${standing(now)}
     members: () => visibleMembers(),
     loadStaff: () => loadStaff(), hourHead, dates: () => dates(), pct: v => `${Math.round(v).toLocaleString('en-US')}%`,
     word, byHand,
-    fbLive: () => fbLive(),
+    fbLive: () => fbLive(), liveReady: () => liveReady(), liveRev: p => liveRev(p), refusal: e => refusal(e),
     editorsHtml: ctx => planEditorsHtml(ctx),
     logHtml: () => planLogHtml(),
     pingPlan: opts => pingPlan(opts),
@@ -2314,6 +2460,10 @@ ${standing(now)}
   const cleanPct = v => { const n = parseInt(String(v || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
   const formatCustomRatio = cr => `${cleanPct(cr.inf)}/${cleanPct(cr.lan)}/${cleanPct(cr.mrk)}`;
   const fbLive = () => LIVE && S.fb.available && S.fb.connected;
+  /* Before a save: waits until Firebase has connected or failed, so that a quick save doesn't go to the Sheet, where the live plan never gets it */
+  const liveReady = async () => { await joinLive(); return fbLive() && !!window.FirebasePlan; };
+  /* The version of the live plan that this plan goes back to. The Sheet counts its own saves, so the number of a plan from there says nothing: 0 */
+  const liveRev = plan => (plan && plan.live && plan.rev) || 0;
   const otherEditors = () => (S.editors || []).filter(e => {
     if (S.data && e.id === S.data.me.id) return false;
     if (S.fb.uid && e.uid === S.fb.uid) return false;
@@ -2337,6 +2487,14 @@ ${standing(now)}
     if (fbUnsub) { try { fbUnsub(); } catch (e) { /* ignore */ } fbUnsub = null; }
     fbSubBattle = '';
   }
+  /* Before something is saved: with Firebase, unless it is out of reach. Right after the page opened it may still be signing in, and then the Sheet would be the wrong place. */
+  async function joinLive() {
+    if (!LIVE || !canPage('plan')) return;
+    if (!window.FirebasePlan) await ensureFirebasePlan();
+    if (window.FirebasePlan && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed) Object.assign(S.fb, await window.FirebasePlan.connect());
+  }
+  /* What the page says when Firebase refuses a save */
+  const refusal = e => (e.code === 'permission-denied' ? Object.assign(new Error(T`The live plan did not accept this. Your access may have changed. Copy what you want to keep, then reload the page.`), { code: 'refused' }) : e);
   async function syncFirebasePlan() {
     if (!LIVE || !S.data || !S.data.battle || !canPage('plan') || !window.FirebasePlan) {
       stopFirebasePlan();
@@ -2356,7 +2514,7 @@ ${standing(now)}
     fbSubOnce = battleId;
     fbUnsub = window.FirebasePlan.subscribe(battleId, {
       onPlan: remote => {
-        const prevRev = S.plan ? (S.plan.rev || 0) : 0;
+        const prevRev = liveRev(S.plan);
         S.fbRemote = remote && JSON.parse(JSON.stringify(remote)); // apart from S.plan, so that what is typed on this page doesn't change it
         S.fbKnown = battleId;
         if (remote) {
@@ -2422,8 +2580,15 @@ ${standing(now)}
   function bootFirebase() {
     if (!LIVE || fbBooted || !window.FirebasePlan) return;
     fbBooted = true;
+    /* The script signs a pass for the live plan, for staff alone (Code.gs, firebasePass_) */
+    if (window.FirebasePlan.usePasses) window.FirebasePlan.usePasses({ on: () => !!(S.data && S.data.firebase), who: () => (S.data ? S.data.me.id : ''), get: () => ask('firebasePass', {}) });
     window.FirebasePlan.onState(st => {
+      const lost = fbLive() && !st.connected && st.failed;
+      const news = S.view === 'settings' && isScriptOwner() && st.pass !== S.fb.pass;
       Object.assign(S.fb, st);
+      if (news) draw();
+      if (!st.connected) stopFirebasePlan();
+      if (lost && S.data && S.staff && !(S.plan && S.plan.dirty)) { S.fbRemote = null; loadStaff(); } // the page says that it shows the Sheet's plan now, so it has to
       if (castle) castle.changed(); // the map says when it still waits for the plan
       if (S.data && canPage('plan') && (st.connected || (!st.needsAnon && !st.failed))) syncFirebasePlan();
       else if (S.view === 'plan' || S.view === 'roster') draw();
@@ -2962,6 +3127,13 @@ ${standing(now)}
     return castle ? castle.html() : `<div class="card"><h2>${T`Castle Map`}</h2>${castleFail ? `<p>${T`This page could not be loaded. Check your connection.`}</p><div class="row">${btn('castleAgain', T`Try again`)}</div>` : `<p class="muted">${T`Loading…`}</p>`}</div>`;
   }
 
+  /* ---------- Live Battle: battle-page.js ---------- */
+  function liveBattle() {
+    if (!S.staff) return needStaff(() => '')();
+    if (!battle && !battleFail) ensureBattle();
+    return battle ? battle.html() : `<div class="card"><h2>${T`Live Battle`}</h2>${battleFail ? `<p>${T`This page could not be loaded. Check your connection.`}</p><div class="row">${btn('battleAgain', T`Try again`)}</div>` : `<p class="muted">${T`Loading…`}</p>`}</div>`;
+  }
+
   /* ---------- Chief names that an admin corrected for the Roster ----------
      The profile keeps the registered name (core.js, named). Code.gs is pasted by hand, so it can be older than the page and not know this yet. */
   const noNames = () => `<div class="note"><b>${T`Names can't be corrected here yet.`}</b>${isScriptOwner() ? ` ${T`The Google Sheet still runs an older version of the tracker's script. Paste the new <b>Code.gs</b> and deploy a new version. The steps are in docs/SETUP.md, under "Later".`}` : ''}</div>`;
@@ -3007,10 +3179,10 @@ ${standing(now)}
   }
   /* An older Code.gs keeps the role alone, so the switches are kept in Firebase. When that fails there, they are not saved at all. */
   async function keepAccess(id, role, roleTag, access) {
-    if (!LIVE) return;
+    if (!LIVE || S.staff.rbac) return;
     const fp = await ensureFirebasePlan();
     const kept = fp && await fp.saveStaffAccess(id, { role, roleTag, access, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
-    if (!kept && !S.staff.rbac) throw Object.assign(new Error(K`The role is saved, but its switches are not. Please try again.`), { code: 'access' });
+    if (!kept) throw Object.assign(new Error(K`The role is saved, but its switches are not. Please try again.`), { code: 'access' });
   }
   /* Who may do nothing but plan, or only look, is a planner. An older Code.gs knows the role alone, and "admin" there may do everything. */
   function roleFor(a) {
@@ -3086,7 +3258,7 @@ ${standing(now)}
     const funcLabels = [
       ['verify', T`Verify & ask to fix`],
       ['editProfile', T`Add & edit player accounts (profile & troops)`],
-      ['manageMembers', T`Reset PIN & remove members`],
+      ['manageMembers', T`Reset passwords and PINs, remove members`],
       ['fixNames', T`Correct chief names`],
       ['markAttendance', T`Mark battle attendance`],
       ...(master ? [['manageSettings', T`Manage site settings & registration code`]] : []),
@@ -3243,8 +3415,17 @@ ${standing(now)}
       <label class="check"><input type="checkbox" data-setting="seeAll" ${s.seeAll ? 'checked' : ''}> ${T`Default for older representatives without custom visibility: allow viewing every alliance.`}</label></div>
       <div class="card"><h3>${T`Registration code`}</h3>${S.staff.code ? `<div class="pin">${esc(S.staff.code)}</div><p class="muted">${T`New players need this code to register. Share it in the alliance chats only. Players who are registered don't need it.`}</p>` : `<p class="muted">${T`Off. Anyone who has the link can register. With a code, only players who have it can.`}</p>`}
       <div class="row">${S.setup === 'code' ? btn('setCode', T`Yes, make a new code`, 'data-v="on"') + btn('setup', T`Keep this one`, 'data-v=""') : S.staff.code ? btn('setup', T`New code`, 'data-v="code"') : btn('setCode', T`Turn it on`, 'data-v="on"', 'main')}${S.staff.code && S.setup !== 'code' ? btn('setCode', T`Turn it off`, 'data-v=""', 'link') : ''}</div>${S.setup === 'code' ? `<p class="muted">${T`The old code stops working at once.`}</p>` : ''}</div>` : ''}
-      ${canSet && isScriptOwner() ? `<div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>` : ''}`;
+      ${canSet && isScriptOwner() ? `<div class="card"><h3>${T`Google Sheet script (Code.gs)`}</h3><p class="muted">${T`Use these buttons whenever the tracker gets a new feature that needs the updated Google Sheet script. Open Extensions > Apps Script in your Sheet, replace all code, and deploy a new version.`}</p>${codeGsBtns()}</div>${LIVE ? protection() : ''}` : ''}`;
   });
+  /* Does the live plan ask who somebody is? For the owner of the script, who sets it up: docs/SETUP.md, "Protect the Rally Plan" */
+  function protection() {
+    const sign = !S.data.firebase ? `<div class="note">${T`The script has no key yet. The steps are in docs/SETUP.md, under "Protect the Rally Plan".`}</div>`
+      : S.fb.pass === 'ok' ? `<div class="note good">✓ ${T`The script signed you in to the live plan.`}</div>`
+      : S.fb.pass === 'failed' ? `<div class="note bad">${T`The script has a key, but its sign-in to the live plan did not work.`}</div>` : `<p class="muted">${T`One moment…`}</p>`;
+    const lock = S.lock === 'locked' ? `<div class="note good">✓ ${T`Protected. Only staff with access can open the live plan.`}</div>`
+      : S.lock === 'open' ? `<div class="note bad">${T`Not protected yet.`}${S.data.firebase && S.fb.pass === 'ok' ? ` ${T`The new rules can be published in Firebase now.`}` : ''}</div>` : '';
+    return `<div class="card" id="protection"><h3>${T`Protection of the live Rally Plan`}</h3>${sign}${lock}${S.about === 'protection' ? message() : ''}<div class="row">${btn('checkLock', S.busy ? T`Loading…` : T`Check the protection`)}</div></div>`;
+  }
 
   /* ---------- Logs: logs.js ---------- */
   const logs = window.Logs.create({ S, esc, seesAll: () => !!meAccess() && (meAccess().scope === 'all' || !!meAccess().viewAll) && (!S.assume || meAccess().scope === 'all'), btn, ask, draw, isScriptOwner, codeGsBtns, shortDate, serverSays, live: LIVE, firebase: () => ensureFirebasePlan(), dates: () => dates() });
@@ -3270,11 +3451,13 @@ ${standing(now)}
     redraw();
     if (!wasDirty) pingPlan({ force: true });
   };
+  const noSecrets = () => { const f = S.form; f.old = f.pin = f.pin2 = f.pass = f.pass2 = f.how = ''; f.show = false; };
   const acts = {
     ...table.acts,
     ...came.acts,
     ...logs.acts,
-    door: v => { S.door = v; S.pasting = false; S.msg = null; draw(); },
+    door: v => { S.door = v; S.pasting = false; S.msg = null; S.form.show = false; if (v === 'new') knowWays(); draw(); },
+    show: () => { S.form.show = !S.form.show; draw(); },
     how: v => { S.form.how = v; S.msg = null; draw(); },
     long: v => { S.long = !!v; S.msg = null; draw(); },
     copyMade: () => {
@@ -3289,6 +3472,7 @@ ${standing(now)}
     paste: v => pasteFrom(v),
     me: () => acts.view('account'),
     castleAgain: () => { castleFail = false; draw(); },
+    battleAgain: () => { battleFail = false; draw(); },
     view: v => {
       const leaving = S.view;
       const wasCollab = isCollabView(leaving);
@@ -3309,12 +3493,13 @@ ${standing(now)}
       if (leaving === 'plan' && v !== 'plan') S.planDemo = null;
       S.versOpen = '';
       S.wiped = null;
-      if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; S.form.old = S.form.pin = S.form.pin2 = S.form.how = ''; }
+      if (leaving !== v) { S.shots = []; S.seen = []; S.total = null; S.reading = ''; noSecrets(); }
       draw();
       window.scrollTo(0, 0);
       if (v === 'plan') ensurePlanAssets();
       if (isCollabView(v) && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
-      if (C.ACCESS_PAGES.includes(v) && canPage(v) && !S.staff && !S.wake) loadStaff();
+      if (v === 'battle' && canPage('plan')) ensureFirebasePlan().then(() => syncFirebasePlan());
+      if ((C.ACCESS_PAGES.includes(v) ? canPage(v) : v === 'battle' && canPage('plan')) && !S.staff && !S.wake) loadStaff();
       if (v === 'logs') logs.load();
     },
     slot: v => { const f = S.form; if (f.answer !== 'yes') f.slots = Array(10).fill('0'); f.slots[+v] = f.slots[+v] === '1' ? '0' : '1'; f.answer = f.slots.includes('1') ? 'yes' : ''; S.msg = null; draw(); },
@@ -3325,10 +3510,6 @@ ${standing(now)}
       const battle = S.data.battle;
       const autoHelp = S.form.answer === 'no' ? '' : (S.form.autoHelp || '');
       const out = await ask('saveBattle', { date: battle, answer: S.form.answer, slots: S.form.slots.join(''), autoHelp });
-      if (LIVE) {
-        const fp = await ensureFirebasePlan();
-        if (fp) await fp.saveBattleExtra(battle, out.me.id, autoHelp).catch(() => null);
-      }
       enter(out);
       const cur = answerFor(battle);
       if (cur) cur.autoHelp = autoHelp;
@@ -3381,6 +3562,7 @@ ${standing(now)}
       }, T`Saved. Thank you!`);
     },
     undoChief: () => { resetPart('chief'); S.msg = null; draw(); },
+    undoTroops: () => { resetPart('troops'); S.msg = null; draw(); },
     saveTroops: () => {
       const all = Object.fromEntries(TROOPS.map(([k]) => [k, rowsNow(k)]));
       const which = test => TROOPS.filter(([k]) => test(all[k])).map(([, name]) => T(name)).join(', ');
@@ -3459,7 +3641,7 @@ ${standing(now)}
     dropTroop: v => { const [k, id] = v.split('.'); dropRow(k, id); const box = document.querySelector(`#main [data-army="${k}"]`); box.innerHTML = troopRows(k); troopNotes(k); box.querySelector('[data-act="addTroop"]').focus({ preventScroll: true }); },
     eAddTroop: k => { const id = newRow(k, true); const box = document.querySelector(`#popup [data-army="${k}"]`); box.innerHTML = troopRows(k, true); troopNotes(k, true); box.querySelector(`[data-row="${k}.${id}"] select`).focus(); },
     eDropTroop: v => { const [k, id] = v.split('.'); dropRow(k, id, true); const box = document.querySelector(`#popup [data-army="${k}"]`); box.innerHTML = troopRows(k, true); troopNotes(k, true); box.querySelector('[data-act="eAddTroop"]').focus({ preventScroll: true }); },
-    setup: v => { S.setup = v; draw(); },
+    setup: v => { S.setup = v; if (S.view === 'account') { noSecrets(); S.msg = null; if (v === 'pin' && S.passwords) S.form.how = 'random'; } draw(); if ((v === 'word' || v === 'pin') && $('box-old')) $('box-old').focus(); },
     deleteMe: () => work(async () => { await ask('deleteMe', {}); leave(); }, T`Your record is deleted.`),
     reload: () => {
       if (S.view === 'plan' && S.plan && S.plan.dirty) {
@@ -3510,17 +3692,12 @@ ${standing(now)}
       S.setup = '';
       const back = S.plan.back || null;
       work(async () => {
-        if (LIVE && !window.FirebasePlan) await ensureFirebasePlan();
-        if (LIVE && S.fb.available && !S.fb.connected && !S.fb.needsAnon && !S.fb.failed && window.FirebasePlan) {
-          const st = await window.FirebasePlan.connect();
-          Object.assign(S.fb, st);
-        }
-        if (fbLive() && window.FirebasePlan) {
+        if (await liveReady()) {
           const namesMap = new Map((S.staff ? S.staff.members : []).map(m => [m.id, m.name]));
           let out;
           try {
             out = await window.FirebasePlan.savePlan(S.data.battle, {
-              expectedRev: S.plan.rev || 0,
+              expectedRev: liveRev(S.plan),
               prevGroups: S.fbBaseGroups || [],
               groups: S.plan.groups,
               texts: S.plan.texts || {},
@@ -3538,9 +3715,9 @@ ${standing(now)}
               S.planConflict = e.remote || { by: '', at: '', rev: (S.plan.rev || 0) + 1 };
               throw Object.assign(new Error(T`Another admin saved a newer plan while you were editing.`), { code: 'changed' });
             }
-            throw e;
+            throw refusal(e);
           }
-          S.plan = { ...S.plan, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
+          S.plan = { ...S.plan, live: true, rev: out.rev, groups: out.groups, texts: out.texts || {}, brief: out.brief || { extraLeads: '', pets: '', plans: '' }, by: out.by, at: out.at, back: null, dirty: false };
           S.fbBaseGroups = JSON.parse(JSON.stringify(out.groups));
           S.fbBaseBrief = JSON.parse(JSON.stringify(S.plan.brief));
           S.planConflict = null;
@@ -3625,6 +3802,13 @@ ${standing(now)}
       S.setup = '';
       loadStaff();
     },
+    checkLock: () => work(async () => {
+      S.lock = '';
+      const fp = await ensureFirebasePlan();
+      const lock = fp && await fp.checkLock(S.data.battle).catch(e => { console.error(e); return ''; });
+      if (!lock) throw Object.assign(new Error(K`This could not be checked. Please try again.`), { code: 'offline' });
+      S.lock = lock;
+    }, '', 'protection'),
     copyScript: () => {
       if (!isScriptOwner()) return;
       const done = txt => copy(txt).then(
@@ -4069,7 +4253,7 @@ ${standing(now)}
       const inPopup = el.dataset.in === 'popup';
       work(async () => {
         const saved = (await ask('setRole', { id: m.id, role: '' })).member;
-        if (LIVE) {
+        if (LIVE && !S.staff.rbac) {
           const fp = await ensureFirebasePlan();
           if (fp) await fp.saveStaffAccess(m.id, { role: '', roleTag: '', access: null, by: S.data.me.name, byId: S.data.me.id }).catch(() => null);
         }
@@ -4151,10 +4335,7 @@ ${standing(now)}
       keys.reduce((o, k) => o[k], c.form)[last] = el.value;
       if (c.read.has(path)) el.classList.toggle('read', isRead(path, admin));
       if (admin) showEditGaps(); else showGaps();
-      if (troop) {
-        if (last === 'fc') el.closest('.trow').querySelector('[data-fc]').innerHTML = fcIcon(+el.value);
-        troopNotes(keys[1], admin);
-      }
+      if (troop) troopNotes(keys[1], admin);
     } else if ('newname' in el.dataset) S.act.name = el.value;
     else if ('note' in el.dataset) S.act.note = S.notes[S.act.id] = el.value;
     else if ('hfind' in el.dataset && S.heroPick) { S.heroPick.q = el.value; const list = $('hplist'); if (list) list.innerHTML = heroPickerList(S.heroPick); }
@@ -4397,7 +4578,7 @@ ${standing(now)}
     try { localStorage.setItem(ZONE_KEY, on ? 'local' : 'utc'); } catch (e) { /* the browser blocks it */ }
     draw();
   }
-  window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
+  window.Tracker = { time: () => ({ local: !!S.local, zone: offset(), now: clockNow() }), useLocalTime, unsaved, copy, redraw: () => { S.msg = null; S.reading = ''; if (S.form) S.form.reading = ''; draw(); } };
   window.addEventListener('firebase-plan-ready', bootFirebase);
   if (window.FirebasePlan) bootFirebase();
   S.token = saved;

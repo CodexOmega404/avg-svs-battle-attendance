@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Checks backend/Code.gs with stand-ins for Google's services. All players are made up. */
 const assert = require('assert');
+const crypto = require('crypto');
 const C = require('../core.js');
 const { create } = require('./fake_backend.js');
 
@@ -336,7 +337,8 @@ test('closed registration, a moved battle, and broken requests', b => {
   assert.strictEqual(b.call({ action: 'me', token: boss.token }).battle, '2027-01-30');
   code(b.call({ action: 'constructor' }), 'bad');
   assert.strictEqual(JSON.parse(b.box.doPost({}).text).ok, false);
-  assert.strictEqual(JSON.parse(b.box.doPost({ postData: { contents: '{' } }).text).code, 'error');
+  assert.strictEqual(JSON.parse(b.box.doPost({ postData: { contents: '{' } }).text).code, 'bad');
+  assert.ok(!b.box.errors.join().includes('JSON')); // a broken request isn't written to the script's own log: it could hold a password
 });
 test('rally details are checked, and the plan stays with the planners', b => {
   const boss = join(b, '100000001');
@@ -1157,7 +1159,7 @@ test('castle map: saved one by one, kept for the battle, spheres and speeds kept
   assert.ok(one.ok, one.error);
   assert.deepStrictEqual(one.missed, []);
   assert.deepStrictEqual(one.people, { 100000003: { name: 'Player 100000003', tag: 'AVG', fc: 0, group: 'DAZ primary', lead: true } });
-  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, holds: { C: '', N: '', E: '', S: '', W: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
+  assert.deepStrictEqual(one.map, { spots: { 100000003: [606, 596] }, quads: { NW: '*', NE: '', SW: '', SE: '' }, holds: { C: '', N: '', E: '', S: '', W: '' }, enemy: '2930', base: { bonus: 5, pet: 7 }, spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } }, allySpeeds: {} });
   assert.deepStrictEqual(t.ask('100000002', 'castle', { rev: one.rev }), { ok: true, rev: one.rev, open: false }); // nothing new: a short answer
   assert.strictEqual(b.sheets._castle.hidden, true);
   const logged = b.sheets.Log.rows.length;
@@ -1173,6 +1175,27 @@ test('castle map: saved one by one, kept for the battle, spheres and speeds kept
   code(t.ask('boss', 'castle'), 'date');
   const next = b.call({ action: 'castle', token: t.boss.token, date: me.battle });
   assert.deepStrictEqual([next.map.spots, next.map.spheres, next.map.quads.NW], [{}, { 100000003: 4 }, '']);
+});
+test('castle map: one march speed for each alliance, kept for good, and a Sheet from before it keeps what it has', b => {
+  const t = castleCast(b);
+  const ally = (i, was, to) => ({ k: 'ally', i, was: was === null ? null : { bonus: was }, to: to === null ? null : { bonus: to } });
+  t.save('boss', [[{ k: 'speed', i: '100000003', was: null, to: { bonus: 12.5, pet: 6 } }], [{ k: 'sphere', i: '100000003', was: 0, to: 4 }]]);
+  const row = b.sheets._castle.rows.find(r => r[0] === 'players'); // as the script before 34.25.0 left it
+  row[2] = JSON.stringify({ spheres: { 100000003: 4 }, speeds: { 100000003: { bonus: 12.5, pet: 6 } } });
+  assert.deepStrictEqual(t.ask('boss', 'castle').map.allySpeeds, {});
+  let r = t.save('boss', [[ally('DAZ', null, 20.5)], [ally('ASH', null, 0)], [ally('BLS', null, 5)]]);
+  assert.deepStrictEqual([r.missed, r.map.allySpeeds], [[], { DAZ: { bonus: 20.5 }, ASH: { bonus: 0 }, BLS: { bonus: 5 } }]);
+  r = t.save('100000002', [[ally('DAZ', null, 30)], [ally('BLS', 5, null)], [ally('ASH', 0, 10)]]);
+  assert.deepStrictEqual([r.missed, r.map.allySpeeds], [[{ n: 0, by: 'Player 100000001' }], { DAZ: { bonus: 20.5 }, ASH: { bonus: 10 } }]);
+  assert.deepStrictEqual([r.map.speeds, r.map.spheres], [{ 100000003: { bonus: 12.5, pet: 6 } }, { 100000003: 4 }]);
+  const said = b.sheets.Log.rows.map(x => x.join(' ')).filter(x => x.includes('alliance march speed'));
+  assert.match(said[0], /castle map: DAZ alliance march speed = 20\.5%, new; ASH alliance march speed = 0%, new; BLS alliance march speed = 5%, new/);
+  assert.match(said[1], /castle map: BLS alliance march speed = default, was 5%; ASH alliance march speed = 10%, was 0%/);
+  [ally('daz', null, 5), ally('__proto__', null, 5), ally('DAZ•AVG', null, 5), ally('', null, 5), ally('AVG', null, 501), ally('AVG', null, -1)].forEach(x => code(t.save('boss', [[x]]), 'bad'));
+  code(t.save('100000004', [[ally('AVG', null, 5)]]), 'denied');
+  b.clock.now = Date.parse(`${t.boss.battle}T18:00:00Z`);
+  const next = b.call({ action: 'castle', token: t.boss.token, date: b.call({ action: 'me', token: t.boss.token }).battle });
+  assert.deepStrictEqual([next.map.allySpeeds, next.map.speeds], [{ DAZ: { bonus: 20.5 }, ASH: { bonus: 10 } }, { 100000003: { bonus: 12.5, pet: 6 } }]);
 });
 test('castle map: two admins at once. The first one counts, and the second one hears who it was', b => {
   const t = castleCast(b);
@@ -1278,7 +1301,7 @@ test('castle map: castle.js and Code.gs judge a thousand random changes alike, a
     const id = ids[rnd(5)];
     const to = rnd(6) ? R.SLOTS[rnd(12)].map(v => v + (rnd(4) ? 0 : 1)) : null;
     const was = rnd(4) ? state.spots[id] || null : null;
-    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ•AVG•BLS'][rnd(3)] }], [{ k: 'hold', i: 'CNESW'[rnd(5)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }]][rnd(5)];
+    const set = [[spot(id, was, to)], [{ k: 'sphere', i: id, was: state.spheres[id] || 0, to: rnd(7) }], [{ k: 'speed', i: id, was: state.speeds[id] || null, to: rnd(3) ? { pet: rnd(9) } : null }], [{ k: 'quad', i: R.QUADS[rnd(4)], was: '', to: ['', '*', 'DAZ•AVG•BLS'][rnd(3)] }], [{ k: 'hold', i: 'CNESW'[rnd(5)], was: '', to: ['', '*', 'DAZ'][rnd(3)] }], [{ k: 'ally', i: ['DAZ', 'ASH'][rnd(2)], was: [null, { bonus: 0 }, { bonus: 5 }][rnd(3)], to: [null, { bonus: 0 }, { bonus: 5 }][rnd(3)] }]][rnd(6)];
     const mine = R.apply(state, set);
     if (['edge', 'rock', 'castle'].includes(mine.clash)) continue;
     const theirs = JSON.parse(JSON.stringify(state));
@@ -1347,6 +1370,220 @@ test('logs: newest first, a thousand at a time, and only for those who may', b =
   const kept = b.call({ action: 'setRole', token: boss.token, id: '100000002', role: 'rep', access: { scope: 'own', verify: true, pages: { roster: true } } });
   assert.strictEqual(kept.member.access.pages.logs, true);
 });
+test('the pass for the live Rally Plan: signed with the key, for staff alone, and it says what each may do', b => {
+  const project = b.box.FIREBASE_PROJECT;
+  assert.strictEqual(project, JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../firebase-applet-config.json'), 'utf8')).projectId);
+  const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const { privateKey, publicKey } = pair();
+  const file = more => JSON.stringify({ type: 'service_account', project_id: project, private_key: privateKey, client_email: `sign-in@${project}.iam.gserviceaccount.com`, token_uri: 'x', ...more }, null, 2);
+  const NAME = '༺Frost_Fox༻ 『ꜱɴᴏᴡʏ』 ❄️🦊';
+  const [BOSS, PLANNER, VIEWER, REP, READER, MEMBER] = ['100001', '100002', '100003', '100004', '100005', '100006'].map((id, i) => ({ id, ...join(b, id, 'AVG', i === 1 ? { name: NAME } : {}) }));
+  b.admin(BOSS.id);
+  const role = (who, r, access) => assert.equal(b.call({ action: 'setRole', token: BOSS.token, id: who.id, role: r, access }).ok, true);
+  role(PLANNER, 'planner', { scope: 'all', editPlan: true });
+  role(VIEWER, 'planner', { scope: 'all', editPlan: false, editCastle: false, pages: { roster: true, plan: true } });
+  role(REP, 'rep', { scope: 'own', pages: { roster: true } });
+  role(READER, 'rep', { scope: 'own', pages: { roster: true, logs: true } });
+  const me = who => b.call({ action: 'me', token: who.token });
+  const pass = who => b.call({ action: 'firebasePass', token: who.token });
+
+  /* No key yet: everything else works, and there is no pass */
+  assert.deepStrictEqual([me(BOSS).firebase, pass(BOSS).ok, pass(BOSS).pass], [undefined, true, '']);
+  /* What is not the key file changes nothing, and the answer says why */
+  [['', /whole text/], ['hello', /whole text/], ['null', /whole text/], ['{}', /whole text/], [file().slice(0, 300), /whole text/], [file({ type: 'authorized_user' }), /whole text/], [file({ project_id: 'another' }), /another project \(another\)/], [file({ private_key: '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n' }), /could not sign/]].forEach(([text, says]) => {
+    b.answers.push(text);
+    b.box.connectFirebase();
+    assert.match(b.said.pop(), says);
+    assert.strictEqual(b.props.firebase, undefined);
+  });
+  /* Pasted into a box with one line, the file loses its line breaks */
+  b.answers.push(file().replace(/\n/g, ''));
+  b.box.connectFirebase();
+  assert.match(b.said.pop(), /^Done\./);
+  assert.deepStrictEqual(Object.keys(JSON.parse(b.props.firebase)), ['email', 'key']);
+
+  const read = who => {
+    const out = pass(who);
+    assert.equal(out.ok, true, out.error);
+    const parts = out.pass.split('.');
+    assert.strictEqual(parts.length, 3);
+    parts.forEach(p => assert.match(p, /^[\w-]+$/));
+    assert(crypto.verify('sha256', Buffer.from(parts.slice(0, 2).join('.')), publicKey, Buffer.from(parts[2], 'base64url')), 'the signature is wrong');
+    assert(!crypto.verify('sha256', Buffer.from(parts.slice(0, 2).join('.')), pair().publicKey, Buffer.from(parts[2], 'base64url')));
+    const [head, body] = parts.slice(0, 2).map(p => JSON.parse(Buffer.from(p, 'base64url').toString('utf8')));
+    /* Google's own list for a token made without its library: firebase.google.com/docs/auth/admin/create-custom-tokens */
+    assert.deepStrictEqual(head, { alg: 'RS256', typ: 'JWT' });
+    const now = Date.now() / 1000;
+    assert.deepStrictEqual([body.iss, body.sub, body.aud, body.uid], [`sign-in@${project}.iam.gserviceaccount.com`, body.iss, 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', who.id]);
+    assert(Number.isInteger(body.iat) && body.iat <= now && body.iat > now - 5 && body.exp - body.iat === 3600);
+    assert(JSON.stringify(body.claims).length < 1000, 'Firebase takes 1,000 characters at most');
+    const { until, ...says } = body.claims.svs;
+    assert(Number.isInteger(until) && Math.abs(until - Date.now() - out.hours * 3600000) < 5000);
+    assert.strictEqual(out.hours, 2);
+    return says;
+  };
+  assert.deepStrictEqual(read(BOSS), { plan: 'edit', logs: true, name: 'Player 100001', tag: 'AVG' });
+  assert.deepStrictEqual(read(PLANNER), { plan: 'edit', logs: false, name: NAME, tag: 'AVG' });
+  assert.deepStrictEqual(read(VIEWER), { plan: 'view', logs: false, name: 'Player 100003', tag: 'AVG' });
+  assert.deepStrictEqual(read(REP), { plan: '', logs: false, name: 'Player 100004', tag: 'AVG' });
+  assert.deepStrictEqual(read(READER), { plan: '', logs: true, name: 'Player 100005', tag: 'AVG' });
+  /* Nobody else */
+  code(pass(MEMBER), 'denied');
+  code(b.call({ action: 'firebasePass' }), 'signin');
+  code(b.call({ action: 'firebasePass', token: BOSS.token.replace('100001.', '100002.') }), 'signin');
+  assert.deepStrictEqual([me(BOSS).firebase, me(REP).firebase, me(MEMBER).firebase], [true, true, undefined]);
+  /* What was taken away is not in the next pass */
+  role(PLANNER, 'planner', { scope: 'all', editPlan: false, editCastle: false, pages: { roster: true, plan: true } });
+  assert.strictEqual(read(PLANNER).plan, 'view');
+  role(PLANNER, '');
+  code(pass(PLANNER), 'denied');
+  b.call({ action: 'resetPin', token: BOSS.token, id: REP.id });
+  code(pass(REP), 'signin');
+  /* The key stays with the script: no answer, no tab and no log has any of it */
+  const secret = privateKey.split('\n')[3];
+  const seen = JSON.stringify([me(BOSS), pass(BOSS), b.call({ action: 'list', token: BOSS.token }), b.call({ action: 'logs', token: BOSS.token }), Object.values(b.sheets).map(x => x.rows), b.said, b.box.errors]);
+  assert(!seen.includes(secret) && !seen.includes('PRIVATE KEY'));
+  /* A name from long ago, longer and dirtier than today's: still one that Firebase and the rules take */
+  const rec = b.box.find_(BOSS.id);
+  rec.m.name = ` \u202e${'🦊'.repeat(40)}\ud83e `;
+  b.box.storeData_(rec);
+  const long = read(BOSS).name;
+  assert(long.length <= 60 && long === long.trim() && !/[\ud800-\udbff]$/.test(long) && !long.includes('\u202e'));
+});
+/* ---------- Passwords ---------- */
+const WORDS = 'maple Kettle 7 river';
+const withPassword = (b, id, password = WORDS, more = {}) => join(b, id, 'AVG', { pin: undefined, password, ...more });
+const signIn = (b, id, pin) => b.call({ action: 'login', id, pin });
+test('a password is stretched as PBKDF2 does it', b => {
+  for (const [text, salt, rounds] of [['k'.repeat(44), '0123456789abcdef0123456789abcdef', 1], ['abc', 'f'.repeat(32), 777], ['k'.repeat(44), 's'.repeat(51), 2], ['k'.repeat(44), 's'.repeat(52), 2], ['k'.repeat(44), 's'.repeat(70), 2]]) {
+    assert.strictEqual(Buffer.from(b.box.stretch_(text, salt, rounds).map(v => v & 255)).toString('hex'), crypto.pbkdf2Sync(text, salt, rounds, 32, 'sha256').toString('hex'));
+  }
+});
+test('register and sign in with a password, which is nowhere to be read', b => {
+  assert.strictEqual(JSON.parse(b.box.doGet().text).passwords, true);
+  const r = withPassword(b, '100000001');
+  assert(r.ok && r.token && r.passwords);
+  assert.deepStrictEqual([r.me.way, r.me.long, r.me.mustChange], ['password', false, false]);
+  assert(signIn(b, '100000001', WORDS).ok);
+  assert(signIn(b, '100000001', `  ${WORDS} `).ok); // a phone's keyboard adds a space
+  ['maple kettle 7 river', 'maple Kettle 7 rive', `${WORDS}.`, '', undefined, PIN, 'x'.repeat(50000)].slice(0, 4).forEach(w => code(signIn(b, '100000001', w), 'wrong'));
+  code(signIn(b, '100000001', 'x'.repeat(50000)), 'wrong');
+  code(signIn(b, '100000001', WORDS), 'locked'); // five wrong ones, as with a PIN
+  b.clock.now = Date.now() + 16 * 60000;
+  assert(signIn(b, '100000001', WORDS).ok);
+  const all = JSON.stringify([Object.values(b.sheets).map(s => s.rows), b.props, b.box.errors, r, b.said]);
+  assert(!all.includes(WORDS) && !all.includes('Kettle') && !JSON.stringify(r).includes('p1.'));
+  assert.match(JSON.parse(b.sheets._data.rows[1][2]).hash, /^p1\.20000\.[\w+/=]{44}$/);
+  code(withPassword(b, '100000001'), 'taken');
+  /* Two players with one password don't have the same hash */
+  withPassword(b, '100000002');
+  assert.notStrictEqual(JSON.parse(b.sheets._data.rows[1][2]).hash, JSON.parse(b.sheets._data.rows[2][2]).hash);
+});
+test('passwords that are too short, too long or easy to guess are refused, and ordinary ones are not', b => {
+  const say = (p, more) => withPassword(b, '100000001', p, more);
+  const bad = ['', '1234567', 'maple 7', 'x'.repeat(30), 'ab'.repeat(6), 'abcabcabcabc', '12345678', '87654321', '0123456789', 'abcdefgh', 'QWERTYUIOP', 'password', 'Password1', 'P@ssw0rd2027!', '123password', 'iloveyou99', 'whiteout2931', 'Whiteout Survival', '100000001', 'my100000001', 'avg-2931', 'maple river '.repeat(6), '❄❄❄❄❄❄❄❄❄', 'Player 100000001', null, 12345678, {}];
+  bad.forEach(p => { const r = say(p); assert(r.code === 'bad' && /password/.test(r.error), `${JSON.stringify(p)}: ${JSON.stringify(r).slice(0, 90)}`); });
+  code(say('༺Frost_Fox༻', { name: '༺Frost_Fox༻' }), 'bad');
+  code(say('frostfox77', { name: 'Frost Fox' }), 'bad');
+  assert.strictEqual(b.sheets._data.rows.length, 1); // nobody was registered on the way
+  ['maple river kettle', 'k7#Tz!q9', '19840611', 'AVG rocks hard', 'x'.repeat(3) + 'abcd1234'.repeat(7) + 'end', 'mi gato duerme mucho', 'пароль лиса снег', '눈여우와 겨울 나무', 'ثعلب الثلج الأبيض', '雪狐在冬天里奔跑吧', '🦊❄🏔🌲🔥⭐🌙🎲'].forEach((p, i) => {
+    const id = String(200000001 + i);
+    const r = withPassword(b, id, p);
+    assert(r.ok, `${p}: ${JSON.stringify(r).slice(0, 120)}`);
+    assert(signIn(b, id, p).ok, p);
+  });
+});
+test('passwords in other writing keep every sign: no two are taken for the same', b => {
+  const mine = '눈여우와겨울나무';
+  withPassword(b, '100000001', mine);
+  ['눈여우와겨울나비', '????????', 'ثعلبالثلجا', '%b208;%c5ec;'].forEach(p => code(signIn(b, '100000001', p), 'wrong'));
+  assert(signIn(b, '100000001', mine.normalize('NFD')).ok); // an iPhone and a computer may write the same word differently
+});
+test('from each way to sign in to each other one, and other devices are signed out', b => {
+  const KEY = '4071992533081764';
+  const ways = { password: [WORDS, { password: WORDS }], other: ['quiet Lantern 52 moss', { password: 'quiet Lantern 52 moss' }], pin: ['730164', { pin: '730164' }], long: [KEY, { key: KEY }] };
+  const enter = (way, id) => (way === 'long' ? b.call({ action: 'loginKey', key: KEY }) : signIn(b, id, ways[way][0]));
+  let n = 300000000;
+  Object.keys(ways).forEach(from => Object.keys(ways).filter(to => to !== from).forEach(to => {
+    n += 1;
+    const id = String(n);
+    const first = join(b, id, 'AVG', { pin: undefined, ...ways[from][1] });
+    assert(first.ok, JSON.stringify(first).slice(0, 200));
+    const phone = enter(from, id);
+    code(b.call({ action: 'changePin', token: phone.token, old: 'not this one', ...ways[to][1] }), 'wrong');
+    code(b.call({ action: 'changePin', token: phone.token, ...ways[to][1] }), 'wrong');
+    const now = b.call({ action: 'changePin', token: phone.token, old: ways[from][0], ...ways[to][1] });
+    assert(now.ok, `${from} to ${to}: ${JSON.stringify(now).slice(0, 150)}`);
+    assert.strictEqual(now.me.way, to === 'other' ? 'password' : to);
+    [first.token, phone.token].forEach(token => code(b.call({ action: 'me', token }), 'signin'));
+    assert(b.call({ action: 'me', token: now.token }).ok);
+    code(enter(from, id), 'wrong');
+    assert.strictEqual(enter(to, id).me.id, id);
+    b.call({ action: 'deleteMe', token: now.token });
+  }));
+});
+test('five wrong current passwords end the sign-in, and a refused new one changes nothing', b => {
+  const { token } = withPassword(b, '100000001');
+  code(b.call({ action: 'changePin', token, old: WORDS, password: 'short' }), 'bad');
+  code(b.call({ action: 'changePin', token, old: WORDS }), 'bad');
+  assert(b.call({ action: 'me', token }).ok && signIn(b, '100000001', WORDS).ok);
+  for (let i = 0; i < 5; i += 1) code(b.call({ action: 'changePin', token, old: 'guess number', password: 'another Good 1' }), 'wrong');
+  code(b.call({ action: 'me', token }), 'signin');
+  code(signIn(b, '100000001', WORDS), 'locked');
+});
+test('a representative resets a password: a PIN for once, and then a password again', b => {
+  const boss = withPassword(b, '100000001');
+  withPassword(b, '100000002', 'quiet Lantern 52 moss');
+  b.admin('100000001');
+  const { pin } = b.call({ action: 'resetPin', token: boss.token, id: '100000002' });
+  assert.match(pin, /^\d{6}$/);
+  code(signIn(b, '100000002', 'quiet Lantern 52 moss'), 'wrong');
+  const r = signIn(b, '100000002', pin);
+  assert.deepStrictEqual([r.me.mustChange, r.me.way], [true, 'pin']);
+  code(b.call({ action: 'saveBattle', token: r.token, date: r.battle, answer: 'no', slots: '0000000000' }), 'newpin');
+  const now = b.call({ action: 'changePin', token: r.token, old: pin, password: WORDS });
+  assert.deepStrictEqual([now.me.mustChange, now.me.way], [false, 'password']);
+  code(signIn(b, '100000002', pin), 'wrong');
+  assert(signIn(b, '100000002', WORDS).ok);
+  /* The staff list and the log say nothing about it */
+  const seen = JSON.stringify([b.call({ action: 'list', token: boss.token }), b.call({ action: 'logs', token: boss.token })]);
+  assert(!/"way"|p1\.|hash|salt/.test(seen));
+  /* The owner of the Sheet can let an admin with a lost password back in */
+  b.answers.push('100000001');
+  b.box.resetFromSheet();
+  assert.strictEqual(signIn(b, '100000001', b.said[b.said.length - 1].match(/: (\d{6})/)[1]).me.mustChange, true);
+});
+/* The script of 34.20.1, the one before passwords, writes the Sheet. Then this one takes over, and after it the old one again. Usage: OLD_SCRIPT=<file> node tools/check_backend.js */
+if (process.env.OLD_SCRIPT) {
+  const KEY = '4071992533081764';
+  const old = create(process.env.OLD_SCRIPT);
+  const swap = (from, to) => { Object.assign(to.sheets, from.sheets); Object.keys(to.props).forEach(k => delete to.props[k]); Object.assign(to.props, from.props); to.box.book = null; };
+  const tokens = { pin: join(old, '100000001').token, long: join(old, '100000002', 'AVG', { pin: undefined, key: KEY }).token, temp: '' };
+  join(old, '100000003');
+  old.admin('100000001');
+  const temp = old.call({ action: 'resetPin', token: tokens.pin, id: '100000003' }).pin;
+  tokens.temp = signIn(old, '100000003', temp).token;
+  old.call({ action: 'saveChief', token: tokens.pin, chief: { power: 512.5, fc: 9, gear: { helm: 'mythic-1-1' } } });
+  const kept = JSON.stringify(old.sheets._data.rows);
+  assert.strictEqual(JSON.parse(old.box.doGet().text).passwords, undefined);
+  code(join(old, '100000009', 'AVG', { pin: undefined, password: WORDS }), 'bad'); // an old script never takes a password for something else
+  const now = create();
+  swap(old, now);
+  Object.values(tokens).forEach(token => assert(now.call({ action: 'me', token }).ok)); // nobody is signed out
+  assert(signIn(now, '100000001', PIN).ok && now.call({ action: 'loginKey', key: KEY }).ok && signIn(now, '100000003', temp).me.mustChange);
+  assert.strictEqual(JSON.stringify(now.sheets._data.rows), kept); // and signing in rewrites nothing
+  assert.deepStrictEqual([now.call({ action: 'me', token: tokens.pin }).me.role, now.call({ action: 'me', token: tokens.pin }).me.chief.power], ['admin', 512.5]);
+  assert(now.call({ action: 'changePin', token: tokens.temp, old: temp, password: WORDS }).ok);
+  const back = create(process.env.OLD_SCRIPT);
+  swap(now, back);
+  assert(signIn(back, '100000001', PIN).ok && back.call({ action: 'loginKey', key: KEY }).ok);
+  code(signIn(back, '100000003', WORDS), 'wrong'); // needs a reset with the old script
+  const pin = back.call({ action: 'resetPin', token: tokens.pin, id: '100000003' }).pin;
+  swap(back, now);
+  assert.strictEqual(signIn(now, '100000003', pin).me.way, 'pin');
+  n += 1;
+  console.log('ok  records from the script before passwords: same PINs, long codes, sign-ins and roles, in both directions');
+}
 console.log(`${n} checks passed`);
 
 

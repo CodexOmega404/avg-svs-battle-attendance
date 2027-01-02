@@ -4,9 +4,10 @@ Members of State 2931 say when they can fight in the SvS castle battle (12:00 to
 
 - **The page** is plain HTML, CSS and JavaScript, with no build step. Without a backend it runs as a demo with made-up players.
 - **The data** lives in a private Google Sheet, reached through `backend/Code.gs`. Setup: [docs/SETUP.md](docs/SETUP.md).
+- **The live Rally Plan** is in Firebase, where every open page sees a change at once. Only staff get in, with a pass from that script ("Who gets into Firebase" below).
 - **Auto Mode** reads game screenshots on the player's device: [docs/READER.md](docs/READER.md).
 
-This repository is public. Real player names, IDs, screenshots, PINs and the Sheet's link stay out of it.
+This repository is public. Real player names, IDs, screenshots, passwords, PINs and the Sheet's link stay out of it.
 
 | File | What it does |
 |---|---|
@@ -16,6 +17,7 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `core.js` | Rules: slots, halves, gear and charm levels, insights, state sheet rows |
 | `roster.js` | The Roster table |
 | `castle.js`, `castle.css`, `castle-page.js` | The Castle Map: its rules and drawing, and loading and saving it |
+| `battle.js`, `battle.css`, `battle-page.js` | Live Battle: its rules, and the page |
 | `logs.js` | Logs: who changed what, and when |
 | `came.js` | History, and the list where State Admins mark who came |
 | `popup.js` | The pop-up over the page: a player's details, and an Assignment's choices on touch screens |
@@ -23,6 +25,33 @@ This repository is public. Real player names, IDs, screenshots, PINs and the She
 | `config.js` | Address of the backend, and which addresses are test pages |
 | `screens.js`, `poll-reader.js`, `data/`, `vendor/` | The screenshot reader |
 | `backend/Code.gs` | Sign-in, saving, roles, inside the private Sheet |
+| `firebase-plan.js`, `firestore.rules` | The live Rally Plan in Firebase, and who may do what there |
+
+## Live Battle
+
+One page for the hours of the castle battle (asked by JP, 2 January 2027): who holds the castle, which rallies are on their way, what each of ours has to do, and whether the battle can still be won. Whoever sees the Rally Plan can watch, whoever edits it can enter.
+
+- **Screenshots first.** The War page and Castle Battle are read on the device by the tracker's own text reader (`loadReader` in `app.js`). Several at once, or pasted on a PC. Somebody looks before it goes on the board. A newer picture updates a rally that is there already (`sameRally`). A picture's age comes from its file name or date, from a rally that is on the board already, or for Castle Battle from its own countdown.
+- **Everything is saved on its own** in `battle_boards/<battle>/items`: a rally, a change of the castle, the totals, a leader's march times. So several people can work at once. Different fields both stay, and for the same field the last one counts. Undo leaves alone what somebody else has changed since. Nothing is ever erased, only marked as `gone`.
+- **March times are what the leaders read in the game**, in seconds, without and with the speed pet (JP, 2 January 2027). They hold for the spot they were read at. After the city moved the page asks again. The Castle Map's formula gives an estimate only, is marked as one everywhere, and never comes into a wave by itself.
+- **Start times** go into the in-game chat in the planners' own form (`post`), because many play on one phone and never open the page. Start = landing - 5:00 - march. A pet that ends before the troops leave gives the slower march.
+- **The win counter** (`race`): the longest total counts, or 2:30:00 in a row. While the enemy holds the castle every second costs two. An alliance of ours other than the one that fights for it costs one.
+- **The time** comes from our own server (`setClock`), because a device's clock can be seconds off.
+- **Not confirmed in the game yet:** whether a castle rally can wait for less than 5 minutes, how late a rally can still be recalled, and what happens when a rally lands on a castle that its own alliance holds.
+- `firestore.rules` has an added part for it, and its older parts are unchanged. Without it the page says that the rules have to be published first. Checks: `tools/check_battle.js`, and the board in `tools/check_rules.js`.
+
+**The Castle Map, live:** each change also goes to `battle_boards/<battle>/desks` at once, so that other open maps show it in about a second. The Sheet stays the truth: each page asks it right after and then lets the news go (`heard` in `castle-page.js`). Without Firebase the map works as before, with a question every 20 seconds.
+
+## Signing in
+
+With the Account ID and a password or a 6-digit PIN, in the same box, or with a 16-digit long code alone (passwords asked by JP, 2 January 2027; since 34.21.0). Somebody new has the password as the first choice. Under **Account > Password and sign-in** everybody can change their password, or change from any of these ways to another. That signs out their other devices.
+
+- **Nothing changed for older accounts.** PINs, long codes and sign-ins from before go on, and nobody has to take a password.
+- **Rules:** 8 to 64 characters, in any writing. Refused are well-known passwords, rows such as 12345678, the alliance tag or chief name alone, and anything with the Account ID in it (`password_` and `easy_` in `Code.gs`). Capitals, digits or signs aren't asked for, because length helps more. Spaces at the ends don't count, as phones add them.
+- **Five wrong tries** lock the account for 15 minutes, for a password as for a PIN.
+- **Lost:** a representative or admin resets it in the Roster. That gives a PIN for one sign-in, after which the player has to choose for themselves.
+- **How it is kept:** only as a hash. It goes through the script's own secret first, which isn't in the Sheet, and then through 20,000 rounds of PBKDF2. So nobody can read a password, the owner of the Sheet neither. It is never in the log, in Firebase or in the browser's storage.
+- **With an older script in the Sheet** the page offers no password and everything else works. It hears that from the script's plain answer when somebody starts to register (`knowWays` in `app.js`).
 
 ## Roster
 
@@ -74,11 +103,21 @@ The Account page, which the name badge in the header opens, shows players what i
 
 Chief Profile, the Account page, a player's details and the admins' editor show the gear where the game's Chief Profile has it: Helm and Watch at the top, Coat and Pants in the middle, Ring and Cane at the bottom (asked by JP, 1 January 2027; `stage` in `app.js`). Under each piece stand its three charms. Each is the game's gem for its troop type and level, and the number on it is the level (`images/charms.webp`: infantry, lancer, marksman from left to right, levels 1 to 18 downward; cut from the game's Charm Guide, which JP sent on 1 January 2027). The Roster table keeps plain numbers.
 
-- **Changing:** every picture has the real box (`<select>`) over it, invisible, so a tap opens the device's own list. `paintStage` keeps the pictures in step. What was read from a screenshot has a green edge, what is empty a dashed one, what is not saved yet an orange dot.
+- **Changing:** every picture has the real box (`<select>`) over it, invisible, so a tap opens the device's own list. `paintStage` keeps the pictures in step. The open list keeps dark words on white, whatever color stands around it (`select, option` in `style.css`; `tools/check_page.js` measures it for every dropdown). What was read from a screenshot has a green edge, what is empty a dashed one, what is not saved yet an orange dot.
 - **Somebody new** sees how it works, Auto or Manual Mode, and where the screenshots come from. **A returning player** sees their gear at once, with Save, the number of changes and Undo beside it, and a small place for new screenshots (`chief` in `app.js`).
 - **Set every empty charm to** shows while two or more charms are empty, and never changes one that has a level.
 - **In the middle** stand the Furnace's sign and the city power, and both are changed there. The city pictures of the Castle Map are too small for it: enlarged they looked blurred (JP, 1 January 2027).
 - It stays left to right in Arabic too, because the game's places do.
+
+### The troops, laid out like the gear
+
+The Troops page follows Chief Profile (asked by JP, 2 January 2027; `troops` in `app.js`): one card, the picture on the left, then saving with the number of changes and Undo, the screenshots, and the way to them folded away. The save bar, the top of the page and the CSS are the same ones (`saveBar`, `savedHead`, `.chief`).
+
+- **The picture** (`troopStage`) has a row for each tier: the portrait of the troop, the game's sign for the FC level, and the number. Portrait and sign have the real box over them, as the gear has. There is no Auto or Manual Mode here, because everything can be tapped or typed in the picture. The admins' editor shows the same picture.
+- **The portraits** are the game's own, from the row in the training camps (asked by JP, 2 January 2027): `images/troops.webp`, 12 columns for T1 to T12 and a row each for infantry, lancer and marksman, 144 x 180 pixels a place. They come from JP's screenshots, T7 to T11. To add one, put it into its empty place, with the frame where the others have it, and raise the `?v=` in `style.css`. Nothing else has to change: the drawn portrait that lies under every place shows only while the place is empty (T1 to T6 and T12 for now; its colors there are a choice, not checked in the game).
+- **Lancer T11** is the grey portrait that the game shows while a tier is locked, with the brightness of an unlocked one and the red of the two other Helios portraits. The colors are made, the drawing is the game's. A screenshot from somebody who has it should replace it.
+- **The tier that counts** has a white edge and the word Counts, as soon as a type has several tiers with their numbers. The line under the type says why.
+- **Somebody new** gets the same card, with one sentence on where the list is in the game. On a phone the screenshots come before the empty picture.
 
 ### Clear, earlier versions and My Progress
 
@@ -126,8 +165,8 @@ One list of what staff changed, newest first, with who, what, and the time as `J
 - **New, Edited, Deleted, Restored:** each line starts with what happened, and then says it as a sentence. Where an entry can't tell whether something was there before, such as a place on the Castle Map from before 34.15.0, it says Edited. Since 34.15.0 `Code.gs` notes the earlier place and sphere too (", was X:600 Y:590" or ", new"). The page reads both.
 - **The Rally Plan's Edit log** shows its entries in the same words and with the same chips (`planLines`).
 - Entries are stored in English, and `read` in `logs.js` sorts old and new ones into categories. A new `log_` text in `Code.gs` needs a line there when none fits.
-- PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
-- The Sheet's part can be trusted, because the script knows who is signed in. In Firebase anybody could write an entry (see `firestore.rules`).
+- Passwords, PINs, long codes and the registration code are never in the log. What players save about themselves isn't either.
+- The Sheet's part can be trusted, because the script knows who is signed in. In Firebase the rules compare the name in each entry with the writer's pass. Entries from before the rules of 34.20.0 were not compared.
 - With an older script in the Sheet, only the Rally Plan's part shows, and the page says so.
 
 ### Super Admins and site settings
@@ -205,8 +244,21 @@ The main lead stands on top. Under it, each row says who takes over, when, and w
 - **Edit log > See this version** shows a copy, and **Bring this version back** saves it as a new version. So bringing back can be undone the same way. Only those who may edit the plan have the buttons.
 - **Before a save that takes something out,** the page names the players who would be in no group and the groups that would be empty or gone (`planLoss` in `core.js`), and asks.
 - **The top of the page** says whether the plan is saved, when, by whom, and how many leads and joiners it has. Without Firebase it says that the plan goes to the Sheet.
+- **Before the live plan has arrived** the page shows the Sheet's plan for a moment. What is typed then can't replace the live plan: the save is refused with "saved a newer plan while you were editing". A save, an Assignment or a group from that moment waits until Firebase has connected or failed, and doesn't go to the Sheet instead (since 34.20.1: `liveReady` and `liveRev` in `app.js`). Until then, the same version number in the Sheet and in Firebase was enough to replace the live plan without a word.
 - **If the rules refuse a copy,** the plan is still saved, and the page says that there is no copy.
-- **Limits:** the Sheet, which is used only when Firebase can't be reached, keeps no copies of its own; Google's version history of the Sheet has them. Copies are as open as the plan itself: the rules let any visitor with Firebase's silent sign-in read or change them. A copy that was changed has a `rev` above 1 and is not brought back.
+- **Limits:** the Sheet, which is used only when Firebase can't be reached, keeps no copies of its own; Google's version history of the Sheet has them. Nobody can change a copy. One that was changed before the rules of 34.20.0 has a `rev` above 1 and is not brought back.
+
+### Who gets into Firebase (since 34.20.0)
+
+Firebase doesn't know our members, and the script does. So the script gives each member of the staff a **pass**, and Firebase takes it as their sign-in. Nobody's own sign-in changes.
+
+- **What it says:** the Account ID, name and alliance, whether they may see or edit the plan, whether they see the Logs, and until when it counts (`firebasePass_` in `Code.gs`). It is signed with a key that only the script has.
+- **The rules** go by the pass alone (`firestore.rules`). Without one, nothing can be read or written. Everything that is written carries the writer's own name.
+- **Two hours, renewed every hour** while the plan is open. So the script can be out of reach for an hour without anyone noticing, and a role that was taken away ends here within two hours.
+- **Three hours at most:** the rules end every sign-in 3 hours after it was made, whatever its pass says. So passes that somebody made with a stolen key end soon after the key is deleted.
+- **Members never get one.** Nothing of theirs is in Firebase: Auto-Help is in the Sheet. The answers from the days before that, for battles until Jan 2, 2027, are still in `battle_extras`, and staff can read them. `staff_access`, an old copy of the roles, is closed.
+- **Without a key in the script** the page signs in without a name, as before. That works until the new rules are published, so page, key and rules can go live one after the other. Afterwards such a page says that the live plan can't be reached.
+- **Setting it up, and going back:** docs/SETUP.md, "Protect the Rally Plan". Settings shows the owner of the script how far it is, and **Check the protection** tries to get in as a visitor.
 
 ## Castle Map
 
@@ -215,13 +267,15 @@ The page **Castle Map** (`castle.js` draws it, `castle-page.js` loads and saves 
 - **Placing (JP, 1 January 2027):** tap a spot, then pick the player in the pop-up, which lists those without a spot first and the placed ones after them. Somebody who already has a spot moves, and swaps with whoever is there. Tapping a city opens its details. Dragging, and starting from the player list, work too.
 - **Positions:** the castle is 6 x 6 tiles at X 597 to 602 and Y 597 to 602, each turret and city 2 x 2, the Alert Zone 8 tiles around the 12 x 12 of castle and turrets. WOSTools and WOS Guru, two player tools, have the same sizes. At the west and east corners lie two wreckage sites (WOSTools calls them mountains). JP saw both in the game on 1 January 2027. Their size, and that no city fits on them, are from WOSTools alone.
 - **March time:** WOSTools' formula with half speed in the ruins, without march speedups. Within 2 seconds of WOS Guru's times in the whole Alert Zone, and the same seconds as WOSTools' Rally Timer. To Sunfire Castle only: WOSTools says that its estimate is not for the turrets, so the map offers no turret times. Not timed in our own state.
+- **March speed of an alliance (JP, 2 January 2027):** under **March times of the rallies**, one number for each alliance, because the bonus generally applies to all of its members. What counts for a player is their own number, then their alliance's, then the default for everybody. 0 is a number too; only an empty field is passed over. The alliance is the one of the player's group in the Rally Plan, because players change to DAZ or ASH for the battle, and their own alliance only when they are in no group. The Snow Leopard stays with each player. These numbers stay from battle to battle. They need the Code.gs from 34.25.0; with an older one the page says so and the rest works.
 - **Snow Leopard:** the skill Lightning Raid gives +15, 17, 19, 21, 23, 25, 27 or 30% march speed (levels 1 to 8) for 2 hours, with a cooldown of 20 hours (WOSTools and heaven-guardian.com). The percent are added to the lead's other Troops March Speed bonus. No source says so: WOSTools' formula just takes one total. March speedups are left out, as they don't apply to rallies (heaven-guardian.com, for other battles).
 - **Frost Sphere:** bonuses, ranges and pictures from in-game screenshots. Half a city inside the range is enough, and only the highest sphere counts (heaven-guardian.com).
 - **Pictures** (`images/castle`): the castle, the turrets and the cities from FC5 to FC10, cut from JP's in-game screenshots, 1 January 2027. What name plates hid of the front walls is filled in. There is no picture below FC5, so those cities look plain. A Frost Sphere takes the place of the city, as in the game. On the map a red number is the Fire Crystal level, a black Roman one the sphere.
 - **Chat messages** use the measured widths in `chat-format.js`. The compass has its own widths, measured in a screenshot of its first version in the game; JP tried the corrected one on 1 January 2027 and is happy with it. There the middle column is straight within about 11 pixels of a 1206 wide screenshot, a little more than calculated. Emojis must stand out from the game's blue bubble, so no 👥.
 - **Quadrants (JP, 1 January 2027):** each takes one to three alliances, the first one first, or the other state. AVG, BLS, HOT and RTS can always be chosen, besides ASH, DAZ and those of the Rally Plan's groups. They are kept as one short text, `DAZ•AVG•BLS`, for which the script has 12 characters. In the chat message three take two lines, and several have no emoji, for lack of room. The width of • in the game is a guess, not measured.
 - **Castle and turrets (JP, 1 January 2027):** one alliance, or the other state, for each. Its tag stands at the building on the map. Needs the Code.gs from 34.17.0; with an older one the page says so and the rest works.
-- **Saving:** placements are battle plans, so they stay in the private Sheet (hidden tab `_castle`) and never go to Firebase, which outsiders can read. One row per battle holds the map, so the next battle starts empty. The row `players` holds each player's Frost Sphere and march speed, which stay.
+- **Names of the quadrants on the tactical map** (`territories` in `castle.js`): a crest for each alliance and the title, in one or two lines. They stand behind the middle of the front row and move to the nearest free place in their quadrant when a city, its name or a turret is there. "Our side" always shows ours whole. A name that the edge of the view would cut is left out. The same drawing goes into the saved and copied picture, with the page's fonts inside, because a picture made from an SVG can't reach them. That SVG has to be valid XML: an attribute without a value, such as `hidden`, makes the whole picture fail.
+- **Saving:** placements are battle plans, so they stay in the private Sheet (hidden tab `_castle`) and never go to Firebase. One row per battle holds the map, so the next battle starts empty. The row `players` holds each player's Frost Sphere and march speed, and each alliance's march speed, which stay.
 - **Two admins at once:** every change saves by itself and says what the page showed before. If the Sheet holds something else by then, or somebody else stands there, that change is left out and the page names who was faster. Changes that belong together, such as two players who swap, count whole or not at all. Undo takes back only the own last change, and not once somebody else has changed it. Open pages ask for news every 20 seconds.
 - **Lost connection:** changes wait in the page, in order, and are sent again. The page says so, and the browser asks before it closes.
 - **Who may what:** View and Edit are two switches of their own in the access editor, for Super Admins only. Roles from before the map have the same rights there as for the Rally Plan. Editing includes seeing the Rally Plan, because the leads and joiners come from it.
@@ -239,6 +293,10 @@ The answers say who meant to come. Who was there, a State Admin marks by hand: *
 - **Undo** and "mark all of them" never change what another admin has marked.
 - **History** shows four numbers for each battle: said they'd come and seen, said they'd come but not seen, came without saying so, said they'd come but not marked. A battle without marks shows only what players said, and says so. **Always there** needs two battles with marks, and means seen in every one of them.
 - Marks are kept in the tab `Who came`, with who marked and when. A removed player's marks go too. The marks of a row added by hand move to the player when they register, unless they have a mark of their own.
+
+## The short link
+
+`x.gd/2931_svs` stands in the header with a button that copies it, as in the Hero Guide. x.gd sends it on to this page; where it leads is set there, not here. The address is in `index.html` and in `guests.js` (`SHORT_LINK`). On a phone, players who are signed in find it at the end of the page, so their pages don't start lower.
 
 ## The beta page
 
@@ -271,9 +329,11 @@ The battle is split into two halves of 2.5 hours: 12:00 to 14:30 and 14:30 to 17
 node tools/check_core.js
 node tools/check_castle.js
 node tools/check_backend.js
+node tools/check_sign_in.js [folder with jsdom] [an older Code.gs]   # registering, signing in, and changing and resetting passwords, PINs and long codes in the real page; needs jsdom, no browser
 node tools/check_firebase.js     # saving the Rally Plan, with stand-ins for Firebase
-node tools/check_rules.js <folder>   # the same with Google's Firestore emulator and our firestore.rules; the file says what the folder needs
-node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with that emulator; also needs Playwright
+node tools/check_rules.js <folder>   # the same with Google's Firestore emulator and our firestore.rules, and who is refused; the file says what the folder needs
+node tools/check_copies.js <folder>  # two admins save, clear and bring back a plan in the real page with the emulators (tools/firebase_stage.js); needs Playwright
+node tools/check_passes.js <folder> <rules from before>   # the pass for the live Rally Plan, and every step of switching it on and back; needs Playwright
 node tools/check_castle_page.js  # the Castle Map page: saving, two admins at once, a lost connection, what players see; needs Playwright
 node tools/check_access.js       # the two Rally Plan switches, from the access editor to what the person then sees; needs Playwright
 node tools/check_logs.js         # Logs, who may see them, the battle date and the site settings; needs Playwright

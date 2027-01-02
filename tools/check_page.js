@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Opens the page in a sandboxed frame like the one Google Sites uses, on a phone and a computer, and goes through it.
    First the demo with its made-up players, then the real sign-in and saving against backend/Code.gs, run by tools/fake_backend.js.
-   Usage: node tools/check_page.js [folder for screenshots] [live | came | own | demo | guests | languages | admin [phone | small | computer [languages, such as ar,tr]]]
+   Usage: node tools/check_page.js [folder for screenshots] [live | came | own | demo | guests | troops | languages | admin [phone | small | computer [languages, such as ar,tr]]]
    (without a part: all of them; the size is for the demo and the admin pages, which on a slow computer need one at a time; needs Playwright)
    Exit code 0 = passed, 1 = problems found. */
 const http = require('http');
@@ -36,14 +36,15 @@ const server = http.createServer((req, res) => {
   res.end(path.basename(file) === 'config.js' ? `window.SVS_BACKEND = '${live ? backendUrl : ''}';` : fs.readFileSync(file));
 });
 
-const CALENDAR = 'https://guide.oxpro.stream/data/calendar.json'; // the turtle's dates
-async function open(browser, size, live, lang = 'en', first = false, at = 0) {
+const CALENDAR = 'https://wos-events-2931.pages.dev/data/calendar.json'; // the turtle's dates
+async function open(browser, size, live, lang = 'en', first = false, at = 0, own = '') {
   const context = await browser.newContext({ ...SIZES[size], timezoneId: 'Asia/Manila', locale: first ? lang : 'en-US' });
   await context.route(url => !['localhost', '127.0.0.1'].includes(url.hostname) && !/^fonts\./.test(url.hostname), route => { problems.push(`${size}: the page asked for ${route.request().url()}`); return route.abort(); });
   /* Without Firebase the page keeps the Rally Plan in the Sheet, as here. Saving to Firebase: tools/check_firebase.js */
   await context.route(url => url.href.startsWith('https://www.gstatic.com/firebasejs/'), route => route.abort());
   await context.route(url => url.href.startsWith(CALENDAR), route => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { runs: [{ id: 'svsprep', start: '2026-12-28', end: '2027-01-01' }, { id: 'svsbattle', start: '2027-01-02', end: '2027-01-02' }] } }));
   if (!first) await context.addInitScript(code => { try { if (window.top !== window && !localStorage.getItem('wos_resource_event_stacker_lang_v1')) localStorage.setItem('wos_resource_event_stacker_lang_v1', code); } catch (e) { /* the outer page */ } }, lang);
+  if (own) await context.route(url => url.pathname === '/live/config.js', route => route.fulfill({ contentType: 'text/javascript', body: `window.SVS_BACKEND = '${own}';` }));
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   if (at) await page.clock.install({ time: at });
@@ -82,6 +83,16 @@ async function sound(f, where) {
     const said = [document.body.innerText, ...[...document.querySelectorAll('option')].map(o => o.textContent), ...[...document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')].flatMap(e => ['aria-label', 'placeholder', 'title', 'alt'].map(a => e.getAttribute(a) || ''))];
     const bare = said.flatMap(t => t.match(/.{0,30}\bT1[12]\b(?!\s*\(?(Helios|Exalted)\b).{0,20}/g) || []).filter(x => !/(Helios|Exalted).*\(T1[12]\+\)/.test(x));
     if (bare.length) out.push(`a tier without its name: ${bare.slice(0, 3).join(' | ')}`);
+    /* The open list of a dropdown has its own light ground, also where the box lies unseen over a dark picture: its words need dark letters there */
+    const rgb = c => { const n = (c.match(/[\d.]+/g) || []).map(Number); return n.length > 3 && !n[3] ? null : n.slice(0, 3); };
+    const light = c => c.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const pale = new Set();
+    document.querySelectorAll('select').forEach(el => [el, ...el.querySelectorAll('option:not(:disabled), optgroup')].forEach(o => {
+      const ground = rgb(getComputedStyle(o).backgroundColor) || rgb(getComputedStyle(el).backgroundColor) || [255, 255, 255];
+      const [a, b] = [light(ground), light(rgb(getComputedStyle(o).color) || ground)].sort((x, y) => y - x);
+      if ((a + 0.05) / (b + 0.05) < 4.5) pale.add(el.getAttribute('aria-label') || el.outerHTML.slice(0, 80));
+    }));
+    if (pale.size) out.push(`the choices of ${pale.size} dropdowns can't be read: ${[...pale].slice(0, 4).join(', ')}`);
     if (/undefined|NaN|\[object|\bnull\b|=>/.test(document.body.innerText)) out.push(`odd text: ${document.body.innerText.match(/.{0,30}(undefined|NaN|\[object|\bnull\b|=>).{0,30}/)[0]}`);
     return out;
   });
@@ -221,6 +232,9 @@ async function demo(browser, size) {
   await f.locator('[data-act="leave"]').first().click();
   await f.click('[data-act="demo"][data-v="900000001"]');
   await f.waitForSelector('.slot');
+  /* The admin menu in JP's order of Jan 2, 2027; Logs isn't in the demo */
+  const menu = await f.evaluate(() => { const b = [...document.querySelectorAll('#nav > *')]; return b.slice(b.findIndex(e => e.tagName === 'HR') + 1).map(e => e.dataset.v); });
+  expect(menu.filter(v => v !== 'logs').join() === ['roster', 'plan', 'castle', 'insights', 'history', 'sheet', 'settings'].filter(v => menu.includes(v)).join() && menu.length >= 6 && (!menu.includes('logs') || menu.at(-1) === 'logs'), `${size}: the admin menu has another order: ${menu}`);
   for (const v of Object.keys(VIEWS)) {
     await go(f, v);
     await sound(f, `${size}, ${VIEWS[v]}`);
@@ -892,6 +906,35 @@ async function guests(browser) {
   await g.waitForSelector('#main .card');
   expect(!await g.locator('#lang-modal:not(.hidden)').count(), 'the language window opens again');
   await context.close();
+  /* The short link: a tap copies it and says so, and a browser that refuses never gets the sign for "copied". On a phone it moves to the end of the page after signing in. */
+  for (const size of ['phone', 'computer']) {
+    const o = await open(browser, size);
+    const state = () => o.f.evaluate(() => ({ said: document.getElementById('toast').textContent, done: document.getElementById('btn-short-link').classList.contains('copied'), focus: document.activeElement.id, place: document.querySelector('.short-link').parentElement.className || document.querySelector('.short-link').parentElement.tagName }));
+    expect((await o.f.locator('#btn-short-link').innerText()).trim() === 'x.gd/2931_svs', `${size}: the short link is written differently`);
+    await o.f.evaluate(() => { document.addEventListener('copy', () => { window.copied = document.activeElement.value; }, true); });
+    await o.f.focus('#btn-short-link');
+    await o.page.keyboard.press('Enter');
+    await o.f.waitForFunction(() => document.querySelector('#toast.show'));
+    let now = await state();
+    expect(now.done && /^Copied short link: x\.gd\/2931_svs$/.test(now.said) && now.focus === 'btn-short-link' && now.place === 'time-start', `${size}: the short link was not copied as it should: ${JSON.stringify(now)}`);
+    expect(await o.f.evaluate(() => window.copied) === 'https://x.gd/2931_svs', `${size}: something else than the short link was copied`);
+    await o.f.evaluate(() => { document.execCommand = () => false; Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); });
+    await o.f.click('#btn-short-link');
+    await o.f.waitForFunction(() => /did not allow/.test(document.getElementById('toast').textContent));
+    now = await state();
+    expect(!now.done, `${size}: the short link says "copied" though the browser refused`);
+    await o.f.evaluate(() => { document.getElementById('toast').textContent = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => new Promise(() => {}) } }); });
+    await o.f.click('#btn-short-link');
+    await o.f.waitForFunction(() => /did not allow/.test(document.getElementById('toast').textContent));
+    await o.f.click('[data-act="door"][data-v="new"]');
+    await o.f.click('[data-act="demo"][data-v="900000004"]');
+    await o.f.waitForSelector('.slot');
+    now = await state();
+    expect(now.place === (size === 'phone' ? 'FOOTER' : 'time-start'), `${size}: the short link is in the wrong place after signing in: ${now.place}`);
+    await sound(o.f, `${size}, the short link`);
+    await picture(o.page, o.f, `short-link-${size}`);
+    await o.context.close();
+  }
   /* A newer live page is offered, but not while something is unsaved */
   {
     const o = await open(browser, 'phone');
@@ -1054,7 +1097,7 @@ async function tiers(page, f, backend, { cell, press, done }) {
   const list = [['Helios Infantry', '5,000'], ['Helios Marksman', '640,000'], ['Apex Infantry', '1,000,000'], ['Apex Marksman', '640,000'], ['Apex Lancer', '431,275'], ['Supreme Infantry', '69,279'], ['Supreme Lancer', '317,528'], ['Elite Infantry', '62,350'],
     ['Elite Marksman', '7,803'], ['Elite Lancer', '35,255'], ['Brave Infantry', '246,912'], ['Brave Lancer', '136,876'], ['Heroic Infantry', '3,669'], ['Heroic Marksman', '123,756'], ['Trained Lancer', '101,429'], ['Rookie Lancer', '45,200']];
   const shots = n => f.waitForFunction(k => document.querySelectorAll('.shot').length === k && !/Reading screenshot/.test(document.getElementById('reading').textContent), n);
-  const rows = k => f.locator(`[data-army="${k}"] .trow`).evaluateAll(l => l.map(r => [...r.querySelectorAll('select, input')].map(e => e.value).join(' ')));
+  const rows = k => f.locator(`[data-army="${k}"] .trow`).evaluateAll(l => l.map(r => ['fc', 't', 'n'].map(x => r.querySelector(`[data-bind$=".${x}"]`).value).join(' ')));
   const same = (a, b, what) => expect(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)} instead of ${JSON.stringify(b)}`);
   const had = await f.locator('.shot').count();
   await longList(f, list, 0, '2.0M/3.8M');
@@ -1525,7 +1568,7 @@ async function live(browser, backend) {
   await h.click('#popup [data-act="setRole"]');
   await h.waitForFunction(() => /Alliance Rep \(R4\)/.test(document.querySelector('#grid').innerText));
   await h.click('[data-v="pin"]');
-  await h.locator('.btn', { hasText: 'Reset the PIN' }).click();
+  await h.locator('.btn', { hasText: 'Reset the sign-in' }).click();
   const pin = (await h.locator('.pin').innerText()).trim();
   await h.click('#popup .modal-close');
   await go(h, 'plan');
@@ -1550,6 +1593,10 @@ async function live(browser, backend) {
   await d.f.click('[data-act="door"][data-v="new"]');
   for (const [k, v] of Object.entries({ id: '555555555', name: 'Pip', tag: 'BBB' })) await d.f.locator(`[data-bind="${k}"]`).fill(v);
   await d.f.locator('[data-bind="rank"]').selectOption('R1');
+  await d.f.waitForSelector('[data-act="how"][data-v="password"][aria-pressed="true"]');
+  await sound(d.f, 'live, register with a password');
+  await picture(d.page, d.f, 'live-register-password');
+  await d.f.click('[data-act="how"][data-v="random"]');
   await d.f.locator('main .btn.main', { hasText: 'Register' }).click();
   await d.f.waitForSelector('text=New players need a registration code.');
   await d.f.locator('[data-bind="code"]').fill('nope');
@@ -1592,7 +1639,7 @@ async function live(browser, backend) {
   await d.f.click('[data-act="savedMade"]');
   await signIn({ key: long }, { id: '555555555', pin: random });
   await d.f.locator('main .btn.main').click();
-  await d.f.waitForSelector('text=The Account ID or the PIN is wrong.');
+  await d.f.waitForSelector('text=The Account ID, password or PIN is wrong.');
   await d.f.click('[data-act="long"][data-v="1"]');
   await d.f.locator('[data-bind="key"]').fill(long);
   await d.f.locator('main .btn.main').click();
@@ -1843,6 +1890,116 @@ async function came(browser) {
   service.close();
 }
 
+/* The Troops page, laid out as Chief Profile: with nothing saved, with one tier of each type and with many. What is changed, what counts, undoing, saving,
+   and the same picture in the admins' editor. */
+async function troopPage(browser, size) {
+  const backend = fake.create();
+  const service = await fake.serve(backend, 0);
+  const PIN = '481516';
+  const mine = id => backend.box.find_(id).m.troops;
+  const who = { nothing: '100001', one: '100002', many: '100003' };
+  Object.values(who).forEach((id, i) => backend.call({ action: 'register', id, name: ['Newcomer', 'Snowfox', 'Juniper'][i], tag: 'AAA', rank: 'R3', pin: PIN }));
+  const keep = (id, troops) => expect(backend.call({ action: 'saveTroops', token: backend.call({ action: 'login', id, pin: PIN }).token, troops: { ...troops, from: 'manual' } }).ok, `troops: ${id} can't be saved`);
+  keep(who.one, { inf: { fc: 9, t: 11, n: 1264853 }, lan: { fc: 9, t: 10, n: 431275 }, mrk: { fc: 8, t: 12, n: 12153682 } });
+  keep(who.many, { inf: { fc: 10, t: 10, n: 1000000 }, lan: { fc: 9, t: 10, n: 431275 }, mrk: { fc: 10, t: 12, n: 150000 }, more: [{ k: 'inf', fc: 10, t: 11, n: 5000 }, { k: 'inf', fc: 0, t: 6, n: 246912 }, { k: 'lan', fc: 9, t: 8, n: 35255 }, { k: 'mrk', fc: 10, t: 11, n: 640000 }] });
+  const { context, page, f } = await open(browser, size, true, 'en', false, 0, `http://localhost:${service.address().port}/`);
+  const is = (got, want, what) => expect(JSON.stringify(got) === JSON.stringify(want), `troops, ${size}: ${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`);
+  const cell = (k, x, i = 0) => f.locator(`[data-army="${k}"] .trow`).nth(i).locator(`[data-bind$=".${x}"]`);
+  const bar = async () => (await f.locator('#savetext').innerText()).trim();
+  const main = () => f.locator('.camp').evaluateAll(l => l.map(c => [...c.querySelectorAll('.trow')].findIndex(r => r.classList.contains('main'))));
+  const dots = () => f.locator('.camps .pick.chg').count();
+  /* Nothing may be cut off or lie over something else */
+  const fits = async what => {
+    await sound(f, `troops, ${size}, ${what}`);
+    const bad = await f.evaluate(() => [...document.querySelectorAll('.camps input')].filter(i => i.scrollWidth > i.clientWidth + 1).map(i => `"${i.value}" is cut off`)
+      .concat([...document.querySelectorAll('.camps .trow')].flatMap(r => { const l = [...r.children].filter(e => e.offsetWidth && !e.matches('.pill')).map(e => e.getBoundingClientRect()); return l.flatMap((a, i) => l.slice(i + 1).filter(b => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(() => 'two parts of a row lie on each other')); })));
+    expect(!bad.length, `troops, ${size}, ${what}: ${bad.join(', ')}`);
+    await picture(page, f, `troops-${size}-${what}`);
+  };
+  const as = async id => {
+    if (await f.locator('#who button').count()) { await f.click('#who button'); await f.click('[data-act="leave"]'); await f.waitForSelector('[data-bind="pin"]'); }
+    await f.fill('[data-bind="id"]', id);
+    await f.fill('[data-bind="pin"]', PIN);
+    await f.locator('main .btn.main').click();
+    await f.waitForSelector('.slot');
+    await go(f, 'troops');
+  };
+  const save = async () => { await f.click('[data-act="saveTroops"]'); await f.waitForFunction(() => /Saved\. Thank you/.test(document.getElementById('main').innerText)); };
+  const places = () => f.evaluate(() => { const at = s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }; return [at('.camps'), at('.drop')]; });
+
+  await as(who.nothing);
+  is([await bar(), await f.locator('.trow').count(), await f.locator('.camps .unit.none').count(), await f.locator('#main > .card').count()], ['Not saved yet.', 3, 3, 1], 'the page with nothing saved');
+  let [[x1, y1], [x2, y2]] = await places();
+  expect(size === 'computer' ? x2 > x1 + 300 : y2 < y1, `troops, ${size}: with nothing saved, the screenshots stand at ${x2}, ${y2} and the picture at ${x1}, ${y1}`);
+  expect(!await f.locator('.find[open], [data-act="mode"]').count(), `troops, ${size}: the guide pictures are open`);
+  await fits('nothing');
+  await f.click('[data-act="saveTroops"]');
+  await f.waitForFunction(() => /There is nothing to save yet/.test(document.getElementById('main').innerText));
+  await cell('inf', 't').selectOption('11');
+  await cell('inf', 'fc').selectOption('9');
+  await cell('inf', 'n').fill('1.2M');
+  is(await f.locator('[data-army="inf"] .tname').innerText(), 'T11 Helios', 'the name of T11');
+  is(await cell('inf', 't').evaluate(el => [getComputedStyle(el.options[2]).textTransform, el.options[2].text]), ['none', 'T11 (Helios)'], 'the list of tiers');
+  await save();
+  is([await bar(), mine(who.nothing).inf, mine(who.nothing).lan], ['Everything is saved.', { fc: 9, t: 11, n: 1200000 }, null], 'the first save');
+
+  await as(who.one);
+  is([await bar(), await f.locator('[data-act="saveTroops"]').isDisabled(), await f.locator('[data-act="undoTroops"]').isVisible(), await dots(), await main()], ['Everything is saved.', true, false, 0, [-1, -1, -1]], 'one tier of each type');
+  [[x1, y1], [x2, y2]] = await places();
+  expect(size === 'computer' ? x2 > x1 + 300 : y2 > y1, `troops, ${size}: the saved picture doesn't come first`);
+  await fits('one');
+  await f.locator('.find summary').click();
+  expect(await f.locator('.find figure').count() === 3, `troops, ${size}: a guide picture is missing`);
+  await fits('one-guide');
+  await cell('lan', 'n').fill('431275');
+  is([await bar(), await dots()], ['Everything is saved.', 0], 'the same number without its comma');
+  await cell('lan', 'n').fill('500,000');
+  await cell('mrk', 'fc').selectOption('9');
+  is([await bar(), await dots(), await f.locator('[data-act="saveTroops"]').isDisabled()], ['Not saved yet: 2 changes', 2, false], 'two changes');
+  await f.click('[data-act="dropTroop"][data-v^="inf."]');
+  is(await bar(), 'Not saved yet: 3 changes', 'a tier taken out');
+  await f.click('[data-act="undoTroops"]');
+  is([await bar(), await dots(), await cell('inf', 'n').inputValue(), await cell('lan', 'n').inputValue(), await cell('mrk', 'fc').inputValue()], ['Everything is saved.', 0, '1,264,853', '431,275', '8'], 'after Undo');
+
+  await as(who.many);
+  is([await bar(), await main()], ['Everything is saved.', [1, 0, 0]], 'the tiers that count');
+  await fits('many');
+  await cell('inf', 'n').fill('100,000');
+  is([await main(), await bar()], [[0, 0, 0], 'Not saved yet: 1 change'], 'the tier that counts while typing');
+  await cell('lan', 't', 1).selectOption('9');
+  is([await cell('lan', 'n', 1).inputValue(), await main(), await f.locator('[data-army="lan"] .trow').nth(1).evaluate(r => r.classList.contains('open'))], ['', [0, -1, 0], true], 'another tier, whose number is still missing');
+  await fits('many-changed');
+  await cell('lan', 'n', 1).fill('35,255');
+  await f.click('[data-act="addTroop"][data-v="mrk"]');
+  expect(await f.evaluate(() => document.activeElement.matches('[data-army="mrk"] .trow:last-of-type select')), `troops, ${size}: a new tier doesn't get the focus`);
+  await cell('mrk', 't', 2).selectOption('10');
+  await cell('mrk', 'fc', 2).selectOption('10');
+  await cell('mrk', 'n', 2).fill('77');
+  await save();
+  is([await bar(), mine(who.many).inf.t, mine(who.many).more.filter(v => v.k === 'mrk').length, mine(who.many).more.find(v => v.k === 'lan').t], ['Everything is saved.', 11, 2, 9], 'what is saved');
+
+  /* The admins' editor has the same picture, and the player's Chief Profile above it keeps its own */
+  backend.admin(who.nothing);
+  await as(who.nothing);
+  await go(f, 'roster');
+  await f.locator('#grid .person', { hasText: 'Juniper' }).click();
+  await f.click('#popup [data-act="staffAct"][data-v="edit"]');
+  const edit = (k, x, i) => f.locator(`#popup [data-army="${k}"] .trow`).nth(i).locator(`[data-ebind$=".${x}"]`);
+  await edit('inf', 'n', 0).fill('99,999');
+  is(await f.locator('#popup [data-army="inf"] .trow').evaluateAll(l => l.map(r => r.classList.contains('main'))), [false, true, false], 'the tier that counts in the editor');
+  await f.locator('#popup [data-ebind="furnace"]').selectOption('fc7');
+  expect(await f.locator('#popup [data-face="furnace"] .fc').count() === 1, `troops, ${size}: the gear's picture doesn't follow in the editor`);
+  await f.click('#popup [data-act="eAddTroop"][data-v="lan"]');
+  await edit('lan', 't', 2).selectOption('1');
+  await f.click('#popup [data-act="eDropTroop"][data-v^="lan."] >> nth=2');
+  await fits('editor');
+  expect(await f.locator('#popup .pick > select').evaluateAll(l => l.length > 30 && l.every(el => getComputedStyle(el.options[1]).textTransform === 'none')), `troops, ${size}: the lists in the editor are in capitals`);
+  await f.click('#popup [data-act="adminSave"]');
+  await f.waitForFunction(() => /The player will be notified of your update/.test(document.body.innerText));
+  is([mine(who.many).inf.t, mine(who.many).more.find(v => v.k === 'inf' && v.t === 11).n, mine(who.many).more.filter(v => v.k === 'lan').length], [10, 99999, 1], 'what the admin saved');
+  await context.close();
+  service.close();
+}
 /* A member clears their Chief Profile and troops, goes back, and sees their way over three SvS */
 async function own(browser, size, lang) {
   const HOUR = 3600000;
@@ -1881,7 +2038,7 @@ async function own(browser, size, lang) {
   const where = `own, ${size}, ${lang}`;
   const saved = () => backend.box.find_('100001').m;
   const { context, page, f } = await enter('100001');
-  const settle = () => f.waitForFunction(() => !document.querySelector('#main button[disabled]:not([data-act="saveChief"])'));
+  const settle = () => f.waitForFunction(() => !document.querySelector('#main button[disabled]:not([data-act="saveChief"], [data-act="saveTroops"])'));
   const act = async (name, v) => { await f.locator(`#main [data-act="${name}"]${v ? `[data-v="${v}"]` : ''}`).first().click(); await page.waitForTimeout(60); await settle(); };
   const plain = v => JSON.stringify(v, (k, x) => (k === 'at' ? undefined : x));
   for (const part of ['chief', 'troops']) {
@@ -1953,6 +2110,7 @@ async function own(browser, size, lang) {
   await Promise.all([...(part('demo') ? Object.keys(SIZES).filter(s => !process.argv[4] || process.argv[4] === s) : []).map(s => demo(browser, s).catch(e => problems.push(`${s}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))), part('live') && live(browser, backend).catch(e => problems.push(`live: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))]);
   if (part('came')) await came(browser).catch(e => problems.push(`came: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
   if (part('own')) for (const [size, lang] of [['phone', 'en'], ['computer', 'en'], ['small', 'de'], ['small', 'ar'], ['small', 'ru']]) await own(browser, size, lang).catch(e => problems.push(`own, ${size}, ${lang}: stopped, ${e.message} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`));
+  if (part('troops')) await Promise.all(Object.keys(SIZES).map(size => troopPage(browser, size).catch(e => problems.push(`troops, ${size}: stopped, ${e.message.split('\n').slice(0, 3).join(' ')} ${(e.stack.match(/check_page\.js:\d+/g) || []).join(' ')}`))));
   if (part('guests')) await guests(browser).catch(e => problems.push(`guests: stopped, ${e.message}`));
   if (part('languages')) for (const size of ['phone', 'small', 'computer']) for (let i = 0; i < LANGS.length; i += 4) await Promise.all(LANGS.slice(i, i + 4).map(l => language(browser, size, l).catch(e => problems.push(`${size}, ${l}: stopped, ${e.message}`))));
   if (part('admin')) for (const size of ['phone', 'small', 'computer'].filter(z => !process.argv[4] || process.argv[4] === z)) {

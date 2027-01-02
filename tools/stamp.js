@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
-const LAZY_FILES = ['demo.js', 'heroes.js', 'chat-format.js', 'firebase-plan.js', 'poll-reader.js', 'screens.js', 'castle.js', 'castle-page.js'];
+const LAZY_FILES = ['demo.js', 'heroes.js', 'chat-format.js', 'firebase-plan.js', 'poll-reader.js', 'screens.js', 'castle.js', 'castle-page.js', 'battle.js', 'battle-page.js'];
 const page = path.join(ROOT, 'index.html');
 const before = fs.readFileSync(page, 'utf8');
 const hash = files => files.reduce((sum, f) => sum.update(fs.readFileSync(f)), crypto.createHash('sha256')).digest('hex').slice(0, 8);

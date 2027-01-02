@@ -62,6 +62,14 @@
     const along = { NE: 604 - y, SW: 604 - y, NW: x - 594, SE: x - 594 }[side];
     return { side, row, slot: Math.round(along / 2) + 1, out };
   }
+  /* Front-row Core Priority by march distance: middle 2 slots = green (closest), next 2 = yellow (2nd), outer 2 = red (outer) */
+  function priority(x, y) {
+    const p = place(x, y);
+    if (p.row !== 1 || !p.slot) return '';
+    if (p.slot === 3 || p.slot === 4) return 'green';
+    if (p.slot === 2 || p.slot === 5) return 'yellow';
+    return 'red';
+  }
   /* Whether the sphere of a city at a covers a city at b: half of it inside is enough (heaven-guardian.com) */
   const covers = (a, level, b) => { const r = SPHERE[level] ? SPHERE[level].range : 0; return !!r && shared(a[0] - r, a[1] - r, CITY + 2 * r, b[0], b[1], CITY) >= CITY * CITY / 2; };
   /* The quarters of the map, cut by the lines from north to south and from west to east through the castle, as the state plans them (JP, 1 January 2027).
@@ -74,11 +82,11 @@
   }
   /* What the map keeps, as single values, so that each change can say what was there before. backend/Code.gs does the same (castleSet_).
      A change is { k: kind, i: whose, was, to }. A set of changes counts whole or not at all, such as two players who swap. */
-  const PARTS = { spot: ['spots', null], sphere: ['spheres', 0], speed: ['speeds', null], quad: ['quads', ''], hold: ['holds', ''] };
-  const tidy = (k, v) => (k === 'speed' || k === 'base' ? (v && Object.keys(v).length ? Object.fromEntries(['bonus', 'pet'].filter(x => v[x] !== undefined).map(x => [x, v[x]])) : null) : v);
+  const PARTS = { spot: ['spots', null], sphere: ['spheres', 0], speed: ['speeds', null], ally: ['allySpeeds', null], quad: ['quads', ''], hold: ['holds', ''] };
+  const tidy = (k, v) => (['speed', 'ally', 'base'].includes(k) ? (v && Object.keys(v).length ? Object.fromEntries(['bonus', 'pet'].filter(x => v[x] !== undefined).map(x => [x, v[x]])) : null) : v);
   const valueOf = (s, k, i) => (PARTS[k] ? tidy(k, s[PARTS[k][0]][i] === undefined ? PARTS[k][1] : s[PARTS[k][0]][i]) : tidy(k, s[k]));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const fresh = s => ({ spots: {}, spheres: {}, speeds: {}, enemy: '', ...JSON.parse(JSON.stringify(s || {})), quads: { NW: '', NE: '', SW: '', SE: '', ...(s && s.quads) }, holds: { C: '', N: '', E: '', S: '', W: '', ...(s && s.holds) }, base: { bonus: 0, pet: 8, ...(s && s.base) } });
+  const fresh = s => ({ spots: {}, spheres: {}, speeds: {}, allySpeeds: {}, enemy: '', ...JSON.parse(JSON.stringify(s || {})), quads: { NW: '', NE: '', SW: '', SE: '', ...(s && s.quads) }, holds: { C: '', N: '', E: '', S: '', W: '', ...(s && s.holds) }, base: { bonus: 0, pet: 8, ...(s && s.base) } });
   function diff(a, b) {
     const out = [];
     const add = (k, i) => { const was = valueOf(a, k, i); const to = valueOf(b, k, i); if (!same(was, to)) out.push({ k, i, was, to }); };
@@ -101,6 +109,8 @@
     for (const c of set) if (c.k === 'spot' && c.to) { const b = blocked(c.to[0], c.to[1], s.spots, c.i); if (b) return { clash: b.id ? `spot:${b.id}` : b.why }; }
     return { state: s };
   }
+  /* The march speed bonus and the pet that count for a player: their own numbers first, then the bonus of the alliance they play for, then the ones for everybody */
+  const speedOf = (s, id, alliance) => ({ ...s.base, ...((s.allySpeeds || {})[alliance] || {}), ...(s.speeds[id] || {}) });
   /* In-game chat takes 500 characters and 10 line breaks. ChatFormat (chat-format.js) has the Event Guide's measured widths and its way to wrap more rows than that. */
   const Chat = () => root.ChatFormat || (typeof require === 'function' ? require('./chat-format.js') : null);
   function messages(title, lines) {
@@ -183,7 +193,7 @@
     return next.length > MOST || text.length > 12 ? null : text;
   }
   const inRows = v => { const a = sidesOf(v); return a.length ? [a.slice(0, 2).join(' • '), a.slice(2).join(' • ')].filter(Boolean) : []; }; // three don't fit beside each other
-  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, covers, QUADS, quads, messages, layout, sidesOf, toggle, inRows, fresh, diff, inverse, apply };
+  const rules = { CITY, MID, BLOCK, CASTLE, TURRETS, ALERT, AREA, ROCKS, SPHERE, ROMAN, LEOPARD, SLOTS, blocked, distance, march, rallies, place, priority, covers, QUADS, quads, messages, layout, sidesOf, toggle, inRows, speedOf, fresh, diff, inverse, apply };
   if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
 
   /* ---------- The page part ---------- */
@@ -212,19 +222,62 @@
     <path d="M46 37l11-8M50 39l3-13M44 29l10 3" stroke="#2b333e" stroke-width="2.200" stroke-linecap="round"/><path d="M13 40l5-4 6 3-4 5zM24 48l7-3 3 3-6 4zM50 20l4-2 3 3-4 2zM8 32l3-2 2 2-3 2zM26 9l4-2 3 2-4 2z" fill="#39434f"/>
     <path d="M17 44l12 5M35 51l8-4" stroke="#7a5b46" stroke-width="2" stroke-linecap="round"/></symbol>`;
 
-  const measure = (() => { let c; return (text, px) => { c = c || document.createElement('canvas').getContext('2d'); c.font = `700 ${px}px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(text).width; }; })();
+  const measure = (() => { let c; return (text, px) => { c = c || document.createElement('canvas').getContext('2d'); c.font = `700 100px ${getComputedStyle(document.body).fontFamily}`; return c.measureText(text).width * px / 100; }; })(); // measured large: some browsers round small letters to whole pixels
   const fit = (name, px, room) => { if (measure(name, px) <= room) return name; const s = [...name]; while (s.length > 1 && measure(`${s.join('')}…`, px) > room) s.pop(); return `${s.join('')}…`; };
 
-  /* el: where it goes. o.players: [{ id, name, tag, group, lead, fc }], fc from 1 to 10 or 0. o.groups: [{ name, alliance, color }]. o.spots: { id: [x, y] }. o.spheres: { id: 1 to 6 }.
-     o.quads: { NW, NE, SW, SE }, each one to three alliances ('DAZ•AVG'), '*' for the other state, or ''. o.holds: { C, N, E, S, W }, who takes the castle and each turret, written the same way. o.old: what to say when the Sheet can't keep that yet.
-     o.sides: alliances that can always be chosen. o.enemy: the other state's number. o.tints: { alliance: color }. o.signs: { alliance: an emoji that the game has }.
-     o.speeds: { id: { bonus, pet } }, what a player has of their own. o.base: { bonus, pet }, for everybody else.
-     o.edit: may change things. o.whole: o.players are all players, not only those with a spot. o.changed(set): after every change, with what it changed.
-     o.art(name): the address of a picture, for example 'castle/city-7' for images/castle/city-7.webp.
-     Gives back { update({ state, players, groups, tints, note }), which brings in what others changed }. */
+  const TAC_TONES = {
+    '#7C3AED': ['#533780', '#9D7CE8'],
+    '#1D4ED8': ['#23447A', '#60A5FA'],
+    '#0E7490': ['#1D526B', '#38BDF8'],
+    '#B45309': ['#6E3F18', '#F59E0B'],
+    '#BE185D': ['#752046', '#F472B6'],
+    '#4D7C0F': ['#31561A', '#84CC16'],
+    '#9F1239': ['#721B32', '#FB7185'],
+    '#166534': ['#195031', '#4ADE80'],
+    '#6B21A8': ['#4E2676', '#C084FC'],
+    '#1E3A8A': ['#223874', '#818CF8'],
+    '#991B1B': ['#5C1D24', '#F87171']
+  };
+  const PRIO_TONE = {
+    green: { fill: '#174A3A', stroke: '#22C55E', rim: '#4ADE80', soft: 'rgba(34,197,94,.22)' },
+    yellow: { fill: '#4E4117', stroke: '#EAB308', rim: '#FACC15', soft: 'rgba(234,179,8,.22)' },
+    red: { fill: '#572028', stroke: '#EF4444', rim: '#F87171', soft: 'rgba(239,68,68,.20)' }
+  };
+  const imgCache = new Map();
+  function inlineArt(url) {
+    if (!imgCache.has(url)) {
+      imgCache.set(url, fetch(url).then(r => (r.ok ? r.blob() : null)).then(blob => (!blob ? '' : new Promise(done => {
+        const fr = new FileReader();
+        fr.onload = () => done(String(fr.result || ''));
+        fr.onerror = () => done('');
+        fr.readAsDataURL(blob);
+      }))).catch(() => ''));
+    }
+    return imgCache.get(url);
+  }
+  /* A picture made from an SVG knows none of the page's fonts, so the ones of its text go into it (the font-set block in index.html) */
+  async function inlineFonts(family) {
+    const block = document.getElementById('font-set');
+    const faces = ((block && block.textContent.match(/@font-face\s*\{[^}]*\}/g)) || []).filter(f => { const n = f.match(/font-family:\s*'([^']+)'/); return n && family.includes(n[1]); });
+    return (await Promise.all(faces.map(async f => {
+      const url = (f.match(/url\('([^']+)'\)/) || [])[1];
+      const data = url && await inlineArt(url);
+      return data ? f.replace(url, data) : '';
+    }))).join('');
+  }
+  function shortGroup(name) {
+    if (!name) return '';
+    return String(name).replace(/\bprimary\b/gi, 'R1').replace(/\bsecondary\b/gi, 'R2').replace(/\s+/g, ' ').trim();
+  }
+
+  const Y_TILT = 0.62;
+  const STYLE_KEY = 'svs_castle_style';
+  const savedStyle = () => { try { const v = localStorage.getItem(STYLE_KEY); return v === 'tactical' || v === 'planner' ? v : ''; } catch (e) { return ''; } };
+
   function mount(el, o) {
-    const S = { ...fresh({ spots: o.spots, spheres: o.spheres, quads: o.quads, holds: o.holds, enemy: o.enemy || '', speeds: o.speeds, base: o.base }), pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: o.whole ? 'open' : 'all', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, undo: null, say: '', copy: '', done: '' };
-    const kept = () => ({ spots: S.spots, spheres: S.spheres, speeds: S.speeds, quads: S.quads, holds: S.holds, enemy: S.enemy, base: S.base });
+    const initStyle = savedStyle() || 'tactical';
+    const S = { ...fresh({ spots: o.spots, spheres: o.spheres, quads: o.quads, holds: o.holds, enemy: o.enemy || '', speeds: o.speeds, allySpeeds: o.allySpeeds, base: o.base }), pet: true, mode: 'land', run: null, sel: '', spot: null, who: '', moving: false, show: o.whole ? 'open' : 'all', find: '', range: 'sel', zoom: 1, cx: 0, cy: 0, undo: null, say: '', copy: '', done: '', style: initStyle, prio: initStyle === 'tactical', frame: initStyle === 'tactical' ? 'ours' : 'whole', coords: false, exporting: '', manualZoom: false };
+    const kept = () => ({ spots: S.spots, spheres: S.spheres, speeds: S.speeds, allySpeeds: S.allySpeeds, quads: S.quads, holds: S.holds, enemy: S.enemy, base: S.base });
     let by;
     let order;
     let sides;
@@ -235,10 +288,11 @@
     const arrangePlayers = () => {
       by = new Map(o.players.map(p => [p.id, p]));
       order = o.players.slice().sort((a, b) => (o.groups.indexOf(groupOf(a)) + 99) % 99 - (o.groups.indexOf(groupOf(b)) + 99) % 99 || !!b.lead - !!a.lead || level(b.id) - level(a.id) || a.name.localeCompare(b.name));
-      sides = [...new Set([...o.groups.map(g => g.alliance), ...(o.sides || []), ...[...Object.values(S.quads), ...Object.values(S.holds)].flatMap(sidesOf)].filter(Boolean))].sort();
+      sides = [...new Set([...o.groups.map(g => g.alliance), ...(o.sides || []), ...[...Object.values(S.quads), ...Object.values(S.holds)].flatMap(sidesOf), ...Object.keys(S.allySpeeds)].filter(Boolean))].sort();
     };
     arrangePlayers();
     const QNAME = { NW: T`Northwest`, NE: T`Northeast`, SW: T`Southwest`, SE: T`Southeast` };
+    const TNAME = { N: T`North turret`, E: T`East turret`, S: T`South turret`, W: T`West turret` };
     const ours = (x, y) => quads(x, y).find(q => sidesOf(S.quads[q]).length); // the quarter of our alliances, if it is one
     const home = id => { const a = groupOf(by.get(id) || {}).alliance; return a ? QUADS.filter(q => sidesOf(S.quads[q]).includes(a)) : []; };
     const athome = (id, x, y) => { const h = home(id); return !h.length || quads(x, y).some(q => h.includes(q)); };
@@ -247,7 +301,9 @@
     const allies = (a, b) => { const x = groupOf(by.get(a) || {}).alliance; return !!x && x === groupOf(by.get(b) || {}).alliance; };
     const coveredBy = id => Object.keys(S.spots).filter(k => k !== id && level(k) && allies(k, id) && covers(S.spots[k], level(k), S.spots[id])).sort((a, b) => level(b) - level(a));
     const inRange = id => Object.keys(S.spots).filter(k => k !== id && allies(k, id) && covers(S.spots[id], level(id), S.spots[k]));
-    const speed = id => ({ ...S.base, ...S.speeds[id] });
+    /* The alliance somebody plays for in this battle is the one of their group. Without a group it is their own. */
+    const playsFor = id => { const p = by.get(id) || {}; return groupOf(p).alliance || String(p.tag || '').toUpperCase(); };
+    const speed = id => speedOf(S, id, playsFor(id));
     const seconds = (id, x, y) => { const v = speed(id); return march(x, y, v.bonus + (S.pet ? LEOPARD[v.pet] : 0)); };
     const leads = () => order.filter(p => p.lead && placed(p.id));
     const plan = () => rallies(leads().map(p => ({ id: p.id, at: S.spots[p.id], ...speed(p.id) })), S.pet, S.mode);
@@ -267,30 +323,150 @@
     el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${TOWN}${BLANK}${WRECK}</svg>
       <div class="cp"><section class="card cp-map"><h3 class="cp-count"></h3><div class="cp-bar"><div class="cp-tools"></div><div class="cp-zoom">
         <button type="button" data-cp="out" aria-label="${T`Zoom out`}">${sign_('M4 10h12')}</button><button type="button" data-cp="in" aria-label="${T`Zoom in`}">${sign_('M4 10h12M10 4v12')}</button><button type="button" data-cp="fit" aria-label="${T`Show the whole map`}">${sign_('M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500')}</button></div></div>
-        <div class="cp-say" aria-live="polite"></div><div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg><section class="cp-now" role="dialog" hidden></section></div><ul class="cp-key"><li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li></ul><div class="cp-rng"></div></section><section class="card cp-pick"></section><section class="card cp-march"></section><section class="card cp-quads"></section>
+        <div class="cp-viewbar"></div>
+        <div class="cp-say" aria-live="polite"></div><div class="cp-stage"><svg class="cp-svg" role="group" aria-label="${T`Map around Sunfire Castle`}"></svg><section class="cp-now" role="dialog" hidden></section></div><div class="cp-warns"></div><ul class="cp-key"></ul><div class="cp-rng"></div></section><section class="card cp-pick"></section><section class="card cp-march"></section><section class="card cp-quads"></section>
         <section class="card cp-copy"></section></div>`;
     const q = s => el.querySelector(s);
     const svg = q('.cp-svg');
+    const yScale = () => (S.style === 'tactical' ? Y_TILT : 1);
+    const py = (x, y, ys = yScale()) => sy(x, y) * ys;
+    const tbox = (x, y, s, ys = Y_TILT) => `${sx(x + s, y + s)},${py(x + s, y + s, ys)} ${sx(x + s, y)},${py(x + s, y, ys)} ${sx(x, y)},${py(x, y, ys)} ${sx(x, y + s)},${py(x, y + s, ys)}`;
     /* The map fills the width of its card and stays low enough to be seen whole. Half the width and height that it shows, in drawing units: */
-    const size = () => { const W = svg.clientWidth || 600; const H = svg.clientHeight || W; const m = Math.min(W, H); return { m, w: HALF / S.zoom * W / m, h: HALF / S.zoom * H / m }; };
-    const scale = () => size().m / (2 * HALF) * S.zoom; // screen pixels for one drawing unit
+    const baseK = () => {
+      const W = svg.clientWidth || 600;
+      const H = svg.clientHeight || W;
+      const ys = yScale();
+      return ys < 1 ? Math.min(W / (2 * HALF), H / (2 * HALF * ys)) : Math.min(W, H) / (2 * HALF);
+    };
+    const size = () => {
+      const W = svg.clientWidth || 600;
+      const H = svg.clientHeight || W;
+      const k = baseK() * S.zoom;
+      return { m: Math.min(W, H), k, w: W / (2 * k), h: H / (2 * k) };
+    };
+    const scale = () => size().k; // screen pixels for one drawing unit
+
+    function oursBounds(ys = yScale()) {
+      const halfY = HALF * ys;
+      const pts = [[-54, -46 * ys], [54, ys < 1 ? 38 : 54]];
+      const friendly = QUADS.filter(z => sidesOf(S.quads[z]).length);
+      const use = friendly.length ? friendly : QUADS;
+      SLOTS.forEach(([x, y]) => {
+        if (place(x, y).row !== 1) return;
+        if (!quads(x, y).some(z => use.includes(z))) return;
+        const X = sx(x + 1, y + 1);
+        const Y = py(x + 1, y + 1, ys);
+        pts.push([X - 48, Y - 48 * ys]);
+        pts.push([X + 48, Y + 48 * ys]);
+      });
+      Object.keys(S.spots).filter(id => by.has(id)).forEach(id => {
+        const [x, y] = S.spots[id];
+        const X = sx(x + 1, y + 1);
+        const Y = py(x + 1, y + 1, ys);
+        pts.push([X - 32, Y - 24]);
+        pts.push([X + 32, Y + 24]);
+      });
+      TURRETS.forEach(([d, tx, ty]) => {
+        if (use.some(z => z.includes(d))) {
+          const X = sx(tx + 1, ty + 1);
+          const Y = py(tx + 1, ty + 1, ys);
+          pts.push([X - 28, Y - (S.holds[d] ? 32 : 24)]);
+          pts.push([X + 28, Y + (d === 'S' && S.holds[d] ? 28 : 20)]);
+        }
+      });
+      if (ys < 1) territories().filter(t => !t.foe).forEach(({ box: [x0, y0, x1, y1] }) => pts.push([x0 - 4, y0 - 4], [x1 + 4, y1 + 4]));
+      const xs = pts.map(p => p[0]);
+      const ysArr = pts.map(p => p[1]);
+      const minX = Math.max(-HALF, Math.min(...xs));
+      const maxX = Math.min(HALF, Math.max(...xs));
+      const minY = Math.max(-halfY, Math.min(...ysArr));
+      const maxY = Math.min(halfY, Math.max(...ysArr));
+      return { minX, maxX, minY, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: (maxX - minX) / 2, h: (maxY - minY) / 2 };
+    }
+    function syncStageClass() {
+      const st = q('.cp-stage');
+      if (!st) return;
+      st.classList.toggle('cp-tactical', S.style === 'tactical');
+      st.classList.toggle('cp-wide', S.style === 'tactical' && S.frame === 'ours');
+    }
+    function applyFrame(f) {
+      S.frame = f;
+      S.manualZoom = false;
+      syncStageClass();
+      if (f === 'whole') { S.cx = 0; S.cy = 0; S.zoom = 1; view(); map(); return; }
+      const b = oursBounds();
+      const W = svg.clientWidth || 600;
+      const H = svg.clientHeight || W;
+      const bk = baseK();
+      const zx = W / (2 * bk * Math.max(90, b.w));
+      const zy = H / (2 * bk * Math.max(60, b.h));
+      S.zoom = Math.max(1, Math.min(ZOOM[ZOOM.length - 1], Math.min(zx, zy)));
+      S.cx = aside(b, size().w);
+      S.cy = b.cy;
+      view();
+      map();
+    }
 
     function view() {
       const { w, h } = size();
-      const keep = (c, half) => (half >= HALF ? 0 : Math.max(half - HALF, Math.min(HALF - half, c)));
-      S.cx = keep(S.cx, w);
-      S.cy = keep(S.cy, h);
+      const halfY = HALF * yScale();
+      const keep = (c, half, limit) => (half >= limit ? 0 : Math.max(half - limit, Math.min(limit - half, c)));
+      S.cx = keep(S.cx, w, HALF);
+      S.cy = keep(S.cy, h, halfY);
       svg.setAttribute('viewBox', `${S.cx - w} ${S.cy - h} ${2 * w} ${2 * h}`);
       svg.style.touchAction = S.zoom > 1 ? 'none' : 'pan-y';
+      trim();
       beside();
     }
-    function zoomTo(z, px = S.cx, py = S.cy) { // keeps the point px, py where it is on the screen
+    /* A quadrant's name that the edge of the view would cut is left out: half a name reads like another one */
+    const whole = ({ box: [x0, y0, x1, y1] }, [left, top, right, bottom]) => x0 >= left && y0 >= top && x1 <= right && y1 <= bottom;
+    function trim() {
+      if (S.style !== 'tactical') return;
+      const { w, h } = size();
+      territories().forEach(t => { const g = svg.querySelector(`.cp-tac-banner[data-quad="${t.z}"]`); if (g) g.style.display = whole(t, [S.cx - w, S.cy - h, S.cx + w, S.cy + h]) ? '' : 'none'; });
+    }
+    /* The middle of a view of our side that is 2 * half wide. With room to spare it moves over as far as it takes to show the enemy's names too. */
+    function aside(b, half) {
+      const foes = territories().filter(t => t.foe).map(t => t.box);
+      if (S.style !== 'tactical' || !foes.length) return b.cx;
+      const left = Math.min(...foes.map(a => a[0])) - 4 + half;
+      const right = Math.max(...foes.map(a => a[2])) + 4 - half;
+      const ok = [left, right].filter((c, i) => (i ? c > b.cx : c < b.cx) && b.minX >= c - half && b.maxX <= c + half);
+      return ok.length === 1 ? ok[0] : b.cx;
+    }
+    function zoomTo(z, px = S.cx, py_ = S.cy) { // keeps the point px, py_ where it is on the screen
+      S.manualZoom = true;
       const n = Math.max(1, Math.min(ZOOM[ZOOM.length - 1], z));
-      S.cx = px + (S.cx - px) * S.zoom / n; S.cy = py + (S.cy - py) * S.zoom / n; S.zoom = n; view(); map();
+      S.cx = px + (S.cx - px) * S.zoom / n; S.cy = py_ + (S.cy - py_) * S.zoom / n; S.zoom = n; view(); map();
     }
     const colorOf = a => (o.tints || {})[a] || '#78716C';
     const tint = z => (S.quads[z] === ENEMY ? '#991B1B' : colorOf(sidesOf(S.quads[z])[0]));
+    const tacTone = c => TAC_TONES[c] || ['#334155', '#94A3B8'];
     const foe = () => (S.enemy ? T`Enemy ${S.enemy}` : T`Enemy`);
+    function availLabel(p) {
+      if (!p || !p.avail) return '';
+      return T(p.avail);
+    }
+    function tacticalSub(p, id, at) {
+      const g = groupOf(p);
+      const grp = shortGroup(g.name);
+      const av = availLabel(p);
+      if (p.shift === 'unsure' || p.shift === 'no') return { text: av, tone: p.shift === 'no' ? 'bad' : 'warn' };
+      const parts = [grp, av].filter(Boolean);
+      const text = parts.join(' - ');
+      const tone = (p.shift === 'first' || p.shift === 'second' || p.shift === 'flex') ? 'warn' : 'ok';
+      return { text, tone };
+    }
+    function coreWarnings() {
+      const out = [];
+      Object.keys(S.spots).filter(id => by.has(id)).forEach(id => {
+        const at = S.spots[id];
+        if (priority(...at) !== 'green') return;
+        const p = by.get(id);
+        if (p && (p.shift === 'unsure' || p.shift === 'no')) out.push({ p, av: availLabel(p) });
+      });
+      return out;
+    }
     function city(id, over) {
       const [x, y] = S.spots[id];
       const p = by.get(id) || { name: id };
@@ -314,8 +490,224 @@
       over.push(`<g class="cp-over${on ? ' on' : ''}" style="--g:${groupOf(p).color}">${plate}</g>`);
       return `<g class="cp-city${on ? ' on' : ''}" data-city="${esc(id)}" style="--g:${groupOf(p).color}"><title>${esc(p.name)}</title><polygon points="${box(x, y, 2)}"/>${look(n, fc(id)) ? `<image href="${o.art(look(n, fc(id)))}" x="${X - 20}" y="${Y - 19}" width="40" height="36" preserveAspectRatio="xMidYMax meet"/>` : `<use href="#cp-${noFc(id) ? 'blank' : 'town'}" x="${X - 16}" y="${Y - 16}" width="32" height="27.200"/>`}</g>`;
     }
+    /* Front-facing rim edge of an isometric diamond tile for 3D Core Priority depth */
+    function frontRim(x, y, s = 2, ys = Y_TILT) {
+      const p1 = `${sx(x + s, y)},${py(x + s, y, ys)}`;
+      const p2 = `${sx(x, y)},${py(x, y, ys)}`;
+      const p3 = `${sx(x, y + s)},${py(x, y + s, ys)}`;
+      return `M${p1} L${p2} L${p3}`;
+    }
+    /* The names of the quadrants on the tactical map: one crest for each alliance, and the title below them in one or two lines.
+       Each stands behind the middle of the front row. When a city, its name or a turret is there, it moves to the nearest place in its quadrant that is free,
+       so that nothing covers it. Outside the two extra rows no city can stand, so there always is one. Places depend on the plan alone, not on zoom or size. */
+    const HOME = [130, 54]; // from the castle, in drawing units
+    const TRIES = [];
+    for (let x = 28; x <= 370; x += 6) for (let y = 18; y <= 226; y += 4) TRIES.push([x, y, Math.hypot(x - HOME[0], (y - HOME[1]) * 1.6)]);
+    TRIES.push([...HOME, 0]);
+    TRIES.sort((a, b) => a[2] - b[2]);
+    let titled = { key: '', list: [] };
+    function territories() {
+      const ids = Object.keys(S.spots).filter(id => by.has(id));
+      const key = JSON.stringify([S.quads, S.enemy, S.holds, ids.map(id => S.spots[id]), o.tints, getComputedStyle(document.body).fontFamily, document.fonts ? document.fonts.status : '']);
+      if (titled.key === key) return titled.list;
+      const wide = (text, px) => measure(text, px) * 1.06 + text.length * (px > 8 ? .35 : 0); // measured in 700, drawn in 800
+      const middle = (x, y) => [sx(x + 1, y + 1), py(x + 1, y + 1, Y_TILT)];
+      /* A rectangle [left, top, right, bottom] against another one, and against a diamond around x, y that is 2 * w wide */
+      const hits = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      const gap = (at, from, to) => Math.max(0, from - at, at - to);
+      const inside = (a, x, y, w) => gap(x, a[0], a[2]) / w + gap(y, a[1], a[3]) / (w * Y_TILT) < 1;
+      const cities = ids.map(id => middle(...S.spots[id]));
+      const solid = [
+        ...cities.map(([x, y]) => [x - 25, y - 9, x + 25, y + 9]), // the name, which is wider than the city
+        ...TURRETS.map(([d, x, y]) => { const [X, Y] = middle(x, y); const w = Math.max(11, wide(TNAME[d].toUpperCase(), 5.5) / 2 + 2, S.holds[d] ? wide(S.holds[d] === ENEMY ? S.enemy || T`Enemy` : S.holds[d], 6.6) / 2 + 5 : 0); return [X - w, Y - (S.holds[d] && d !== 'S' ? 28 : 20), X + w, Y + (S.holds[d] && d === 'S' ? 24 : 12)]; }),
+        ...ROCKS.map(([x, y, s]) => { const X = sx(x + s / 2, y + s / 2); const Y = py(x + s / 2, y + s / 2, Y_TILT); return [X - 28, Y - 22, X + 28, Y + 22]; })
+      ];
+      const list = QUADS.filter(z => S.quads[z]).map(z => {
+        const val = S.quads[z];
+        const isFoe = val === ENEMY;
+        const names = isFoe ? [S.enemy || T`Enemy`] : sidesOf(val);
+        const crests = names.map(n => { const size_ = Math.max(4, Math.min(6.8, 6.8 * 17 / wide(n, 6.8))); return { text: fit(n, size_, 18.500), size: size_, tone: tacTone(isFoe ? tint(z) : colorOf(n)) }; });
+        const together = names.join('\u00a0·\u00a0'); // the alliances stay in one line
+        const title = (isFoe ? foe() : T`${together} Territory`).toLocaleUpperCase(document.documentElement.lang || 'en');
+        const words = title.split(' ');
+        const forms = [[title]];
+        for (let i = 1; i < words.length; i += 1) forms.push([words.slice(0, i).join(' '), words.slice(i).join(' ')]);
+        const [east, south] = [z[1] === 'E' ? 1 : -1, z[0] === 'S' ? 1 : -1];
+        const row = names.length * 26 - 4;
+        let best = null;
+        forms.forEach(lines => {
+          const parts = [[-row / 2 - 1, -24, row / 2 + 1, 0], ...lines.map((t, i) => { const w = wide(t, 8.400) / 2 + 1.5; const y = 9.5 + 9.800 * i; return [-w, y - 8, w, y + 3]; })];
+          const more = (lines.length - 1) * 14;
+          const sides_ = Math.max(...parts.map(a => a[2]));
+          const low = parts[parts.length - 1][3];
+          for (const [dx, dy, far] of TRIES) {
+            if (best && far + more >= best.cost) break;
+            const X = dx * east;
+            const Y = dy * south;
+            if (dx - sides_ < 3 || dx + sides_ > HALF - 3 || (south > 0 ? Y - 24 < 3 || Y + low > HALF * Y_TILT - 3 : Y + low > -3 || Y - 24 < 3 - HALF * Y_TILT)) continue;
+            const at = parts.map(a => [a[0] + X, a[1] + Y, a[2] + X, a[3] + Y]);
+            const cost = far + more + (at.some(a => inside(a, 0, 0, 158)) ? 40 : 0); // the front row with its colors is better left free
+            if (best && cost >= best.cost) continue;
+            if (at.some(a => inside(a, 0, 0, 121) || solid.some(b => hits(a, b)) || cities.some(([x, y]) => inside(a, x, y, 22)))) continue;
+            best = { cost, X, Y, lines, box: [Math.min(...at.map(a => a[0])), Math.min(...at.map(a => a[1])), Math.max(...at.map(a => a[2])), Math.max(...at.map(a => a[3]))] };
+          }
+        });
+        if (!best) return null;
+        const { X, Y, lines, box: box_ } = best;
+        return { z, foe: isFoe, box: box_, crests: crests.map((c, i) => ({ ...c, x: X - row / 2 + 11 + 26 * i, y: Y - 23 })), lines: lines.map((text, i) => ({ text, x: X, y: Y + 9.5 + 9.800 * i })) };
+      }).filter(Boolean);
+      titled = { key, list };
+      return list;
+    }
+    function buildTacticalMarkup(k, artOf, opts = {}) {
+      const ys = Y_TILT;
+      const ty = (x, y) => py(x, y, ys);
+      const ids = Object.keys(S.spots).filter(id => by.has(id));
+      const free = !opts.exporting && armed() ? SLOTS.filter(([x, y]) => athome(S.sel, x, y) && !blocked(x, y, S.spots, S.sel)) : [];
+      const friendly = QUADS.filter(z => sidesOf(S.quads[z]).length);
+      const prioQuads = friendly.length ? friendly : QUADS;
+      const farX = AREA.s * K;
+      const farY = farX * ys;
+      const grid = [];
+      for (let i = 0; i <= AREA.s; i += 2) {
+        grid.push(`<path d="M${sx(AREA.x + i, AREA.y)} ${ty(AREA.x + i, AREA.y)}L${sx(AREA.x + i, AREA.y + AREA.s)} ${ty(AREA.x + i, AREA.y + AREA.s)}"/>`);
+        grid.push(`<path d="M${sx(AREA.x, AREA.y + i)} ${ty(AREA.x, AREA.y + i)}L${sx(AREA.x + AREA.s, AREA.y + i)} ${ty(AREA.x + AREA.s, AREA.y + i)}"/>`);
+      }
+      /* Beveled territory tiles in the Alert Zone */
+      const tiles = [];
+      const prioTiles = [];
+      SLOTS.forEach(([x, y]) => {
+        if (place(x, y).out) return;
+        const qs = quads(x, y);
+        const ownerQ = qs.find(z => S.quads[z]) || '';
+        const pr = S.prio && qs.some(z => prioQuads.includes(z)) ? priority(x, y) : '';
+        if (pr) {
+          const pt = PRIO_TONE[pr];
+          prioTiles.push(`<polygon class="cp-tac-prio" points="${tbox(x + .09, y + .09, 1.82, ys)}" fill="${pt.fill}" stroke="${pt.stroke}" stroke-width="${1.5 / Math.max(1, Math.min(2.2, k * .65))}"/>` +
+            `<path d="${frontRim(x + .09, y + .09, 1.82, ys)}" fill="none" stroke="${pt.rim}" stroke-width="${2.6 / Math.max(1, Math.min(2.2, k * .65))}" stroke-linecap="round" stroke-linejoin="round"/>`);
+          return;
+        }
+        if (ownerQ) {
+          const [fill, stroke] = tacTone(tint(ownerQ));
+          tiles.push(`<polygon points="${tbox(x + .10, y + .10, 1.80, ys)}" fill="${fill}" fill-opacity=".86" stroke="${stroke}" stroke-opacity=".55" stroke-width="${1.0 / Math.max(1, Math.min(2.2, k * .65))}"/>`);
+        } else {
+          tiles.push(`<polygon points="${tbox(x + .10, y + .10, 1.80, ys)}" fill="#1E2D3D" fill-opacity=".55" stroke="#475E75" stroke-opacity=".28" stroke-width="${.8 / Math.max(1, Math.min(2.2, k * .65))}"/>`);
+        }
+      });
+      const banners = territories().filter(t => !opts.view || whole(t, opts.view)).map(({ z, crests, lines }) => `<g class="cp-tac-banner" data-quad="${z}" pointer-events="none">
+          ${crests.map(({ x, y, text, size: fs, tone: [bg, stroke] }) => `<path d="M${x - 11} ${y} H${x + 11} V${y + 12} C${x + 11} ${y + 19} ${x} ${y + 22} ${x} ${y + 22} C${x} ${y + 22} ${x - 11} ${y + 19} ${x - 11} ${y + 12} Z" fill="${bg}" stroke="${stroke}" stroke-width="1.4"/>
+          <text x="${x}" y="${y + 10 + fs * .37}" font-size="${fs}" font-weight="800" fill="#F8FAFC" text-anchor="middle">${esc(text)}</text>`).join('')}
+          ${lines.map(({ x, y, text }) => `<text x="${x}" y="${y}" font-size="8.4" font-weight="800" fill="#F8FAFC" stroke="#0C1520" stroke-width="2.6" paint-order="stroke" text-anchor="middle" letter-spacing="0.35">${esc(text)}</text>`).join('')}
+        </g>`).join('');
+      /* Wreckage sites */
+      const rocks = ROCKS.map(([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2) - 28}" y="${ty(x + s / 2, y + s / 2) - 22}" width="56" height="44" opacity=".7"><title>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</title></use>`).join('');
+      /* Sphere coverage overlays */
+      const areas = (S.range === 'all' ? ids : S.range === 'sel' && S.sel ? [S.sel] : []).filter(id => placed(id) && level(id)).map(id => {
+        const r = SPHERE[level(id)].range;
+        return `<polygon class="cp-range${id === S.sel ? ' on' : ''}" points="${tbox(S.spots[id][0] - r, S.spots[id][1] - r, 2 + 2 * r, ys)}"/>`;
+      }).join('');
+      /* Exclusion zone grid */
+      const exGrid = [];
+      for (let i = 2; i < BLOCK.s; i += 2) {
+        exGrid.push(`<path d="M${sx(BLOCK.x + i, BLOCK.y)} ${ty(BLOCK.x + i, BLOCK.y)}L${sx(BLOCK.x + i, BLOCK.y + BLOCK.s)} ${ty(BLOCK.x + i, BLOCK.y + BLOCK.s)}"/>`);
+        exGrid.push(`<path d="M${sx(BLOCK.x, BLOCK.y + i)} ${ty(BLOCK.x, BLOCK.y + i)}L${sx(BLOCK.x + BLOCK.s, BLOCK.y + i)} ${ty(BLOCK.x + BLOCK.s, BLOCK.y + i)}"/>`);
+      }
+      /* Turrets */
+      const turret = ([d, tx, tty]) => {
+        const X = sx(tx + 1, tty + 1);
+        const Y = ty(tx + 1, tty + 1);
+        return `<g class="cp-tac-turret">
+          <polygon points="${tbox(tx + .08, tty + .08, 1.84, ys)}" fill="#4A252B" stroke="#C85A5A" stroke-width="1.2"/>
+          <image href="${artOf(`castle/turret-${d.toLowerCase()}`)}" x="${X - 11}" y="${Y - 19}" width="22" height="26" preserveAspectRatio="xMidYMax meet"/>
+          <text x="${X}" y="${Y + 9.2}" font-size="5.5" font-weight="800" fill="#E2E8F0" stroke="#0C1520" stroke-width="2" paint-order="stroke" text-anchor="middle" letter-spacing="0.25">${esc(TNAME[d].toUpperCase())}</text>
+        </g>`;
+      };
+      /* Hold flags on Castle & Turrets (Castle flag sits right above the SUNFIRE CASTLE text) */
+      const flag = i => {
+        const v = S.holds[i];
+        if (!v) return '';
+        const t_ = v === ENEMY ? S.enemy || T`Enemy` : sidesOf(v).join(' · ');
+        const sz = i === 'C' ? 7.2 : 6.6;
+        const at = TURRETS.find(a => a[0] === i);
+        const X = at ? sx(at[1] + 1, at[2] + 1) : 0;
+        const Y = at ? ty(at[1] + 1, at[2] + 1) + (i === 'S' ? 17 : -21) : 13.5;
+        const w = measure(t_, sz) + sz * 1.1;
+        return `<g class="cp-flag" data-flag="${i}" style="--g:${v === ENEMY ? '#991B1B' : colorOf(sidesOf(v)[0])}"><rect x="${X - w / 2}" y="${Y - sz * .72}" width="${w}" height="${sz * 1.45}" rx="${sz * .38}"/><text x="${X}" y="${Y + sz * .36}" font-size="${sz}">${esc(t_)}</text></g>`;
+      };
+      /* Placed cities in Tactical Mode */
+      const sorted = ids.slice().sort((a, b) => (a === S.sel) - (b === S.sel) || ty(...S.spots[a]) - ty(...S.spots[b]));
+      const tacCities = [];
+      const tacLabels = [];
+      sorted.forEach(id => {
+        const [x, y] = S.spots[id];
+        const p = by.get(id) || { name: id };
+        const X = sx(x + 1, y + 1);
+        const Y = ty(x + 1, y + 1);
+        const on = !opts.exporting && S.sel === id;
+        const isMe = !opts.exporting && o.meId && id === o.meId;
+        const pr = S.prio ? priority(x, y) : '';
+        const pt = pr ? PRIO_TONE[pr] : null;
+        const g = groupOf(p);
+        const [gFill, gStroke] = tacTone(g.color);
+        const fill = pt ? pt.fill : gFill;
+        const stroke = on ? '#FFFFFF' : isMe ? '#FACC15' : pt ? pt.stroke : gStroke;
+        const sw = on || isMe ? 2.4 : 1.6;
+        const rim = pt ? `<path d="${frontRim(x + .08, y + .08, 1.84, ys)}" fill="none" stroke="${pt.rim}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+        tacCities.push(`<g class="cp-city cp-tac-city${on ? ' on' : ''}${isMe ? ' me' : ''}" data-city="${esc(id)}" style="--g:${g.color}"><title>${esc(p.name)}</title><polygon points="${tbox(x + .08, y + .08, 1.84, ys)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>${rim}</g>`);
+        /* Crisp readable on-tile text scaled cleanly to the 40x25 isometric diamond */
+        const sub = tacticalSub(p, id, [x, y]);
+        const warnCore = pr === 'green' && (p.shift === 'unsure' || p.shift === 'no');
+        const nameFs = 5.4;
+        const subFs = 3.5;
+        const coordFs = 3.1;
+        const rawName = (warnCore ? '⚠ ' : p.lead ? '★ ' : '') + p.name;
+        const shownName = fit(rawName, nameFs, 38);
+        const shownSub = sub.text ? fit(`(${sub.text})`, subFs, 42) : '';
+        const extra = S.coords ? `X:${x} Y:${y} · ${seconds(id, x, y)}s` : '';
+        const subFill = sub.tone === 'bad' ? '#FCA5A5' : sub.tone === 'warn' ? '#FDE047' : '#E2E8F0';
+        const baseY = shownSub && extra ? Y - 3.2 : shownSub || extra ? Y - 0.8 : Y + 1.8;
+        tacLabels.push(`<g class="cp-over cp-tac-lbl" pointer-events="none">
+          <text x="${X}" y="${baseY}" font-size="${nameFs}" font-weight="800" fill="#FFFFFF" stroke="#09111A" stroke-width="1.9" paint-order="stroke" text-anchor="middle">${esc(shownName)}</text>
+          ${shownSub ? `<text x="${X}" y="${baseY + 4.9}" font-size="${subFs}" font-weight="600" fill="${subFill}" stroke="#09111A" stroke-width="1.5" paint-order="stroke" text-anchor="middle">${esc(shownSub)}</text>` : ''}
+          ${extra ? `<text x="${X}" y="${baseY + (shownSub ? 9.0 : 4.7)}" font-size="${coordFs}" font-weight="700" fill="#93C5FD" stroke="#09111A" stroke-width="1.3" paint-order="stroke" text-anchor="middle">${esc(extra)}</text>` : ''}
+        </g>`);
+      });
+      return `<defs>
+          <radialGradient id="cp-tac-bg" cx="50%" cy="46%" r="65%"><stop offset="0%" stop-color="#1E3142"/><stop offset="100%" stop-color="#111C27"/></radialGradient>
+          <radialGradient id="cp-tac-excl" cx="50%" cy="55%" r="65%"><stop offset="0%" stop-color="#991B1B" stop-opacity=".46"/><stop offset="100%" stop-color="#450A0A" stop-opacity=".30"/></radialGradient>
+          <radialGradient id="cp-tac-halo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FDE047" stop-opacity=".82"/><stop offset="68%" stop-color="#F59E0B" stop-opacity=".38"/><stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/></radialGradient>
+        </defs>
+        <rect x="${-HALF * 2}" y="${-HALF * 2}" width="${HALF * 4}" height="${HALF * 4}" fill="url(#cp-tac-bg)"/>
+        <g stroke="#94B3CE" stroke-opacity=".11" stroke-width="${.8 / Math.max(1, k * .5)}">${grid.join('')}</g>
+        <g stroke="#64748B" stroke-opacity=".28" stroke-width="${1.0 / Math.max(1, k * .5)}"><path d="M0 ${-farY}V${farY}M${-farX} 0H${farX}"/></g>
+        ${tiles.join('')}${prioTiles.join('')}${rocks}
+        <polygon points="${tbox(BLOCK.x, BLOCK.y, BLOCK.s, ys)}" fill="url(#cp-tac-excl)" stroke="#EF4444" stroke-opacity=".72" stroke-width="1.8"/>
+        <g stroke="#FCA5A5" stroke-opacity=".11" stroke-width=".7">${exGrid.join('')}</g>
+        <text x="0" y="-42" font-size="6.6" font-weight="800" fill="#FCA5A5" stroke="#220A0E" stroke-width="2" paint-order="stroke" text-anchor="middle" letter-spacing="0.45">${esc(T`Sunfire Castle`.toUpperCase())}</text>
+        <text x="0" y="-34" font-size="6.1" font-weight="800" fill="#F87171" stroke="#220A0E" stroke-width="2" paint-order="stroke" text-anchor="middle" letter-spacing="0.45">${esc(T`Exclusion Zone`.toUpperCase())}</text>
+        <ellipse cx="0" cy="0" rx="52" ry="31" fill="url(#cp-tac-halo)"/>
+        <ellipse cx="0" cy="0" rx="45" ry="27" fill="none" stroke="#FDE047" stroke-opacity=".78" stroke-width="1.5"/>
+        ${S.spot && !opts.exporting ? `<polygon class="cp-here" points="${tbox(...S.spot, 2, ys)}"/>` : ''}
+        ${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${tbox(x + .12, y + .12, 1.76, ys)}"/>`).join('')}
+        ${k > .6 ? free.map(([x, y]) => `<text class="cp-sec cp-tac-sec" x="${sx(x + 1, y + 1)}" y="${ty(x + 1, y + 1) + 2.5}" font-size="6.2">${seconds(S.sel, x, y)}</text>`).join('') : ''}
+        ${areas}
+        ${turret(TURRETS[0])}
+        <image href="${artOf('castle/castle')}" x="-30" y="-26" width="60" height="48" preserveAspectRatio="xMidYMid meet"/>
+        <text x="0" y="25.5" font-size="6.8" font-weight="800" fill="#FEF9C3" stroke="#1C1408" stroke-width="2.2" paint-order="stroke" text-anchor="middle" letter-spacing="0.45">${esc(T`Sunfire Castle`.toUpperCase())}</text>
+        ${TURRETS.slice(1).map(turret).join('')}
+        ${banners}
+        ${Object.keys(S.holds).map(flag).join('')}
+        ${tacCities.join('')}${tacLabels.join('')}
+        <g class="cp-run"></g><polygon class="cp-ghost" hidden=""/>`;
+    }
     function map() {
+      syncStageClass();
       const k = scale();
+      if (S.style === 'tactical') {
+        svg.innerHTML = buildTacticalMarkup(k, n => o.art(n));
+        trim(); paths();
+        return;
+      }
       const line = (a, b) => `<path d="M${sx(...a)} ${sy(...a)}L${sx(...b)} ${sy(...b)}"/>`;
       const grid = [];
       for (let i = 0; i <= AREA.s; i += 2) { grid.push(line([AREA.x + i, AREA.y], [AREA.x + i, AREA.y + AREA.s]), line([AREA.x, AREA.y + i], [AREA.x + AREA.s, AREA.y + i])); }
@@ -326,6 +718,12 @@
       const wedge = z => `<polygon class="cp-wedge${S.quads[z] === ENEMY ? ' foe' : ''}" style="--g:${tint(z)}" points="0,0 ${TIP[z[0]]} ${TIP[z[1]]}"/>`;
       const sign = z => { const X = (z[1] === 'E' ? 1 : -1) * far * .74, Y = (z[0] === 'N' ? -1 : 1) * far * .74; const big = Math.min(30, 17 / k); const rows = inRows(S.quads[z]).map(r => r.split(' • ').map(a => `<tspan style="fill:${colorOf(a)}">${esc(a)}</tspan>`).join(' • ')); if (!rows.length) rows.push(esc(S.quads[z] === ENEMY ? foe() : T`Open`)); return `<g class="cp-sign" style="--g:${tint(z)}">${rows.map((r, i) => `<text x="${X}" y="${Y - (rows.length - 1 - i) * big * 1.050}" font-size="${big}">${r}</text>`).join('')}<text x="${X}" y="${Y + big * .8}" font-size="${big * .62}" class="sub">${QNAME[z]}</text></g>`; };
       const open = SLOTS.filter(([x, y]) => ours(x, y) && !blocked(x, y, S.spots)).map(([x, y]) => `<circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1)}" r="3.4"/>`).join('');
+      const friendly = QUADS.filter(z => sidesOf(S.quads[z]).length);
+      const prioQuads = friendly.length ? friendly : QUADS;
+      const prioRing = S.prio ? SLOTS.filter(([x, y]) => priority(x, y) && quads(x, y).some(z => prioQuads.includes(z))).map(([x, y]) => {
+        const pt = PRIO_TONE[priority(x, y)];
+        return `<polygon points="${box(x + .08, y + .08, 1.84)}" fill="${pt.soft}" stroke="${pt.stroke}" stroke-width="${1.8 / Math.max(.7, k)}"/>`;
+      }).join('') : '';
       const areas = (S.range === 'all' ? ids : S.range === 'sel' && S.sel ? [S.sel] : []).filter(id => placed(id) && level(id)).map(id => { const r = SPHERE[level(id)].range; return `<polygon class="cp-range${id === S.sel ? ' on' : ''}" points="${box(S.spots[id][0] - r, S.spots[id][1] - r, 2 + 2 * r)}"/>`; }).join('');
       const sorted = ids.sort((a, b) => (a === S.sel) - (b === S.sel) || sy(...S.spots[a]) - sy(...S.spots[b]));
       const t = 12 / k;
@@ -343,9 +741,9 @@
         return `<g class="cp-flag" data-flag="${i}" style="--g:${v === ENEMY ? '#991B1B' : colorOf(sidesOf(v)[0])}"><rect x="${X - w / 2}" y="${Y - size * .7}" width="${w}" height="${size * 1.400}" rx="${size * .35}"/><text x="${X}" y="${Y + size * .36}" font-size="${size}">${esc(t_)}</text></g>`;
       };
       const turret = ([d, x, y]) => `<image href="${o.art(`castle/turret-${d.toLowerCase()}`)}" x="${sx(x + 1, y + 1) - 16}" y="${sy(x + 1, y + 1) - 30}" width="32" height="44" preserveAspectRatio="xMidYMax meet"/><g class="cp-dir"><circle cx="${sx(x + 1, y + 1)}" cy="${sy(x + 1, y + 1) + 12}" r="${Math.min(8, 8 / k)}"/><text x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + 12 + Math.min(4, 4 / k)}" font-size="${Math.min(11, 11 / k)}">${d}</text></g>`;
-const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2) - 33}" y="${sy(x + s / 2, y + s / 2) - 31}" width="66" height="62"><title>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</title></use>`;
+      const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2) - 33}" y="${sy(x + s / 2, y + s / 2) - 31}" width="66" height="62"><title>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</title></use>`;
       svg.innerHTML = `<polygon class="cp-snow" points="${box(AREA.x, AREA.y, AREA.s)}"/><polygon class="cp-alert" points="${box(ALERT.x, ALERT.y, ALERT.s)}"/><g class="cp-grid" stroke-width="${1 / k}">${grid.join('')}</g>
-        <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${QUADS.map(sign).join('')}${ROCKS.map(rock).join('')}
+        <polygon class="cp-edge" points="${box(ALERT.x, ALERT.y, ALERT.s)}" stroke-width="${2 / k}" stroke-dasharray="${7 / k} ${5 / k}"/>${QUADS.map(wedge).join('')}<g class="cp-axis" stroke-width="${1.6 / k}"><path d="M0 ${-far}V${far}M${-far} 0H${far}"/></g><g class="cp-open">${open}</g>${prioRing}${QUADS.map(sign).join('')}${ROCKS.map(rock).join('')}
         <polygon class="cp-block" points="${box(BLOCK.x, BLOCK.y, BLOCK.s)}"/>
         ${S.spot ? `<polygon class="cp-here" points="${box(...S.spot, 2)}"/>` : ''}${free.map(([x, y]) => `<polygon class="cp-free" data-slot="${x},${y}" points="${box(x + .12, y + .12, 1.76)}"/>`).join('')}${k > .6 ? free.map(([x, y]) => `<text class="cp-sec" x="${sx(x + 1, y + 1)}" y="${sy(x + 1, y + 1) + Math.min(5, 3.5 / k)}" font-size="${Math.min(14, 10 / k)}">${seconds(S.sel, x, y)}</text>`).join('') : ''}${areas}
         ${turret(TURRETS[0])}<image href="${o.art('castle/castle')}" x="-56" y="-64" width="112" height="106"/>${TURRETS.slice(1).map(turret).join('')}
@@ -353,6 +751,148 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
         ${k > .5 ? `<text class="cp-name" y="${48 + t * .2}" font-size="${t}">${T`Sunfire Castle`}</text>` : ''}
         ${sorted.map(id => city(id, over)).join('')}${over.join('')}<g class="cp-run"></g><polygon class="cp-ghost" hidden/>`;
       paths();
+    }
+    async function exportPng(mode) {
+      if (S.exporting === 'busy') return;
+      S.exporting = 'busy';
+      tools();
+      try {
+        const names = ['castle/castle', 'castle/turret-n', 'castle/turret-e', 'castle/turret-s', 'castle/turret-w'];
+        const dataUrls = await Promise.all(names.map(n => inlineArt(o.art(n))));
+        const artMap = Object.fromEntries(names.map((n, i) => [n, dataUrls[i] || o.art(n)]));
+        const useOurs = S.frame === 'ours' || !S.manualZoom;
+        let vx; let vy; let vw; let vh; let W; let H;
+        if (S.manualZoom && S.zoom > 1.05 && S.style === 'tactical') {
+          const sz = size();
+          vx = S.cx - sz.w; vy = S.cy - sz.h; vw = sz.w * 2; vh = sz.h * 2;
+          const ar = vw / vh;
+          W = ar >= 1 ? 1920 : Math.round(1600 * ar);
+          H = ar >= 1 ? Math.round(1920 / ar) : 1600;
+        } else if (useOurs) {
+          const b = oursBounds(Y_TILT);
+          const padX = Math.max(b.w + 8, (b.h + 12) * 1.6);
+          const padY = padX / 1.6;
+          vx = aside(b, padX) - padX; vy = b.cy - padY - 12; vw = padX * 2; vh = padY * 2;
+          W = 1920; H = 1200;
+        } else {
+          vx = -310; vy = -310 * Y_TILT - 12; vw = 620; vh = 620 * Y_TILT + 20;
+          W = 1920; H = 1200;
+        }
+        const prevPrio = S.prio;
+        S.prio = true;
+        const inner = buildTacticalMarkup(W / vw, n => artMap[n] || o.art(n), { exporting: true, view: [vx, vy, vx + vw, vy + vh] });
+        S.prio = prevPrio;
+        const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+        const faces = await inlineFonts(font);
+        const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${vx} ${vy} ${vw} ${vh}">
+          <style>${faces}text{font-family:${font.replace(/"/g, "'")};}.cp-flag rect{fill:var(--g);stroke:#fff;stroke-width:1.2}.cp-flag text{fill:#fff;font-weight:800;text-anchor:middle}.cp-range{fill:#2563EB;fill-opacity:.14;stroke:#60A5FA;stroke-opacity:.6;stroke-width:1.5}</style>
+          ${TOWN}${BLANK}${WRECK}${inner}</svg>`;
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const svgUrl = URL.createObjectURL(svgBlob);
+        const img = await new Promise((done, bad) => {
+          const elImg = new Image();
+          elImg.onload = () => done(elImg);
+          elImg.onerror = () => bad(new Error('img'));
+          elImg.src = svgUrl;
+        });
+        if (img.decode) await img.decode().catch(() => {}); // some browsers draw before the pictures and fonts inside are ready
+        URL.revokeObjectURL(svgUrl);
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#111C27';
+        ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(img, 0, 0, W, H);
+        /* Crisp Core Priority legend pill & battle date overlay in the exported Discord graphic */
+        const pad = 28;
+        ctx.save();
+        ctx.font = `700 22px ${font}`;
+        const items = [
+          { c: '#22C55E', t: T`Closest` },
+          { c: '#EAB308', t: T`2nd` },
+          { c: '#EF4444', t: T`Outer` }
+        ];
+        const leadTxt = `${T`Core priority`}:`;
+        let legW = 24 + ctx.measureText(leadTxt).width + 18;
+        items.forEach(it => { legW += 30 + ctx.measureText(it.t).width + 24; });
+        const legH = 54;
+        const rRect = (rx, ry, rw, rh, rad) => {
+          ctx.beginPath();
+          ctx.moveTo(rx + rad, ry); ctx.lineTo(rx + rw - rad, ry); ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + rad);
+          ctx.lineTo(rx + rw, ry + rh - rad); ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - rad, ry + rh);
+          ctx.lineTo(rx + rad, ry + rh); ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - rad);
+          ctx.lineTo(rx, ry + rad); ctx.quadraticCurveTo(rx, ry, rx + rad, ry); ctx.closePath();
+        };
+        rRect(pad, pad, legW, legH, 14);
+        ctx.fillStyle = 'rgba(15, 25, 36, 0.86)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 179, 206, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        let cx = pad + 22;
+        const cy = pad + legH / 2 + 8;
+        ctx.fillStyle = '#E2E8F0';
+        ctx.fillText(leadTxt, cx, cy);
+        cx += ctx.measureText(leadTxt).width + 18;
+        items.forEach(it => {
+          rRect(cx, pad + 18, 22, 18, 6);
+          ctx.fillStyle = it.c;
+          ctx.fill();
+          cx += 30;
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillText(it.t, cx, cy);
+          cx += ctx.measureText(it.t).width + 22;
+        });
+        if (o.battle) {
+          const titleTxt = `${T`Sunfire Castle`} · ${o.battle}`;
+          ctx.font = `700 22px ${font}`;
+          const tw = ctx.measureText(titleTxt).width + 40;
+          rRect(W - pad - tw, pad, tw, legH, 14);
+          ctx.fillStyle = 'rgba(15, 25, 36, 0.86)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(148, 179, 206, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillText(titleTxt, W - pad - tw + 20, cy);
+        }
+        ctx.restore();
+        const pngBlob = await new Promise(done => canvas.toBlob(done, 'image/png'));
+        if (!pngBlob) throw new Error('blob');
+        const saveFile = () => {
+          const dl = document.createElement('a');
+          dl.href = URL.createObjectURL(pngBlob);
+          dl.download = `svs-castle-map${o.battle ? `-${String(o.battle).replace(/[^a-z0-9]+/gi, '-').toLowerCase()}` : ''}.png`;
+          document.body.appendChild(dl);
+          dl.click();
+          dl.remove();
+          setTimeout(() => URL.revokeObjectURL(dl.href), 2000);
+        };
+        if (mode === 'copy' && navigator.clipboard && window.ClipboardItem) {
+          try {
+            await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': pngBlob })]);
+            S.exporting = 'copied';
+            S.say = '';
+            tools(); now();
+            setTimeout(() => { if (S.exporting === 'copied') { S.exporting = ''; tools(); } }, 2600);
+            return;
+          } catch (e) {
+            saveFile();
+            S.exporting = '';
+            S.say = { text: T`Your browser saved the PNG instead of copying it.` };
+            tools(); now();
+            return;
+          }
+        }
+        saveFile();
+        S.exporting = '';
+        tools();
+      } catch (e) {
+        S.exporting = '';
+        S.say = { bad: true, text: T`Could not create the map image.` };
+        tools(); now();
+      }
     }
     /* ---------- March times ---------- */
     const ANIM = 10; // the simulation runs ten times as fast as the game
@@ -364,7 +904,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const show = S.run ? S.run.plan : plan().filter(r => r.id === S.sel);
       g.innerHTML = show.map(r => {
         const X = sx(r.at[0] + 1, r.at[1] + 1);
-        const Y = sy(r.at[0] + 1, r.at[1] + 1);
+        const Y = py(r.at[0] + 1, r.at[1] + 1);
         const done = (t - r.start) / r.sec;
         const left = 1 - Math.min(1, done);
         return `<g style="--g:${groupOf(by.get(r.id)).color}"><path d="M${X} ${Y}L0 0" stroke-width="${2.5 / k}" stroke-dasharray="${6 / k} ${4 / k}"/>${done > 0 && left ? `<circle cx="${X * left}" cy="${Y * left}" r="${8 / k}" stroke-width="${2 / k}"/>` : ''}</g>`;
@@ -394,12 +934,22 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       list.forEach(r => { const li = q(`[data-rally="${CSS.escape(r.id)}"]`); if (li) li.classList.toggle('in', t >= r.land); });
     }
     const petText = n => (n ? T`Lv.${n} · +${LEOPARD[n]}%` : T`No pet buff`);
-    /* The two numbers that a march time needs. Left alone, they follow the ones for everybody. */
+    /* The two numbers that a march time needs. Left alone, the march speed follows the alliance's, and both follow the ones for everybody. */
     function speedFields(id) {
       const own = S.speeds[id] || {};
       const off = o.edit ? '' : 'disabled';
-      return `<label class="f">${T`March speed, %`}<input data-speed="${esc(id)}" inputmode="decimal" maxlength="5" placeholder="${S.base.bonus}" value="${own.bonus === undefined ? '' : own.bonus}" ${off}></label>
+      return `<label class="f">${T`March speed, %`}<input data-speed="${esc(id)}" inputmode="decimal" maxlength="5" placeholder="${speedOf({ ...S, speeds: {} }, id, playsFor(id)).bonus}" value="${own.bonus === undefined ? '' : own.bonus}" ${off}></label>
         <label class="f">${T`Snow Leopard skill`}<select data-pet="${esc(id)}" ${off}><option value="">${T`Default ${LEOPARD[S.base.pet]}%`}</option>${LEOPARD.map((_, n) => n).reverse().map(n => `<option value="${n}" ${own.pet === n ? 'selected' : ''}>${petText(n)}</option>`).join('')}</select></label>`;
+    }
+    /* One march speed for each alliance. Nothing typed in: the one for everybody counts. */
+    function allySpeeds() {
+      if (o.oldSpeeds) return o.edit ? `<fieldset class="cp-base cp-ally"><legend>${T`March speed of each alliance, %`}</legend><p class="note">${o.oldSpeeds}</p></fieldset>` : '';
+      const tags = sides.filter(a => /^[A-Z0-9]{3}$/.test(a) && (o.edit || S.allySpeeds[a])); // Code.gs takes no other ones
+      if (!tags.length) return '';
+      const value = a => (S.allySpeeds[a] ? S.allySpeeds[a].bonus : '');
+      const own = order.filter(p => (S.speeds[p.id] || {}).bonus !== undefined && S.speeds[p.id].bonus !== (S.allySpeeds[playsFor(p.id)] || S.base).bonus && (p.lead || placed(p.id)));
+      return `<fieldset class="cp-base cp-ally"><legend>${T`March speed of each alliance, %`}</legend>${tags.map(a => `<label class="f" style="--g:${colorOf(a)}"><span><bdi>${esc(a)}</bdi></span><input data-ally="${esc(a)}" aria-label="${T`March speed of ${esc(a)}, %`}" inputmode="decimal" maxlength="5" placeholder="${S.base.bonus}" value="${value(a)}" ${o.edit ? '' : 'disabled'}></label>`).join('')}
+        <p class="muted">${T`Counts for everyone who plays for that alliance in this battle. An empty field takes the default for everybody, and a player's own number comes first.`}${own.length ? ` <b>${T`With another number of their own: ${own.map(p => `<bdi>${esc(p.name)}</bdi>`).join(', ')}.`}</b>` : ''}</p></fieldset>`;
     }
     const two = r => `<div class="cp-two"><span class="${S.pet ? '' : 'on'}"><small>${T`Buff off`}</small><b>${T`${r.off} s`}</b></span><span class="${S.pet ? 'on' : ''}"><small>${T`Buff on`}</small><b>${T`${r.on} s`}</b></span></div>`;
     const seg = (act, now_, label, list) => `<div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) => `<button type="button" data-cp="${act}" data-v="${v}" aria-pressed="${now_ === v}">${t}</button>`).join('')}</div>`;
@@ -411,7 +961,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       q('.cp-march').innerHTML = `<h3>${T`March times of the rallies`}</h3>
         <div class="cp-opts"><div><span class="cp-lab">${T`Snow Leopard buff`}</span>${seg('pet', S.pet ? '1' : '', T`Snow Leopard buff`, [['', T`Off`], ['1', T`On`]])}</div><div><span class="cp-lab">${T`Rallies`}</span>${seg('mode', S.mode, T`Rallies`, [['land', T`Land together`], ['start', T`Leave together`]])}</div>
         ${list.length ? `<div class="cp-play">${S.run ? btn('halt', T`Stop`) + '<b class="cp-clock" aria-hidden="true">0 s</b>' : btn('play', T`Play on the map`)}<small class="muted">${T`${ANIM} times as fast`}</small></div>` : ''}</div>
-        <fieldset class="cp-base"><legend>${T`Default for everybody`}</legend><label class="f">${T`March speed, %`}<input data-base="bonus" inputmode="decimal" maxlength="5" value="${S.base.bonus}" ${off}></label><label class="f">${T`Snow Leopard skill`}<select data-base="pet" ${off}>${LEOPARD.map((_, n) => n).reverse().map(n => `<option value="${n}" ${S.base.pet === n ? 'selected' : ''}>${petText(n)}</option>`).join('')}</select></label></fieldset>
+        ${allySpeeds()}<fieldset class="cp-base"><legend>${T`Default for everybody`}</legend><label class="f">${T`March speed, %`}<input data-base="bonus" inputmode="decimal" maxlength="5" value="${S.base.bonus}" ${off}></label><label class="f">${T`Snow Leopard skill`}<select data-base="pet" ${off}>${LEOPARD.map((_, n) => n).reverse().map(n => `<option value="${n}" ${S.base.pet === n ? 'selected' : ''}>${petText(n)}</option>`).join('')}</select></label></fieldset>
         ${list.length ? `<ol class="cp-rallies">${list.map((r, i) => { const p = by.get(r.id); const g = groupOf(p); return `<li data-rally="${esc(r.id)}" class="${r.id === S.sel ? 'on' : ''}" style="--g:${g.color}"><button type="button" class="cp-lead" data-cp="see" data-id="${esc(r.id)}"><b dir="auto">${esc(p.name)}</b><small>${esc(g.name)} · X:${r.at[0]} Y:${r.at[1]}</small></button><b class="cp-when">${when(r, i)}</b><div class="cp-nums">${speedFields(r.id)}${two(r)}</div></li>`; }).join('')}</ol>` : `<p class="muted">${T`Put a rally lead on the map to see the march time.`}</p>`}
         ${missing ? `<p class="muted">${T`Rally leads without a spot: ${missing}`}</p>` : ''}
         <p class="muted">${T`Estimates to Sunfire Castle, not to the turrets. "March speed" is the lead's Troops March Speed bonus without the pet. The pet buff lasts 2 hours, then needs 20 hours. When the game shows another time, go by the game.`}</p>`;
@@ -420,8 +970,27 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     function tools() {
       const n = Object.keys(S.spots).length;
       const key = o.players.filter(p => groupOf(p).name);
+      const tac = S.style === 'tactical';
+      const busy = S.exporting === 'busy';
       q('.cp-count').textContent = !o.whole ? T`Players on the map: ${n}` : !key.length ? empty() : T`${key.filter(p => placed(p.id)).length} of ${key.length} leads and joiners on the map`;
-      q('.cp-tools').innerHTML = o.edit ? btn('undo', T`Undo`, S.undo ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : '';
+      q('.cp-tools').innerHTML = `${seg('style', S.style, T`Map style`, [['planner', T`Planner`], ['tactical', T`Tactical`]])}${o.edit ? btn('undo', T`Undo`, S.undo ? '' : 'disabled') + btn('clear', T`Clear`, `${n ? '' : 'disabled'} title="${T`Take everyone off the map`}"`) : ''}`;
+      q('.cp-viewbar').innerHTML = `<div class="cp-vgrp">
+          ${seg('frame', S.frame, T`Map view`, [['whole', T`Whole map`], ['ours', T`Our side`]])}
+          <button type="button" class="cp-tog" data-cp="prio" aria-pressed="${S.prio}">${T`Core priority`}</button>
+          ${tac ? `<button type="button" class="cp-tog" data-cp="coords" aria-pressed="${S.coords}">${T`Show coordinates`}</button>` : ''}
+        </div>
+        <div class="cp-vgrp">
+          ${btn('pngCopy', busy ? T`Preparing image…` : S.exporting === 'copied' ? T`Image copied ✓` : T`Copy map image`, busy ? 'disabled' : '', 'main')}
+          ${btn('pngSave', T`Download PNG`, busy ? 'disabled' : '')}
+        </div>`;
+      const warns = coreWarnings();
+      q('.cp-warns').innerHTML = warns.length
+        ? `<div class="cp-warnlist" role="status">${warns.map(w => `<div class="cp-warnitem">${T`Availability warning: ${esc(w.p.name)} is marked ${esc(w.av)} on a closest core spot.`}</div>`).join('')}</div>`
+        : '';
+      const prioKey = `<li class="cp-pkey"><span>${T`Core priority`}:</span><span class="cp-pitem"><span class="cp-pdot g" aria-hidden="true"></span><b>${T`Closest`}</b></span><span class="cp-pitem"><span class="cp-pdot y" aria-hidden="true"></span><b>${T`2nd`}</b></span><span class="cp-pitem"><span class="cp-pdot r" aria-hidden="true"></span><b>${T`Outer`}</b></span></li>`;
+      q('.cp-key').innerHTML = tac
+        ? prioKey
+        : `<li><svg viewBox="0 0 24 24"><path d="M1 12h22" stroke="#B3261E" stroke-width="2.500" stroke-dasharray="6 4"/></svg>${T`Edge of the red Alert Zone. Spots outside it are two extra rows.`}</li><li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff" stroke="#0F766E" stroke-width="2"/></svg>${T`Free spot`}</li><li><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">★</text></svg>${T`Rally lead`}</li><li><svg viewBox="0 0 24 24" class="cp-lv fc"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="13" font-weight="700">7</text></svg>${T`Fire Crystal level`}</li><li><svg viewBox="0 0 24 24" class="cp-lv"><circle cx="12" cy="12" r="10"/><text x="12" y="16.500" text-anchor="middle" font-size="12" font-weight="700">IV</text></svg>${T`Frost Sphere, which hides the city`}</li><li><svg viewBox="0 0 66 62"><use href="#cp-wreck"/></svg>${T`Wreckage site: spots on it are blocked, to be confirmed in the game`}</li>${S.prio ? prioKey : ''}`;
       q('.cp-rng').innerHTML = `<div class="row"><span class="cp-lab">${T`Show sphere range`}</span><div class="seg" role="group" aria-label="${T`Show sphere range`}">${[['sel', T`Selected`], ['all', T`All`], ['', T`Off`]].map(([v, t]) => `<button type="button" data-cp="range" data-v="${v}" aria-pressed="${S.range === v}">${t}</button>`).join('')}</div></div>`;
     }
     let full = ''; // the quarter that was just refused one more alliance
@@ -471,7 +1040,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if (getComputedStyle(pop).position === 'fixed') { pop.style.left = pop.style.top = ''; return; }
       const k = scale();
       const X = (sx(spot[0] + 1, spot[1] + 1) - S.cx + w) * k;
-      const Y = (sy(spot[0] + 1, spot[1] + 1) - S.cy + h) * k;
+      const Y = (py(spot[0] + 1, spot[1] + 1) - S.cy + h) * k;
       const gap = 26 * k + 8;
       const left = X + gap + pop.offsetWidth <= W ? X + gap : X - gap - pop.offsetWidth;
       pop.style.left = `${Math.max(8, Math.min(W - pop.offsetWidth - 8, left))}px`;
@@ -611,7 +1180,25 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     }
     const fromList = id => { const on = S.sel === id; choose(on ? '' : id); if (!on && !placed(id)) q('.cp-map').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
     const acts = {
-      in: () => zoomTo(ZOOM.find(z => z > S.zoom + .01) || S.zoom), out: () => zoomTo([...ZOOM].reverse().find(z => z < S.zoom - .01) || 1), fit: () => { S.cx = S.cy = 0; zoomTo(1, 0, 0); },
+      in: () => zoomTo(ZOOM.find(z => z > S.zoom + .01) || S.zoom), out: () => zoomTo([...ZOOM].reverse().find(z => z < S.zoom - .01) || 1), fit: () => { applyFrame('whole'); tools(); },
+      style: d => {
+        const next = d.v === 'tactical' ? 'tactical' : 'planner';
+        if (S.style === next) return;
+        S.style = next;
+        try { localStorage.setItem(STYLE_KEY, next); } catch (e) { /* private browsing */ }
+        if (next === 'tactical') {
+          S.prio = true;
+          applyFrame('ours');
+        } else {
+          applyFrame('whole');
+        }
+        tools();
+      },
+      frame: d => { applyFrame(d.v === 'ours' ? 'ours' : 'whole'); tools(); },
+      prio: () => { S.prio = !S.prio; tools(); map(); },
+      coords: () => { S.coords = !S.coords; tools(); map(); },
+      pngCopy: () => exportPng('copy'),
+      pngSave: () => exportPng('download'),
       range: d => { S.range = d.v; tools(); map(); },
       pet: d => { stop(); S.pet = !!d.v; map(); now(); marches(); }, mode: d => { stop(); S.mode = d.v; marches(); }, play, halt: stop,
       see: d => fromList(d.id),
@@ -623,7 +1210,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       off: () => change(() => { delete S.spots[S.sel]; }, T`${esc(name(S.sel))} is off the map.`, ''),
       step: d => { const [x, y] = d.v.split(',').map(Number); const at = S.spots[S.sel]; const b = blocked(at[0] + x, at[1] + y, S.spots, S.sel); if (b) refuse(b); else change(() => { S.spots[S.sel] = [at[0] + x, at[1] + y]; }, ''); },
       hold: d => change(() => { S.holds[d.id] = S.holds[d.id] === d.v ? '' : d.v; }, ''),
-      side: d => { const v = toggle(S.quads[d.id], d.v); if (v === null) { full = d.id; quarters(); return; } change(() => { S.quads[d.id] = v; }, ''); },
+      side: d => { const v = toggle(S.quads[d.id], d.v); if (v === null) { full = d.id; quarters(); return; } change(() => { S.quads[d.id] = v; }, ''); if (S.frame === 'ours' && !S.manualZoom) applyFrame('ours'); },
       level: d => change(() => { if (+d.v) S.spheres[S.sel] = +d.v; else delete S.spheres[S.sel]; }, ''),
       undo: () => {
         const u = S.undo;
@@ -649,6 +1236,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       const part = e.target.closest('.cp-now') ? '.cp-now' : '.cp-march';
       if ('speed' in d) { own(d.speed, 'bonus', percent(e.target.value)); again(`${part} [data-speed="${CSS.escape(d.speed)}"]`); return; }
       if ('pet' in d) { own(d.pet, 'pet', e.target.value === '' ? undefined : +e.target.value); again(`${part} [data-pet="${CSS.escape(d.pet)}"]`); return; }
+      if ('ally' in d) { const v = percent(e.target.value); change(() => { if (v === undefined) delete S.allySpeeds[d.ally]; else S.allySpeeds[d.ally] = { bonus: v }; }, ''); again(`[data-ally="${CSS.escape(d.ally)}"]`); return; }
       if ('base' in d) { change(() => { S.base[d.base] = (d.base === 'pet' ? +e.target.value : percent(e.target.value)) || 0; }, ''); again(`[data-base="${d.base}"]`); return; }
       if ('enemy' in d) change(() => { S.enemy = e.target.value.trim(); }, ''); else if ('show' in d) { S.show = e.target.value; S.find = ''; list(); } else if ('copy' in d) { S.copy = e.target.value; S.done = ''; copies(); } else if ('level' in d) { const v = +e.target.value; change(() => { if (v) S.spheres[d.level] = v; else delete S.spheres[d.level]; }, ''); const again = el.querySelector(`[data-level="${CSS.escape(d.level)}"]`); if (again) again.focus({ preventScroll: true }); }
     });
@@ -661,11 +1249,11 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
 
     /* ---------- Fingers and the mouse on the map ---------- */
     const at = e => { const r = svg.getBoundingClientRect(); const { w, h } = size(); return [S.cx - w + (e.clientX - r.left) / r.width * 2 * w, S.cy - h + (e.clientY - r.top) / r.height * 2 * h]; };
-    const tile = (X, Y) => [(X - Y) / (2 * K) + MID, (-X - Y) / (2 * K) + MID];
+    const tile = (X, Y) => { const y0 = Y / yScale(); return [(X - y0) / (2 * K) + MID, (-X - y0) / (2 * K) + MID]; };
     const near = (X, Y) => { const [x, y] = tile(X, Y); return [Math.floor(x / 2) * 2, Math.floor(y / 2) * 2]; }; // the usual spot under the finger
     const fingers = new Map();
     let drag = null;
-    const ghost = (x, y, id) => { const g = q('.cp-ghost'); g.removeAttribute('hidden'); g.setAttribute('points', box(x, y, 2)); const b = blocked(x, y, S.spots, id); g.classList.toggle('bad', !!b && b.why !== 'taken'); };
+    const ghost = (x, y, id) => { const g = q('.cp-ghost'); g.removeAttribute('hidden'); g.setAttribute('points', S.style === 'tactical' ? tbox(x, y, 2) : box(x, y, 2)); const b = blocked(x, y, S.spots, id); g.classList.toggle('bad', !!b && b.why !== 'taken'); };
     svg.addEventListener('pointerdown', e => {
       fingers.set(e.pointerId, e);
       if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { pinch: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom: S.zoom }; return; }
@@ -690,6 +1278,7 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if (!drag.far && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
       if (!drag.far) { drag.far = true; try { svg.setPointerCapture(e.pointerId); } catch (x) { /* the finger is gone */ } }
       if (drag.city) { drag.to = near(...at(e)); ghost(...drag.to, drag.city); return; }
+      S.manualZoom = true;
       const k = scale();
       S.cx = drag.cx - (e.clientX - drag.x) / k; S.cy = drag.cy - (e.clientY - drag.y) / k; view();
     });
@@ -709,9 +1298,19 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
     svg.addEventListener('pointercancel', end(false));
     svg.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTo(S.zoom * Math.exp(-e.deltaY / 200), ...at(e)); }, { passive: false });
     let seen = '';
-    const ro = new ResizeObserver(() => { if (!svg.isConnected) return; const now_ = `${svg.clientWidth} ${svg.clientHeight}`; if (seen !== now_) { seen = now_; view(); map(); } });
+    const ro = new ResizeObserver(() => {
+      if (!svg.isConnected) return;
+      const now_ = `${svg.clientWidth} ${svg.clientHeight}`;
+      if (seen !== now_) {
+        seen = now_;
+        if (S.frame === 'ours' && !S.manualZoom) applyFrame('ours');
+        else { view(); map(); }
+      }
+    });
     ro.observe(svg);
-    view(); draw();
+    syncStageClass();
+    if (S.frame === 'ours') applyFrame('ours'); else view();
+    draw();
 
     /* ---------- What others changed ----------
        Waits while a city is being dragged, a number typed or a list open. */
@@ -729,16 +1328,17 @@ const rock = ([x, y, s]) => `<use href="#cp-wreck" x="${sx(x + s / 2, y + s / 2)
       if (inHand()) { later = setTimeout(settle, 1000); return; }
       const n = wait;
       wait = null;
-      const quiet = !n.note && !diff(kept(), n.state).length && same([o.players, o.groups, !!o.waits], [n.players, n.groups, !!n.waits]);
+      const quiet = !n.note && !diff(kept(), n.state).length && same([o.players, o.groups, !!o.waits, o.battle], [n.players, n.groups, !!n.waits, n.battle]);
       if (quiet) return;
       const was = placed(S.sel);
-      Object.assign(o, { players: n.players, groups: n.groups, tints: n.tints, waits: n.waits });
+      Object.assign(o, { players: n.players, groups: n.groups, tints: n.tints, waits: n.waits, battle: n.battle || o.battle, meId: n.meId || o.meId });
       Object.assign(S, fresh(n.state));
       arrangePlayers();
       if (!by.has(S.sel) || (was && !placed(S.sel))) { S.sel = ''; S.moving = false; }
       if (n.note) { S.say = { bad: true, text: n.note }; S.undo = null; }
       const a = document.activeElement;
       const mark = a && el.contains(a) && a.matches('[data-who], [data-find]') ? [('who' in a.dataset) ? '[data-who]' : '[data-find]', a.selectionStart, a.selectionEnd] : null;
+      if (S.frame === 'ours' && !S.manualZoom) applyFrame('ours');
       draw();
       const again = mark && q(mark[0]);
       if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(mark[1], mark[2]); } catch (e) { /* not for this kind of field */ } }

@@ -82,8 +82,8 @@
     });
     /* Invented heroes and ratios: this file is public, so nothing here may show how the state really fights */
     const demoGroups = JSON.parse(JSON.stringify(root.Core.GROUPS));
-    Object.assign(demoGroups[0], { leadRatio: '40/30/30', ratio: '40/30/30', joinerRatio: '30/30/40', leadHeroes: ['natalia', 'molly', 'zinman'], joinerHeroes: ['jeronimo', 'flint', 'philly', 'alonso'], leads: [{ id: members[0].id, from: 0, to: 10 }], joiners: [{ id: members[2].id, hero: '' }, { id: members[3].id, hero: '' }] });
-    Object.assign(demoGroups[1], { leadRatio: '35/35/30', ratio: '35/35/30', joinerRatio: '30/40/30', leadHeroes: ['flint', 'philly', 'alonso'], joinerHeroes: ['natalia', 'molly', 'zinman', 'jeronimo'] });
+    Object.assign(demoGroups[0], { leadRatio: '40/30/30', ratio: '40/30/30', joinerRatio: '30/30/40', leadHeroes: ['natalia', 'molly', 'zinman'], joinerHeroes: ['jeronimo', 'flint', 'philly', 'alonso'], leads: [{ id: members[0].id, from: 0, to: 10 }, { id: members[1].id, from: 0, to: 10 }], joiners: [{ id: members[2].id, hero: '' }, { id: members[3].id, hero: '' }] });
+    Object.assign(demoGroups[1], { leadRatio: '35/35/30', ratio: '35/35/30', joinerRatio: '30/40/30', leadHeroes: ['flint', 'philly', 'alonso'], joinerHeroes: ['natalia', 'molly', 'zinman', 'jeronimo'], leads: [{ id: members[7].id, from: 0, to: 10 }, { id: members[9].id, from: 0, to: 10 }] });
     const planEditors = {};
     const copies = {}; // the whole plan of every save, by the id of its line in the edit log, as firebase-plan.js keeps them
     const kept = p => { const id = `demo_${p.rev}`; p.log[0].id = id; p.log[0].rev = p.rev; copies[id] = JSON.parse(JSON.stringify({ groups: p.groups, texts: p.texts, brief: p.brief || {} })); return p; };
@@ -106,7 +106,7 @@
     let castleOpen = false;
     let castle = null; // { rev, map, who, log }, made when it is first asked for, because castle.js comes later
     const castleNow = () => {
-      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ•AVG•BLS' }, holds: { C: 'DAZ', N: 'ASH', E: 'AVG', S: 'DAZ', W: '*' }, enemy: '9999' }) };
+      if (!castle) castle = { rev: 1, who: {}, log: {}, map: root.Castle.rules.fresh({ spots: { [members[0].id]: [604, 592], [members[1].id]: [596, 606], [members[7].id]: [592, 602], [members[9].id]: [590, 600], [members[2].id]: [606, 590], [members[3].id]: [604, 590] }, spheres: { [members[0].id]: 4, [members[3].id]: 2 }, speeds: { [members[0].id]: { bonus: 15, pet: 6 } }, allySpeeds: { DAZ: { bonus: 10 } }, quads: { NW: '*', NE: 'ASH', SW: '*', SE: 'DAZ•AVG•BLS' }, holds: { C: 'DAZ', N: 'ASH', E: 'AVG', S: 'DAZ', W: '*' }, enemy: '9999' }) };
       return castle;
     };
     const castleAnswer = known => {
@@ -122,7 +122,9 @@
     const acc = m => root.Core.accessOf(m, settings, members);
     const need = (q, perm, msg) => { const s = who(q); const a = acc(s); if (!a || !a[perm]) fail('denied', msg || 'You do not have permission to do this.'); return [s, a]; };
     const open = m => (m.role ? { ...m, access: acc(m) } : { ...m, access: undefined });
-    const mine = m => ({ me: { ...open(m), fixed: undefined }, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, castle: { open: castleOpen }, token: m.id });
+    const ways = {}; // how the made-up players sign in
+    const chosen = (m, q) => { ways[m.id] = q.key ? 'long' : q.password ? 'password' : 'pin'; return m; };
+    const mine = m => ({ me: { ...open(m), fixed: undefined, way: ways[m.id] || 'password' }, passwords: true, battle, battles: attendance.filter(a => a.id === m.id), settings, versions: true, castle: { open: castleOpen }, token: m.id });
     const reach = (s, m) => { const a = acc(s); return !!a && (a.scope === 'all' || (s.roleTag && String(m.tag).toUpperCase() === String(s.roleTag).toUpperCase())); };
     const other = (q, perm, msg) => { const [s, a] = perm ? need(q, perm, msg) : [who(q), acc(who(q))]; const m = members.find(x => x.id === q.id); if (!m || !reach(s, m)) fail('denied', 'This member is not in your alliance.'); return [m, s, a]; };
     /* Earlier versions, as backend/Code.gs keeps them */
@@ -143,8 +145,8 @@
       .forEach(([h, by, did, name]) => logged(by, did, members.find(m => m.name === name), ago2(h)));
     const act = {
       logs(q) { const a = acc(who(q)); if (!a || !a.pages.logs) fail('denied', 'Your role does not allow seeing the Logs.'); return { log, before: 0 }; },
-      register(q) { if (code && String(q.code || '').toUpperCase() !== code) fail('code', 'The registration code is wrong.'); if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(m); },
-      login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID or the PIN is wrong.')); },
+      register(q) { if (code && String(q.code || '').toUpperCase() !== code) fail('code', 'The registration code is wrong.'); if (members.some(m => m.id === q.id)) fail('taken', 'This Account ID is already registered.'); const m = { id: q.id, name: q.name, tag: q.tag, rank: q.rank, role: '', roleTag: '', at: now, chief: null, troops: null, check: null, rally: null, mine: true }; members.push(m); return mine(chosen(m, q)); },
+      login(q) { return mine(members.find(m => m.id === q.id) || fail('wrong', 'The Account ID, password or PIN is wrong.')); },
       loginKey() { return fail('wrong', 'The long code is wrong.'); },
       me: q => mine(who(q)),
       saveAccount(q) {
@@ -317,7 +319,7 @@
         return { open: castleOpen };
       },
       saveBattle(q) { const m = who(q); const autoHelp = q.answer !== 'no' && (q.autoHelp === 'yes' || q.autoHelp === 'no') ? q.autoHelp : ''; attendance = attendance.filter(a => a.id !== m.id || a.date !== q.date); attendance.push({ id: m.id, date: q.date, answer: q.answer, slots: q.slots, autoHelp, at: new Date().toISOString() }); return mine(m); },
-      changePin: q => mine(who(q)),
+      changePin: q => mine(chosen(who(q), q)),
       deleteMe(q) { const m = who(q); castleMove(m.id, m.id); members.splice(members.indexOf(m), 1); attendance = attendance.filter(a => a.id !== m.id); return {}; },
       list(q) {
         const s = who(q);
@@ -465,5 +467,82 @@
       } catch (e) { return { ok: false, code: e.code || 'error', error: e.message }; }
     };
   }
-  root.Demo = { create };
+  /* The live battle board of the demo (battle-page.js), with the same answers as firebase-plan.js. Two made-up helpers work on it too, and a second tab of the same browser
+     sees every change, so that editing together can be tried. Nothing leaves the browser. All names and results are invented. */
+  function board({ battle, members, client }) {
+    const items = new Map();
+    const on = new Set();
+    const onDesks = new Set();
+    const desks = new Map();
+    const me = { uid: `tab${Math.random().toString(36).slice(2, 7)}`, name: 'Other tab', tag: '' };
+    const you = (members[0] && root.Core.named(members[0]).name) || 'You';
+    const air = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`svs-demo-board-${battle}`) : null;
+    const tell = () => on.forEach(f => f.items([...items.values()].map(x => ({ ...x }))));
+    const tellDesks = () => onDesks.forEach(f => f([...desks.values()].filter(d => d.uid !== me.uid)));
+    const put = (list, by) => { list.forEach(({ id, ...f }) => { const x = { gone: false, ...items.get(id), gone: false, ...f, id, by, savedAt: Date.now() }; Object.keys(x).forEach(k => { if (x[k] === null) delete x[k]; }); items.set(id, x); }); tell(); };
+    const save = (list, by) => { put(list, by); if (air) air.postMessage({ list, by }); };
+    const desk = d => { desks.set(d.uid, { ...d, beat: Date.now() }); tellDesks(); if (air) air.postMessage({ desk: d }); };
+    let full = false;
+    let moved = false;
+    if (air) {
+      air.onmessage = ({ data: d }) => {
+        if (d.list) put(d.list, d.by);
+        if (d.desk) { desks.set(d.desk.uid, { ...d.desk, beat: Date.now() }); tellDesks(); if (d.desk.page === 'castle' && d.desk.sets && d.desk.sets !== '[]') client({ action: 'saveCastle', sets: JSON.parse(d.desk.sets) }); } // each tab has a made-up Sheet of its own
+        if (d.hello && full) air.postMessage({ all: [...items.values()], desks: [...desks.values()] });
+        if (d.all && !full) { full = true; d.all.forEach(x => items.set(x.id, x)); d.desks.forEach(x => desks.set(x.uid, x)); tell(); tellDesks(); }
+      };
+      air.postMessage({ hello: 1 });
+    }
+    const pid = i => (members[i] ? { pid: members[i].id, name: root.Core.named(members[i]).name } : { name: `Lead ${i}` });
+    const start = () => {
+      if (full) return; // another tab has the board already
+      full = true;
+      const t = Date.now();
+      const rally = (id, left, march, f) => ({ id, k: 'rally', foe: false, tag: 'DAZ', solo: false, start: t + (left - 300) * 1000, len: 300, march, ...f });
+      put([{ id: 'set', k: 'set', usTag: 'BLS', foeTag: 'VIP', endAt: t + 3672e3 }, { id: 'total_0', k: 'total', at: t, us: 4908, them: 7862 }, { id: 'hold_0', k: 'hold', tag: 'BLS', foe: false, at: t - 122e3 },
+        { id: `lead_${pid(0).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(0), off: 35, pet: 30, spot: '604,592', okAt: t - 9e5, petEnd: t + 52 * 6e4 }, { id: `lead_${pid(1).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(1), off: 37, pet: 32, spot: '596,606', okAt: t - 8e5, petEnd: t + 4 * 6e4 },
+        { id: `lead_${pid(7).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(7), off: 34, pet: 29, spot: '590,604', okAt: t - 7e5 },
+        rally('r_a', 41, 32, { ...pid(1), wave: 'DAZ Wave 1' }), rally('r_b', 43, 30, { ...pid(0), wave: 'DAZ Wave 1' }), rally('r_c', 139, 36, { name: 'Anvil', tag: 'BLS' })], 'Ren');
+      put([rally('r_d', 31, 38, { name: 'Polaris', tag: 'VIP', foe: true })], 'Mika');
+      const helper = (name, page, doing) => desk({ uid: name, name, tag: 'AAA', page, on: doing, sets: '', n: 0 });
+      helper('Mika', 'battle', ''); helper('Ren', 'battle', '');
+      const later = (s, job) => setTimeout(() => { if (items.size && !items.get('set').gone) job(); }, s * 1000);
+      const mark = (id, end, tag) => { const r = items.get(id); if (!r || r.gone || r.end) return; const at = Math.min(Date.now(), r.start + (r.len + r.march) * 1000); save([{ id, end, endAt: at }, ...(end === 'held' ? [] : [{ id: `hold_${id}`, k: 'hold', tag, foe: !!r.foe, at }])], 'Mika'); };
+      later(5, () => helper('Mika', 'battle', 'fix:r_d'));
+      later(11, () => { const r = items.get('r_d'); if (r && !r.end) save([{ id: 'r_d', start: r.start + 2000 }], 'Mika'); helper('Mika', 'battle', ''); });
+      later(16, () => helper('Ren', 'battle', 'pic'));
+      later(22, () => { save([{ ...rally('r_e', 96, 40, { name: 'Aurora', tag: 'VIP', foe: true }), start: Date.now() + (96 - 300) * 1000 }], 'Ren'); helper('Ren', 'battle', ''); });
+      later(75, () => mark('r_d', 'held'));
+      later(79, () => ['r_a', 'r_b'].forEach(id => { const r = items.get(id); if (r && !r.end && !r.gone) save([{ id, end: 'recalled', endAt: Date.now() }], 'Mika'); }));
+      later(120, () => save([{ ...rally('r_f', 42, 30, { ...pid(0), wave: 'DAZ Wave 2' }), start: Date.now() + (42 - 300) * 1000 }], 'Ren'));
+      later(161, () => mark('r_e', 'fell', 'VIP'));
+      later(194, () => mark('r_f', 'took', 'DAZ'));
+      setInterval(() => ['Mika', 'Ren'].forEach(n => desks.has(n) && helper(n, 'battle', desks.get(n).on)), 50000);
+    };
+    setTimeout(start, 350);
+    return {
+      follow(b, f) { on.add(f); if (full) tell(); return () => on.delete(f); },
+      save: async (b, list) => save(list, you),
+      desks(b, f) { onDesks.add(f); tellDesks(); return () => onDesks.delete(f); },
+      desk: async (b, d) => {
+        /* Somebody else is on the Castle Map too, and moves a city while you look */
+        if (d.page === 'castle' && !moved && members[9]) {
+          moved = true;
+          const say = (sets, n) => desk({ uid: 'Ren', name: 'Ren', tag: 'AAA', page: 'castle', on: '', sets: JSON.stringify(sets), n });
+          setTimeout(() => say([], 1), 1500);
+          setTimeout(async () => {
+            const now = await client({ action: 'castle' });
+            const was = now.map && now.map.spots[members[9].id];
+            const to = [588, 602];
+            if (!was || String(was) === String(to)) return;
+            const set = [{ k: 'spot', i: members[9].id, was, to }];
+            say([set], 2);
+            setTimeout(() => client({ action: 'saveCastle', sets: [set] }), 1200);
+          }, 9000);
+        }
+        if (air) air.postMessage({ desk: { ...me, sets: '', n: 0, ...d } });
+      }
+    };
+  }
+  root.Demo = { create, board };
 }(self));

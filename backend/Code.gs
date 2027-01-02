@@ -11,7 +11,7 @@
  *   Name corrections  chief names that an admin corrected for the Roster: when, from what, to what, and who did it
  *   Log          everything that staff changed: when, who, what, and for whom. The page Logs shows it to Super Admins, and to staff whom they allow.
  *   _versions    hidden: earlier Chief Profiles and troops of each player, for going back and for their own progress page
- *   _castle      hidden: who stands where around Sunfire Castle, one row per battle, and each player's Frost Sphere and march speed
+ *   _castle      hidden: who stands where around Sunfire Castle, one row per battle, and each player's Frost Sphere and march speed, and each alliance's march speed
  *   _data, _plan, _guests  hidden, the records the page uses. Please don't edit them by hand.
  * Members holds the name each player registered. Attendance, Who came and Rally Plan hold the name that the Roster shows when the row is written.
  * Changing a cell in Members, Attendance or Rally Plan does not change what the page shows. Marks in Who came are changed on the page.
@@ -21,12 +21,17 @@ var BATTLE_DAY = Date.UTC(2027, 0, 2); // one SvS battle day; the next ones foll
 var BATTLE_START_HOUR = 12; // UTC
 var BATTLE_END_HOUR = 17; // UTC
 var SLOTS = 10; // half hours from 12:00 to 17:00 UTC
-var MAX_TRIES = 5; // wrong PINs in a row
+var MAX_TRIES = 5; // wrong passwords or PINs in a row
 var LOCK_MINUTES = 15;
+var PASSWORD_MIN = 8; // characters
+var PASSWORD_MAX = 64;
+var PASSWORD_ROUNDS = 20000; // how slow a stored password is to check. Each one keeps its own number, so this can be raised later.
 var MAX_MEMBERS = 3000;
 var MAX_GUESTS = 500; // players an admin added who have not registered
 var GROUPS = ['DAZ primary', 'DAZ secondary', 'ASH GROUP 1', 'ASH GROUP 2', 'ASH GROUP 3', 'ASH GROUP 4']; // the state sheet's own list
 var SESSION_DAYS = 45;
+var FIREBASE_PROJECT = 'gen-lang-client-0620717123'; // where the page keeps the live Rally Plan, as in firebase-applet-config.json
+var PASS_HOURS = 2; // how long a pass for the live Rally Plan lasts. The page asks for a new one every hour. firestore.rules end every sign-in after 3 hours.
 var TROOPS = ['inf', 'lan', 'mrk'];
 var PIECES = ['coat', 'pants', 'helm', 'watch', 'ring', 'cane'];
 var STATS = ['Atk', 'Def', 'Let', 'Hea'];
@@ -73,6 +78,7 @@ function onOpen() {
     .addItem('1. Set up', 'setUp')
     .addItem('2. Make someone an admin', 'makeAdmin').addItem('3. Reset a sign-in', 'resetFromSheet')
     .addItem('4. Add starting points from an older copy', 'addFromCopy')
+    .addItem('5. Connect the live Rally Plan', 'connectFirebase')
     .addToUi();
 }
 function setUp() {
@@ -99,17 +105,17 @@ function makeAdmin() {
   ui.alert('Done. They see the admin pages the next time they open the tracker.');
 }
 
-/* The way back in for an admin who lost their own PIN or long code, when nobody else can reset it */
+/* The way back in for an admin who lost their own password, PIN or long code, when nobody else can reset it */
 function resetFromSheet() {
   var ui = SpreadsheetApp.getUi();
-  var answer = ui.prompt('Reset a sign-in', 'The Account ID of the member who lost their PIN or long code.', ui.ButtonSet.OK_CANCEL);
+  var answer = ui.prompt('Reset a sign-in', 'The Account ID of the member who lost their password, PIN or long code.', ui.ButtonSet.OK_CANCEL);
   if (answer.getSelectedButton() !== ui.Button.OK) return;
   var id = answer.getResponseText().replace(/\D/g, '');
   var rec = find_(id);
   if (!rec) { ui.alert('No member with Account ID ' + id + '.'); return; }
   var pin = newPin_(rec);
   log_('Sheet owner', 'reset the PIN of', rec.m);
-  ui.alert('New PIN for ' + rec.m.name + ' [' + rec.m.tag + ']: ' + pin, 'It is shown only now. They sign in with their Account ID and this PIN, then choose their own PIN or a long code.', ui.ButtonSet.OK);
+  ui.alert('New PIN for ' + rec.m.name + ' [' + rec.m.tag + ']: ' + pin, 'It is shown only now. They sign in with their Account ID and this PIN, then choose a password, a PIN or a long code.', ui.ButtonSet.OK);
 }
 
 /* Chief Profiles and troops that were saved over before this script kept earlier versions. Google still has them: File > Version history, the three dots beside a
@@ -157,16 +163,39 @@ function addFromCopy() {
   ui.alert('Done. Members who got an earlier version: ' + changed + '. You can delete the copy now.');
 }
 
+/* The key that this script signs its passes with (firebasePass_ below). docs/SETUP.md, step 8, says where it comes from. */
+function connectFirebase() {
+  var ui = SpreadsheetApp.getUi();
+  var answer = ui.prompt('Connect the live Rally Plan', 'Open the key file in a text editor, copy everything in it, and paste it here.', ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  var key = readKey_(answer.getResponseText());
+  if (typeof key === 'string') { ui.alert(key + ' Nothing was changed.'); return; }
+  PropertiesService.getScriptProperties().setProperty('firebase', JSON.stringify(key));
+  ui.alert('Done. Now delete the key file from your computer and empty the trash. Then reload the tracker.');
+}
+/* The key from the file's text, or a sentence about what is wrong with it */
+function readKey_(text) {
+  var file = null;
+  try { file = JSON.parse(String(text || '').trim()); } catch (e) { /* not the file */ }
+  if (!file || typeof file !== 'object' || file.type !== 'service_account' || !file.client_email || !file.private_key) return 'This is not the whole text of the key file.';
+  if (file.project_id !== FIREBASE_PROJECT) return 'This key belongs to another project (' + line_(file.project_id, 60) + ').';
+  var key = { email: String(file.client_email), key: String(file.private_key) };
+  try { passText_(key, '1', {}); } catch (e) { return 'Google could not sign anything with this key. Please make a new one.'; }
+  return key;
+}
+
 /* ---------- Web app ---------- */
 function doGet() {
-  return reply_({ ok: true, service: 'svs-tracker' });
+  return reply_({ ok: true, service: 'svs-tracker', passwords: true }); // passwords: the page offers them only when the script knows them
 }
 function doPost(e) {
   var out;
   try {
     var text = e && e.postData ? e.postData.contents : '';
     if (!text || text.length > 60000) throw problem_('bad', 'The request could not be read.');
-    var q = JSON.parse(text);
+    var q = null;
+    try { q = JSON.parse(text); } catch (e) { /* its message could hold what was typed, so it goes nowhere */ }
+    if (!q) throw problem_('bad', 'The request could not be read.');
     var action = Object.prototype.hasOwnProperty.call(ACTIONS, q.action) ? ACTIONS[q.action] : null;
     if (!action) throw problem_('bad', 'Unknown request.');
     if (action.first) action.first(q); // before the lock, so that wrong guesses never keep others waiting
@@ -196,9 +225,10 @@ function problem_(code, message) {
 
 var ACTIONS = {
   register: { write: true, first: checkCode_, run: register_ },
-  login: { write: true, run: login_ },
+  login: { write: true, first: warm_, run: login_ },
   loginKey: { run: loginKey_ },
   me: { run: function (q) { return mine_(session_(q)); } },
+  firebasePass: { run: firebasePass_ },
   saveAccount: { write: true, run: saveAccount_ },
   saveChief: { write: true, run: saveChief_ },
   saveTroops: { write: true, run: saveTroops_ },
@@ -259,13 +289,12 @@ function setCode_(q) {
 function register_(q) {
   var who = account_(q);
   var id = accountId_(q.id);
-  var pin = q.key ? '' : pin_(q.pin);
-  if (find_(id)) throw problem_('taken', 'This Account ID is already registered. Sign in with your PIN, or ask your alliance representative to reset it.');
+  if (find_(id)) throw problem_('taken', 'This Account ID is already registered. Sign in, or ask your alliance representative to reset your sign-in.');
   if (sheet_('_data').getLastRow() > MAX_MEMBERS) throw problem_('full', 'The tracker is full. Please tell an admin.');
   var now = new Date().toISOString();
   var m = { id: id, tag: who.tag, rank: who.rank, name: who.name, role: '', roleTag: '', at: now, seen: {}, chief: null, troops: null, check: null };
   var rec = { row: 0, m: m, s: { v: 1, fails: 0, until: 0 } };
-  if (q.key) setKey_(rec, q.key); else setPin_(rec, pin);
+  choose_(rec, q);
   store_(rec);
   adopt_(m);
   return entered_(rec);
@@ -273,12 +302,12 @@ function register_(q) {
 function login_(q) {
   var id = accountId_(q.id);
   var rec = find_(id);
-  var wrong = 'The Account ID or the PIN is wrong.';
+  var wrong = 'The Account ID, password or PIN is wrong.';
   if (!rec) throw problem_('wrong', wrong);
   var now = Date.now();
-  if (rec.s.key) throw problem_('wrong', wrong); // they sign in with a long code, so there is no PIN to guess
-  if (rec.s.until > now) throw problem_('locked', 'Too many wrong PINs. Try again in ' + Math.ceil((rec.s.until - now) / 60000) + ' minutes, or ask your alliance representative to reset your PIN.');
-  if (!same_(hash_(String(q.pin || ''), rec.s.salt), rec.s.hash)) {
+  if (rec.s.key) throw problem_('wrong', wrong); // they sign in with a long code, so there is nothing to guess here
+  if (rec.s.until > now) throw problem_('locked', 'Too many wrong tries. Try again in ' + Math.ceil((rec.s.until - now) / 60000) + ' minutes, or ask your alliance representative to reset your sign-in.');
+  if (!right_(rec, q.pin)) { // what was typed, a password or a PIN
     rec.s.fails += 1;
     if (rec.s.fails >= MAX_TRIES) { rec.s.fails = 0; rec.s.until = now + LOCK_MINUTES * 60000; }
     storeData_(rec);
@@ -306,7 +335,10 @@ function mine_(rec) {
   var me = open_(rec, rec.m.role ? all_() : null);
   delete me.fixed; // the name that an admin corrected for the Roster. Their profile shows the one they registered.
   me.long = !!rec.s.key;
-  return { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), versions: true, castle: { open: castleOpen_() } }; // versions: this backend keeps earlier ones. castle: it has the castle map, and whether players see it
+  me.way = rec.s.key ? 'long' : rounds_(rec) ? 'password' : 'pin'; // how they sign in
+  var out = { me: me, battle: battleDate_(), battles: battles, settings: publicSettings_(), passwords: true, versions: true, castle: { open: castleOpen_() } }; // versions: this backend keeps earlier ones. castle: it has the castle map, and whether players see it
+  if (rec.m.role && firebaseKey_()) out.firebase = true; // staff can get a pass for the live Rally Plan
+  return out;
 }
 /* What may leave the server: never the PIN's hash. What was verified is needed only while something is new since. */
 function open_(rec, allList) {
@@ -638,14 +670,13 @@ function saveBattle_(q) {
 }
 function changePin_(q) {
   var rec = session_(q);
-  var old = String(q.old || '');
-  if (!(rec.s.key ? same_(keyHash_(old.replace(/\D/g, '')), rec.s.key) : same_(hash_(old, rec.s.salt), rec.s.hash))) {
+  if (!right_(rec, q.old)) {
     rec.s.fails += 1;
     if (rec.s.fails >= MAX_TRIES) { rec.s.fails = 0; rec.s.until = Date.now() + LOCK_MINUTES * 60000; rec.s.v += 1; }
     storeData_(rec);
-    throw problem_('wrong', 'Your current PIN or long code is wrong.');
+    throw problem_('wrong', 'Your current password, PIN or long code is wrong.');
   }
-  if (q.key) setKey_(rec, q.key); else setPin_(rec, pin_(q.pin));
+  choose_(rec, q);
   rec.s.v += 1; // signs out every other device
   storeData_(rec);
   return entered_(rec);
@@ -1063,7 +1094,7 @@ function setCell_(plan, id, cell) {
 /* ---------- Castle map: who stands where around Sunfire Castle ----------
    Every change says what the page showed before (`was`), as in assign_. Changes that belong together, such as two players who swap, come as one set:
    it is saved whole or not at all. A set that no longer fits what the Sheet holds is left out and named in `missed`, with who was faster.
-   Two rows of _castle: the battle's date with the map, and "players" with what stays from battle to battle, each player's Frost Sphere and march speed.
+   Two rows of _castle: the battle's date with the map, and "players" with what stays from battle to battle: each player's Frost Sphere and march speed, and each alliance's march speed.
    Who leads and joins comes from the page (`who`), because the Rally Plan may live in Firebase, where this script can't look.
    Measures, and what `to` may be, are the same as in castle.js. */
 var CASTLE_MID = [594, 594, 12]; // no city fits between the castle and its turrets
@@ -1086,12 +1117,12 @@ function castle_(date) {
   var v = map.v;
   return {
     date: date, mapRev: map.rev, ownRev: own.rev, rev: map.rev + '.' + own.rev, by: map.by, at: map.at, log: v.log || [], who: v.who || {},
-    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, holds: v.holds || { C: '', N: '', E: '', S: '', W: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {} }
+    state: { spots: v.spots || {}, quads: v.quads || { NW: '', NE: '', SW: '', SE: '' }, holds: v.holds || { C: '', N: '', E: '', S: '', W: '' }, enemy: v.enemy || '', base: v.base || { bonus: 0, pet: 8 }, spheres: own.v.spheres || {}, speeds: own.v.speeds || {}, allySpeeds: own.v.allySpeeds || {} }
   };
 }
 function storeCastle_(c, staff, before) {
   var s = c.state;
-  var own = function (x) { return JSON.stringify({ spheres: x.spheres, speeds: x.speeds }); };
+  var own = function (x) { return JSON.stringify({ spheres: x.spheres, speeds: x.speeds, allySpeeds: x.allySpeeds }); };
   var write = function (key, rev, text) {
     if (text.length > 48000) throw problem_('bad', 'The castle map is too long for one cell of the Sheet.');
     put_(sheet_('_castle'), [key, rev, text, cell_(staff), new Date().toISOString()]);
@@ -1109,10 +1140,10 @@ function castleValue_(k, v) {
   var out = {};
   v = v || {};
   if (k === 'base' || filled_(v.bonus)) out.bonus = number_(v.bonus || 0, 0, 500, 'A march speed');
-  if (k === 'base' || filled_(v.pet)) out.pet = whole_(v.pet || 0, 0, 8, 'A Snow Leopard level');
+  if (k === 'base' || (k === 'speed' && filled_(v.pet))) out.pet = whole_(v.pet || 0, 0, 8, 'A Snow Leopard level');
   return k === 'base' || Object.keys(out).length ? out : null;
 }
-function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, quad: s.quads, hold: s.holds }[k] || s; }
+function castlePart_(s, k) { return { spot: s.spots, sphere: s.spheres, speed: s.speeds, ally: s.allySpeeds, quad: s.quads, hold: s.holds }[k] || s; }
 function castleGet_(s, c) { return castleValue_(c.k, castlePart_(s, c.k)[c.i]); }
 function castleMeet_(a, b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[2] && b[1] < a[1] + a[2]; }
 /* Puts one set into `s`. Answers with what stood in the way, or ''. */
@@ -1160,9 +1191,9 @@ function saveCastle_(q) {
     if (!Array.isArray(set) || !set.length) throw problem_('bad', 'The changes could not be read.');
     count += set.length;
     return set.map(function (x) {
-      var k = ['spot', 'sphere', 'speed', 'quad', 'hold', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
-      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0) || (k === 'hold' && Object.keys(CASTLE_HOLDS).indexOf(x.i) < 0)) throw problem_('bad', 'The changes could not be read.');
-      return { k: k, i: k === 'quad' || k === 'hold' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
+      var k = ['spot', 'sphere', 'speed', 'ally', 'quad', 'hold', 'enemy', 'base'].indexOf(x.k) < 0 ? '' : x.k;
+      if (!k || (k === 'quad' && CASTLE_QUADS.indexOf(x.i) < 0) || (k === 'hold' && Object.keys(CASTLE_HOLDS).indexOf(x.i) < 0) || (k === 'ally' && !/^[A-Z0-9]{3}$/.test(x.i))) throw problem_('bad', 'The changes could not be read.');
+      return { k: k, i: k === 'quad' || k === 'hold' || k === 'ally' ? x.i : k === 'enemy' || k === 'base' ? k : playerId_(x.i), was: castleValue_(k, x.was), to: castleValue_(k, x.to) };
     });
   });
   if (count > 1000) throw problem_('bad', 'The changes could not be read.');
@@ -1184,6 +1215,7 @@ function saveCastle_(q) {
       c.log = [[key, me]].concat(c.log.filter(function (l) { return l[0] !== key; }));
       if (JSON.stringify(x.was) === JSON.stringify(x.to)) return;
       var at = function (v) { return 'X:' + v[0] + ' Y:' + v[1]; };
+      if (x.k === 'ally') { did.push(x.i + ' alliance march speed = ' + (x.to ? x.to.bonus + '%' : 'default') + (x.was ? ', was ' + x.was.bonus + '%' : ', new')); return; }
       did.push((x.k === 'hold' ? CASTLE_HOLDS[x.i] : names[x.i] || x.i) + ' = ' + (x.k === 'spot' ? (x.to ? at(x.to) : 'off the map') + (x.was ? ', was ' + at(x.was) : ', new') : x.k === 'sphere' ? 'Frost Sphere ' + x.to + (x.was ? ', was ' + x.was : ', new') : x.k === 'quad' || x.k === 'hold' ? (x.to === '*' ? 'enemy' : x.to || 'open') : JSON.stringify(x.to)));
     });
   });
@@ -1757,7 +1789,7 @@ function pin_(v) {
   return p;
 }
 
-/* ---------- PINs and sign-in ---------- */
+/* ---------- Passwords, PINs and sign-in ---------- */
 function randomText_() { return Utilities.getUuid().replace(/-/g, ''); }
 function digits_(n) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, randomText_() + randomText_());
@@ -1775,6 +1807,127 @@ function hash_(pin, salt) {
   var h = Utilities.base64Encode(Utilities.computeHmacSha256Signature(pin + '|' + salt, secret_()));
   for (var i = 0; i < 100; i += 1) h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + salt));
   return h;
+}
+/* ---------- Passwords ----------
+   A password signs in with the Account ID, like a PIN, in the same box (q.pin). A new one comes as q.password.
+   It is kept as "p1.<rounds>.<hash>", and a PIN's hash has no such start. So nothing that was saved before changes, and a script from before this one just finds
+   it wrong. The password goes through the script's secret first, as a PIN does, and then through PBKDF2, because people use passwords in more than one place.
+   Google's own functions are too slow for that many rounds, so the rounds are worked out here. Before a password becomes a hash, every sign outside
+   plain English is written as %.., because those functions turn all such signs into question marks, and then two Korean passwords of one length would be the same. */
+function passwordText_(v) { return (typeof v === 'string' ? v : '').slice(0, 400).normalize('NFKC').trim(); }
+function password_(v, m) {
+  var p = passwordText_(v);
+  var signs = p.replace(/[\ud800-\udbff][\udc00-\udfff]/g, 'x').length; // an emoji counts once
+  if (signs < PASSWORD_MIN) throw problem_('bad', 'The password needs at least ' + PASSWORD_MIN + ' characters.');
+  if (signs > PASSWORD_MAX) throw problem_('bad', 'The password can have ' + PASSWORD_MAX + ' characters at most.');
+  if (easy_(p, m)) throw problem_('bad', 'This password is too easy to guess. Don\'t use your Account ID, your chief name, or something like 12345678.');
+  return p;
+}
+var COMMON = 'password passwort passwords passw0rd p@ssw0rd p@ssword contrasena senha parola admin administrator welcome letmein iloveyou princess sunshine football baseball basketball superman batman starwars pokemon naruto minecraft monkey dragon master shadow michael jennifer jessica michelle computer internet samsung android iphone google facebook whatever trustno liverpool chelsea barcelona qwerty qwertz azerty qwert qwer asdf asdfgh asdfghjkl zxcv zxcvbn zxcvbnm q1w2e3r4 1q2w3e4r 1q2w3e4r5t 1qaz2wsx qazwsx qazwsxedc abc abcd abcdef test tester testing changeme secret login signin whiteout survival whiteoutsurvival wos svs svsbattle battle castle state alliance avengers frost furnace'.split(' ');
+var ROWS = ['01234567890123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'qwertzuiop', 'azertyuiop', 'asdfghjkl'];
+function easy_(p, m) {
+  var low = p.toLowerCase();
+  var bare = low.replace(/\s+/g, '');
+  var word = bare.replace(/^[\d!-\/:-@[-`{-~]+|[\d!-\/:-@[-`{-~]+$/g, ''); // password2027! is the word password
+  var own = [m.name, m.tag].map(function (v) { return bare_(passwordText_(v)).replace(/\s+/g, ''); }).filter(Boolean);
+  var kinds = {};
+  bare.split('').forEach(function (c) { kinds[c] = true; });
+  return Object.keys(kinds).length < 4 || /^(.{1,5})\1+$/.test(bare) || bare.indexOf(m.id) >= 0
+    || COMMON.concat(own).some(function (w) { return w === bare || w === word; })
+    || ROWS.some(function (row) { return row.indexOf(bare) >= 0 || row.split('').reverse().join('').indexOf(bare) >= 0; });
+}
+/* How many rounds a stored password has. 0 for a PIN or a long code. */
+function rounds_(rec) { var at = /^p1\.(\d+)\./.exec(rec.s.hash); return at && !rec.s.key ? Number(at[1]) : 0; }
+/* One request needs the same hash twice, before the lock and under it (warm_), so it is kept until the request ends */
+var worked = {};
+function passwordHash_(v, salt, rounds) {
+  var plain = passwordText_(v).replace(/[^\x21-\x24\x26-\x7e]/g, function (c) { return '%' + c.charCodeAt(0).toString(16) + ';'; });
+  var start = Utilities.base64Encode(Utilities.computeHmacSha256Signature(plain + '|' + salt, secret_()));
+  var key = [start, salt, rounds].join('|');
+  if (!worked[key]) worked[key] = 'p1.' + rounds + '.' + Utilities.base64Encode(stretch_(start, salt, rounds));
+  return worked[key];
+}
+function setPassword_(rec, password) {
+  setPin_(rec, randomText_()); // no PIN or long code works any more
+  rec.s.hash = passwordHash_(password, rec.s.salt, PASSWORD_ROUNDS);
+}
+/* Whatever somebody chose: a password, a PIN or a long code */
+function choose_(rec, q) {
+  if (q.key) setKey_(rec, q.key);
+  else if (q.password !== undefined) setPassword_(rec, password_(q.password, rec.m));
+  else setPin_(rec, pin_(q.pin));
+}
+/* Is this what they sign in with? */
+function right_(rec, typed) {
+  var v = String(typed || '');
+  if (rec.s.key) return same_(keyHash_(v.replace(/\D/g, '')), rec.s.key);
+  var rounds = rounds_(rec);
+  return same_(rounds ? passwordHash_(v, rec.s.salt, rounds) : hash_(v.trim(), rec.s.salt), rec.s.hash);
+}
+/* Works a password out before the lock, so that nobody waits for it. login_ then does all the checking. */
+function warm_(q) {
+  var v = String(q.pin || '');
+  if (v.length < PASSWORD_MIN) return;
+  var rec = find_(accountId_(q.id));
+  if (rec && rounds_(rec) && rec.s.until <= Date.now()) passwordHash_(v, rec.s.salt, rounds_(rec));
+}
+/* PBKDF2 with HMAC-SHA-256 (RFC 8018), the first 32 bytes. Text has to be plain English signs. tools/check_backend.js compares it with Node's own. */
+var SHA_START = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+/* One step of SHA-256: 16 words into the 8 of h. Its tables stay inside, because that is ten times as fast. */
+function shaSteps_() {
+  var k = new Int32Array(64);
+  var w = new Int32Array(64);
+  for (var n = 2, count = 0; count < 64; n += 1) {
+    var prime = true;
+    for (var d = 2; d * d <= n; d += 1) if (n % d === 0) { prime = false; break; }
+    if (prime) { k[count] = (Math.pow(n, 1 / 3) % 1) * 4294967296 | 0; count += 1; }
+  }
+  return function (h, words) {
+    var a = h[0] | 0, b = h[1] | 0, c = h[2] | 0, d = h[3] | 0, e = h[4] | 0, f = h[5] | 0, g = h[6] | 0, z = h[7] | 0;
+    for (var i = 0; i < 64; i += 1) {
+      if (i < 16) w[i] = words[i];
+      else {
+        var x = w[i - 15];
+        var y = w[i - 2];
+        w[i] = w[i - 16] + w[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10);
+      }
+      var t = z + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + k[i] + w[i] | 0;
+      var u = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
+      z = g; g = f; f = e; e = d + t | 0; d = c; c = b; b = a; a = t + u | 0;
+    }
+    return [h[0] + a | 0, h[1] + b | 0, h[2] + c | 0, h[3] + d | 0, h[4] + e | 0, h[5] + f | 0, h[6] + g | 0, h[7] + z | 0];
+  };
+}
+function stretch_(text, salt, rounds) {
+  var step = shaSteps_();
+  /* The bytes of a text as words, closed as SHA-256 wants it. `before` is how many bytes went in already. */
+  var words = function (bytes, before, close) {
+    var out = [];
+    var all = close ? bytes.concat([128]) : bytes;
+    var size = Math.ceil((all.length + (close ? 8 : 0)) / 64) * 16;
+    for (var i = 0; i < size; i += 1) out.push((all[i * 4] || 0) << 24 | (all[i * 4 + 1] || 0) << 16 | (all[i * 4 + 2] || 0) << 8 | (all[i * 4 + 3] || 0));
+    if (close) out[size - 1] = (before + bytes.length) * 8;
+    return out;
+  };
+  var bytesOf = function (t) { return t.split('').map(function (c) { return c.charCodeAt(0) & 255; }); };
+  var key = bytesOf(text); // 44 signs, so always shorter than one step of 64 bytes
+  var pad = function (x) { var k = []; for (var i = 0; i < 64; i += 1) k.push((key[i] || 0) ^ x); return step(SHA_START, words(k, 0, false)); };
+  var inner = pad(0x36);
+  var outer = pad(0x5c);
+  var end = [0x80000000, 0, 0, 0, 0, 0, 0, 768]; // closes 64 + 32 bytes
+  var mac = function (h) { return step(outer, h.concat(end)); };
+  var first = words(bytesOf(salt).concat([0, 0, 0, 1]), 64, true);
+  var h = inner;
+  for (var at = 0; at < first.length; at += 16) h = step(h, first.slice(at, at + 16));
+  var u = mac(h);
+  var sum = u.slice();
+  for (var n = 1; n < rounds; n += 1) {
+    u = mac(step(inner, u.concat(end)));
+    for (var j = 0; j < 8; j += 1) sum[j] ^= u[j];
+  }
+  var out = [];
+  sum.forEach(function (x) { out.push(x >> 24, x << 8 >> 24, x << 16 >> 24, x << 24 >> 24); }); // signed, as Google's functions take bytes
+  return out;
 }
 function same_(a, b) {
   a = String(a); b = String(b);
@@ -1818,8 +1971,43 @@ function session_(q) {
   if (parts.length !== 5 || !same_(sign_(parts.slice(0, 4).join('.')), parts[4]) || Number(parts[3]) < Date.now()) throw out;
   var rec = find_(parts[0]);
   if (!rec || String(rec.s.v) !== parts[1] || rec.s.salt.slice(0, 8) !== parts[2]) throw out;
-  if (rec.s.temp && ['me', 'changePin'].indexOf(q.action) < 0) throw problem_('newpin', 'Please choose your own PIN first.');
+  if (rec.s.temp && ['me', 'changePin'].indexOf(q.action) < 0) throw problem_('newpin', 'Please choose how you want to sign in first.');
   return rec;
+}
+
+/* ---------- The pass for the live Rally Plan ----------
+   The page keeps the Rally Plan in Firebase, where every open page sees a change at once. Firebase doesn't know our members, so this script, which does, gives
+   staff a pass: who they are, and whether they may see or edit the plan. Firebase takes the pass as their sign-in, and firestore.rules go by it alone.
+   A pass is signed with a key that only this script has (menu: 5. Connect the live Rally Plan). It can't be made or changed by anyone else. Members get none,
+   because nothing of theirs is in Firebase. Without a key everything else works as before. */
+function firebaseKey_() {
+  var kept = PropertiesService.getScriptProperties().getProperty('firebase');
+  return kept ? JSON.parse(kept) : null;
+}
+function firebasePass_(q) {
+  var rec = staff_(q);
+  var key = firebaseKey_();
+  if (!key) return { pass: '' };
+  var a = accessOf_(rec.m);
+  return {
+    hours: PASS_HOURS,
+    pass: passText_(key, rec.m.id, {
+      until: Date.now() + PASS_HOURS * 3600000,
+      plan: a.editPlan ? 'edit' : a.pages.plan ? 'view' : '',
+      logs: !!a.pages.logs,
+      name: line_(name_(rec.m.name), 60) || 'Admin', tag: line_(rec.m.tag, 10)
+    })
+  };
+}
+/* What Firebase calls a custom token: firebase.google.com/docs/auth/admin/create-custom-tokens. It has to be used within the hour. */
+function passText_(key, id, says) {
+  var part = function (o) { return Utilities.base64EncodeWebSafe(JSON.stringify(o), Utilities.Charset.UTF_8).replace(/=+$/, ''); };
+  var at = Math.floor(Date.now() / 1000);
+  var text = part({ alg: 'RS256', typ: 'JWT' }) + '.' + part({
+    iss: key.email, sub: key.email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: at, exp: at + 3600, uid: id, claims: { svs: says }
+  });
+  return text + '.' + Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(text, key.key)).replace(/=+$/, '');
 }
 
 /* ---------- The Sheet ---------- */

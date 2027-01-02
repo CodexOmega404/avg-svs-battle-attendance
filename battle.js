@@ -6,6 +6,9 @@
   'use strict';
   const LEN = 300; // a castle rally waits 5 minutes
   const COVER = 20; // a rally of ours that lands at most this long after one of theirs covers it
+  const BEHIND = 2; // DAZ retook the castle when it landed 2 seconds after the enemy, and failed when it came so late that they had filled it (JP, 2 January 2027)
+  const CLOSE = 6; // our guess at "too late": nobody has measured yet when they have filled it
+  const TOGETHER = 5; // rallies of theirs that land at most this far apart are one blow, such as the triple one of that day
   const LATE = 6; // seconds before landing by which a recall has to be called
   const HOLD = 9000; // 2.5 hours in a row win at once
   const START = 12 * 36e5;
@@ -60,15 +63,35 @@
     return { left, behind, B, allow: Math.max(0, Math.min(HOLD - 1, left, Math.floor((B - 1) / 2))), lost: B < 0 || tie, won: behind < 0 && -behind > left, passes: b.holder === b.us && behind >= 0 && B > 0 ? b.now + (behind + 1) * 1000 : 0, row: row && row <= b.endAt && (b.holder === b.us || b.foeHolds) ? row : 0 };
   }
   const gap = (r, f) => Math.round((r.land - f.land) / 1000);
+  /* The last landing of the blow that an enemy rally belongs to: only behind that one a counter-rally keeps the castle */
+  function blow(f, b) {
+    const all = b.rallies.filter(z => z.foe && (!z.end || z.id === f.id)).sort((x, y) => x.land - y.land);
+    let n = all.findIndex(z => z.id === f.id);
+    let first = n;
+    if (n < 0) return { first: f, last: f, n: 1 };
+    while (first > 0 && all[first].land - all[first - 1].land <= TOGETHER * 1000) first -= 1;
+    while (n + 1 < all.length && all[n + 1].land - all[n].land <= TOGETHER * 1000) n += 1;
+    return { first: all[first], last: all[n], n: n - first + 1 };
+  }
   /* Ours that land soon enough after theirs to take the castle back. A rally of the alliance that holds it, begun before it did, counts too. */
-  const coverOf = (f, b) => b.open.filter(r => !r.foe && gap(r, f) > 0 && gap(r, f) <= COVER);
+  const coverOf = (f, b) => { const { last } = blow(f, b); return b.open.filter(r => !r.foe && gap(r, last) > 0 && gap(r, last) <= COVER); };
   /* What a rally of ours should do now. k: go, wait, ready, recall, unknown. f, h: the enemy rally it is about. by: until when */
   function advise(r, b) {
     const gone = b.now >= r.launch;
-    if (b.foeHolds) return { k: 'go', t: 'land' };
-    if (b.holder && r.tag === b.us && b.holder !== b.us) return { k: 'go', t: 'in' };
     const f = b.open.filter(z => z.foe && gap(r, z) > 0 && gap(r, z) <= COVER).pop();
+    /* One of theirs lands with it or just after it, and would take the castle again */
+    const after = r.tag !== b.us && b.open.find(z => z.foe && z.land > b.now && gap(z, r) >= 0 && gap(z, r) <= TOGETHER);
+    if (b.foeHolds) {
+      /* A recapture: BLS lands first. What comes behind it is for the enemy's answer. */
+      const u = r.tag !== b.us && b.open.filter(z => !z.foe && z.tag === b.us && gap(r, z) > 0 && gap(r, z) <= COVER && z.land > b.now).pop();
+      if (!u) return { k: 'go', t: 'land' };
+      if (after) return { k: 'warn', t: 'early', f: after };
+      return f && f.land > u.land ? { k: 'wait', t: 'keep', f, u } : { k: 'wait', t: 'second', u };
+    }
+    if (b.holder && r.tag === b.us && b.holder !== b.us) return { k: 'go', t: 'in' };
+    if (after) return { k: 'warn', t: 'early', f: after };
     if (f && f.land > b.now) return { k: 'wait', t: 'keep', f };
+    if (f && gap(r, f) < 4) return { k: 'go', t: 'close', f }; // nobody can answer and recall in that time
     if (f) return { k: 'unknown', t: 'ask', f }; // landed, and nobody has said yet who holds the castle
     if (!b.holder) return { k: 'ready', t: 'noholder' };
     const h = b.hits.filter(z => z.out === 'held' && r.land - z.at <= COVER * 1000 && r.land > z.at).pop();
@@ -82,18 +105,24 @@
     const ours = b.open.filter(r => !r.foe && r.land > b.now);
     b.waits.forEach(f => out.push({ k: 'ask', t: 'held', f, at: f.land, p: b.now - 1e6 }));
     b.open.filter(r => r.foe && r.land > b.now).forEach((f, i, list) => {
-      if (b.foeHolds) return;
-      if (list.slice(0, i).some(z => f.land - z.land <= 5000)) return; // one call for a pair
-      if (!coverOf(f, b).length) out.push({ k: 'warn', t: 'cover', f, next: ours.find(z => z.tag !== b.us && z.land > f.land), at: f.land, p: Math.min(f.land - 14000, b.now + 30000) });
-      out.push({ k: 'fill', t: 'fill', f, at: f.land, p: f.land - 14000 });
+      if (b.foeHolds && !ours.some(z => z.tag === b.us && z.land <= f.land)) return; // more of theirs, moving in
+      if (list.slice(0, i).some(z => blow(f, b).first.id === blow(z, b).first.id)) return; // one call for a blow
+      if (!coverOf(f, b).length) out.push({ k: 'warn', t: 'cover', f, last: blow(f, b).last, n: blow(f, b).n, next: ours.find(z => z.tag !== b.us && z.land > blow(f, b).last.land), at: f.land, p: Math.min(f.land - 14000, b.now + 30000) });
+      if (!b.foeHolds) out.push({ k: 'fill', t: 'fill', f, at: f.land, p: f.land - 14000 });
     });
     ours.forEach(r => {
       const a = advise(r, b);
-      if (a.k === 'wait') out.push({ k: 'wait', t: 'keep', r, f: a.f, at: r.land, p: a.f.land - 1000 });
+      if (a.k === 'wait') out.push({ k: 'wait', t: a.t, r, f: a.f, u: a.u, at: r.land, p: (a.f || a.u).land - 1000 });
+      if (a.t === 'early') out.push({ k: 'warn', t: 'early', r, f: a.f, at: r.land, p: r.land - 30000 });
       if (a.k === 'recall' && b.now >= a.by - 16000) out.push({ k: 'recall', t: a.t, r, f: a.h, at: r.land, p: a.by - 20000 });
       if (a.k === 'go' && (a.t === 'in' || r === ours[0])) out.push({ k: 'go', t: a.t, r, at: r.land, p: r.land - 25000 });
       if (a.k === 'go' && a.t === 'in') out.push({ k: 'warn', t: 'empty', r, at: r.land - 1000, p: b.now + 20000 });
     });
+    /* DAZ has taken it back: it goes out, and BLS goes in. Not while another blow is close. */
+    if (b.holder && !b.foeHolds && b.holder !== b.us && !ours.some(r => r.tag === b.us)) {
+      const near = b.open.find(r => r.land > b.now && r.land - b.now < 30000 && (r.foe || r.tag !== b.us));
+      out.push({ k: near ? 'wait' : 'go', t: 'hand', f: near, at: near ? near.land : 0, p: near ? near.land + 1000 : b.now });
+    }
     if (b.foeHolds && !ours.length) out.push({ k: 'warn', t: 'take', at: 0, p: b.now });
     out.sort((x, y) => x.p - y.p || x.at - y.at);
     /* The same call for two who land together is one call */
@@ -110,22 +139,40 @@
      The pet counts when it still runs at the moment the troops leave. */
   const petRuns = (l, at) => !!(l.petEnd && l.pet && l.petEnd > at);
   const marchAt = (l, land) => (petRuns(l, land - l.pet * 1000) ? l.pet : l.off);
-  /* Everybody lands together, or `step` seconds apart in the order of the list, and nobody has to start before `from`. */
+  /* Everybody lands together, or `step` seconds apart in the order of the list, or `at(i)` seconds after the first, and nobody has to start before `from`. */
   function together(list, o) {
     const len = o.len === undefined ? LEN : o.len;
     const need = (l, land) => (len + marchAt(l, land) + (l.late || 0)) * 1000;
-    const at = (base, i) => base + i * (o.step || 0) * 1000;
-    let base = Math.ceil(o.from / 1000) * 1000 + Math.max(0, ...list.map((l, i) => (len + Math.min(l.off, l.pet || l.off) + (l.late || 0) - i * (o.step || 0)) * 1000));
+    const off = o.at || (i => i * (o.step || 0));
+    const at = (base, i) => base + off(i) * 1000;
+    let base = Math.ceil(o.from / 1000) * 1000 + Math.max(0, ...list.map((l, i) => (len + Math.min(l.off, l.pet || l.off) + (l.late || 0) - off(i)) * 1000));
     for (let n = 0; n < 4000 && list.some((l, i) => at(base, i) - need(l, at(base, i)) < o.from); n += 1) base += 1000;
     return list.map((l, i) => { const land = at(base, i); return { l, march: marchAt(l, land), start: land - need(l, land), land }; });
   }
+  /* A recapture, as it went on 2 January 2027 (JP): BLS takes the castle, their counter-rally hits `delay` seconds later, and DAZ has to land `gap` seconds behind that.
+     us, daz: leaders. apart: seconds from one DAZ landing to the next. All of it is worked out before anybody starts, from the delay that is expected. */
+  function recapture(us, daz, o) {
+    const list = [...us, ...daz];
+    const first = us.length ? o.delay + o.gap : 0;
+    const out = together(list, { from: o.from, at: i => (i < us.length ? 0 : first + (i - us.length) * (o.apart || 0)) });
+    return out.map((s, i) => ({ ...s, us: i < us.length, wave: i < us.length ? 0 : i - us.length }));
+  }
+  /* How much later a wave has to land to be `gap` seconds behind the blow that is now known, or null when none of theirs lands near it */
+  function shiftFor(land, b, gapS) {
+    const near = b.open.filter(z => z.foe && z.land > b.now && Math.abs(z.land - land) <= 15000).sort((x, y) => Math.abs(x.land - land) - Math.abs(y.land - land))[0];
+    if (!near) return null;
+    const { last, n } = blow(near, b);
+    return { f: last, n, by: Math.round((last.land + gapS * 1000 - land) / 1000), now: Math.round((land - last.land) / 1000) };
+  }
   /* Just behind a rally of theirs. `shows`: their countdown at the moment ours has to start. */
-  function behind(list, f, gapS, now, len = LEN) {
-    const land = f.land + gapS * 1000;
-    return list.map(l => {
-      const march = marchAt(l, land);
-      const start = land - (len + march + (l.late || 0)) * 1000;
-      return { l, march, start, land, shows: Math.round((f.launch - start) / 1000), late: start < now, lands: Math.ceil((now + (len + march + (l.late || 0)) * 1000 - f.land) / 1000) };
+  function behind(list, f, gapS, now, len = LEN, apart = 0) {
+    const need = (l, land) => len + marchAt(l, land) + (l.late || 0);
+    const first = f.land + gapS * 1000;
+    /* One after the other: the fastest lands first, so that the slow ones get the later seconds */
+    return [...list].sort((a, b) => need(a, first) - need(b, first)).map((l, i) => {
+      const land = first + i * apart * 1000;
+      const start = land - need(l, land) * 1000;
+      return { l, march: marchAt(l, land), start, land, shows: Math.round((f.launch - start) / 1000), late: start < now, lands: Math.ceil((now + need(l, now + len * 1000) * 1000 - f.land) / 1000) };
     }).sort((a, b) => b.start - a.start);
   }
   /* The way the state's planners post it (JP, 2 January 2027): title, hour, minutes and seconds, landing. Starts on both sides of an hour get the hour each.
@@ -135,7 +182,7 @@
     for (let i = 0; i < list.length; i += 7) {
       const part = list.slice(i, i + 7);
       const hours = new Set(part.map(s => game(s.start).slice(0, 2)));
-      const lands = [...new Set(part.map(s => game(s.land)))];
+      const lands = [...new Set(part.map(s => s.land).sort((x, y) => x - y).map(game))];
       out.push([title, hours.size === 1 ? `${[...hours][0]} (UTC)` : '(UTC)', ...part.map(s => `${s.l.name} - ${game(s.start).slice(hours.size === 1 ? 3 : 0)}${s.l.est ? ' (estimate)' : ''}`), '', lands.length > 1 ? `Lands from ${lands[0]} to ${lands[lands.length - 1]}` : `Lands at ${lands[0]}`].join('\n'));
     }
     return out;
@@ -222,7 +269,7 @@
   }
   const twins = b => b.open.filter((r, i) => r.foe && b.open.slice(0, i).some(z => z.foe && z.tag === r.tag && Math.abs(z.launch - r.launch) <= 3000 && (!z.name || !r.name || plainName(z.name) === plainName(r.name))));
 
-  const rules = { LEN, COVER, HOLD, dur, secs, game, clock, board, race, coverOf, advise, calls, petRuns, marchAt, together, behind, post, whoIs, closest, distance, warRows, timeOf, occupation, sameRally, takenAt, datedBy, twins };
+  const rules = { LEN, COVER, BEHIND, CLOSE, HOLD, blow, recapture, shiftFor, dur, secs, game, clock, board, race, coverOf, advise, calls, petRuns, marchAt, together, behind, post, whoIs, closest, distance, warRows, timeOf, occupation, sameRally, takenAt, datedBy, twins };
   if (typeof module === 'object' && module.exports) { module.exports = { rules }; return; }
   root.Battle = { ...(root.Battle || {}), rules };
 })(typeof window === 'object' ? window : globalThis);

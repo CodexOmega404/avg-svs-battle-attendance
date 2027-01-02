@@ -503,6 +503,7 @@
       put([{ id: 'set', k: 'set', usTag: 'BLS', foeTag: 'VIP', endAt: t + 3672e3 }, { id: 'total_0', k: 'total', at: t, us: 4908, them: 7862 }, { id: 'hold_0', k: 'hold', tag: 'BLS', foe: false, at: t - 122e3 },
         { id: `lead_${pid(0).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(0), off: 35, pet: 30, spot: '604,592', okAt: t - 9e5, petEnd: t + 52 * 6e4 }, { id: `lead_${pid(1).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(1), off: 37, pet: 32, spot: '606,598', okAt: t - 8e5, petEnd: t + 4 * 6e4 },
         { id: `lead_${pid(7).pid}`, k: 'lead', foe: false, tag: 'DAZ', ...pid(7), off: 34, pet: 29, spot: '608,600', okAt: t - 7e5 },
+        ...[['Anvil', 36, 31], ['Cobalt', 41, 35]].map(([name, off, pet]) => ({ id: `lead_BLS_${name.toLowerCase()}`, k: 'lead', foe: false, tag: 'BLS', name, off, pet, okAt: t - 6e5 })),
         rally('r_a', 41, 32, { ...pid(1), wave: 'DAZ Wave 1' }), rally('r_b', 43, 30, { ...pid(0), wave: 'DAZ Wave 1' }), rally('r_c', 139, 36, { name: 'Anvil', tag: 'BLS' })], 'Ren');
       put([rally('r_d', 31, 38, { name: 'Polaris', tag: 'VIP', foe: true })], 'Mika');
       const helper = (name, page, doing) => desk({ uid: name, name, tag: 'AAA', page, on: doing, sets: '', n: 0 });
@@ -515,9 +516,11 @@
       later(22, () => { save([{ ...rally('r_e', 96, 40, { name: 'Aurora', tag: 'VIP', foe: true }), start: Date.now() + (96 - 300) * 1000 }], 'Ren'); helper('Ren', 'battle', ''); });
       later(75, () => mark('r_d', 'held'));
       later(79, () => ['r_a', 'r_b'].forEach(id => { const r = items.get(id); if (r && !r.end && !r.gone) save([{ id, end: 'recalled', endAt: Date.now() }], 'Mika'); }));
-      later(120, () => save([{ ...rally('r_f', 42, 30, { ...pid(0), wave: 'DAZ Wave 2' }), start: Date.now() + (42 - 300) * 1000 }], 'Ren'));
-      later(161, () => mark('r_e', 'fell', 'VIP'));
-      later(194, () => mark('r_f', 'took', 'DAZ'));
+      /* They take the castle, DAZ lands 2 seconds behind them and hands it back to BLS */
+      later(34, () => { const r = items.get('r_e'); if (!r) return; const land = r.start + (r.len + r.march + 2) * 1000; save([{ ...rally('r_f', 0, 30, { ...pid(0), wave: 'DAZ Wave 2' }), start: land - 330000 }], 'Ren'); });
+      later(159, () => mark('r_e', 'fell', 'VIP'));
+      later(162, () => mark('r_f', 'took', 'DAZ'));
+      later(200, () => save([{ id: 'hold_back', k: 'hold', tag: 'BLS', foe: false, at: Date.now() }], 'Mika'));
       setInterval(() => ['Mika', 'Ren'].forEach(n => desks.has(n) && helper(n, 'battle', desks.get(n).on)), 50000);
     };
     setTimeout(start, 350);

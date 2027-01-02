@@ -79,6 +79,43 @@ same([B.calls(b).length, B.calls(b)[0].with], [1, undefined], 'only the first on
 b = at([ours, foe, daz, rally('Birch', 'DAZ', false, t(15, 30, 10), 34)], t(15, 35, 20));
 same(B.calls(b).find(c => c.k === 'wait').with.length, 1);
 
+/* Theirs holds the castle, BLS lands on it, a triple counter-rally hits 2 seconds later, and DAZ comes 2 seconds behind the last of the three (JP, 2 January 2027) */
+const vip = hold('v', 'VIP', true, t(15));
+const bls = rally('Anvil', 'BLS', false, t(15, 30), 35); // lands 15:35:35
+const three = [rally('P1', 'VIP', true, t(15, 30), 36), rally('P2', 'VIP', true, t(15, 30), 37), rally('P3', 'VIP', true, t(15, 30), 38)];
+const retake = rally('Otter', 'DAZ', false, t(15, 30, 10), 30); // lands 15:35:40
+b = at([vip, bls, ...three, retake], t(15, 34));
+same([B.blow(b.rallies.find(r => r.id === 'P1'), b).last.id, B.blow(b.rallies.find(r => r.id === 'P2'), b).n], ['P3', 3]);
+same(B.coverOf(b.rallies.find(r => r.id === 'P1'), b).map(r => r.id), ['Otter'], 'BLS lands before them and covers nothing');
+same([B.advise(b.rallies.find(r => r.id === 'Otter'), b).t, B.advise(b.rallies.find(r => r.id === 'Anvil'), b).t], ['keep', 'land']);
+b = at([vip, bls, ...three, { ...retake, start: t(15, 30, 7) }], t(15, 34)); // lands between the second and the third
+same([B.advise(b.rallies.find(r => r.id === 'Otter'), b).t, B.calls(b).some(c => c.t === 'early')], ['early', true]);
+b = at([vip, bls, ...three], t(15, 34));
+same([B.calls(b).filter(c => c.t === 'cover').length, B.calls(b).find(c => c.t === 'cover').last.id], [1, 'P3'], 'one call for the three, counted from the last');
+b = at([vip, bls, retake], t(15, 34));
+same(B.advise(b.rallies.find(r => r.id === 'Otter'), b).t, 'second', 'no answer of theirs is known yet');
+const taken = [vip, { ...bls, end: 'took', endAt: t(15, 35, 35) }, hold('x1', 'BLS', false, t(15, 35, 35)), ...three, retake];
+b = at(taken, t(15, 35, 36));
+same(B.advise(b.open.find(r => r.id === 'Otter'), b).t, 'keep');
+b = at(taken, t(15, 35, 39));
+same(B.advise(b.open.find(r => r.id === 'Otter'), b).t, 'close', 'one second before landing nobody waits for an answer');
+b = at([hold('d', 'DAZ', false, t(15, 36))], t(15, 36, 5));
+same(B.calls(b).map(c => [c.k, c.t]), [['go', 'hand']]);
+b = at([hold('d', 'DAZ', false, t(15, 36)), rally('P4', 'VIP', true, t(15, 30, 30), 45)], t(15, 36, 5));
+same(B.calls(b).filter(c => c.t === 'hand').map(c => c.k), ['wait'], 'the hand-over waits for a blow that is close');
+/* Planned ahead: BLS together, DAZ the expected delay and 2 seconds later */
+for (let n = 0; n < 1000; n += 1) {
+  const some = k => Array.from({ length: k }, (x, i) => ({ name: `L${i}`, off: 25 + Math.floor(Math.random() * 35), pet: 20 + Math.floor(Math.random() * 5), petEnd: t(16, Math.floor(Math.random() * 20)) }));
+  const [us, daz, delay, apart] = [some(1 + n % 3), some(1 + n % 4), 1 + n % 6, [0, 2][n % 2]];
+  const from = t(16, 2) + Math.floor(Math.random() * 6e5);
+  const out = B.recapture(us, daz, { from, delay, gap: 2, apart });
+  const zero = out[0].land;
+  out.forEach(s => { assert.strictEqual(s.land, zero + (s.us ? 0 : delay + 2 + s.wave * apart) * 1000); assert.strictEqual(s.start + (300 + s.march) * 1000, s.land); assert(s.start >= from); });
+  count += 1;
+}
+b = at([vip, bls, ...three, retake], t(15, 30, 2));
+same([B.shiftFor(t(15, 35, 39), b, 2).by, B.shiftFor(t(15, 35, 39), b, 2).now, B.shiftFor(t(15, 35, 43), b, 2).by, B.shiftFor(t(15, 40), b, 2)], [1, 1, -3, null]);
+
 /* Start times: everybody lands in the same second, and nobody has to start before the message could be read */
 const leads = [{ name: 'Otter', off: 42, pet: 36, petEnd: t(18) }, { name: 'Bramble', off: 35, pet: 30, petEnd: 0 }, { name: 'Juniper', off: 35, pet: 30, petEnd: t(16, 12), late: 2 }];
 for (let n = 0; n < 1500; n += 1) {
